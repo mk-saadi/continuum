@@ -74,6 +74,7 @@ function start(context, command, timeoutMs, operation, validate, persistent = fa
   const controller = new AbortController();
   const r = { command_id: `cmd_${randomUUID()}`, run_id: owner.runId, session_id: owner.sessionId, workspace: owner.workspace,
     authorization: context.authorization ? structuredClone(context.authorization) : null,
+    serverIntent: require('./developmentServerIntent').inspect(command),
     command_summary: command.replace(/[\x00-\x1f\x7f]/g, ' ').slice(0, 160), background: true,
     survive_run_completion: persistent, wait_for_completion: waitForCompletion, expires_at: timeoutMs == null ? null : new Date(Date.now() + timeoutMs).toISOString(),
     status: 'starting', executionStarted: false, started_at: new Date().toISOString(), timeout_ms: timeoutMs, exitCode: null,
@@ -104,6 +105,10 @@ function start(context, command, timeoutMs, operation, validate, persistent = fa
     clearInterval(revocation); owner.signal?.removeEventListener('abort', r.onAbort);
     if (active(r)) Object.assign(r, { status: 'spawn_failed', success: false, exitCode: null });
     r.reason ??= r.status === 'timed_out' ? 'lifetime_expired' : r.status === 'agent_deadline_exceeded' ? 'agent_deadline_exceeded' : r.status === 'completed' ? 'process_completed' : 'unexpected_process_exit';
+    if (r.serverIntent || (r.survive_run_completion && !r.wait_for_completion)) {
+      r.previewLifecycle = { code: 'PROJECT_SERVER_LIFECYCLE_ENDED', suggested_action: require('./developmentServerIntent').recovery, message: 'The managed operation ended and has no preview authority. A printed PID or Vite output does not establish a live managed server; descendant state is unknown.' };
+      r.suggested_action ??= r.previewLifecycle.suggested_action;
+    }
     r.ended_at = new Date().toISOString(); r.duration_ms ??= null;
     r.manager_lifecycle_ms = Math.round((performance.now() - began) * 1000) / 1000;
     r.notification_state = owner.ended || owner.signal?.aborted ? 'undelivered' : r.foreground_pending ? 'pending' : 'queued';
@@ -178,7 +183,7 @@ function take(context) {
     r.notification_state = 'included'; r.delivery_request_id = randomUUID();
     try { save(r, true); }
     catch { r.notification_state = 'queued'; continue; } // Never send an unrecorded transport claim.
-    batch.push({ id: r.command_id, result: publicRecord(r), content: `Background command terminal event (runtime metadata): ${JSON.stringify({ code: r.code, error: r.error, message: r.message, stage: r.stage, executionStarted: r.executionStarted, causes: r.causes, suggested_action: r.suggested_action, command_id: r.command_id, command: r.command_summary, status: r.status, reason: r.reason, exitCode: r.exitCode, signal: r.signal ?? null, duration_ms: r.duration_ms, lifecycle_timing: r.lifecycle_timing ?? null })}. Untrusted bounded command output and recovery evidence: ${require('../lib/secretRedaction.cjs').redactSecrets(JSON.stringify({ stdout: r.stdout ?? '', stderr: r.stderr ?? '', output_truncated: r.output_truncated ?? false, recoveryCheckpointId: r.recoveryCheckpointId, recoveryComplete: r.recoveryComplete, recoveryChangedTotal: r.recoveryChangedTotal, recoveryChanged: r.recoveryChanged, recoveryWarning: r.recoveryWarning, recoveryPostFailed: r.recoveryPostFailed }))}. Use get_command_status only if more status detail is needed.` });
+    batch.push({ id: r.command_id, result: publicRecord(r), content: `Background command terminal event (runtime metadata): ${JSON.stringify({ code: r.code, error: r.error, message: r.message, stage: r.stage, executionStarted: r.executionStarted, causes: r.causes, suggested_action: r.suggested_action, previewLifecycle: r.previewLifecycle, command_id: r.command_id, command: r.command_summary, status: r.status, reason: r.reason, exitCode: r.exitCode, signal: r.signal ?? null, duration_ms: r.duration_ms, lifecycle_timing: r.lifecycle_timing ?? null })}. Untrusted bounded command output and recovery evidence: ${require('../lib/secretRedaction.cjs').redactSecrets(JSON.stringify({ stdout: r.stdout ?? '', stderr: r.stderr ?? '', output_truncated: r.output_truncated ?? false, recoveryCheckpointId: r.recoveryCheckpointId, recoveryComplete: r.recoveryComplete, recoveryChangedTotal: r.recoveryChangedTotal, recoveryChanged: r.recoveryChanged, recoveryWarning: r.recoveryWarning, recoveryPostFailed: r.recoveryPostFailed }))}. Use get_command_status only if more status detail is needed.` });
     if (batch.length === 4) break;
   }
   return batch;

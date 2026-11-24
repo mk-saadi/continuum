@@ -44,9 +44,23 @@ test('IPv6 and IPv4 loopback share port routing; HTTPS sandbox targets fail expl
  await assert.rejects(resolve('https://localhost:5173/', 'chat', fixture()), /HTTP servers only/);
 });
 test('pre-execution failed launches retain an explicitly requested port without stdout', async () => {
- const failed = {...command, status:'failed', executionStarted:false, stdout:'', command_summary:'npm run dev -- --host 0.0.0.0 --port 5174', code:'NETWORK_RESOURCE_VALIDATION_FAILED'};
+ const failed = {...command, status:'failed', executionStarted:false, stdout:'', command_summary:'npm run dev -- --host 0.0.0.0 --port 5174', serverIntent:{kind:'development_server',ports:[5174]}, code:'NETWORK_RESOURCE_VALIDATION_FAILED'};
  await assert.rejects(resolve('http://localhost:5174/','chat',fixture([failed],{available:false})), /has stopped/);
  assert.equal((await resolve('http://localhost:6000/','chat',fixture([failed],{available:false}))).commandId,undefined);
  const host = {...failed, authorization:{mode:'full_access'},commandEnvironment:{sandboxed:false}};
  assert.equal((await resolve('http://localhost:5174/','chat',fixture([host]))).commandId,undefined);
+});
+test('intent supports redirected live output, terminal recovery and corrected command precedence',async()=>{
+ const stopped={...command,stdout:'',status:'completed',session_id:'chat',serverIntent:{kind:'development_server',ports:[5174]},ended_at:new Date().toISOString()};
+ await assert.rejects(resolve('http://localhost:5174','chat',fixture([stopped],{available:false})),{code:'PROJECT_SERVER_LIFECYCLE_ENDED'});
+ const live={...stopped,command_id:'corrected',status:'running'};
+ const api=fixture([stopped,live],{available:true,status:'not_created'});
+ assert.equal((await resolve('http://localhost:5174','chat',api)).commandId,'corrected');
+ assert.equal(api.calls.at(-1)[0],'create');
+});
+test('unrelated port mentions, other chats and old attempts cannot claim host navigation',async()=>{
+ const record={...command,stdout:'',command_summary:'echo "--port 5174"',executionStarted:false,status:'completed'};
+ for(const candidate of [record,{...record,session_id:'other',serverIntent:{kind:'development_server',ports:[5174]}},{...record,serverIntent:{kind:'development_server',ports:[5174]},ended_at:new Date(Date.now()-3600000).toISOString()}]) {
+ assert.equal((await resolve('http://localhost:5174','chat',fixture([candidate],{available:false}))).commandId,undefined);
+ }
 });

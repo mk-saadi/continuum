@@ -2736,6 +2736,10 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
         if (name === 'read_project_file' &&
             (Object.hasOwn(args, 'attachment_id') === Object.hasOwn(args, 'relative_path')))
             throw typedReadError('INVALID_READ_SOURCE', 'Provide exactly one of relative_path (workspace file) or attachment_id (user attachment).');
+        if (name === 'execute_command') {
+            const invalid = require('../developmentServerIntent').validate(args);
+            if (invalid) return invalid;
+        }
         if (name === 'propose_skill') {
             if (!require('../skillsManager').validId(args.name) || typeof args.description !== 'string' || !args.description.trim() ||
                 typeof args.instructions !== 'string' || !args.instructions.trim() || args.instructions.length > 200000)

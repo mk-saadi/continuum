@@ -158,3 +158,9 @@ test('Windows lifecycle adapter uses owned taskkill tree arguments and preserves
  assert.deepEqual(Array.from(calls[1].argv),['/pid','12345','/T']);
  assert.deepEqual(Array.from(calls[2].argv),['/pid','12345','/T','/F']);
 });
+
+test('detached server validation precedes launch and recovery capture', async()=>{
+ const result=await run({command:'npx vite --port 5174 &\necho "STARTED_PID=$!"',background:true,survive_run_completion:true,wait_for_completion:false});
+ assert.equal(result.code,'INVALID_SERVER_LIFECYCLE'); assert.equal(result.stage,'argument_validation');
+ assert.equal(result.executionStarted,false); assert.equal(result.recoveryCheckpointId,undefined);
+});
