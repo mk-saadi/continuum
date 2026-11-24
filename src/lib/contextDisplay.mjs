@@ -38,7 +38,7 @@ export function buildContextLabel({ total, limit, error, isCloud }) {
 }
 
 export function buildContextTooltip({ total, limit, error, isCloud, method, confidence, live, persisted, budgetContract, prepared }) {
-	const { fullLabel } = buildContextLabel({ total, limit, error, isCloud });
+  const { fullLabel } = buildContextLabel({ total, limit: budgetContract?.capacityTokens ?? limit, error, isCloud });
 	const lines = [fullLabel];
   if (prepared !== undefined) lines.push(`Prepared next request: ${fullTokenCount(prepared)} tokens`);
 	if (budgetContract) {
@@ -47,10 +47,10 @@ export function buildContextTooltip({ total, limit, error, isCloud, method, conf
 			['Runtime per-request capacity', budgetContract.runtimeContextTokens],
             ['Runtime parallel slots', budgetContract.runtimeSlots],
             ['Provider advertised context', budgetContract.advertisedContextTokens],
-			['Reserved output', budgetContract.reservedOutputTokens],
+            ['Generation headroom', budgetContract.reservedOutputTokens],
 			['Safety margin', budgetContract.reservedSafetyTokens],
-			['Usable input', budgetContract.usableInputTokens],
-			['Compaction threshold (90%)', budgetContract.autoCompactionTriggerTokens],
+            ['Input budget', budgetContract.usableInputTokens],
+			['Compaction threshold', budgetContract.autoCompactionTriggerTokens],
 		]) lines.push(`${label}: ${fullTokenCount(value)}`);
 		if (budgetContract.provider === 'local') lines.push('Configured context is a total shared across concurrent predictions; runtime capacity is the verified per-request limit.');
 		lines.push(`Capacity: ${budgetContract.capacityMethod} (${budgetContract.capacityConfidence})`);

@@ -4,6 +4,7 @@ const path = require('node:path');
 const { createHash } = require('node:crypto');
 function unavailable(detail, code = 'NETWORK_DEPENDENCIES_NOT_PACKAGED') { throw Object.assign(new Error(detail), { code }); }
 let localCache;
+let localFailure;
 function localIdentity(root) {
   const files = ['manifest.json', 'networkPreviewBridge.py', 'networkExecutionWorker.py', 'experimental/network_owner.py',
     'workspaceNetworkAddressPolicy.json', 'x64/slirp4netns', 'review/helper-review.tar.gz'].map(file => path.join(root, file));
@@ -25,7 +26,11 @@ function resolveBundledImpl() {
   const root = path.join(resources, 'workspace-network');
   const identity = local ? localIdentity(root) : null;
   if (local && localCache?.identity === identity) return localCache.value;
-  if (local) require('./localResourceVerification').assertLocalResources(root);
+  if (local && localFailure?.identity === identity) throw localFailure.error;
+  if (local) {
+    try { require('./localResourceVerification').assertLocalResources(root); }
+    catch (error) { localFailure = { identity, error }; throw error; }
+  }
   const manifestPath = path.join(root, 'manifest.json');
   if (!fs.existsSync(manifestPath)) unavailable('The release has no pinned networking resource manifest.');
   if (fs.realpathSync(root) !== root || fs.realpathSync(manifestPath) !== manifestPath || !fs.statSync(manifestPath).isFile()) unavailable('Network resource manifest path is not a regular trusted resource.');
@@ -47,7 +52,7 @@ function resolveBundledImpl() {
       elf[4] !== 2 || elf[5] !== 1 || elf.readUInt16LE(18) !== 62) unavailable('Network helper must be a Linux x86-64 ELF.');
   // Presence alone cannot establish version compatibility or runtime readiness.
   require('./networkRuntimePrerequisites').assertVersions();
-  const value = { python: '/usr/bin/python3', helper: path.join(root, `${process.arch}/slirp4netns`), worker: path.join(root, 'networkExecutionWorker.py') };
+  const value = { python: '/usr/bin/python3', helper: path.join(root, `${process.arch}/slirp4netns`), worker: path.join(root, 'networkExecutionWorker.py'), ...(local && require('./localDevelopmentNetwork').mode === 'source' ? { resourceLock: path.join(resources, '../network-resources.lock') } : {}) };
   if (local) {
     if (localIdentity(root) !== identity) unavailable('Networking resources changed during verification.');
     localCache = { identity, value };

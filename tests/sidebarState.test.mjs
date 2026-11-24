@@ -31,3 +31,18 @@ test('sidebar state works without storage and ignores invalid saved values', () 
   const invalid = createSidebarStore({ getItem: () => '{"left":"true","right":1}' });
   assert.deepEqual(invalid.forSession('chat').getSnapshot(), { left: false, right: false });
 });
+
+test('left visibility follows the tab across chats while right remains per chat', () => {
+  const store = createSidebarStore();
+  const first = store.forSession('first');
+  first.setOpen('left', true);
+  first.setOpen('right', true);
+  const tab = store.forTab('tab-a', 'first');
+  assert.equal(tab.getSnapshot().left, true);
+  assert.equal(store.forTab('tab-a', 'second'), tab);
+  assert.equal(store.forSession('second').getSnapshot().right, false);
+  const other = store.forTab('tab-b', 'second');
+  assert.equal(other.getSnapshot().left, false);
+  tab.setOpen('left', false);
+  assert.equal(first.getSnapshot().right, true);
+});

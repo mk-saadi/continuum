@@ -34,7 +34,7 @@ let summaries = 0;
 const dispose = require('../src/main/ipcHandlers').registerIpcHandlers({
   isTrustedSender: () => true,
   getEngineConfig: () => ({ modelPath: 'model', port: 9999, activeModelConfig: { contextLength: contextLimit } }),
-  generateCompactionSummary: async request => { summaries++; assert.ok(JSON.parse(request.messages[1].content).conversation.length); return { choices: [{ finish_reason: 'stop', message: { content: 'Earlier conversation retained in this summary.' } }] }; },
+  generateCompactionSummary: async request => { summaries++; assert.ok(request.messages[0].content.startsWith(require('../src/main/conversationCompaction').PROMPT) ? JSON.parse(request.messages[1].content).conversation.length : request.messages.length > 2); return { choices: [{ finish_reason: 'stop', message: { content: 'Earlier conversation retained in this summary.' } }] }; },
 });
 const sender = Object.assign(new EventEmitter(), { send: () => {}, isDestroyed: () => false });
 const event = { sender };
@@ -101,7 +101,7 @@ test('older attachments enter the summary request and keep their original manage
   const payload = { model: 'model', messages: require('../src/main/promptBuilder').rebuildChatMessages({ sessionId: 'attachment-source', modelId: 'model' }), tools: [], max_tokens: 256 };
   const result = await compaction.compactAtBoundary({ sessionId: 'attachment-source', modelId: 'model', payload, owner: {}, force: true,
     measure: async p => ({ tokens: require('../src/main/contextBudget').approximateTokens(p), limit: 32768, reserve: p.max_tokens, method: 'fixture-estimate' }),
-    generate: async request => { assert.match(request.messages[1].content, /ATTACHED_REVIEW_RULES/); return { choices: [{ finish_reason: 'stop', message: { content: 'Earlier attached review rules retained.' } }] }; } });
+    generate: async request => { assert.match(JSON.stringify(request.messages), /ATTACHED_REVIEW_RULES/); return { choices: [{ finish_reason: 'stop', message: { content: 'Earlier attached review rules retained.' } }] }; } });
   assert.equal(result.compressed, true);
   assert.equal(sessions.loadSession('attachment-source').messages.find(m => m.id === original.id).content, 'review');
   assert.ok(fs.existsSync(files[0].file_path));

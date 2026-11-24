@@ -26,3 +26,21 @@ test('preview IPC derives context, enforces ownership and never returns browser 
   assert.deepEqual(handlers['session:preview-status'](args), { available: false, status: 'unavailable' });
   await assert.rejects(async () => handlers['session:create-preview'](args), /NOT_READY/);
 });
+
+test('owned commands without a live sandbox capability report unavailable without granting create/open authority', async () => {
+  const handlers = createHandlers({ readiness: () => ({available:true}), contexts: {forTool:()=>({})},
+    projectFor:()=>({root_path:'/workspace'}),
+    background: {previewAuthority(){ throw Object.assign(Error('Preview command authorization denied.'), {code:'PREVIEW_COMMAND_UNAVAILABLE'}); }},
+    gateway: {status(){throw Error('must not reach gateway');},create(){throw Error('must not create');},open(){throw Error('must not open');}} });
+  assert.deepEqual(handlers['session:preview-status']({sessionId:'owner',commandId:'stopped'}),
+    {available:false,status:'unavailable',code:'PREVIEW_COMMAND_UNAVAILABLE'});
+  for (const channel of ['session:create-preview','session:open-preview','session:close-preview'])
+    await assert.rejects(async()=>handlers[channel]({sessionId:'owner',commandId:'stopped',guestPort:5173}),{code:'PREVIEW_COMMAND_UNAVAILABLE'});
+});
+
+test('expected server readiness failures are returned to the UI without a rejected IPC call', async () => {
+  const handlers = createHandlers({readiness:()=>({available:true}),contexts:{forTool:()=>({})},projectFor:()=>({root_path:'/workspace'}),
+    background:{previewAuthority:()=>({validate(){}})},gateway:{async create(){throw Object.assign(Error('Port 5174 is not reachable'),{code:'PREVIEW_HTTP_NOT_READY'});}}});
+  const result = await handlers['session:create-preview']({sessionId:'owner',commandId:'server',guestPort:5174});
+  assert.equal(result.available,false);assert.equal(result.error,'Port 5174 is not reachable');
+});

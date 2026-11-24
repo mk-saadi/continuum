@@ -20,6 +20,7 @@ app.whenReady().then(async () => {
       const root = createRoot(document.getElementById('root'));
       function Fixture() {
         window.parentRenders++;
+        const [modern, setModern] = useState(true); window.setModern = setModern;
         const [sessionId, setSessionId] = useState('a');
         const [visible, setVisible] = useState(true);
         const [streaming, setStreaming] = useState(false);
@@ -31,7 +32,7 @@ app.whenReady().then(async () => {
         window.parentUpdate = () => setCounter(value => value + 1);
         window.clearSubmitted = (text, id = sessionId) => inputRef.current.clearSubmitted(text, id);
         return <><span>{counter}</span><ChatMessage message={message} />
-          {visible && <ChatInput ref={inputRef} sessionId={sessionId} canSubmit sendTitle="Send"
+          {visible && <ChatInput modernComposer={modern} ref={inputRef} sessionId={sessionId} canSubmit sendTitle="Send"
             streaming={streaming} onQueue={text => window.queued.push(text)}
             onSubmit={text => window.submissions.push(text)} />}</>;
       }
@@ -49,6 +50,13 @@ app.whenReady().then(async () => {
         Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(input, text);
         input.dispatchEvent(new Event('input', { bubbles: true }));
       };
+      check(document.querySelector('.select-field-icon-only'), 'Modern composer opts into icon-only permission trigger');
+      check(!document.querySelector('.select-field-trigger .transition-transform'), 'Modern permission trigger hides chevron');
+      check(document.querySelector('.select-field-trigger').getAttribute('aria-label').toLowerCase().includes('approval'), 'Permission remains accessible');
+      window.setModern(false); await wait();
+      check(!document.querySelector('.select-field-icon-only'), 'Default select keeps full label');
+      check(document.querySelector('.select-field-trigger .transition-transform'), 'Default select keeps chevron');
+      window.setModern(true); await wait();
       const originalSet = Storage.prototype.setItem;
       const writes = [];
       Storage.prototype.setItem = function(key, value) { writes.push([key, value]); originalSet.call(this, key, value); };

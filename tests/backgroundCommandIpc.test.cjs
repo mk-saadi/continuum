@@ -74,7 +74,7 @@ test('successful engine:chat preserves explicit persistent command and UI stop t
   const call = (id, name, args) => ({ id, type: 'function', function: { name, arguments: JSON.stringify(args) } });
   fetchMock = async () => {
     if (round++ === 0) return response({ tool_calls: [call('activate', 'manage_native_tools', { action: 'activate', groups: ['commands'] })] });
-    if (round === 2) return response({ tool_calls: [call('persist', 'execute_command', { command: JSON.stringify(process.execPath) + ' -e ' + JSON.stringify(`require('http').createServer((q,r)=>r.end('IPC_OK')).listen(0,'127.0.0.1',function(){require('fs').writeFileSync(${JSON.stringify(portFile)},String(this.address().port))})`), background: true, survive_run_completion: true, background_lifetime_ms: 10000 })] });
+    if (round === 2) return response({ tool_calls: [call('persist', 'execute_command', { command: JSON.stringify(process.execPath) + ' -e ' + JSON.stringify(`require('http').createServer((q,r)=>r.end('IPC_OK')).listen(0,'127.0.0.1',function(){require('fs').writeFileSync(${JSON.stringify(portFile)},String(this.address().port))})`), background: true, survive_run_completion: true, wait_for_completion: false, background_lifetime_ms: 10000 })] });
     return response({ content: 'Server remains managed.' });
   };
   const result = await handlers.get('engine:chat')({ sender: owner }, { requestId: 'persistent-ipc', modelId: 'model', sessionId: 'background-ipc', permissionMode: 'full_access', messages: [{ role: 'user', content: 'Keep running after answering.' }] });

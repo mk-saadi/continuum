@@ -72,8 +72,29 @@ def command_limits(timeout_ms):
     resource.setrlimit(resource.RLIMIT_AS, (64 * 1024**4,) * 2)
 
 
+def failure_event(error, fallback, stage, execution_started, **fields):
+    # No traceback, argv, env, permit or arbitrary exception attributes.
+    causes, seen = [], set()
+    current = error
+    while current is not None and id(current) not in seen and len(causes) < 4:
+        seen.add(id(current))
+        if isinstance(current, subprocess.TimeoutExpired):
+            message = 'Subprocess operation timed out after ' + str(current.timeout) + ' seconds'
+        elif isinstance(current, subprocess.CalledProcessError):
+            message = 'Subprocess operation exited with code ' + str(current.returncode)
+        else:
+            message = str(current)[:1600]
+        causes.append({'type': type(current).__name__[:80],
+                       'code': getattr(current, 'code', None), 'message': message})
+        current = current.__cause__ or (None if current.__suppress_context__ else current.__context__)
+    return {'code': getattr(error, 'code', fallback), 'message': causes[0]['message'],
+            'stage': stage, 'executionStarted': execution_started, 'causes': causes, **fields}
+
+
 def execute(request):
     process = None
+    stage = 'command_validation'
+    execution_started = False
     try:
         with owner._lock:
             timeout_ms = request.get('timeoutMs')
@@ -88,8 +109,11 @@ def execute(request):
                 raise module.NetworkError('NETWORK_COMMAND_CANCELLED_OR_INVALID')
             # The verified argv is immutable in the controller. The worker
             # supplies namespace handles privately; there is no host-shell path.
+            stage = 'process_launch'
             process = owner._spawn(owner._enter() + [launch['file'], *launch['argv']],
                                    pass_fds=(owner.net_fd, owner.user_fd), resource_limits=lambda: command_limits(timeout_ms))
+            execution_started = True
+            stage = 'command_supervision'
             members[request['id']] = process
             owner._members.append(process)
         emit({'event': 'running', 'id': request['id']})
@@ -123,9 +147,14 @@ def execute(request):
               'signal': signal.Signals(-code).name if code < 0 else None,
               'status': status or ('completed' if code == 0 else 'nonzero_exit')})
     except Exception as error:
+        event = failure_event(error, 'NETWORK_COMMAND_FAILED', stage, execution_started, event='failed', id=request.get('id'))
         if process:
-            owner._kill(process)
-        emit({'event': 'failed', 'id': request.get('id'), 'code': getattr(error, 'code', 'NETWORK_COMMAND_FAILED')})
+            try:
+                owner._kill(process)
+            except Exception as cleanup_error:
+                if len(event['causes']) < 4:
+                    event['causes'].extend(failure_event(cleanup_error, 'NETWORK_CLEANUP_FAILED', 'command_cleanup', execution_started)['causes'][:1])
+        emit(event)
     finally:
         if process:
             for stream in (process.stdout, process.stderr):
@@ -205,6 +234,7 @@ def bridge_connection(request, bridge):
         emit({'event': 'bridge_end', 'id': identifier})
 
 
+stage = 'worker_resources'
 try:
     verify_development_budget()
     address_policy = json.loads((pathlib.Path(__file__).parent / 'workspaceNetworkAddressPolicy.json').read_text())
@@ -219,9 +249,11 @@ try:
     if policy not in ('standard_outbound', 'trusted_development'):
         raise module.NetworkError('NETWORK_POLICY_INVALID')
     scratch = start['scratch']
+    stage = 'network_owner_startup'
     owner = module.NetworkOwner(session=start['session'], workspace=start['workspace'],
                                 helper=start['helper'], validate=lambda: None, lifetime=86430, scratch_parent=scratch, network_policy=policy).start()
     emit({'event': 'ready', 'resolver': str(owner.resolver)})
+    stage = 'worker_transport'
     while not owner.closed:
         with selectors.DefaultSelector() as selector:
             selector.register(sys.stdin, selectors.EVENT_READ)
@@ -274,7 +306,7 @@ try:
         else:
             raise module.NetworkError('NETWORK_INVALID_OPERATION')
 except Exception as error:
-    emit({'event': 'fatal', 'code': getattr(error, 'code', 'NETWORK_BACKEND_FAILED')})
+    emit(failure_event(error, 'NETWORK_BACKEND_FAILED', stage, None if stage == 'worker_transport' else False, event='fatal'))
 finally:
     if owner:
         for identifier in list(bridges):

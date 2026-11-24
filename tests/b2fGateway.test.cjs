@@ -190,3 +190,45 @@ test('host listener allocation failure releases the preview slot and allows retr
     assert.equal((await f.gateway.create(f.context, { background_command_id: 'owned', guest_port: f.server.address().port })).status, 'ready');
   } finally { http.Server.prototype.listen = listen; await f.close(); }
 });
+
+test('project HTTP errors are reachable, while connector failures report the requested port', async () => {
+  for (const status of [404, 401, 500]) {
+    const server = http.createServer((_req,res)=>{res.writeHead(status);res.end('project response');});
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+    const gateway=createService({readiness:()=>({available:true}),resolveAuthority:()=>({validate(){},expiresAt:Infinity,
+      connect:()=>new Promise((resolve,reject)=>{const socket=net.connect(server.address().port,'127.0.0.1',()=>resolve(socket));socket.once('error',reject);})})});
+    try {assert.equal((await gateway.create({}, {background_command_id:'owned',guest_port:server.address().port})).status,'ready');}
+    finally {await gateway.shutdown();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
+  }
+  const gateway=createService({readiness:()=>({available:true}),resolveAuthority:()=>({validate(){},expiresAt:Infinity,
+    async connect(){throw Object.assign(Error('not owned'),{code:'PREVIEW_ENDPOINT_UNVERIFIED'});}})});
+  try {await assert.rejects(gateway.create({}, {background_command_id:'owned',guest_port:5174}),error=>error.code==='PREVIEW_HTTP_NOT_READY' && error.message.includes('5174') && error.message.includes('PREVIEW_ENDPOINT_UNVERIFIED'));}
+  finally {await gateway.shutdown();}
+});
+
+test('gateways share one readiness watchdog and stop it when all previews close', async t => {
+  const server = http.createServer((_req, res) => res.end('ready'));
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  let checks = 0, validations = 0;
+  const authority = { expiresAt: Infinity, validate() { validations++; },
+    connect: () => new Promise((resolve, reject) => {
+      const socket = net.connect(server.address().port, '127.0.0.1', () => resolve(socket));
+      socket.once('error', reject);
+    }) };
+  const gateway = createService({readiness: () => { checks++; return {available:true}; }, resolveAuthority: () => authority});
+  t.mock.timers.enable({apis:['setInterval']});
+  try {
+    for (const id of ['one','two']) await gateway.create({}, {background_command_id:id, guest_port:server.address().port});
+    const before = checks, validated = validations;
+    t.mock.timers.tick(50);
+    assert.equal(checks - before, 1, 'one readiness check per tick across both gateways');
+    assert.equal(validations - validated, 2, 'each authority still checked');
+    await gateway.shutdown();
+    const stopped = checks;
+    t.mock.timers.tick(500);
+    assert.equal(checks, stopped, 'no watchdog activity after cleanup');
+  } finally {
+    await gateway.shutdown(); t.mock.timers.reset();
+    server.closeAllConnections(); await new Promise(resolve => server.close(resolve));
+  }
+});

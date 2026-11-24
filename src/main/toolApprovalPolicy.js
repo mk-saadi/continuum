@@ -3,13 +3,13 @@
 // Pure approval policy. No I/O, Electron, session state or approval lifecycle.
 // The caller supplies authoritative facts gathered at the existing enforcement
 // points; stages preserve the order of validation, snapshotting and dispatch.
-const { requiresOutboundApproval, classifyEffect, isReadOnlyBrowserOperation } = require('./mcpPermissionPolicy');
+const { requiresGitApproval, requiresOutboundApproval, classifyEffect, isReadOnlyBrowserOperation } = require('./mcpPermissionPolicy');
 const { requiresConfirmation } = require('./safetyGuards');
 const { isCommand, isOpaqueGit } = require('./nativeExecutionKinds');
 
 const CAPABILITIES = Object.freeze({
 	LSP: 'lsp', // trusted bundled JS/TS process; exact feature-specific mode policy
-	READ: 'read', // reads files, searches, history, screenshots
+	READ: 'read', // reads files, searches and history
 	WORKSPACE_WRITE: 'workspace_write', // create/edit/delete files in the workspace
 	LOCAL_EXECUTION: 'local_execution', // shell commands (sandboxed unless approved)
 	EXTERNAL_MUTATION: 'external_mutation', // generates or side-effects outside the workspace
@@ -36,7 +36,6 @@ const TOOL_CAPABILITIES = Object.freeze({
 	read_project_file: CAPABILITIES.READ,
 	read_file: CAPABILITIES.READ,
 	list_directory: CAPABILITIES.READ,
-	take_screenshot: CAPABILITIES.READ,
 	search_memory: CAPABILITIES.READ,
 	web_search: CAPABILITIES.READ,
 	get_single_web_page_content: CAPABILITIES.READ,
@@ -119,7 +118,6 @@ function capabilityDecision({ capability, mode, hasWorkspace, native }) {
 		return { decision: 'deny', reason: 'Execution blocked: Task plans require a project workspace.' };
 	}
 
-	if (!hasWorkspace && native === false) return { decision: 'allow' };
 
 	// Full Access authorizes host execution as well as ordinary tools.
 	// A plan, however, has no meaning without a Workspace session to own it; a
@@ -202,6 +200,8 @@ function capabilityDecision({ capability, mode, hasWorkspace, native }) {
 // may be bypassed for an explicitly trusted read-only tool.
 function workspaceMcpApproval(input) {
   const { tool, args = {}, serverName, annotations = {}, serverTrusted = false } = input;
+  if (tool === 'delete_project_file') return 'File deletion requires explicit approval.';
+  if (requiresGitApproval(tool, args, serverName)) return 'Git commit or publication requires explicit approval.';
   const metadataKey = key => /^(?:payload|body|request|requests|steps|actions)$/i.test(key);
   const hardArgs = value => Object.fromEntries(Object.entries(value).filter(([key]) => !metadataKey(key)));
   const hardEffect = classifyEffect(tool, hardArgs(args));
@@ -258,6 +258,7 @@ function rawDecision(input) {
   const ask = (reason, route) => ({ decision: 'ask', reason, ...(route ? { route } : {}) });
   const block = reason => ({ decision: 'block', reason });
 
+  if (native && tool === 'take_screenshot') return block('Native desktop screenshot capture has been removed. Use bundled Playwright for browser pages.');
   if (native && input.trustedMcpActivation === true) return allow('immediate');
   // Exact bundled Playwright is normal development tooling: page reads are
   // always safe, and Workspace Write (an explicit user-selected authorization
@@ -266,12 +267,16 @@ function rawDecision(input) {
     if (isReadOnlyBrowserOperation(tool) || mode === 'workspace_write') return allow('immediate');
   }
 
-  // Availability and user enablement are enforced by McpManager before dispatch.
-  if (native === false && !workspaceRoot && !input.workspaceMcp && mode !== 'workspace_write') return allow('immediate');
+  // No name, annotation or workspace-less shortcut grants read-only MCP authority.
+  if (native === false && mode === 'read_only') return block('Execution blocked: Chat is in Read Only mode. Only verified bundled browser inspection operations are permitted.');
   if (native && !workspaceRoot && (tool === 'find_and_prepare_mcp_tools' ||
-      (tool === 'manage_mcp_servers' && ['search', 'inspect', 'activate'].includes(args.action)))) return allow('immediate');
+      (tool === 'manage_mcp_servers' && ['search', 'inspect', 'activate'].includes(args.action) && mode !== 'read_only'))) return allow('immediate');
 
+  if (!native && tool === 'delete_project_file' && ['workspace_write', 'ask_approval'].includes(mode) && !approved) return ask('File deletion requires explicit approval.', 'immediate');
   if (stage === 'mcp_dispatch') {
+    const execution = rawDecision({ ...input, stage: 'evaluate' });
+    if (execution.decision === 'block' || (execution.decision === 'ask' && !approved)) return execution;
+
     // Order and mode/session exceptions match the independent dispatch backstop.
     if (['workspace_write', 'ask_approval'].includes(mode) && tool === 'delete_project_file' && !approved)
       return ask('File deletion requires explicit approval.');

@@ -142,6 +142,43 @@ html[data-bg-image="true"] .material-stage {
 		inset 0 -1px 0 color-mix(in srgb, #ffffff 10%, transparent);
 }
 
+/* Joined button group. Related controls share one border seam and only the
+   outer corners keep the appearance's control radius. Children retain their
+   own material, selected state, and foot/shadow. */
+.material-button-group {
+	display: inline-flex;
+	align-items: stretch;
+	flex-shrink: 0;
+	gap: 0;
+	isolation: isolate;
+}
+.material-button-group > * {
+	position: relative;
+	border-radius: 0;
+}
+.material-button-group > * + * {
+	margin-inline-start: -1px;
+}
+.material-button-group > *:first-child {
+	border-start-start-radius: var(--ui-radius-control);
+	border-end-start-radius: var(--ui-radius-control);
+}
+.material-button-group > *:last-child {
+	border-start-end-radius: var(--ui-radius-control);
+	border-end-end-radius: var(--ui-radius-control);
+}
+.material-button-group
+	> *:is(
+		:hover,
+		:focus-visible,
+		[aria-pressed="true"],
+		[aria-selected="true"],
+		[data-selected="true"],
+		[data-active="true"]
+	) {
+	z-index: 1;
+}
+
 /* L1 — sunken well (input, search, path chip, track). */
 .material-well {
 	border: 1px solid color-mix(in srgb, #ffffff 14%, transparent);

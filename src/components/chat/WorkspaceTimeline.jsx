@@ -1,5 +1,5 @@
 import CompactionActivity from './CompactionActivity.jsx';
-import { activitySegments } from '../../lib/compactionActivity.mjs';
+import { activitySegments, activityForReply } from '../../lib/compactionActivity.mjs';
 import React from "react";
 import { useRowUiState } from "../../hooks/useRowUiState.js";
 import ChatMessage, { ProgressText } from "../ChatMessage.jsx";
@@ -9,7 +9,7 @@ import MessageActions from "../MessageActions.jsx";
 import Tooltip from "../Tooltip.jsx";
 import ToolEventCard from "./ToolEventCard.jsx";
 import { splitStages, summarizeStage } from "../../lib/executionEvents.mjs";
-import AttachmentPreview from "./AttachmentPreview.jsx";
+import AttachmentPreview, { isImageAttachment } from "./AttachmentPreview.jsx";
 import { assistantLabel, formatModelName } from "../../lib/messageIdentity.mjs";
 import { readSkillDecision } from "./PendingInteractions.jsx";
 import { LuChevronDown, LuChevronRight } from "react-icons/lu";
@@ -83,10 +83,7 @@ export function WorkspaceMessage({
 	const isLast = lastMessageId != null ? message.id === lastMessageId : false;
 	return (
 		<RunSection
-            compactionActivity={compactionActivity.filter(e => {
-              const runId = activeVariantOf(message)?.run_id ?? message.run_id;
-              return runId ? e.run_id === runId : e.message_id === (message.persistedMessageId ?? message.id);
-            })}
+            compactionActivity={activityForReply(compactionActivity, message)}
 			measureRef={measureRef}
 			message={message}
 			streamBuffer={
@@ -154,7 +151,7 @@ export default function WorkspaceTimeline({
 	return (
 		<div
 			aria-label="Workspace execution timeline"
-			className="mx-auto flex w-full max-w-[860px] min-w-0 flex-col gap-7 pb-10 text-[var(--text-primary)]"
+			className="mx-auto flex w-full max-w-[900px] min-w-0 flex-col gap-7 pb-10 text-[var(--text-primary)]"
 		>
 			{list.map((message, index) => (
 				<WorkspaceMessage
@@ -514,10 +511,12 @@ function StageSection({ stage, messageId, pendingQuestions, isStreaming }) {
 			className="min-w-0"
 		>
 			{thought?.content && (
-				<StageThought
-					thought={thought}
-					standalone
-				/>
+				<div className="mb-4">
+					<StageThought
+						thought={thought}
+						standalone
+					/>
+				</div>
 			)}
 			<button
 				type="button"
@@ -694,15 +693,20 @@ function UserBlock({
 			<p className="mb-1 font-mono text-[11px] font-semibold tracking-wide text-[var(--text-secondary)]">
 				<span aria-hidden="true" className="text-[var(--accent)]">❯</span> YOU
 			</p>
+			{message.attachments?.some(isImageAttachment) && (
+				<div className="mb-2">
+					<AttachmentPreview attachments={message.attachments.filter(isImageAttachment)} />
+				</div>
+			)}
 			{/* user message */}
 			<p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-[var(--text-primary)] select-text">
 				{message.content}
 			</p>
-			{message.attachments?.length > 0 && (
-				<div className="mt-2">
-					<AttachmentPreview attachments={message.attachments} />
-				</div>
-			)}
+			{message.attachments?.some((file) => !isImageAttachment(file)) && (
+                <div className="mt-2">
+                    <AttachmentPreview attachments={message.attachments.filter((file) => !isImageAttachment(file))} />
+                </div>
+            )}
 			<div aria-hidden="true" className="workspace-prompt-divider" />
 			{(onDelete || onBranch || onStartEdit) && (
 				<MessageActions

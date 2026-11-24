@@ -1,0 +1,33 @@
+.engine-page { display: flex; }
+.engine-page-grid {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  grid-template-columns: minmax(280px, 340px) minmax(0, 1fr);
+  gap: 24px;
+  padding: 14px;
+}
+.engine-page-controls { align-self: start; }
+.engine-page-controls .settings-embedded-section + .settings-embedded-section {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.engine-page-controls .engine-api-endpoint {
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.engine-page-grid > section:not(.engine-page-controls) { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.engine-page [aria-label="Terminal output"] { height: auto; min-height: 0; flex: 1; }
+html[data-appearance="neumorphism"] .engine-page { background: var(--neu-material); }
+/* Smaller windows scroll the page as a whole, never a separate controls pane. */
+@media (max-height: 760px), (max-width: 700px) {
+  .engine-page { overflow-y: auto; }
+  .engine-page-grid { flex: none; min-height: 580px; }
+}
+@media (max-width: 700px) {
+  .engine-page-grid { grid-template-columns: minmax(0, 1fr); }
+  .engine-page-grid > section:not(.engine-page-controls) { min-height: 320px; }
+}

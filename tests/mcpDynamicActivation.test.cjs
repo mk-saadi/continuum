@@ -90,11 +90,11 @@ for (const cloud of [false, true]) for (const streaming of [false, true]) test(`
       } });
     assert.equal(requests, 3); assert.equal(approvals, 0); assert.equal(delivered, 1);
     assert.match(outputs[0], /Local page inspected/);
-    assert.equal(f.launches(), 1); assert.equal(f.manager.getTools('chat-b').length, 0);
+    assert.equal(f.launches(), 2, 'catalog connection plus isolated workspace browser'); assert.equal(f.manager.getTools('chat-b').length, 0);
     const repeatStart = performance.now();
     await f.manager.manageServers('enable', ['playwright-native'], 'chat-a');
     const repeatMs = performance.now() - repeatStart;
-    assert.equal(f.launches(), 1);
+    assert.equal(f.launches(), 2, 're-enabling reuses both connections');
     const stale = f.manager.getTools('chat-a')[0].function.name;
     await f.manager.manageServers('disable', ['playwright-native'], 'chat-a');
     assert.throws(() => f.manager.resolveTool(stale, 'chat-a'), /unavailable/);

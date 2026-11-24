@@ -43,3 +43,12 @@
 .bc-waiting svg { flex-shrink: 0; margin-top: 2px; }
 .bc-error { color: var(--error); font-size: 11px; overflow-wrap: anywhere; }
 .background-commands :is(button, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+.bc-actions { display: grid; grid-template-columns: 30px minmax(0, 1fr); align-items: center; gap: 8px 6px; }
+.bc-preview { display: contents; }
+.bc-preview-buttons { display: flex; align-items: center; gap: 6px; grid-column: 2; grid-row: 1; }
+.bc-preview-field { grid-column: 1 / -1; grid-row: 2; min-width: 0; }
+.bc-preview-field .text-field-frame { min-width: 0; }
+.bc-actions > [role="status"] { grid-column: 1 / -1; }
+.bc-actions .bc-icon-action { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; flex-shrink: 0; }
+.bc-icon-action svg { width: 14px; height: 14px; }

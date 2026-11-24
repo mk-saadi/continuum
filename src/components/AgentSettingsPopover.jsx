@@ -219,6 +219,7 @@ export function ReasoningSelector({ sessionId, modelId, activeChatProvider, disa
 export const ThinkingBudgetSelector = ReasoningSelector;
 
 export function AgentSettingsPopover({
+	compact = false,
 	sessionId,
 	modelId,
 	disabled,
@@ -247,7 +248,7 @@ export function AgentSettingsPopover({
 			} else {
 				setCoords({
 					top: rect.top + window.scrollY - 8,
-					left: rect.right + window.scrollX,
+					left: (compact ? Math.min(window.innerWidth - 8, Math.max(296, rect.right)) : rect.right) + window.scrollX,
 				});
 			}
 		}
@@ -297,12 +298,12 @@ export function AgentSettingsPopover({
 					aria-label={allowMidRunQuestions ? "Agent Run Settings · Mid-run questions enabled" : "Agent Run Settings"}
 					aria-expanded={isOpen}
 					aria-haspopup="dialog"
-					className="material-control sk-button material-fill sk-fill flex min-h-8 cursor-pointer items-center gap-1.5 px-2.5 py-1 text-xs"
+					className={`material-control sk-button material-fill sk-fill flex min-h-8 cursor-pointer items-center gap-1.5 px-2.5 py-1 text-xs ${compact ? "composer-settings-trigger" : ""}`}
 				>
 					<LuSlidersHorizontal className="size-3.5 text-[var(--text-muted)]" />
-					<span className="font-medium">Settings</span>
+					{!compact && <span className="font-medium">Settings</span>}
 					{/* Subtle active indicator dot when mid-run questions are on */}
-					{allowMidRunQuestions && <span role="img" aria-label="Mid-run questions enabled" className="size-1.5 ui-radius-round bg-[var(--accent)]" />}
+					{allowMidRunQuestions && !compact && <span role="img" aria-label="Mid-run questions enabled" className="size-1.5 ui-radius-round bg-[var(--accent)]" />}
 				</button>
 			</Tooltip>
 

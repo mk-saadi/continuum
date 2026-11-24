@@ -67,7 +67,7 @@ async function readCompletion(response, onProgress, { inactivityMs = null, timer
     }
     if (!delta.content && !delta.reasoning_content && !delta.reasoning && !delta.tool_calls?.length) return;
     const type = delta.tool_calls?.length || xml.calls.length || /<tool_call\b|<function\s*=/i.test(rawContent) ? 'tool-planning'
-      : delta.reasoning_content || delta.reasoning ? 'thinking' : 'responding';
+      : delta.content ? 'responding' : 'thinking';
     onProgress?.({ type, text: (type === 'thinking' ? message.reasoning_content : message.content),
       tools: [...calls.values(), ...xml.calls].map(call => call.function.name).filter(Boolean) });
   }

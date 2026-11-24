@@ -18,7 +18,8 @@ const HighlightedCode = React.memo(function HighlightedCode({ text, language, wr
 			showLineNumbers
 			wrapLines
 			wrapLongLines={wrap}
-			lineProps={{
+			lineProps={(line) => ({
+                "data-workspace-line": line,
 				style: {
 					display: "block",
 					position: "relative",
@@ -27,7 +28,7 @@ const HighlightedCode = React.memo(function HighlightedCode({ text, language, wr
 					whiteSpace: wrap ? "pre-wrap" : "pre",
 					overflowWrap: wrap ? "anywhere" : "normal",
 				},
-			}}
+			})}
 			lineNumberStyle={{
 				position: "absolute",
 				left: 0,
@@ -79,6 +80,7 @@ export default function WorkspaceFileEditor({
 	drafts,
 	language = "text",
 	onAddToChat,
+	searchLocation,
 }) {
 	const key = JSON.stringify([projectId, path]);
 	const [history, setHistory] = useState(
@@ -95,6 +97,27 @@ export default function WorkspaceFileEditor({
 	const surface = useRef(null);
 	const paint = useRef(null);
 	const scrollPosition = useRef({ top: 0, left: 0 });
+    useEffect(() => {
+        if (!searchLocation) return;
+        const line = Math.max(1, searchLocation.line);
+        if (editing && editor.current) {
+            const lines = history.text.split("\n");
+            const offset = lines.slice(0, line - 1).reduce((sum, text) => sum + text.length + 1, 0) + searchLocation.column - 1;
+            editor.current.focus();
+            editor.current.setSelectionRange(offset, offset + searchLocation.length);
+            editor.current.scrollTop = Math.max(0, (line - 1) * 18 - editor.current.clientHeight / 2);
+            syncScroll();
+        } else {
+            const target = surface.current?.querySelector(`[data-workspace-line="${line}"]`);
+            if (target && surface.current) {
+                const root = surface.current;
+                root.scrollTop += target.getBoundingClientRect().top - root.getBoundingClientRect().top - root.clientHeight / 2;
+                const animation = target.animate([{ backgroundColor: "var(--accent)" }, { backgroundColor: "transparent" }], { duration: 1800 });
+                return () => animation.cancel();
+            }
+        }
+    }, [searchLocation, editing]);
+
 	const lastFindNavigation = useRef(null);
 	const dirty = history.text !== saved;
 	useEffect(() => {
@@ -281,22 +304,24 @@ export default function WorkspaceFileEditor({
 					<FiEdit2 />
 					{editing ? "Preview" : "Edit"}
 				</button>
-				<button
-					className={button}
-					aria-label="Undo file edit"
-					disabled={!history.past.length || truncated}
-					onClick={undo}
-				>
-					<FiRotateCcw />
-				</button>
-				<button
-					className={button}
-					aria-label="Redo file edit"
-					disabled={!history.future.length || truncated}
-					onClick={redo}
-				>
-					<FiRotateCw />
-				</button>
+				<div role="group" aria-label="Edit history" className="material-button-group">
+					<button
+						className={button}
+						aria-label="Undo file edit"
+						disabled={!history.past.length || truncated}
+						onClick={undo}
+					>
+						<FiRotateCcw />
+					</button>
+					<button
+						className={button}
+						aria-label="Redo file edit"
+						disabled={!history.future.length || truncated}
+						onClick={redo}
+					>
+						<FiRotateCw />
+					</button>
+				</div>
 				<button
 					className={button}
 					aria-label="Find in file"

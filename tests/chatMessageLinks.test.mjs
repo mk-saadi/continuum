@@ -3,7 +3,7 @@
 // target="_blank" anchor (the bug: Electron denies that navigation silently).
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -11,12 +11,14 @@ import esbuild from 'esbuild';
 
 const directory = mkdtempSync(join(tmpdir(), 'chat-message-links-'));
 const outfile = join(directory, 'ChatMessage.mjs');
+symlinkSync(new URL('../node_modules', import.meta.url).pathname, join(directory, 'node_modules'), 'dir');
 
 await esbuild.build({
 	entryPoints: [new URL('../src/components/ChatMessage.jsx', import.meta.url).pathname],
 	bundle: true,
 	outfile,
 	format: 'esm',
+	banner: { js: "import {createRequire} from 'node:module'; const require = createRequire(import.meta.url);" },
 	platform: 'node',
 	jsx: 'automatic',
 	external: ['react', 'react/jsx-runtime', 'react-dom'],
@@ -54,4 +56,27 @@ test('anchors and scheme links are not treated as local files', () => {
 	const anchors = render('Jump to [part](#section) and [mail](mailto:a@b.c).');
 	assert.match(anchors, /href="#section"/);
 	assert.match(anchors, /href="mailto:a@b\.c"/);
+});
+
+test('only explicitly labelled HTML code blocks offer Run beside Copy', () => {
+	for (const language of ['html', 'HTML', 'htm']) {
+		const html = render('```' + language + '\n<button>Hello</button>\n```');
+		assert.match(html, /aria-label="Run HTML"/);
+		assert.match(html, /aria-label="Copy code"/);
+	}
+	for (const language of ['javascript', 'jsx', 'text', '']) {
+		assert.doesNotMatch(render('```' + language + '\n<button>Hello</button>\n```'), /aria-label="Run HTML"/);
+	}
+});
+
+ test('local markdown media uses paragraph-safe wrappers and retains its folder link', () => {
+  for (const content of ['![Photo](/tmp/photo.png)', 'Before ![Photo](/tmp/photo.png) after']) {
+    const html = render(content);
+    assert.match(html, /<span class="markdown-media-wrapper">/);
+    assert.match(html, /<span class="markdown-media-folder"><a href="\/tmp"/);
+    for (const paragraph of html.matchAll(/<p(?:\s[^>]*)?>[\s\S]*?<\/p>/g)) {
+      assert.doesNotMatch(paragraph[0], /<div(?:\s|>)/);
+    }
+    assert.match(html, /src="media:\/\/files\/tmp\/photo.png"/);
+  }
 });

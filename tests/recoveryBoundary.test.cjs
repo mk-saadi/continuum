@@ -401,3 +401,53 @@ test('19. large workspace scans within bounds with exact skips', async () => {
   assert.ok(warmMs <= Math.max(coldMs, 1000), `warm (${warmMs}ms) must not exceed cold (${coldMs}ms)`);
   assert.ok(coldMs < 120000, `cold scan completes within operational bounds (${coldMs}ms)`);
 });
+
+test('measured recovery stages preserve pre-capture refusal and successful outcomes after finalization failures', async () => {
+  const originals = { scan: recovery.scanWorkspaceState, commit: recovery.commitScanResult, finalize: recovery.finalizeBoundaryCheckpoint };
+  const { create } = require('../src/main/commandTiming');
+  let clock = 0, scans = 0, ran = false;
+  const timing = create(() => clock);
+  const scan = { manifest: { paths: {} }, coverage: { complete: true, skipped: [] }, truncated: false };
+  try {
+    recovery.scanWorkspaceState = async () => { clock += 5; scans++; return scan; };
+    recovery.commitScanResult = async () => { clock += 3; return { ...scan, checkpointId: 123 }; };
+    recovery.finalizeBoundaryCheckpoint = async () => { clock += 7; throw new Error('fixture finalize failure'); };
+    const result = await boundary.withShellRecovery({ root: '/fixture', timing }, async () => {
+      ran = true; clock += 11; return { success: true, status: 'completed', exitCode: 0, stdout: 'command succeeded', duration_ms: 11 };
+    });
+    assert.equal(ran, true); assert.equal(scans, 2); assert.equal(result.exitCode, 0); assert.equal(result.success, true);
+    assert.equal(result.recoveryComplete, false); assert.match(result.recoveryWarning, /Do not rerun/);
+    const measured = timing.snapshot();
+    assert.equal(measured.recovery_pre_capture_ms, 8); assert.equal(measured.recovery_finalization_ms, 12);
+    assert.equal(measured.total_ms, 31); assert.equal(measured.subprocess_ms, null);
+    // Queue admission is measured independently of the operation stages.
+    const gate = require('../src/main/recoveryMaintenanceGate');
+    let release, entered;
+    const admission = new Promise(resolve => { entered = resolve; });
+    const blocked = new Promise(resolve => { release = resolve; });
+    const holding = gate.exclusive(async () => { entered(); await blocked; });
+    await admission;
+    const queuedTiming = create(() => clock);
+    const waiting = boundary.withShellRecovery({ root: '/fixture', timing: queuedTiming }, async () => ({ success: true }));
+    clock += 19; release(); await holding; await waiting;
+    assert.equal(queuedTiming.snapshot().queue_wait_ms, 19);
+    // Recovery timings do not invent a subprocess duration from the remainder.
+    recovery.scanWorkspaceState = async () => { clock += 2; throw new Error('fixture pre failure'); };
+    ran = false;
+    await assert.rejects(boundary.withShellRecovery({ root: '/fixture', timing }, async () => { ran = true; }), /Recovery capture failed; refusing/);
+    assert.equal(ran, false);
+  } finally {
+    recovery.scanWorkspaceState = originals.scan; recovery.commitScanResult = originals.commit; recovery.finalizeBoundaryCheckpoint = originals.finalize;
+  }
+});
+
+test('containment keeps missing-parent and dangling-symlink recovery semantics', async () => {
+  const root = makeWorkspace({ 'inside/source.txt': 'evidence' });
+  const outside = makeWorkspace({ 'private.txt': 'private' });
+  fs.symlinkSync(outside, path.join(root, 'escape'));
+  fs.symlinkSync(path.join(root, 'missing-target'), path.join(root, 'dangling'));
+  const result = await recovery.captureOperation({ root, paths: ['escape/private.txt', 'dangling/file.txt', 'not-yet-created/file.txt'] });
+  assert.equal(result.manifest.paths['escape/private.txt'], undefined);
+  assert.equal(result.manifest.paths['dangling/file.txt'], undefined);
+  assert.equal(result.manifest.paths['not-yet-created/file.txt'].kind, 'absent');
+});

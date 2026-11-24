@@ -17,6 +17,7 @@ const DEFAULT_LOAD_CONFIG = Object.freeze({
 	reasoningFormat: "auto",
 	kvCacheOffload: "gpu",
 	promptCacheMiB: 0,
+	contextCheckpoints: 0,
 	loadMode: "auto",
 	moeExpertCount: null,
 	mmprojOffload: true,
@@ -45,6 +46,8 @@ function normalizeLoadConfig(input = {}) {
 		throw new Error("Invalid KV cache offload setting.");
 	if (!Number.isSafeInteger(config.promptCacheMiB) || config.promptCacheMiB < 0 || config.promptCacheMiB > 2147483647)
 		throw new Error("Host prompt cache must be a non-negative integer in MiB (0 disables snapshots).");
+	if (!Number.isSafeInteger(config.contextCheckpoints) || config.contextCheckpoints < 0 || config.contextCheckpoints > 32)
+		throw new Error("Context checkpoints must be an integer from 0 to 32 (0 disables checkpoints).");
 	if (config.moeExpertCount === "" || config.moeExpertCount === undefined) config.moeExpertCount = null;
 	if (
 		config.moeExpertCount !== null &&

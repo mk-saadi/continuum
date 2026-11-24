@@ -41,6 +41,7 @@ export function SettingsCard({
 	action,
 	children,
 	className = "",
+	embedded = false,
 	...rest
 }) {
 	const material = useContext(SettingsMaterialContext);
@@ -49,7 +50,7 @@ export function SettingsCard({
 	return (
 		<Element
 			aria-labelledby={title ? headingId : undefined}
-			className={`${material ? "material-panel sk-panel p-3" : settingsCard} ${className}`}
+			className={`${embedded ? "settings-embedded-section" : material ? "material-panel sk-panel p-3" : settingsCard} ${className}`}
 			{...rest}
 		>
 			{hasHeader && (
@@ -173,7 +174,9 @@ export function SettingsCheckRow({
 	return (
 		<label
 			htmlFor={id}
-			className={`group flex cursor-pointer items-start gap-3 ui-radius-control px-2 py-1.5 transition-colors hover:bg-[var(--surface-hover)] ${
+			// Anchor the visually hidden input to its row so focusing it cannot
+			// scroll the outer dialog past its header and contents.
+			className={`relative group flex cursor-pointer items-start gap-3 ui-radius-control px-2 py-1.5 transition-colors hover:bg-[var(--surface-hover)] ${
 				disabled ? "cursor-not-allowed opacity-50" : ""
 			} ${className}`}
 		>

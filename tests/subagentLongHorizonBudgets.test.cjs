@@ -186,7 +186,7 @@ test('8. repeated child compactions charge the ledger and never reset cumulative
   configure(); // Automatic policy
   const tools = require('../src/main/tools/agentTools');
   const execute = tools.executeAgentTool;
-  let effects = 0, ordinary = 0;
+  let effects = 0, ordinary = 0, summaryRequests = 0;
   tools.executeAgentTool = async ({ arguments: args }) => {
     effects++;
     return JSON.stringify({ file_path: JSON.parse(args).relative_path, content: `EARLY_VALUE=17\n${'large evidence\n'.repeat(500)}\nEND` });
@@ -195,7 +195,7 @@ test('8. repeated child compactions charge the ledger and never reset cumulative
   const fetchImpl = async (url, options) => {
     const p = JSON.parse(options.body);
     if (new URL(url).pathname !== '/v1/chat/completions') return new Response('', { status: 404 });
-    if (p.messages[0].content.startsWith(require('../src/main/conversationCompaction').PROMPT)) return response('Prior summary EARLY_VALUE=17.');
+    if (p.messages[0].content.startsWith(require('../src/main/conversationCompaction').PROMPT)) { summaryRequests++; return response('Prior summary EARLY_VALUE=17.'); }
     ordinary++;
     if (ordinary <= 9) return response(null, [call(`live-${ordinary}`, 'read_project_file', { relative_path: `src/${ordinary}.js` })], 'tool_calls');
     return response('Found EARLY_VALUE=17.');
@@ -207,10 +207,10 @@ test('8. repeated child compactions charge the ledger and never reset cumulative
     assert.ok(session.compactionState.version >= 2, 'the run crosses pressure repeatedly');
     const version = session.compactionState.version;
     // Each compaction is a summary + checkpoint request charged to the same ledger.
-    assert.equal(session.budgetState.ledger.turns, ordinary + session.compactionState.events.reduce((sum, e) => sum + e.generations, 0));
+    assert.equal(session.budgetState.ledger.turns, ordinary + summaryRequests);
     assert.equal(session.budgetState.toolCalls, 9, 'compaction never refills the tool counter');
     // Cumulative measured usage equals every request, monotonic, never reset.
-    assert.equal(session.budgetState.usage.prompt_tokens, (ordinary + session.compactionState.events.reduce((sum, e) => sum + e.generations, 0)) * 100);
+    assert.equal(session.budgetState.usage.prompt_tokens, (ordinary + summaryRequests) * 100);
     assert.ok(session.budgetState.ledger.inputMeasured >= version * 100);
   } finally {
     tools.executeAgentTool = execute;

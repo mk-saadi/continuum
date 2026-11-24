@@ -3,7 +3,7 @@ import { LuTimer } from "react-icons/lu";
 import { SelectField } from "./FormControls";
 import { SettingsCard, SettingsMessage } from "./settings/SettingsSection";
 
-export default function EngineIdleSettings() {
+export default function EngineIdleSettings({ embedded = false } = {}) {
 	const [minutes, setMinutes] = useState(null);
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState("");
@@ -35,9 +35,10 @@ export default function EngineIdleSettings() {
 	}
 	return (
 		<SettingsCard
+            embedded={embedded}
 			icon={LuTimer}
 			title="Engine idle timeout"
-			description="How long the loaded model stays in memory while idle. Active replies finish before the countdown starts."
+			description={embedded ? undefined : "Unload after inactivity. Active replies finish first."}
 		>
 			<SelectField
 				label="Keep in memory"

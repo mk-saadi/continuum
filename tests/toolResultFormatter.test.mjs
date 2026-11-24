@@ -64,7 +64,7 @@ test('sanitizer repairs legacy encoded tool results without losing call IDs', ()
   assert.equal(typeof history[2].content, 'string', 'input history is not mutated');
 });
 
-test('large MCP images reach tool-role image parts without inflating text or execution steps', async () => {
+test('large MCP images reach the model and a separate UI preview without inflating text results', async () => {
   const requests = [], steps = [];
   await runMemoryChat({ baseUrl: 'http://local', modelId: 'vision', messages: [system], chatTools: tools,
     executeTool: async () => JSON.stringify({ content: [{ type: 'image', mimeType: 'image/png', data: png }] }),
@@ -79,7 +79,12 @@ test('large MCP images reach tool-role image parts without inflating text or exe
   assert.equal(tool.content[1].image_url.url, `data:image/png;base64,${png}`);
   assertNoImageText(tool.content);
   assert.ok(tool.content[0].text.length < 1000);
-  assert.ok(!JSON.stringify(steps).includes(png));
+  const completed = steps.flat().find(step => step.status === 'complete');
+  assert.deepEqual(completed.toolImages, [`data:image/png;base64,${png}`]);
+  assert.ok(!JSON.stringify(completed.result).includes(png));
+  const { compactStepsForDisplay } = await import('../src/lib/toolDisplay.mjs');
+  const { normalizeExecutionSteps } = (await import('../src/main/executionSteps.js')).default;
+  assert.deepEqual(compactStepsForDisplay(normalizeExecutionSteps([completed]))[0].toolImages, completed.toolImages);
 });
 
 test('backend rejection retries once with hidden user images after the full batch, without rerunning tools', async () => {

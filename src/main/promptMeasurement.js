@@ -293,7 +293,7 @@ function createCloudWorkspaceMeasurer(target, { getMetadata, getProvider } = {})
       budgetContract.configuredContextTokens = capacity; budgetContract.advertisedContextTokens = null;
       budgetContract.capacityMethod = 'user-configured';
     }
-    return { tokens, method, limit: budgetContract.capacityTokens, budget: budgetContract.usableInputTokens, budgetContract };
+    return { tokens, method, limit: budgetContract.capacityTokens, budget: budgetContract.usableInputTokens, budgetContract, modelOutputLimit: metadata?.maxOutputTokens ?? null };
   };
 }
 

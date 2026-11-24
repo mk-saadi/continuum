@@ -81,7 +81,7 @@ test('MCP hard rules win; trusted read-only metadata may bypass only argument he
     ['read_records', {}, 'allow'], ['write_file', {}, 'allow'],
     ['read_records', { body: 'data' }, 'ask'], ['send_message', {}, 'ask'], ['publish', {}, 'ask'],
     ['read_records', { command: 'printf hello' }, 'ask'], ['delete_file', {}, 'ask'],
-    ['push_files', {}, 'allow'], ['unknown_operation', {}, 'ask'],
+    ['push_files', {}, 'ask'], ['unknown_operation', {}, 'ask'],
   ]) {
     const input = { tool, args, native: false, mode: 'workspace_write', workspaceRoot: workspace, serverName: 'github' };
     const result = decideToolApproval(input);
@@ -96,15 +96,15 @@ test('MCP hard rules win; trusted read-only metadata may bypass only argument he
 });
 
 test('dispatch preserves precedence, explicit consent, workspace SQL exemption and challenge scope', () => {
-  const input = { stage: 'mcp_dispatch', mode: 'workspace_write', native: false, workspaceMcp: workspace };
+  const input = { stage: 'mcp_dispatch', mode: 'workspace_write', native: false, workspaceMcp: workspace, workspaceRoot: workspace };
   assert.match(decideToolApproval({ ...input, tool: 'delete_project_file' }).reason, /^File deletion/);
   assert.match(decideToolApproval({ ...input, tool: 'send_message' }).reason, /^Outbound/);
-  // push_files is now allowed in Workspace Write (explicit user authorization for this workspace's Git).
-  assert.equal(decideToolApproval({ ...input, tool: 'push_files' }).decision, 'allow');
+  // MCP Git publication retains its separately protected approval.
+  assert.equal(decideToolApproval({ ...input, tool: 'push_files' }).decision, 'ask');
   assert.equal(decideToolApproval({ ...input, tool: 'write_file', mutationRequiresConfirmation: true }).decision, 'allow');
   for (const tool of ['delete_project_file', 'send_message', 'push_files'])
     assert.equal(decideToolApproval({ ...input, tool, approved: true }).decision, 'allow');
-  const sql = { ...input, tool: 'write_file', workspaceMcp: false, mutationRequiresConfirmation: true };
+  const sql = { ...input, tool: 'write_file', workspaceMcp: false, approved: true, mutationRequiresConfirmation: true };
   assert.equal(decideToolApproval(sql).route, 'mutation_challenge');
   assert.equal(decideToolApproval({ ...sql, approved: true }).route, 'mutation_challenge', 'generic approval must not replace a scoped challenge');
   assert.equal(decideToolApproval({ ...sql, mode: 'ask_approval', permissionGranted: true }).decision, 'allow');

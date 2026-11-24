@@ -92,7 +92,7 @@ test('keeps each chunk as its own entry (a chunk is not a line)', () => {
   scheduler.run();
 
   assert.deepEqual(
-    store.getSnapshot(),
+    store.getSnapshot().map(({ timestamp, ...entry }) => entry),
     [
       { stream: 'stdout', data: 'line one\nline two\n' },
       { stream: 'stdout', data: 'no newline yet' },
@@ -211,7 +211,7 @@ test('error messages append as stderr entries', () => {
   fail('port in use');
   scheduler.run();
 
-  assert.deepEqual(store.getSnapshot(), [{ stream: 'stderr', data: '[error] port in use\n' }]);
+  assert.deepEqual(store.getSnapshot().map(({ timestamp, ...entry }) => entry), [{ stream: 'stderr', data: '[error] port in use\n' }]);
 });
 
 test('dispose detaches the source and ignores further output', () => {
@@ -266,4 +266,36 @@ test('uses the default bounded cadence', () => {
       resolve();
     }, 120);
   });
+});
+
+ test('timestamps are captured when output arrives, before the batched flush', () => {
+ const scheduler = fakeScheduler();
+ const store = createTerminalLogStore({ schedule: scheduler.schedule, cancel: scheduler.cancel });
+ const before = Date.now();
+ store.append({ stream: 'stderr', data: 'info' });
+ const after = Date.now();
+ scheduler.run();
+ assert.ok(store.getSnapshot()[0].timestamp >= before && store.getSnapshot()[0].timestamp <= after);
+ });
+
+test('consumer-driven store attaches only while visible and releases pending work on unmount', () => {
+  const scheduler = fakeScheduler();
+  const { source, attached, emit } = fakeSource();
+  const store = createTerminalLogStore({ source, consumerDriven: true, schedule: scheduler.schedule, cancel: scheduler.cancel });
+  assert.equal(attached(), 0);
+  const off = store.subscribe(() => {});
+  assert.equal(attached(), 2);
+  emit('pending');
+  assert.equal(scheduler.pending(), 1);
+  off();
+  assert.equal(attached(), 0);
+  assert.equal(scheduler.pending(), 0);
+  assert.deepEqual(store.getSnapshot(), []);
+  emit('hidden'); scheduler.run();
+  assert.deepEqual(store.getSnapshot(), []);
+  const offAgain = store.subscribe(() => {});
+  store.append({ entries: [{ data: 'history', timestamp: 1 }] });
+  emit('live'); scheduler.run();
+  assert.deepEqual(store.getSnapshot().map(e => e.data), ['history', 'live']);
+  offAgain();
 });

@@ -7,6 +7,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const { validationDiagnostic, validationSummary, invalidShape } = require("../lib/toolValidation.cjs");
+const { isIntentionalCommandStop } = require("../lib/backgroundCommandLifecycle.cjs");
 
 const ENGINE_BINARY = "llama-server";
 // Explicit escape hatch for installs the app's inherited PATH cannot see
@@ -99,7 +100,10 @@ const TOOL_OUTPUT_LIMIT = 20000;
 const TOOL_OUTPUT_NOTICE =
 	"\n\n[SYSTEM NOTICE: Tool output exceeded context threshold (20,000 chars) and was safely truncated by Continuum Engine to prevent context overflow.]";
 
-function truncateToolOutput(toolResult) {
+function truncateToolOutput(toolResult, { nativeTool } = {}) {
+    const filePages = require('../lib/fileReadPage.cjs');
+    const outputLimit = nativeTool === 'read_project_file' && filePages.parseFilePage(toolResult)
+        ? filePages.MAX_WIRE_CHARS : TOOL_OUTPUT_LIMIT;
 	const isMediaParts =
 		Array.isArray(toolResult) &&
 		toolResult.every(
@@ -116,7 +120,7 @@ function truncateToolOutput(toolResult) {
 					)
 				: (value ?? ""),
 		).length;
-	if (measure(toolResult) <= TOOL_OUTPUT_LIMIT) return toolResult;
+	if (measure(toolResult) <= outputLimit) return toolResult;
 	const images = isMediaParts ? toolResult.filter((part) => part.type === "image_url") : [];
 	const source = isMediaParts
 		? toolResult
@@ -136,7 +140,7 @@ function truncateToolOutput(toolResult) {
 	let high = source.length;
 	while (low < high) {
 		const middle = Math.ceil((low + high) / 2);
-		if (measure(wrap(middle)) <= TOOL_OUTPUT_LIMIT) low = middle;
+		if (measure(wrap(middle)) <= outputLimit) low = middle;
 		else high = middle - 1;
 	}
 	return wrap(low);
@@ -173,6 +177,7 @@ function buildLlamaServerArgs(model, input, port) {
 	args.push("--cache-type-k", config.cacheTypeK, "--cache-type-v", config.cacheTypeV);
 	// Bound host snapshots explicitly, independently of active KV placement.
 	args.push("--cache-ram", String(config.promptCacheMiB));
+	args.push("--ctx-checkpoints", String(config.contextCheckpoints));
 	// KV offload defaults to GPU, so the disabling flag is only emitted for CPU placement.
 	if (config.kvCacheOffload === "cpu") args.push("--no-kv-offload");
 	if (config.mlock) args.push("--mlock");
@@ -220,21 +225,36 @@ function isExecutableFile(filePath, fsImpl = fs) {
 	}
 }
 
-// The managed loader runs the binary directly (`shell: false`), so the OS has
-// to find it on the app's PATH. Shell aliases and PATH changes made only in a
-// login profile never reach that lookup, and a dangling symlink (for example
-// /usr/local/bin/llama-server pointing at a build that was moved) makes spawn
-// fail before llama-server can print a single line. An explicit, verified path
-// is the one way to be certain which build loads.
+// Prefer the current unified CLI, including the official per-user install that
+// desktop launchers may omit from PATH. An explicit override always wins.
 function resolveEngineCommand(env = process.env, { fsImpl = fs } = {}) {
 	const override = typeof env?.[ENGINE_BINARY_ENV] === "string" ? env[ENGINE_BINARY_ENV].trim() : "";
-	if (!override) return ENGINE_BINARY;
-	if (!isExecutableFile(override, fsImpl))
-		throw new Error(
-			`${ENGINE_BINARY_ENV} is set to "${override}", but that is not an executable file. ` +
-				`Point it at a llama.cpp ${ENGINE_BINARY} binary, or unset it to use the one on PATH.`,
-		);
-	return override;
+	if (override) {
+		if (!isExecutableFile(override, fsImpl))
+			throw new Error(
+				`${ENGINE_BINARY_ENV} is set to "${override}", but that is not an executable file. ` +
+					`Point it at a llama.cpp llama or llama-server binary, or unset it to use automatic discovery.`,
+			);
+		return override;
+	}
+	const home = env.HOME || env.USERPROFILE;
+	const directories = [...new Set([
+		...String(env.PATH ?? env.Path ?? "").split(path.delimiter).filter(directory => directory && path.isAbsolute(directory)),
+		...(home ? [path.join(home, ".local", "bin")] : []),
+		...(process.platform === "win32" ? [] : ["/usr/local/bin", "/usr/bin", "/opt/homebrew/bin"]),
+	])];
+	const suffix = process.platform === "win32" ? ".exe" : "";
+	for (const name of ["llama", ENGINE_BINARY]) {
+		for (const directory of directories) {
+			const candidate = path.join(directory, name + suffix);
+			if (isExecutableFile(candidate, fsImpl)) return candidate;
+		}
+	}
+	return ENGINE_BINARY;
+}
+
+function engineCommandArgs(command, args) {
+	return /^llama(?:\.exe)?$/i.test(path.basename(command)) ? ["serve", ...args] : args;
 }
 
 // Spawn failures carry only an errno ("spawn llama-server ENOENT"), which says
@@ -260,7 +280,7 @@ function describeEngineSpawnError(error, command = ENGINE_BINARY, env = process.
 	if (tried.length) lines.push(`Tried: ${tried.join(", ")}`);
 	lines.push(
 		`Continuum starts ${ENGINE_BINARY} directly, without a shell, so shell aliases and PATH changes made only in a terminal profile do not apply. ` +
-			`Install a llama.cpp build and put ${ENGINE_BINARY} on PATH, or set ${ENGINE_BINARY_ENV} to the binary's absolute path.`,
+			`Install a llama.cpp build and put llama or ${ENGINE_BINARY} on PATH, or set ${ENGINE_BINARY_ENV} to the binary's absolute path.`,
 	);
 	return lines.join("\n");
 }
@@ -272,6 +292,7 @@ module.exports = {
 	askUserTool,
 	askUserDuringRun,
 	resolveEngineCommand,
+	engineCommandArgs,
 	describeEngineSpawnError,
 	ENGINE_BINARY,
 	ENGINE_BINARY_ENV,
@@ -567,6 +588,7 @@ function failedToolReason(output, toolName = "") {
 	if (!output || typeof output !== "object") return null;
 	if (Array.isArray(output))
 		return output.map((item) => failedToolReason(item, toolName)).find(Boolean) ?? null;
+	if (isIntentionalCommandStop(output)) return null;
 	if (toolName === 'run_tests' && output.executionStatus === 'completed') {
         if (output.verificationState === 'inconclusive') return null;
         if (output.verificationState === 'failed') return 'Test verification failed; command execution completed.';
@@ -574,6 +596,13 @@ function failedToolReason(output, toolName = "") {
 	if (typeof output.exitCode === "number" && output.exitCode !== 0) {
 		return `Command exited with status ${output.exitCode}.`;
 	}
+    if (output.stage && output.success === false && output.code) {
+        const detail = require('./commandDiagnostics').text(output.error || output.message || '', 300);
+        if (output.executionStatus === 'permission_denied') return `${output.code}: Command authority denied or revoked. ${detail}`;
+        if (output.executionStatus === 'cancelled') return `${output.code}: Command cancelled.`;
+        if (output.executionStatus === 'timeout') return `${output.code}: Command time budget exceeded.`;
+        return `${output.code}: Command failed during ${output.stage}. ${detail}`;
+    }
 	if (output.isError === true || output.success === false) {
 		const detail = String(output.error ?? output.message ?? "");
 		if (/\b(?:ENOENT|no such file or directory|file not found|path does not exist)\b/i.test(detail))

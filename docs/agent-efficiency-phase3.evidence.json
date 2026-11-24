@@ -1,0 +1,553 @@
+{
+  "method": "Actual disposable workspace measurements, monotonic durations. Before replaces only recoveryStore with its pre-optimization source. One cold and three warm operations per side. No inference.",
+  "conditions": "Linux shared host; full_access approved harmless printf; 1500 unique files / 3194280 bytes. Full recovery retained. Sandbox startup not measured; no OS cache flushing or machine isolation. Earlier trials overlap validation workloads.",
+  "optimization": "Existing ancestor realpath check made the preceding unused lstat redundant. Fallback retains distinction between absent parents and dangling links. No scan, snapshot, freshness or mutation-order bypass.",
+  "limitations": [
+    "Wall times varied across trials; no stable end-to-end latency improvement established.",
+    "602 fewer lstat calls per warm lifecycle is deterministic for this fixture.",
+    "These measurements do not attribute the historical 62-second lifecycle or prove model-speed improvement."
+  ],
+  "last_trial_summary": {
+    "before": {
+      "cold_lifecycle_ms": 3585.701,
+      "warm_median_lifecycle_ms": 577.764,
+      "warm_lstat_calls": 4204,
+      "warm_median_pre_capture_ms": 284.72,
+      "warm_median_finalization_ms": 287.477,
+      "warm_process_ms": [
+        5,
+        3,
+        2
+      ]
+    },
+    "after": {
+      "cold_lifecycle_ms": 2654.22,
+      "warm_median_lifecycle_ms": 567.172,
+      "warm_lstat_calls": 3602,
+      "warm_median_pre_capture_ms": 290.14,
+      "warm_median_finalization_ms": 265.113,
+      "warm_process_ms": [
+        6,
+        3,
+        4
+      ]
+    }
+  },
+  "trials": [
+    {
+      "trial": "counted",
+      "before": {
+        "files": 1500,
+        "bytes": 3194280,
+        "condition": "Linux, temp workspace and SQLite/recovery store, full_access explicit foreground; no network or sandbox startup included",
+        "results": [
+          {
+            "condition": "cold",
+            "lstatCalls": 5704,
+            "timing": {
+              "clock": "monotonic",
+              "lifecycle_started_at": "2026-11-21T22:16:52.059Z",
+              "lifecycle_observed_at": "2026-11-21T22:16:55.371Z",
+              "queue_wait_ms": 0.054,
+              "preparation_ms": 6.625,
+              "recovery_pre_capture_ms": 2958.196,
+              "execution_envelope_ms": 11.498,
+              "subprocess_ms": 11,
+              "result_assembly_ms": 5.712,
+              "recovery_finalization_ms": 327.553,
+              "total_ms": 3312.192,
+              "subprocess_semantics": "Process runner duration, including spawn, output drain and cancellation cleanup; null when unavailable. Execution envelope includes runner/setup and may overlap it."
+            },
+            "process_ms": 11
+          },
+          {
+            "condition": "warm",
+            "lstatCalls": 4204,
+            "timing": {
+              "clock": "monotonic",
+              "lifecycle_started_at": "2026-11-21T22:16:55.422Z",
+              "lifecycle_observed_at": "2026-11-21T22:16:56.003Z",
+              "queue_wait_ms": 0.005,
+              "preparation_ms": 0.538,
+              "recovery_pre_capture_ms": 302.283,
+              "execution_envelope_ms": 6.967,
+              "subprocess_ms": 7,
+              "result_assembly_ms": 3.419,
+              "recovery_finalization_ms": 267.661,
+              "total_ms": 581.102,
+              "subprocess_semantics": "Process runner duration, including spawn, output drain and cancellation cleanup; null when unavailable. Execution envelope includes runner/setup and may overlap it."
+            },
+            "process_ms": 7
+          },
+          {
+            "condition": "warm",
+            "lstatCalls": 4204,
+            "timing": {
+              "clock": "monotonic",
+              "lifecycle_started_at": "2026-11-21T22:16:56.063Z",
+              "lifecycle_observed_at": "2026-11-21T22:16:56.674Z",
+              "queue_wait_ms": 0.004,
+              "preparation_ms": 0.643,
+              "recovery_pre_capture_ms": 309.582,
+              "execution_envelope_ms": 3.596,
+              "subprocess_ms": 4,
+              "result_assembly_ms": 2.315,
+              "recovery_finalization_ms": 295.413,
+              "total_ms": 611.67,
+              "subprocess_semantics": "Process runner duration, including spawn, output drain and cancellation cleanup; null when unavailable. Execution envelope includes runner/setup and may overlap it."
+            },
+            "process_ms": 4
+          },
+          {
+            "condition": "warm",
+            "lstatCalls": 4204,
+            "timing": {
+              "clock": "monotonic",
+              "lifecycle_started_at": "2026-11-21T22:16:56.808Z",
+              "lifecycle_observed_at": "2026-11-21T22:16:57.418Z",
+              "queue_wait_ms": 0.003,
+              "preparation_ms": 0.994,
+              "recovery_pre_capture_ms": 344.676,
+              "execution_envelope_ms": 2.204,
+              "subprocess_ms": 2,
+              "result_assembly_ms": 2.07,
+              "recovery_finalization_ms": 260.456,
+              "total_ms": 610.491,
+              "subprocess_semantics": "Process runner duration, including spawn, output drain and cancellation cleanup; null when unavailable. Execution envelope includes runner/setup and may overlap it."
+            },
+            "process_ms": 2
+          }
+        ]
+      },
+      "after": {
+        "files": 1500,
+        "bytes": 3194280,
+        "condition": "Linux, temp workspace and SQLite/recovery store, full_access explicit foreground; no network or sandbox startup included",
+        "results": [
+          {
+            "condition": "cold",
+            "lstatCalls": 5102,
+            "timing": {
+              "clock": "monotonic",
+              "lifecycle_started_at": "2026-11-21T22:17:19.283Z",
+              "lifecycle_observed_at": "2026-11-21T22:17:22.522Z",
+              "queue_wait_ms": 0.048,
+              "preparation_ms": 7.147,
+              "recovery_pre_capture_ms": 2904.946,
+              "execution_envelope_ms": 17.974,
+              "subprocess_ms": 18,
+              "result_assembly_ms": 6.77,
+              "recovery_finalization_ms": 299.816,
+              "total_ms": 3239.164,
+              "subprocess_semantics": "Process runner duration, including spawn, output drain and cancellation cleanup; null when unavailable. Execution envelope includes runner/setup and may overlap it."
+            },
+            "process_ms": 18
+          },
+          {
+            "condition": "warm",
+            "lstatCalls": 3602,
+            "timing": {
+              "clock": "monotonic",
+              "lifecycle_started_at": "2026-11-21T22:17:22.660Z",
+              "lifecycle_observed_at": "2026-11-21T22:17:23.139Z",
+              "queue_wait_ms": 0.01,
+              "preparation_ms": 2.107,
+              "recovery_pre_capture_ms": 253.887,
+              "execution_envelope_ms": 2.352,
+              "subprocess_ms": 2,
+              "result_assembly_ms": 1.771,
+              "recovery_finalization_ms": 218.488,
+              "total_ms": 478.798,
+              "subprocess_semantics": "Process runner duration, including spawn, output drain and cancellation cleanup; null when unavailable. Execution envelope includes runner/setup and may overlap it."
+            },
+            "process_ms": 2
+          },
+          {
+            "condition": "warm",
+            "lstatCalls": 3602,
+            "timing": {
+              "clock": "monotonic",
+              "lifecycle_started_at": "2026-11-21T22:17:23.189Z",
+              "lifecycle_observed_at": "2026-11-21T22:17:23.647Z",
+              "queue_wait_ms": 0.003,
+              "preparation_ms": 0.565,
+              "recovery_pre_capture_ms": 224.547,
+              "execution_envelope_ms": 2.555,
+              "subprocess_ms": 3,
+              "result_assembly_ms": 2.336,
+              "recovery_finalization_ms": 228.383,
+              "total_ms": 458.468,
+              "subprocess_semantics": "Process runner duration, including spawn, output drain and cancellation cleanup; null when unavailable. Execution envelope includes runner/setup and may overlap it."
+            },
+            "process_ms": 3
+          },
+          {
+            "condition": "warm",
+            "lstatCalls": 3602,
+            "timing": {
+              "clock": "monotonic",
+              "lifecycle_started_at": "2026-11-21T22:17:23.705Z",
+              "lifecycle_observed_at": "2026-11-21T22:17:24.124Z",
+              "queue_wait_ms": 0.009,
+              "preparation_ms": 1.964,
+              "recovery_pre_capture_ms": 209.487,
+              "execution_envelope_ms": 2.109,
+              "subprocess_ms": 2,
+              "result_assembly_ms": 1.66,
+              "recovery_finalization_ms": 203.42,
+              "total_ms": 418.75,
+              "subprocess_semantics": "Process runner duration, including spawn, output drain and cancellation cleanup; null when unavailable. Execution envelope includes runner/setup and may overlap it."
+            },
+            "process_ms": 2
+          }
+        ]
+      }
+    },
+    {
+      "trial": "controlled",
+      "before": {
+        "files": 1500,
+        "bytes": 3194280,
+        "condition": "Linux, temp workspace and SQLite/recovery store, full_access explicit foreground; no network or sandbox startup included",
+        "results": [
+          {
+            "condition": "cold",
+            "lstatCalls": 5704,
+            "timing": {
+              "clock": "monotonic",
+              "lifecycle_started_at": "2026-11-21T22:18:36.416Z",
+              "lifecycle_observed_at": "2026-11-21T22:18:40.455Z",
+              "queue_wait_ms": 0.031,
+              "preparation_ms": 10.281,
+              "recovery_pre_capture_ms": 3759.478,
+              "execution_envelope_ms": 8.67,
+              "subprocess_ms": 9,
+              "result_assembly_ms": 3.715,
+              "recovery_finalization_ms": 254.328,
+              "total_ms": 4038.764,
+              "subprocess_semantics": "Process runner duration, including spawn, output drain and cancellation cleanup; null when unavailable. Execution envelope includes runner/setup and may overlap it."
+            },
+            "process_ms": 9
+          },
+          {
+            "condition": "warm",
+            "lstatCalls": 4204,
+            "timing": {
+              "clock": "monotonic",
+              "lifecycle_started_at": "2026-11-21T22:18:40.456Z",
+              "lifecycle_observed_at": "2026-11-21T22:18:40.881Z",
+              "queue_wait_ms": 0.011,
+              "preparation_ms": 3.653,
+              "recovery_pre_capture_ms": 209.059,
+              "execution_envelope_ms": 2.383,
+              "subprocess_ms": 2,
+              "result_assembly_ms": 1.642,
+              "recovery_finalization_ms": 207.741,
+              "total_ms": 424.626,
+              "subprocess_semantics": "Process runner duration, including spawn, output drain and cancellation cleanup; null when unavailable. Execution envelope includes runner/setup and may overlap it."
+            },
+            "process_ms": 2
+          },
+          {
+            "condition": "warm",
+            "lstatCalls": 4204,
+            "timing": {
+              "clock": "monotonic",
+              "lifecycle_started_at": "2026-11-21T22:18:40.938Z",
+              "lifecycle_observed_at": "2026-11-21T22:18:41.357Z",
+              "queue_wait_ms": 0.004,
+              "preparation_ms": 0.502,
+              "recovery_pre_capture_ms": 210.971,
+              "execution_envelope_ms": 3.67,
+              "subprocess_ms": 4,
+              "result_assembly_ms": 2.13,
+              "recovery_finalization_ms": 201.574,
+              "total_ms": 418.915,
+              "subprocess_semantics": "Process runner duration, including spawn, output drain and cancellation cleanup; null when unavailable. Execution envelope includes runner/setup and may overlap it."
+            },
+            "process_ms": 4
+          },
+          {
+            "condition": "warm",
+            "lstatCalls": 4204,
+            "timing": {
+              "clock": "monotonic",
+              "lifecycle_started_at": "2026-11-21T22:18:41.413Z",
+              "lifecycle_observed_at": "2026-11-21T22:18:41.864Z",
+              "queue_wait_ms": 0.003,
+              "preparation_ms": 0.441,
+              "recovery_pre_capture_ms": 225.927,
+              "execution_envelope_ms": 2.377,
+              "subprocess_ms": 2,
+              "result_assembly_ms": 1.783,
+              "recovery_finalization_ms": 220.697,
+              "total_ms": 451.297,
+              "subprocess_semantics": "Process runner duration, including spawn, output drain and cancellation cleanup; null when unavailable. Execution envelope includes runner/setup and may overlap it."
+            },
+            "process_ms": 2
+          }
+        ]
+      },
+      "after": {
+        "files": 1500,
+        "bytes": 3194280,
+        "condition": "Linux, temp workspace and SQLite/recovery store, full_access explicit foreground; no network or sandbox startup included",
+        "results": [
+          {
+            "condition": "cold",
+            "lstatCalls": 5102,
+            "timing": {
+              "clock": "monotonic",
+              "lifecycle_started_at": "2026-11-21T22:18:42.140Z",
+              "lifecycle_observed_at": "2026-11-21T22:18:44.215Z",
+              "queue_wait_ms": 0.021,
+              "preparation_ms": 4.213,
+              "recovery_pre_capture_ms": 1740.241,
+              "execution_envelope_ms": 11.186,
+              "subprocess_ms": 11,
+              "result_assembly_ms": 4.764,
+              "recovery_finalization_ms": 313.385,
+              "total_ms": 2075.289,
+              "subprocess_semantics": "Process runner duration, including spawn, output drain and cancellation cleanup; null when unavailable. Execution envelope includes runner/setup and may overlap it."
+            },
+            "process_ms": 11
+          },
+          {
+            "condition": "warm",
+            "lstatCalls": 3602,
+            "timing": {
+              "clock": "monotonic",
+              "lifecycle_started_at": "2026-11-21T22:18:44.284Z",
+              "lifecycle_observed_at": "2026-11-21T22:18:44.846Z",
+              "queue_wait_ms": 0.004,
+              "preparation_ms": 0.623,
+              "recovery_pre_capture_ms": 293.486,
+              "execution_envelope_ms": 2.291,
+              "subprocess_ms": 2,
+              "result_assembly_ms": 1.575,
+              "recovery_finalization_ms": 264.107,
+              "total_ms": 562.177,
+              "subprocess_semantics": "Process runner duration, including spawn, output drain and cancellation cleanup; null when unavailable. Execution envelope includes runner/setup and may overlap it."
+            },
+            "process_ms": 2
+          },
+          {
+            "condition": "warm",
+            "lstatCalls": 3602,
+            "timing": {
+              "clock": "monotonic",
+              "lifecycle_started_at": "2026-11-21T22:18:44.977Z",
+              "lifecycle_observed_at": "2026-11-21T22:18:45.579Z",
+              "queue_wait_ms": 0.005,
+              "preparation_ms": 0.745,
+              "recovery_pre_capture_ms": 318.948,
+              "execution_envelope_ms": 4.653,
+              "subprocess_ms": 5,
+              "result_assembly_ms": 3.218,
+              "recovery_finalization_ms": 274.299,
+              "total_ms": 601.95,
+              "subprocess_semantics": "Process runner duration, including spawn, output drain and cancellation cleanup; null when unavailable. Execution envelope includes runner/setup and may overlap it."
+            },
+            "process_ms": 5
+          },
+          {
+            "condition": "warm",
+            "lstatCalls": 3602,
+            "timing": {
+              "clock": "monotonic",
+              "lifecycle_started_at": "2026-11-21T22:18:45.699Z",
+              "lifecycle_observed_at": "2026-11-21T22:18:46.279Z",
+              "queue_wait_ms": 0.011,
+              "preparation_ms": 1.339,
+              "recovery_pre_capture_ms": 306.929,
+              "execution_envelope_ms": 4.664,
+              "subprocess_ms": 5,
+              "result_assembly_ms": 9.315,
+              "recovery_finalization_ms": 257.77,
+              "total_ms": 580.152,
+              "subprocess_semantics": "Process runner duration, including spawn, output drain and cancellation cleanup; null when unavailable. Execution envelope includes runner/setup and may overlap it."
+            },
+            "process_ms": 5
+          }
+        ]
+      }
+    },
+    {
+      "trial": "serial",
+      "before": {
+        "files": 1500,
+        "bytes": 3194280,
+        "condition": "Linux, temp workspace and SQLite/recovery store, full_access explicit foreground; no network or sandbox startup included",
+        "results": [
+          {
+            "condition": "cold",
+            "lstatCalls": 5704,
+            "timing": {
+              "clock": "monotonic",
+              "scope": "Native dispatcher entry through operation finalization; upstream approval/model queue not measured. queue_wait_ms covers recovery maintenance admission only.",
+              "lifecycle_started_at": "2026-11-21T22:23:54.745Z",
+              "lifecycle_observed_at": "2026-11-21T22:23:58.331Z",
+              "queue_wait_ms": 0.228,
+              "preparation_ms": 12.569,
+              "recovery_pre_capture_ms": 3071.859,
+              "execution_envelope_ms": 16.907,
+              "subprocess_ms": 17,
+              "result_assembly_ms": 4.915,
+              "recovery_finalization_ms": 476.609,
+              "total_ms": 3585.701,
+              "subprocess_semantics": "Process runner duration, including spawn, output drain and cancellation cleanup; null when unavailable. Execution envelope includes runner/setup and may overlap it."
+            },
+            "process_ms": 17
+          },
+          {
+            "condition": "warm",
+            "lstatCalls": 4204,
+            "timing": {
+              "clock": "monotonic",
+              "scope": "Native dispatcher entry through operation finalization; upstream approval/model queue not measured. queue_wait_ms covers recovery maintenance admission only.",
+              "lifecycle_started_at": "2026-11-21T22:23:58.434Z",
+              "lifecycle_observed_at": "2026-11-21T22:23:59.091Z",
+              "queue_wait_ms": 0.005,
+              "preparation_ms": 0.626,
+              "recovery_pre_capture_ms": 331.679,
+              "execution_envelope_ms": 5.262,
+              "subprocess_ms": 5,
+              "result_assembly_ms": 1.619,
+              "recovery_finalization_ms": 318.403,
+              "total_ms": 657.764,
+              "subprocess_semantics": "Process runner duration, including spawn, output drain and cancellation cleanup; null when unavailable. Execution envelope includes runner/setup and may overlap it."
+            },
+            "process_ms": 5
+          },
+          {
+            "condition": "warm",
+            "lstatCalls": 4204,
+            "timing": {
+              "clock": "monotonic",
+              "scope": "Native dispatcher entry through operation finalization; upstream approval/model queue not measured. queue_wait_ms covers recovery maintenance admission only.",
+              "lifecycle_started_at": "2026-11-21T22:23:59.197Z",
+              "lifecycle_observed_at": "2026-11-21T22:23:59.775Z",
+              "queue_wait_ms": 0.006,
+              "preparation_ms": 0.631,
+              "recovery_pre_capture_ms": 284.72,
+              "execution_envelope_ms": 2.801,
+              "subprocess_ms": 3,
+              "result_assembly_ms": 2.018,
+              "recovery_finalization_ms": 287.477,
+              "total_ms": 577.764,
+              "subprocess_semantics": "Process runner duration, including spawn, output drain and cancellation cleanup; null when unavailable. Execution envelope includes runner/setup and may overlap it."
+            },
+            "process_ms": 3
+          },
+          {
+            "condition": "warm",
+            "lstatCalls": 4204,
+            "timing": {
+              "clock": "monotonic",
+              "scope": "Native dispatcher entry through operation finalization; upstream approval/model queue not measured. queue_wait_ms covers recovery maintenance admission only.",
+              "lifecycle_started_at": "2026-11-21T22:23:59.900Z",
+              "lifecycle_observed_at": "2026-11-21T22:24:00.437Z",
+              "queue_wait_ms": 0.005,
+              "preparation_ms": 0.757,
+              "recovery_pre_capture_ms": 276.713,
+              "execution_envelope_ms": 2.116,
+              "subprocess_ms": 2,
+              "result_assembly_ms": 1.706,
+              "recovery_finalization_ms": 255.541,
+              "total_ms": 536.934,
+              "subprocess_semantics": "Process runner duration, including spawn, output drain and cancellation cleanup; null when unavailable. Execution envelope includes runner/setup and may overlap it."
+            },
+            "process_ms": 2
+          }
+        ]
+      },
+      "after": {
+        "files": 1500,
+        "bytes": 3194280,
+        "condition": "Linux, temp workspace and SQLite/recovery store, full_access explicit foreground; no network or sandbox startup included",
+        "results": [
+          {
+            "condition": "cold",
+            "lstatCalls": 5102,
+            "timing": {
+              "clock": "monotonic",
+              "scope": "Native dispatcher entry through operation finalization; upstream approval/model queue not measured. queue_wait_ms covers recovery maintenance admission only.",
+              "lifecycle_started_at": "2026-11-21T22:24:01.173Z",
+              "lifecycle_observed_at": "2026-11-21T22:24:03.827Z",
+              "queue_wait_ms": 0.024,
+              "preparation_ms": 6.629,
+              "recovery_pre_capture_ms": 2329.895,
+              "execution_envelope_ms": 11.863,
+              "subprocess_ms": 12,
+              "result_assembly_ms": 7.087,
+              "recovery_finalization_ms": 296.882,
+              "total_ms": 2654.22,
+              "subprocess_semantics": "Process runner duration, including spawn, output drain and cancellation cleanup; null when unavailable. Execution envelope includes runner/setup and may overlap it."
+            },
+            "process_ms": 12
+          },
+          {
+            "condition": "warm",
+            "lstatCalls": 3602,
+            "timing": {
+              "clock": "monotonic",
+              "scope": "Native dispatcher entry through operation finalization; upstream approval/model queue not measured. queue_wait_ms covers recovery maintenance admission only.",
+              "lifecycle_started_at": "2026-11-21T22:24:03.884Z",
+              "lifecycle_observed_at": "2026-11-21T22:24:04.586Z",
+              "queue_wait_ms": 0.005,
+              "preparation_ms": 0.898,
+              "recovery_pre_capture_ms": 321.694,
+              "execution_envelope_ms": 5.807,
+              "subprocess_ms": 6,
+              "result_assembly_ms": 1.776,
+              "recovery_finalization_ms": 372.639,
+              "total_ms": 702.917,
+              "subprocess_semantics": "Process runner duration, including spawn, output drain and cancellation cleanup; null when unavailable. Execution envelope includes runner/setup and may overlap it."
+            },
+            "process_ms": 6
+          },
+          {
+            "condition": "warm",
+            "lstatCalls": 3602,
+            "timing": {
+              "clock": "monotonic",
+              "scope": "Native dispatcher entry through operation finalization; upstream approval/model queue not measured. queue_wait_ms covers recovery maintenance admission only.",
+              "lifecycle_started_at": "2026-11-21T22:24:04.733Z",
+              "lifecycle_observed_at": "2026-11-21T22:24:05.248Z",
+              "queue_wait_ms": 0.008,
+              "preparation_ms": 1.184,
+              "recovery_pre_capture_ms": 268.836,
+              "execution_envelope_ms": 2.563,
+              "subprocess_ms": 3,
+              "result_assembly_ms": 3.876,
+              "recovery_finalization_ms": 238.747,
+              "total_ms": 515.372,
+              "subprocess_semantics": "Process runner duration, including spawn, output drain and cancellation cleanup; null when unavailable. Execution envelope includes runner/setup and may overlap it."
+            },
+            "process_ms": 3
+          },
+          {
+            "condition": "warm",
+            "lstatCalls": 3602,
+            "timing": {
+              "clock": "monotonic",
+              "scope": "Native dispatcher entry through operation finalization; upstream approval/model queue not measured. queue_wait_ms covers recovery maintenance admission only.",
+              "lifecycle_started_at": "2026-11-21T22:24:05.313Z",
+              "lifecycle_observed_at": "2026-11-21T22:24:05.880Z",
+              "queue_wait_ms": 0.003,
+              "preparation_ms": 0.453,
+              "recovery_pre_capture_ms": 290.14,
+              "execution_envelope_ms": 3.718,
+              "subprocess_ms": 4,
+              "result_assembly_ms": 7.658,
+              "recovery_finalization_ms": 265.113,
+              "total_ms": 567.172,
+              "subprocess_semantics": "Process runner duration, including spawn, output drain and cancellation cleanup; null when unavailable. Execution envelope includes runner/setup and may overlap it."
+            },
+            "process_ms": 4
+          }
+        ]
+      }
+    }
+  ]
+}

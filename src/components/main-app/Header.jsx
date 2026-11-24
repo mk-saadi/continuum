@@ -5,6 +5,7 @@ import { LuFolder, LuHouse } from "react-icons/lu";
 
 import { compactTokenCount } from "../../lib/contextDisplay.mjs";
 import { useLeftSidebar, useModalActions, useRightSidebar } from "../../context/UIStateContext.jsx";
+import ModelLoadProgress from "../ModelLoadProgress.jsx";
 import Tooltip from "../Tooltip";
 
 export default function Header({
@@ -23,6 +24,7 @@ export default function Header({
 	palace,
 	onOpenSettings: onOpenSettingsProp,
 	workspace = null,
+	pageTitle = "Chat",
 	sidebarsDisabled = false,
 }) {
 	// Chrome state comes from context in the real app; the explicit props remain
@@ -55,6 +57,7 @@ export default function Header({
 		"material-orb sk-icon-button material-fill sk-fill size-7 cursor-pointer shrink-0";
 
 	const [ejecting, setEjecting] = useState(false);
+	const loading = !isCloud && ["loading", "warming"].includes(contextStatus);
 	const canEject = !isCloud && engineRunning && !!modelId && typeof onUnloadModel === "function";
 	const ejectModel = async () => {
 		if (!canEject || ejecting) return;
@@ -119,7 +122,7 @@ export default function Header({
 					)}
 				</div>
 			) : (
-				<span className="truncate text-xs font-medium text-[var(--text-primary)]">Chat</span>
+				<span className="truncate text-xs font-medium text-[var(--text-primary)]">{pageTitle}</span>
 			)}
 
 			{/* Absolutely centered relative to the whole header, not the remaining flex space */}
@@ -127,7 +130,7 @@ export default function Header({
 				<button
 					type="button"
 					onClick={onOpenModels}
-					className="material-control sk-button material-fill sk-fill pointer-events-auto group flex min-w-0 max-w-md items-center gap-2 px-4 py-1 text-xs cursor-pointer"
+					className="material-control sk-button material-fill sk-fill pointer-events-auto group relative overflow-hidden flex min-w-0 max-w-md items-center gap-2 px-4 py-1 text-xs cursor-pointer"
 					aria-label="Select or load model"
 					aria-haspopup="dialog"
 				>
@@ -135,13 +138,13 @@ export default function Header({
 						className={`size-2 shrink-0 ui-radius-round ${engineRunning ? "bg-[var(--accent)]" : "bg-[var(--text-muted)]"}`}
 					/>
 					<span className="truncate">{modelName || "Select Model"}</span>
-					{!isCloud && !engineRunning && modelName && (
+					{!isCloud && !engineRunning && !loading && modelName && (
 						<span className="shrink-0 text-[10px] text-[var(--text-muted)]">Not loaded</span>
 					)}
 					{isCloud && (
 						<span className="shrink-0 text-[10px] text-[var(--text-secondary)]">Cloud</span>
 					)}
-					{!isCloud && engineRunning && (
+					{!isCloud && (engineRunning || loading) && (
 						<span
 							role="status"
 							className="shrink-0 text-[10px] text-[var(--text-secondary)]"
@@ -166,6 +169,7 @@ export default function Header({
 							</span>
 						</Tooltip>
 					)}
+					{loading && <ModelLoadProgress label={contextStatus === "warming" ? "Warming up model" : "Loading model"} className="absolute bottom-0 left-0 right-0" />}
 					<span
 						aria-hidden="true"
 					>

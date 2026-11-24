@@ -46,7 +46,7 @@ try {
   assert.deepEqual(buildLlamaServerArgs(model, { seed: 42 }, 12345), [
     '-m', model.modelPath, '--jinja', '-c', '8192', '-ngl', 'auto', '-t', '4', '-b', '2048',
     '-ub', '512', '-np', '1', '-fa', 'auto', '--cache-type-k', 'f16', '--cache-type-v', 'f16',
-    '--cache-ram', '0', '--reasoning-format', 'auto', '-s', '42', '--port', '12345']);
+    '--cache-ram', '0', '--ctx-checkpoints', '0', '--reasoning-format', 'auto', '-s', '42', '--port', '12345']);
   assert.equal(defaults.promptCacheMiB, 0);
   for (const promptCacheMiB of [0, 2048, 8192, 2147483647]) {
     assert.equal(flagValue(buildLlamaServerArgs(model, { promptCacheMiB }, 8080), '--cache-ram'), String(promptCacheMiB));
@@ -59,6 +59,18 @@ try {
   }
   forgetLoadConfig('host-cache');
   assert.equal(getLoadConfig('host-cache').config.promptCacheMiB, 0);
+  assert.equal(defaults.contextCheckpoints, 0);
+  for (const contextCheckpoints of [0, 1, 16, 32]) {
+    assert.equal(flagValue(buildLlamaServerArgs(model, { contextCheckpoints }, 8080), '--ctx-checkpoints'), String(contextCheckpoints));
+    saveLoadConfig('checkpoints', { contextCheckpoints });
+    closeDatabase(); initDatabase();
+    assert.equal(getLoadConfig('checkpoints').config.contextCheckpoints, contextCheckpoints);
+  }
+  for (const contextCheckpoints of [-1, 33, 0.5, '0', '', null, NaN, Infinity]) {
+    assert.throws(() => normalizeLoadConfig({ contextCheckpoints }), /Context checkpoints/);
+  }
+  forgetLoadConfig('checkpoints');
+  assert.equal(getLoadConfig('checkpoints').config.contextCheckpoints, 0);
   // Architecture metadata alone never adds an override.
   assert.equal(buildLlamaServerArgs(model, {}, 8080).includes('--override-kv'), false);
 

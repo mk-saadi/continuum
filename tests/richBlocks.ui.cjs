@@ -109,8 +109,9 @@ app.whenReady().then(async () => {
         { id: 'a1', session_id: 's1', version_id: 'v1', file_path: '/tmp/a1.png', name: 'First', mime_type: 'image/png' },
         { id: 'a2', session_id: 's1', version_id: 'v2', file_path: '/tmp/a2.png', name: 'Second', mime_type: 'image/png' },
       ]);
-      await waitFor(() => document.querySelector('[aria-label="View attachment First"] img'));
-      document.querySelector('[aria-label="View attachment First"]').click();
+      await waitFor(() => document.querySelector('[aria-label="View image First"] img'));
+      if (document.querySelector('[aria-label="Message attachments"]').textContent.trim()) throw new Error('Image thumbnails include extra labels or controls');
+      document.querySelector('[aria-label="View image First"]').click();
       await waitFor(() => document.querySelector('.media-lightbox[open]'));
       out.attachmentLightbox = document.querySelector('.media-lightbox-media')?.getAttribute('src');
       out.attachmentCount = document.querySelector('.media-lightbox-count')?.textContent.trim();

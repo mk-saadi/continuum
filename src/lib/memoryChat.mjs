@@ -1,4 +1,5 @@
 import toolBatchPolicy from './toolBatchPolicy.cjs';
+import { isIntentionalCommandStop } from './backgroundCommandLifecycle.mjs';
 export const { MAX_TOOL_CALLS_PER_RESPONSE } = toolBatchPolicy;
 import { sanitizeMediaContent, hasAudioVideo } from './mediaContent.mjs';
 export const MAX_TOOL_ARGUMENT_CHARS = 500000;
@@ -568,7 +569,8 @@ export async function runMemoryChat({
       const step = executionSteps.find(step => step.toolName === 'execute_command' && step.result?.command_id === event.id);
       if (step && event.result) {
         step.result = formatToolResult(event.result, 'execute_command', { workspaceRoot }).displayResult;
-        step.status = event.result.status === 'completed' ? 'complete' : 'error';
+        step.status = event.result.status === 'completed' || isIntentionalCommandStop(event.result) ? 'complete' : 'error';
+        if (isIntentionalCommandStop(event.result)) delete step.error;
       }
     }
     publishSteps(true);
@@ -1079,8 +1081,10 @@ export async function runMemoryChat({
         formatted = formatToolResult(output, entry.call.function.name, { workspaceRoot,
           nativeTool: entry.step.serverName === 'native' ? entry.call.function.name : undefined });
         entry.step.result = formatted.displayResult;
+        if (formatted.toolImages?.length) entry.step.toolImages = formatted.toolImages;
         const failure = failedToolReason?.(output, entry.call.function.name);
-        entry.step.status = result?.isError || result?.success === false || failure ? 'error' : 'complete';
+        entry.step.status = isIntentionalCommandStop(result) ? 'complete'
+          : result?.isError || result?.success === false || failure ? 'error' : 'complete';
         if (failure) entry.step.error = failure;
         // Successful file writes extend the casual turn budget. The reset only
         // matters where the counters gate execution (casual runs); workspace
@@ -1106,11 +1110,16 @@ export async function runMemoryChat({
       automaticOutputBytes += new TextEncoder().encode(JSON.stringify(output) ?? '').length;
       // A child's answer is the handoff, not a bulk file/log excerpt. Keep
       // it intact; normal full-request budgeting/compaction handles capacity.
+      const nativeTool = entry.step.serverName === 'native' ? entry.call.function.name : undefined;
+      const guardResult = content => guardToolContent(content, { nativeTool });
       let guarded = SUB_AGENT_TOOL_NAMES.has(entry.call.function.name)
-        ? formatted.content : guardToolContent(formatted.content);
+        ? formatted.content : guardResult(formatted.content);
       let evidenceNotice = projectId && JSON.stringify(guarded) !== JSON.stringify(formatted.content) ? `\n[Stored evidence: tool call ${entry.call.id}. Retrieve original via get_recent_chat_history with source_step_id=${JSON.stringify(entry.call.id)}; activate native memory tools if needed. Historical observation may be stale.]` : '';
       if (entry.step.serverName === 'native' && entry.call.function.name === 'read_project_file' && guarded !== formatted.content) {
-        const page = boundNativeFilePage(formatted.content, guardToolContent, evidenceNotice);
+        const page = boundNativeFilePage(formatted.content, guardResult, evidenceNotice, {
+          source: output,
+          project: value => formatToolResult(value, entry.call.function.name, { workspaceRoot, nativeTool }).content,
+        });
         if (page !== null) { guarded = page; evidenceNotice = ''; }
       }
       entry.historyMessage = { role: 'tool', tool_call_id: entry.call.id,

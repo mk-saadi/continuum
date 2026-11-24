@@ -229,15 +229,18 @@ async function assertParentsContained(root, rel, validated = null) {
     if (part === '..') throw new Error('Execution blocked: Path escapes the project root.');
     current = path.join(current, part);
     if (validated?.has(current)) continue;
-    let stat;
-    try {
-      stat = await fs.lstat(current);
-    } catch (error) {
-      if (error.code === 'ENOENT') return;
+    // realpath already verifies existence and resolves every link. The old
+    // lstat result was unused; retain a fallback only to distinguish a missing
+    // parent from an existing dangling symlink (which must still be rejected).
+    let real;
+    try { real = await fs.realpath(current); }
+    catch (error) {
+      if (error.code === 'ENOENT') {
+        try { await fs.lstat(current); }
+        catch (statError) { if (statError.code === 'ENOENT') return; }
+      }
       throw error;
     }
-    void stat;
-    const real = await fs.realpath(current);
     if (!insideRoot(root, real)) throw new Error('Execution blocked: Symlink escapes the project root.');
     validated?.add(current);
   }

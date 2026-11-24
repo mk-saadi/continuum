@@ -6,7 +6,7 @@ const { randomBytes, timingSafeEqual } = require('node:crypto');
 const { pipeline } = require('node:stream');
 const policy = require('./workspaceNetworkPolicy');
 const secret = () => randomBytes(32).toString('base64url');
-const failure = code => Object.assign(new Error(code), { code });
+const failure = (code, message = code) => Object.assign(new Error(message), { code });
 const equal = (a, b) => {
   if (typeof a !== 'string' || typeof b !== 'string') return false;
   const left = Buffer.from(a), right = Buffer.from(b);
@@ -17,7 +17,23 @@ const RESERVED = '/.continuum-preview';
 function createService({ readiness = policy.readiness, resolveAuthority = require('./backgroundCommands').previewAuthority,
   openExternal = url => require('electron').shell.openExternal(url) } = {}) {
   const previews = new Map();
-  let shuttingDown = false;
+  let shuttingDown = false, monitor;
+  // One watchdog per service, regardless of the number of preview gateways.
+  // Keep the existing revocation latency and validate each request separately.
+  function startMonitor() {
+    if (monitor) return;
+    monitor = setInterval(() => {
+      let ready = true;
+      try { available(); } catch { ready = false; }
+      const now = Date.now();
+      for (const p of previews.values()) {
+        try { if (!ready || now >= p.authority.expiresAt) throw failure('PREVIEW_EXPIRED'); p.authority.validate(); }
+        catch { close(p); continue; }
+        for (const [key, expires] of p.credentials) if (expires <= now) p.credentials.delete(key);
+      }
+    }, 50);
+    monitor.unref?.();
+  }
   function available() { if (shuttingDown || !readiness().available) throw failure('WORKSPACE_NETWORK_NOT_READY'); }
   function lookup(context, commandId) {
     available();
@@ -29,9 +45,10 @@ function createService({ readiness = policy.readiness, resolveAuthority = requir
   }
   function close(p) {
     if (p.closed) return;
-    p.closed = true; p.grant = null; p.credentials.clear(); clearInterval(p.monitor);
+    p.closed = true; p.grant = null; p.credentials.clear();
     p.authority.signal?.removeEventListener('abort', p.abort);
     if (previews.get(p.commandId) === p) previews.delete(p.commandId);
+    if (!previews.size) { clearInterval(monitor); monitor = null; }
     for (const socket of p.sockets) socket.destroy();
     for (const stream of p.upstreams) stream.destroy();
     p.server.close();
@@ -104,10 +121,11 @@ function createService({ readiness = policy.readiness, resolveAuthority = requir
     if (req.headers.host !== p.origin.slice(7) || (req.headers.origin && req.headers.origin !== p.origin)) return denied(res);
     if (req.method === 'GET' && req.url === RESERVED) {
       const nonce = secret();
+      const destination = JSON.stringify(p.grant?.destination || '/').replace(/</g, '\\u003c');
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store',
         'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY',
         'content-security-policy': `default-src 'none'; script-src 'nonce-${nonce}'; connect-src 'self'; frame-ancestors 'none'; worker-src 'none'` });
-      res.end(`<!doctype html><title>Authorize preview</title><script nonce="${nonce}">const token=location.hash.slice(1);history.replaceState(null,'',location.pathname);fetch('${RESERVED}',{method:'POST',headers:{'Content-Type':'text/plain'},body:token}).then(r=>{if(r.ok)location.replace('/');else document.body.textContent='Preview authorization expired';});</script><body>Authorizing preview…</body>`);
+      res.end(`<!doctype html><title>Authorize preview</title><script nonce="${nonce}">const token=location.hash.slice(1);history.replaceState(null,'',location.pathname);fetch('${RESERVED}',{method:'POST',headers:{'Content-Type':'text/plain'},body:token}).then(r=>{if(r.ok)location.replace(${destination});else document.body.textContent='Preview authorization expired';});</script><body>Authorizing preview…</body>`);
       return;
     }
     if (req.method !== 'POST' || req.url !== RESERVED || req.headers.origin !== p.origin ||
@@ -127,6 +145,7 @@ function createService({ readiness = policy.readiness, resolveAuthority = requir
   function proxy(p, req, res) {
     if (req.url.split('?')[0] === RESERVED) return bootstrap(p, req, res);
     if (!validRequest(p, req) || !['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'].includes(req.method)) return denied(res);
+    const probe = p.probe && req.headers.cookie === `${p.cookie}=${p.probe.credential}` ? p.probe : null;
     const length = req.headers['content-length'];
     if (length && Number(length) > 32 * 1024 * 1024) { res.writeHead(413, { Connection: 'close' }); res.end(); return; }
     let bytes = 0;
@@ -135,10 +154,11 @@ function createService({ readiness = policy.readiness, resolveAuthority = requir
     agent.createConnection = (_options, callback) => { connect(p).then(s => callback(null, s), callback); };
     const upstream = http.request({ method: req.method, path: req.url, host: '127.0.0.1', port: p.port, headers: headers(p, req), agent, maxHeaderSize: 16384 });
     upstream.on('response', incoming => {
+      if (probe) probe.status = incoming.statusCode;
       res.writeHead(incoming.statusCode, responseHeaders(p, incoming));
       pipeline(incoming, res, () => agent.destroy());
     });
-    upstream.on('error', () => { if (!res.headersSent) { res.writeHead(502); res.end('Preview upstream unavailable'); } else res.destroy(); agent.destroy(); });
+    upstream.on('error', error => { if (probe) probe.errorCode = /^[A-Z_0-9]+$/.test(error.code || '') ? error.code : 'UPSTREAM_CONNECTION_FAILED'; if (!res.headersSent) { res.writeHead(502); res.end('Preview upstream unavailable'); } else res.destroy(); agent.destroy(); });
     res.on('close', () => upstream.destroy());
     req.on('aborted', () => upstream.destroy());
     req.pipe(upstream);
@@ -188,11 +208,7 @@ function createService({ readiness = policy.readiness, resolveAuthority = requir
     p.server.on('clientError', (_error, socket) => socket.destroy());
     p.server.on('error', () => close(p));
     p.abort = () => close(p); authority.signal?.addEventListener('abort', p.abort, { once: true });
-    p.monitor = setInterval(() => {
-      try { available(); authority.validate(); if (Date.now() >= authority.expiresAt) throw failure('PREVIEW_EXPIRED'); }
-      catch { close(p); }
-      for (const [key, expires] of p.credentials) if (expires <= Date.now()) p.credentials.delete(key);
-    }, 50);
+    startMonitor();
     try {
       // Unique loopback origin also avoids browser storage reuse across previews.
       const octets = randomBytes(3); const host = `127.${octets[0]}.${octets[1]}.${octets[2] || 1}`;
@@ -200,34 +216,55 @@ function createService({ readiness = policy.readiness, resolveAuthority = requir
       p.origin = `http://${host}:${p.server.address().port}`;
       // Probe the actual gateway boundary with a private temporary credential.
       const probeCredential = secret();
-      p.credentials.set(probeCredential, Date.now() + 5000);
+      p.credentials.set(probeCredential, Date.now() + 6000);
+      const probe = p.probe = { credential: probeCredential, status: null, errorCode: null };
       await new Promise((resolve, reject) => {
         const request = http.get(p.origin + '/', { headers: { Cookie: `${p.cookie}=${probeCredential}` } }, res => {
-          if (res.statusCode < 200 || res.statusCode >= 400) { res.destroy(); reject(failure('PREVIEW_HTTP_NOT_READY')); }
-          else { res.destroy(); resolve(); }
+          res.destroy();
+          // Any genuine project HTTP response proves reachability. A project's
+          // root may legitimately return 401/404/500; gateway failures do not.
+          if (probe.status != null) resolve();
+          else reject(failure('PREVIEW_HTTP_NOT_READY', `Cannot reach this command's project server on port ${port} (${probe.errorCode || 'gateway HTTP ' + res.statusCode}). Check the port and use the command that started the current server.`));
         });
         const timer = setTimeout(() => { request.destroy(); reject(failure('PREVIEW_STARTUP_TIMEOUT')); }, 5000);
         request.on('error', reject); request.on('close', () => clearTimeout(timer));
       });
       p.credentials.delete(probeCredential);
+      p.probe = null;
       authority.validate(); if (p.closed) throw failure('PREVIEW_CLOSED');
       p.ready = true; return status(context, commandId);
     } catch (e) { close(p); throw e; }
   }
   function status(context, commandId) {
     const p = lookup(context, commandId);
-    return { status: p.ready ? 'ready' : 'starting', url: p.ready ? p.origin + '/' : null, expires_at: Number.isFinite(p.authority.expiresAt) ? new Date(p.authority.expiresAt).toISOString() : null };
+    return { guestPort: p.port, status: p.ready ? 'ready' : 'starting', url: p.ready ? p.origin + '/' : null, expires_at: Number.isFinite(p.authority.expiresAt) ? new Date(p.authority.expiresAt).toISOString() : null };
   }
-  async function open(context, commandId) {
+  async function open(context, commandId, opener = openExternal, destination = '/') {
     const p = lookup(context, commandId);
     if (!p.ready) throw failure('PREVIEW_NOT_READY');
-    p.grant = { value: secret(), expires: Date.now() + 15000 };
+    const target = new URL(destination, p.origin);
+    if (target.origin !== p.origin || target.pathname === RESERVED) throw failure('PREVIEW_PATH_INVALID');
+    p.grant = { value: secret(), expires: Date.now() + 15000, destination: target.pathname + target.search + target.hash };
     // Fragment is a single-use handoff, never a tool result/log/history record.
     // Browser bootstrap immediately removes it, then POSTs for an HttpOnly cookie.
-    try { await openExternal(`${p.origin}${RESERVED}#${p.grant.value}`); }
+    try { await opener(`${p.origin}${RESERVED}#${p.grant.value}`); }
     catch { p.grant = null; throw failure('PREVIEW_BROWSER_OPEN_FAILED'); }
   }
-  return { create, status, open, close(context, commandId) { close(lookup(context, commandId)); },
+  async function authenticateBrowser(context, commandId, install) {
+    const p = lookup(context, commandId);
+    if (!p.ready) throw failure('PREVIEW_NOT_READY');
+    const value = secret(), expires = Math.min(p.authority.expiresAt, Date.now() + 1800000);
+    p.credentials.set(value, expires);
+    try {
+      await install({ name: p.cookie, value, url: p.origin, httpOnly: true,
+        sameSite: 'Strict', secure: false, expires: Math.floor(expires / 1000) });
+      lookup(context, commandId);
+    } catch {
+      p.credentials.delete(value);
+      throw failure('PREVIEW_BROWSER_AUTH_FAILED', 'Project preview authentication failed. Reopen the workspace browser after checking the running command and permissions.');
+    }
+  }
+  return { create, status, open, authenticateBrowser, close(context, commandId) { close(lookup(context, commandId)); },
     async shutdown() { shuttingDown = true; for (const p of [...previews.values()]) close(p); }, active: () => previews.size };
 }
 module.exports = { createService, service: createService() };

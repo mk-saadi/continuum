@@ -28,11 +28,11 @@ export function navigateSessionTabState(state, candidate, { newTab = false } = {
       : state.tabs.map(tab => tab.id === existing.id ? { ...tab, view: 'chat' } : tab),
   };
   const active = state.tabs.find(tab => tab.id === state.activeTabId);
-  const canReplace = !newTab && active?.view === 'chat'
+  const canReplace = !newTab && ['chat', 'project'].includes(active?.view)
     && ['idle', 'error'].includes(active.status);
   if (canReplace) return {
-    tabs: state.tabs.map(tab => tab.id === active.id ? candidate : tab),
-    activeTabId: candidate.id,
+    tabs: state.tabs.map(tab => tab.id === active.id ? { ...candidate, id: active.id } : tab),
+    activeTabId: active.id,
   };
   return { tabs: [...state.tabs, candidate], activeTabId: candidate.id };
 }

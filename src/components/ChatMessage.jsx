@@ -1,5 +1,9 @@
+import { recoverInterruptedStats } from "../lib/completionStats.mjs";
+import { activityForReply } from '../lib/compactionActivity.mjs';
 import { useToastMessage } from "../hooks/useAppToast.jsx";
 import { useWorkspacePreview } from "../context/WorkspacePreviewContext.jsx";
+import { openPreview } from "../lib/previewRequests.mjs";
+import { isHtmlLanguage } from "../lib/htmlPreview.mjs";
 import PromptProcessingGate from "./chat/PromptProcessingGate.jsx";
 import { finalAssistantResponse } from "../lib/assistantResponse.mjs";
 import { formatDuration } from "../lib/durationFormat.mjs";
@@ -71,6 +75,7 @@ import {
 	FiChevronDown,
 	FiClock,
 	FiCopy,
+	FiPlay,
 	FiDollarSign,
 	FiFileText,
 	FiTool,
@@ -83,7 +88,7 @@ import { LuRepeat, LuZap } from "react-icons/lu";
 
 import { syntaxTheme } from "../lib/syntaxTheme.mjs";
 
-function CodeBlock({ code, language }) {
+function CodeBlock({ code, language, sessionId }) {
 	const [copied, setCopied] = useState(false);
 	async function copy() {
 		try {
@@ -98,15 +103,19 @@ function CodeBlock({ code, language }) {
 		<div className="my-3 min-w-0 overflow-hidden ui-radius-control border border-[var(--code-border)] bg-[var(--code-bg)] text-[var(--code-text)]">
 			<div className="flex items-center justify-between border-b border-[var(--code-border)] px-3 py-1.5 text-[11px] text-[var(--code-muted)]">
 				<span>{language || "text"}</span>
+				<div className="flex items-center gap-1">
+				{isHtmlLanguage(language) && <Tooltip content="Run HTML"><button type="button" onClick={() => openPreview({ kind: "html", code, sessionId })} aria-label="Run HTML" className="flex size-7 cursor-pointer items-center justify-center ui-radius-control text-[var(--code-text)] hover:bg-[var(--code-button-hover)]"><FiPlay aria-hidden="true" /></button></Tooltip>}
+				<Tooltip content={copied ? "Copied" : "Copy code"}>
 				<button
 					type="button"
 					onClick={copy}
 					aria-label="Copy code"
-					className="flex cursor-pointer items-center gap-1 ui-radius-control px-2 py-1 text-[var(--code-text)] hover:bg-[var(--code-button-hover)]"
+					className="flex size-7 cursor-pointer items-center justify-center ui-radius-control text-[var(--code-text)] hover:bg-[var(--code-button-hover)]"
 				>
 					{copied ? <FiCheck aria-hidden="true" /> : <FiCopy aria-hidden="true" />}
-					<span>{copied ? "Copied" : "Copy"}</span>
 				</button>
+				</Tooltip>
+				</div>
 			</div>
 			<SyntaxHighlighter
 				language={language || "text"}
@@ -259,9 +268,9 @@ function MarkdownMedia({ src, alt = "", children }) {
 	// Render folder path link for local media
 	if (folderPath) {
 		return (
-			<div className="markdown-media-wrapper">
+			<span className="markdown-media-wrapper">
 				{content}
-				<div className="markdown-media-folder">
+				<span className="markdown-media-folder">
 					<a
 						href={folderPath}
 						className="text-[var(--link)] underline cursor-pointer text-xs"
@@ -272,8 +281,8 @@ function MarkdownMedia({ src, alt = "", children }) {
 					>
 						{folderPath}
 					</a>
-				</div>
-			</div>
+				</span>
+			</span>
 		);
 	}
 
@@ -339,6 +348,7 @@ function makeComponents(isStreaming, sessionId = null) {
 							<CodeBlock
 								code={code}
 								language={language}
+								sessionId={sessionId}
 							/>
 						}
 					/>
@@ -349,6 +359,7 @@ function makeComponents(isStreaming, sessionId = null) {
 					<CodeBlock
 						code={code}
 						language={language}
+						sessionId={sessionId}
 					/>
 				);
 			return (
@@ -372,6 +383,7 @@ function makeComponents(isStreaming, sessionId = null) {
 			if (kind === "web") {
 				return (
 					<LinkPopover
+						sessionId={sessionId}
 						title={title}
 						{...props}
 						href={href}
@@ -565,11 +577,8 @@ const ChatMessage = React.memo(
 			<div className="min-w-0 w-full whitespace-normal">
 				{showHeader && message.role !== "assistant" && <MessageContextStatus message={message} />}
 				{showHeader && <div className="mb-2 text-xs text-[var(--text-muted)]">{displayName}</div>}
+                {casualActivity && activityForReply(compactionActivity, message).map(event => <CompactionActivity key={event.id} event={event} compact />)}
 				<PromptProcessingGate message={message} buffer={streamBuffer}>
-                {casualActivity && compactionActivity.filter(event => {
-                  const runId = activeVariant.run_id ?? message.run_id;
-                  return runId ? event.run_id === runId : event.message_id === (message.persistedMessageId ?? message.id);
-                }).map(event => <CompactionActivity key={event.id} event={event} />)}
 				{casualActivity ? (
 					<CasualActivity
 						key={`${message.id ?? "message"}:${index}`}
@@ -581,9 +590,7 @@ const ChatMessage = React.memo(
 						streaming={!!message.streaming}
 						interrupted={activeVariant.status === "interrupted"}
 						renderStep={renderStep}
-						liveText={message.streaming
-							? (streamBuffer ? <StreamingText buffer={streamBuffer} offset={textOffset} onFrame={onStreamFrame} /> : <ProgressText text={remainingText} sessionId={chatSessionId} />)
-							: (!responseText && remainingText ? <ProgressText text={remainingText} sessionId={chatSessionId} /> : null)}
+						liveText={!message.streaming && !responseText && remainingText ? <ProgressText text={remainingText} sessionId={chatSessionId} /> : null}
 					/>
 				) : (
 					steps?.length > 0 && (
@@ -605,7 +612,7 @@ const ChatMessage = React.memo(
 						stateKey={message.id ?? null}
 					/>
 				)}
-				{(!casualActivity || !!responseText) && <div className="assistant-markdown max-w-none text-inherit">
+				{(!casualActivity || message.streaming || !!responseText) && <div className="assistant-markdown max-w-none text-inherit">
 					{message.streaming ? (
 						streamBuffer ? (
 							<StreamingText
@@ -614,7 +621,7 @@ const ChatMessage = React.memo(
 								onFrame={onStreamFrame}
 							/>
 						) : (
-							<span className="whitespace-pre-wrap break-words">{responseText}</span>
+							<ProgressText text={remainingText} sessionId={chatSessionId} />
 						)
 					) : (
 						<MarkdownContent text={responseText || (steps?.length || toolCalls?.length || thinking ? "" : "...")} sessionId={chatSessionId} />
@@ -959,6 +966,7 @@ function costTooltip(cost) {
 }
 
 export function StatsFooter({ stats, mode = "casual", inline = false }) {
+	stats = recoverInterruptedStats(stats);
 	stats = {
 		...stats,
 		tokensPerSecond: stats.tokens_per_sec ?? stats.tokensPerSecond,
@@ -969,6 +977,8 @@ export function StatsFooter({ stats, mode = "casual", inline = false }) {
 	};
 
 	const isMultiPass = hasMultipleRequests(stats);
+	const partial = stats.usageCoverage === "partially_measured";
+	const suffix = partial ? "+" : "";
 	const promptFormatted = stats.promptTokens != null ? stats.promptTokens.toLocaleString() : "—";
 	const genFormatted = stats.completionTokens != null ? stats.completionTokens.toLocaleString() : "—";
 	const totalFormatted = stats.totalTokens != null ? stats.totalTokens.toLocaleString() : "—";
@@ -987,12 +997,13 @@ export function StatsFooter({ stats, mode = "casual", inline = false }) {
 		stats.reasoningTokens != null
 			? `\n• Reasoning (measured): ${stats.reasoningTokens.toLocaleString()}${stats.visibleCompletionTokens != null ? `\n• Visible answer: ${stats.visibleCompletionTokens.toLocaleString()}` : ""}`
 			: "";
+	const coverageNote = partial ? "\nPartial usage: known counts only; one or more requests did not report usage." : "";
 	const tokenTooltip = isMultiPass
-		? `Cumulative usage across ${stats.promptRequests ?? stats.raw?.length} model requests (not prepared context size):\n• Prompt tokens (including cache reads): ${promptFormatted}\n• Output tokens: ${genFormatted}\n• Total tokens: ${totalFormatted}${reasoningLine}${lastLine}${peakLine}`
-		: `Recorded request usage (prepared context is measured separately):\n• Prompt tokens: ${promptFormatted}\n• Output tokens: ${genFormatted}${reasoningLine}`;
+		? `Cumulative usage across ${stats.promptRequests ?? stats.raw?.length} model requests (not prepared context size):\n• Prompt tokens (including cache reads): ${promptFormatted}\n• Output tokens: ${genFormatted}\n• Total tokens: ${totalFormatted}${reasoningLine}${lastLine}${peakLine}${coverageNote}`
+		: `Recorded request usage (prepared context is measured separately):\n• Prompt tokens: ${promptFormatted}\n• Output tokens: ${genFormatted}${reasoningLine}${coverageNote}`;
 
 	const speedTooltip = isMultiPass
-		? "Average generation speed across model requests"
+		? "Average generation speed for requests with recorded output and generation timing"
 		: "Generation speed for this response";
 
 	return (
@@ -1022,9 +1033,7 @@ export function StatsFooter({ stats, mode = "casual", inline = false }) {
 					<FiFileText aria-hidden="true" />{" "}
 					{stats.totalTokens == null
 						? "Tokens unavailable"
-						: isMultiPass
-							? `${totalFormatted} tokens processed`
-							: `${genFormatted} gen (${promptFormatted} ctx)`}
+						: `${totalFormatted}${suffix} tokens processed · ${genFormatted}${suffix} output`}
 				</span>
 			</Tooltip>
 
@@ -1058,13 +1067,13 @@ export function StatsFooter({ stats, mode = "casual", inline = false }) {
 			{mode !== "casual" &&
 				(isMultiPass ? (
 					<Tooltip
-						content="More than one model request was recorded. Usage sums prompt and output tokens across requests, including cached input; it is separate from prepared context size."
+						content={partial ? "Known usage across recorded requests; the interrupted request may have unreported usage." : "Usage sums prompt and output tokens across requests, including cached input; it is separate from prepared context size."}
 						placement="top"
 						delay={350}
 					>
 						<span className="inline-flex cursor-help items-center gap-1">
 							<LuRepeat className="w-3.5 h-3.5 text-[var(--text-muted)]" />
-							Multiple model requests
+							{stats.promptRequests ?? stats.raw?.length} model requests
 						</span>
 					</Tooltip>
 				) : (

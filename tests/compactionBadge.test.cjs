@@ -7,7 +7,7 @@ const esbuild = require('esbuild');
       import { MessageContextStatus } from './src/components/ChatMessage.jsx';
       export const render = message => renderToStaticMarkup(<MessageContextStatus message={message} />);`,
       resolveDir: process.cwd(), loader: 'jsx' },
-    bundle: true, platform: 'node', format: 'cjs', write: false,
+    loader: { '.css': 'empty' }, bundle: true, platform: 'node', format: 'cjs', write: false,
   });
   const compiled = { exports: {} };
   new Function('module', 'exports', 'require', result.outputFiles[0].text)(compiled, compiled.exports, require);

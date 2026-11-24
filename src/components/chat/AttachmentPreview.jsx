@@ -11,10 +11,14 @@ function displayName(filePath) {
 		.replace(/^\d+-[0-9a-f-]{36}-/i, "");
 }
 
+export function isImageAttachment(attachment) {
+	return String(attachment?.mime_type ?? attachment?.type ?? "").toLowerCase().startsWith("image/") || /\.(png|jpe?g|gif|webp|avif|bmp|svg|heic)$/i.test(attachment?.file_path || attachment?.name || "");
+}
+
 function kindOf(attachment) {
 	const mime = String(attachment?.mime_type ?? "").toLowerCase();
 	const path = String(attachment?.file_path ?? "").toLowerCase();
-	if (mime.startsWith("image/")) return "image";
+	if (isImageAttachment(attachment)) return "image";
 	if (mime.startsWith("video/") || /\.(mp4|webm|mov|mkv|avi|m2ts|mts|mpeg|mpg|m4v|ogv|3gp|3g2|wmv|flv|vob)$/.test(path)) return "video";
 	if (mime === "application/pdf" || path.endsWith(".pdf")) return "pdf";
 	if (/text\/|json|csv|tab-separated|markdown|html|css|xml|javascript/.test(mime)) return "doc";
@@ -50,6 +54,14 @@ function AttachmentCard({ attachment }) {
         try { await window.api?.openAttachment?.({sessionId:attachment.session_id,attachment:{id:attachment.id}}); }
         catch(error) { setProblem(error.message); }
     };
+
+    if (kind === "image") return (
+        <button type="button" aria-label={`View image ${name}`} onClick={open}
+            className="block h-24 w-36 shrink-0 cursor-zoom-in overflow-hidden ui-radius-control">
+            {src && !failed ? <img src={src} alt={name} loading="lazy" className="h-24 w-full object-cover" onError={() => setFailed(true)} />
+                : <span role="status" className="flex h-24 items-center justify-center text-xs text-[var(--text-muted)]">{failed ? "Image unavailable" : "Loading image…"}</span>}
+        </button>
+    );
 
 	return (
 		<div className="w-44 shrink-0">

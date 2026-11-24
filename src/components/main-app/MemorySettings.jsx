@@ -5,15 +5,12 @@ import CloudProviderSettings from "../CloudProviderSettings";
 import React, { useEffect, useRef, useState } from "react";
 import TokenHistory from "../settings/TokenHistory";
 import UsageCostsDashboard from "../settings/usage/UsageCostsDashboard";
-import TerminalLog from "../TerminalLog";
 import RagSettings from "../RagSettings";
-import LocalApiSettings from "../LocalApiSettings";
+
 import AvatarSettings from "../AvatarSettings";
 import MemoryTab from "../MemoryTab";
 import McpSettingsTab from "../settings/McpSettingsTab";
 import ServerConfigTab from "../ServerConfigTab";
-import WorkspaceNetworkSettings from "../WorkspaceNetworkSettings";
-import EngineIdleSettings from "../EngineIdleSettings";
 import NotificationSettings from "../settings/NotificationSettings";
 import SkillsSettingsTab from "../settings/SkillsSettingsTab";
 import GeneralSettingsTab from "../settings/GeneralSettingsTab";
@@ -28,7 +25,6 @@ import {
 	SettingsMaterialContext,
 	SettingsCard,
 	SettingsHint,
-	SettingsStatus,
 } from "../settings/SettingsSection";
 import {
 	LuPalette,
@@ -38,7 +34,6 @@ import {
 	LuBot,
 	LuBrain,
 	LuPlug,
-	LuServer,
 	LuHardDrive,
 	LuWallet,
 	LuX,
@@ -109,13 +104,6 @@ const tabs = [
 		description: "Global memory defaults and saved memories.",
 	},
 	{
-		id: "engine",
-		group: "System",
-		label: "Engine & API",
-		icon: LuServer,
-		description: "Local runtime, API server preferences, and engine logs.",
-	},
-	{
 		id: "storage",
 		group: "System",
 		label: "Storage & Data",
@@ -159,7 +147,6 @@ function LazyPanel({ id, visited, children, ...rest }) {
 					"notifications",
 					"integrations",
 					"agents",
-					"engine",
 					"storage",
 					"models",
 					"memory",
@@ -597,32 +584,6 @@ function MemorySettings({
 							<GeneralSettingsTab />
 							<GitIdentitySettings />
 							<SkillsSettingsTab />
-						</LazyPanel>
-
-						<LazyPanel
-							id="engine"
-							visited={visited}
-							hidden={tab !== "engine"}
-						>
-							<EngineIdleSettings />
-                            <WorkspaceNetworkSettings />
-							<SettingsCard className="px-3 py-2.5">
-								<SettingsStatus
-									active={engineRunning}
-									pulse={engineRunning}
-								>
-									{engineRunning
-										? `Engine running on port ${serverPort}`
-										: "Engine stopped"}
-								</SettingsStatus>
-							</SettingsCard>
-							<LocalApiSettings />
-							<TerminalLog
-								active={tab === "engine"}
-								engineRunning={engineRunning}
-								serverPort={serverPort}
-								serverError={serverError}
-							/>
 						</LazyPanel>
 
 						<LazyPanel

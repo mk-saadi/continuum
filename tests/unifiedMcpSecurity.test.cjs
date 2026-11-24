@@ -18,10 +18,11 @@ test('Auto cold registry prepares one read tool in one call, reuses connection a
  const f=await fixture(),m=f.m;try {
  const result=await m.findAndPrepare({query:'gmail latest five messages'},'s');assert.equal(result.ready,true);assert.equal(f.starts(),1);
  assert.equal(m.getTools('s').length,1);assert.equal(m.resolveTool(result.tools[0],'s').toolName,'fetch_recent_emails');
- await m.callTool('gmail','fetch_recent_emails',{limit:5});assert.equal(f.calls(),1);
+ await assert.rejects(m.callTool('gmail','fetch_recent_emails',{limit:5},{sessionId:'s',permissionMode:'ask_approval'}),{code:'APPROVAL_DENIED'});
+ await m.callTool('gmail','fetch_recent_emails',{limit:5},{sessionId:'s',permissionMode:'ask_approval',requestApproval:()=>true});assert.equal(f.calls(),1);
  await m.findAndPrepare({query:'gmail fetch_recent_emails'},'s');assert.equal(f.starts(),1);
  await assert.rejects(m.callTool('gmail','fetch_recent_emails',{limit:10}),/ARGUMENTS_INVALID/);assert.equal(f.calls(),1);
- await assert.rejects(m.callTool('gmail','send_email',{limit:1},{permissionMode:'ask_approval'}),/explicit user approval/);assert.equal(f.calls(),1);
+ await assert.rejects(m.callTool('gmail','send_email',{limit:1},{sessionId:'s',permissionMode:'ask_approval'}),/MCP_TOOL_NOT_SELECTED/);assert.equal(f.calls(),1);
  }finally{await f.close();}
 });
 test('disabled configuration, ambiguity and Manual mode do not expand selection',async()=>{

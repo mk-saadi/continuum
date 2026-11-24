@@ -21,7 +21,7 @@ const context = {
       saveLoadConfig: (modelId) => configCalls.push(['save', modelId]),
       forgetLoadConfig: (modelId) => configCalls.push(['forget', modelId]),
     };
-    if (name === './src/main/engineManager') return { ...mainRequire(name), createStartupHandler: ({ onStatus }) => ({ onOutput: () => onStatus('warming'), cancel() {} }) };
+    if (name === './src/main/engineManager') return { ...mainRequire(name), resolveEngineCommand: () => '/fixture/llama', createStartupHandler: ({ onStatus }) => ({ onOutput: () => onStatus('warming'), cancel() {} }) };
     if (name === 'child_process') return { spawn(command, args, options) {
       spawnCommand = command; spawnArgs = args; spawnOptions = options ?? args;
       const child = new EventEmitter(); child.stdout = new EventEmitter(); child.stderr = new EventEmitter(); child.pid = 42 + children.length;
@@ -64,7 +64,9 @@ vm.runInContext('mainWindow = testWindow;', context);
   assert.equal(getStatus().isLoaded, true);
   assert.equal(getStatus().modelName, 'model with spaces.gguf');
   assert.equal(spawnOptions.shell, false);
-  assert.equal(spawnArgs[1], '/tmp/model with spaces.gguf');
+  assert.equal(spawnCommand, '/fixture/llama');
+  assert.equal(spawnArgs[0], 'serve');
+  assert.equal(spawnArgs[2], '/tmp/model with spaces.gguf');
   assert.equal(spawnArgs.includes('--api-key'), false);
   assert.equal(spawnArgs.includes('--api-key-file'), false);
   assert.equal(spawnOptions.env.LLAMA_API_KEY, undefined);

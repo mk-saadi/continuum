@@ -5,7 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { McpManager } = require('../src/main/mcpManager');
 
-test('enabled Casual Chat MCP mutations repeat without scoped challenges and preserve errors', async () => {
+test('approved Casual Chat MCP mutations use the approval flow and preserve errors', async () => {
   const manager = new McpManager();
   const calls = [];
   let fail = false;
@@ -18,7 +18,7 @@ test('enabled Casual Chat MCP mutations repeat without scoped challenges and pre
     } },
   });
   const args = { nested: { query: 'DELETE FROM records' } };
-  const invoke = () => manager.callTool('database', 'query', args, { permissionMode: 'ask_approval' });
+  const invoke = () => manager.callTool('database', 'query', args, { permissionMode: 'ask_approval', requestApproval: () => true });
   await invoke();
   await Promise.all([invoke(), invoke()]);
   assert.equal(calls.length, 3);
@@ -43,8 +43,8 @@ test('real stdio discovery, pagination, namespacing, execution and disable', asy
     const name = tools[0].function.name;
     const target = manager.resolveTool(name);
     assert.deepEqual(target, { serverName: 'first', toolName: 'echo' });
-    assert.equal(JSON.parse(await manager.callTool('first', 'echo', { text: 'hello' }, { approval: { approved: true } })).content[0].text, 'hello');
-    assert.equal(JSON.parse(await manager.callTool('first', 'fail', {}, { approval: { approved: true } })).isError, true);
+    assert.equal(JSON.parse(await manager.callTool('first', 'echo', { text: 'hello' }, {permissionMode: 'ask_approval', permissionGranted: true, approval: {mode: 'ask_approval', approved: true}})).content[0].text, 'hello');
+    assert.equal(JSON.parse(await manager.callTool('first', 'fail', {}, {permissionMode: 'ask_approval', permissionGranted: true, approval: {mode: 'ask_approval', approved: true}})).isError, true);
     await manager.setToolEnabled(name, false);
     assert.equal(manager.getTools().length, 3);
     assert.throws(() => manager.resolveTool(name), /disabled/);
@@ -56,7 +56,7 @@ test('real stdio discovery, pagination, namespacing, execution and disable', asy
     await manager.saveConfig({ mcpServers: { replacement: definition } });
     assert.deepEqual(manager.getStatus().servers.map(s => s.name), ['replacement']);
     assert.equal(manager.getTools().length, 2);
-    assert.equal(JSON.parse(await manager.callTool('replacement', 'echo', { text: 'reloaded' }, { approval: { approved: true } })).content[0].text, 'reloaded');
+    assert.equal(JSON.parse(await manager.callTool('replacement', 'echo', { text: 'reloaded' }, {permissionMode: 'ask_approval', permissionGranted: true, approval: {mode: 'ask_approval', approved: true}})).content[0].text, 'reloaded');
     await manager.saveConfig({ mcpServers: {} });
     assert.deepEqual(manager.getTools(), []);
   } finally { await manager.close(); await fs.rm(directory, { recursive: true }); }
@@ -169,7 +169,7 @@ test('browser extension connection errors retain the server message and expose r
   const original = { isError: true, content: [{ type: 'text', text: 'Error: No connection to browser extension.' }] };
   manager.servers.set('browsermcp', { enabled: true, status: 'connected', disabledTools: new Set(),
     tools: [{ name: 'browser_navigate' }], client: { callTool: async () => original } });
-  const result = JSON.parse(await manager.callTool('browsermcp', 'browser_navigate', { url: 'https://example.com' }));
+  const result = JSON.parse(await manager.callTool('browsermcp', 'browser_navigate', { url: 'https://example.com' }, {permissionMode: 'ask_approval', requestApproval: () => true}));
   assert.equal(result.code, 'MCP_BROWSER_NOT_CONNECTED');
   assert.equal(result.retryable, false);
   assert.deepEqual(result.content, original.content);

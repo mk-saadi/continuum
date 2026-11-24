@@ -123,13 +123,15 @@ async function performBoundary(options) {
   let activity;
   const priorInRequest = prior && modelPayload.messages.some(message => message.role === 'system' && message.content === `${core.MARKER}\n${prior.summary}`);
   const result = await core.compact({ owner, payload: modelPayload, oldSummary: priorInRequest ? prior.summary : '', signal, measure: measured, generate: generateSummary,
-    force: options.force, isCurrent: current,
+    force: options.force, modelOutputLimit: options.modelOutputLimit, summaryRequestFields: options.summaryRequestFields, isCurrent: current,
     onStatus: (status, details) => {
       activity ??= require('./workspaceCompactionActivity').create({ sessionId, runId: owner?.runId, messageId,
         anchorStepId: messageId ? require('./executionSteps').readExecutionSteps(rows.find(row => row.id === messageId) ?? {}).at(-1)?.id : null,
         broadcast: options.onActivity });
       activity.update(status, { code: details.reason, beforeTokens: details.before?.tokens, afterTokens: details.after?.tokens,
-        measurementMethod: details.before?.method, afterMeasurementMethod: details.after?.method, generationStages: details.generations, conversationTokens: details.conversationTokens, compactionUsage: details.compactionUsage, compactionSummary: details.compactionSummary });
+        durationMs: details.durationMs, phase: details.phase, retryReason: details.retryReason, requestCount: details.requestCount, summaryDraft: details.summaryDraft, generationStage: details.generationStage, measurementMethod: details.before?.method, afterMeasurementMethod: details.after?.method, generationStages: details.generations, conversationTokens: details.conversationTokens, compactionUsage: details.compactionUsage, compactionSummary: details.compactionSummary });
+      if (status === 'failed' || status === 'deferred')
+        console.warn('[compaction]', JSON.stringify({ sessionId, status, code: details.reason, beforeTokens: details.before?.tokens }));
       options.onStatus?.(status, details);
     },
     save: async candidate => {

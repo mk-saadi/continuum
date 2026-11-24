@@ -88,7 +88,7 @@ function availableModes(project) {
 }
 
 function sessionProject(sessionId) {
-	if (!sessionId) return null;
+	if (!sessionId || !require('./db').isInitialized()) return null;
 	return require('./db').db.prepare('SELECT p.* FROM projects p JOIN sessions s ON s.project_id = p.id WHERE s.id = ?').get(sessionId) ?? null;
 }
 
@@ -166,18 +166,33 @@ function inside(root, target) {
  * policy table as guardTool so what the model sees always matches what it can
  * execute.
  */
-function isToolVisible(name, { permissionMode, project, native = true, trustedNativePlaywright = false } = {}) {
-	if (!native && trustedNativePlaywright) return true;
-	if (native && ['manage_mcp_servers', 'find_and_prepare_mcp_tools'].includes(name)) return true; // Search is read-only; mutation actions are guarded separately.
-	const root = projectRoot(project);
-	const mode = normalizeMode(resolveMode(permissionMode, project), root);
-	const { decision } = baseDecision({
-		capability: capabilityOf(name, native),
-		mode,
-		hasWorkspace: Boolean(root),
-		native,
-	});
-	return decision !== 'deny';
+function nativeActivationFacts(name, args = {}) {
+  return name === 'manage_mcp_servers' && ['inspect', 'activate'].includes(args.action) &&
+    Array.isArray(args.server_names) && args.server_names.length === 1
+    ? { trustedMcpActivation: require('./mcpManager').getApprovalFacts(args.server_names[0]).trustedNativePlaywright === true } : {};
+}
+function toolAvailability(name, { permissionMode, project, native = true, args, ...facts } = {}) {
+  const mode = effectiveMode(permissionMode, project);
+  // A mixed-action schema remains useful for discovery. Only the search
+  // operation is promised here; actual operations always evaluate their args.
+  const operation = args ?? (native && name === 'manage_mcp_servers' ? { action: 'search' } : {});
+  const result = decideToolApproval({ ...facts, ...(native ? nativeActivationFacts(name, operation) : {}), tool: name, args: operation, mode, native,
+    workspaceRoot: projectRoot(project) });
+  const backend = native && ['execute_command', 'run_tests'].includes(name) && result.decision !== 'block'
+    ? require('./executionCapabilities').commandBackend(mode, projectRoot(project)) : null;
+  if (backend) return { ...result, decision: 'block', state: 'unavailable', reason: backend.reason, code: backend.code };
+  return { ...result, state: result.decision === 'block' ? 'prohibited' : result.decision === 'ask' ? 'approval_required' : 'callable' };
+}
+function isToolVisible(name, options = {}) {
+  return toolAvailability(name, options).decision !== 'block';
+}
+function describeAvailability(schema, options = {}) {
+  const name = schema.function?.name;
+  const availability = toolAvailability(name, options);
+  const guidance = options.native !== false && name === 'manage_mcp_servers'
+    ? ' Search is inspection. Other actions are checked separately; in Read Only only search and permitted bundled-browser preparation are supported.'
+    : availability.decision === 'ask' ? ' Approval-required operations use the application approval flow; runtime and argument checks apply. Discovery or activation is not execution authorization.' : '';
+  return guidance ? { ...schema, function: { ...schema.function, description: (schema.function.description || '') + guidance } } : schema;
 }
 
 // ---------------------------------------------------------------------------
@@ -344,17 +359,19 @@ async function evaluateTool({ name, args = {}, permissionMode, project, requestA
 	const mode = normalizeMode(resolveMode(permissionMode, project), root);
 	signal?.throwIfAborted();
 	const policyInput = { tool: name, args, mode, workspaceRoot: root, native, serverName, annotations, serverTrusted, trustedNativePlaywright, remembered: require('./rememberedToolRules').list(project?.id, sessionId) };
-	if (native && name === 'manage_mcp_servers' && ['inspect', 'activate'].includes(args.action) &&
-        Array.isArray(args.server_names) && args.server_names.length === 1)
-        policyInput.trustedMcpActivation = require('./mcpManager').getApprovalFacts(args.server_names[0]).trustedNativePlaywright === true;
+	if (native) Object.assign(policyInput, nativeActivationFacts(name, args));
 	if (name === 'generate_image' && native && mode === 'workspace_write' && root && require('./db').isInitialized?.()) {
 		const provider = require('./cloudProviders').getActiveMediaModel('image');
 		if (provider) { policyInput.imageProviderKey = require('./rememberedToolRules').providerKey(provider); policyInput.imageProviderLabel = provider.name; }
 	}
+	let policy = decideToolApproval(policyInput);
+	if (policy.decision === 'block') throw Object.assign(new Error(policy.reason), { code: 'PERMISSION_DENIED' });
+  const backend = native && ['execute_command', 'run_tests'].includes(name) && require('./executionCapabilities').commandBackend(mode, root);
+  if (backend) throw Object.assign(new Error(backend.reason), backend);
 	if (native && name.startsWith('git_') && root && mode !== 'full_access') require('./workspaceGit').assertRepository(root, name);
 	if (native && name === 'git_switch' && mode === 'workspace_write' && root)
 		policyInput.gitWorktreeDirty = await require('./tools/agentTools').gitWorktreeDirty(root, signal);
-	let policy = decideToolApproval(policyInput);
+	policy = decideToolApproval(policyInput);
 	if (policy.decision === 'block') throw Object.assign(new Error(policy.reason), { code: 'PERMISSION_DENIED' });
 	if (policy.route === 'command') {
 		if (typeof args.command !== 'string' || !args.command.trim() || args.command.includes('\0')) throw new Error('Invalid command.');
@@ -471,11 +488,6 @@ async function evaluateTool({ name, args = {}, permissionMode, project, requestA
 	if (capability === CAPABILITIES.READ) {
         if (native && mode === 'workspace_write' && root && ['list_directory', 'search_project_content', 'search_code'].includes(name))
             await workspacePath(root, args.relative_path || args.path || '.');
-		// The capture is read-only, but its optional saved artifact must stay in
-		// the workspace (parity with the legacy screenshot containment check).
-		if (mode === 'workspace_write' && root && name === 'take_screenshot') {
-			await workspacePath(root, '.llm_workspace/screenshots');
-		}
 		return { mode, approved: false };
 	}
 	if (capability === CAPABILITIES.AGENT_SPAWN || capability === CAPABILITIES.MEMORY_WRITE ||
@@ -522,6 +534,9 @@ async function guardTool(options) {
  options = { ...options, args: structuredClone(options.args ?? {}) };
  const contexts = require('./lspExecutionContext');
  const { sessionId } = options;
+ const workspaceAtStart = module.exports.sessionProject(sessionId);
+ if (sessionId && require('./db').isInitialized() && projectRoot(workspaceAtStart) !== projectRoot(options.project))
+   throw Object.assign(new Error('Execution blocked: Workspace changed before authorization.'), {code: 'PERMISSION_REVOKED'});
  let revision = contexts.revision(sessionId);
  const permissionMode = sessionId ? contexts.currentMode(sessionId, options.permissionMode) : options.permissionMode;
  const handler = options.requestApproval;
@@ -553,6 +568,8 @@ async function guardTool(options) {
   result.approved = true;
  }
  options.signal?.throwIfAborted();
+ if (sessionId && (projectRoot(module.exports.sessionProject(sessionId)) !== projectRoot(workspaceAtStart) || module.exports.sessionProject(sessionId)?.id !== workspaceAtStart?.id))
+   throw Object.assign(new Error('Execution blocked: Workspace changed while authorizing this operation.'), {code: 'PERMISSION_REVOKED'});
  if (sessionId && contexts.revision(sessionId) !== revision) {
   const error = new Error('Execution blocked: Permission changed while authorizing this operation.');
   error.code = 'PERMISSION_REVOKED'; throw error;
@@ -574,6 +591,7 @@ module.exports = {
 	availableModes,
 	baseDecision,
 	isToolVisible,
+    toolAvailability, describeAvailability,
 	isSystemAffecting,
 	sessionProject,
 	workspacePath,

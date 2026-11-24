@@ -313,7 +313,7 @@ test('shared executor settles a pipe capture failure without crashing or fabrica
   for (const stream of ['stdout', 'stderr']) { child[stream] = new EventEmitter(); child[stream].setEncoding = () => {}; child[stream].destroy = () => {}; }
   const fixtureModule = { exports: {} };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../src/main/foregroundCommand.js'), 'utf8'), {
-    module: fixtureModule, require: name => { assert.equal(name, 'node:child_process'); return { spawn: () => { setImmediate(() => child.stdout.emit('error', new Error('controlled broken pipe'))); return child; } }; },
+    module: fixtureModule, require: name => { if (name === './commandDiagnostics') return require('../src/main/commandDiagnostics'); assert.equal(name, 'node:child_process'); return { spawn: () => { setImmediate(() => child.stdout.emit('error', new Error('controlled broken pipe'))); return child; } }; },
     performance, setTimeout, clearTimeout, setInterval, clearInterval,
     process: { platform: 'linux', kill: () => { setImmediate(() => { child.emit('exit', null, 'SIGTERM'); child.emit('close'); }); } },
   });
@@ -419,4 +419,51 @@ test('restart reconciles stale running and ambiguous transport claims without re
   manager.restore(db);
   const [r] = manager.list('old', workspace);
   assert.equal(r.status, 'cancelled'); assert.equal(r.exitCode, null); assert.equal(r.notification_state, 'ambiguous');
+});
+
+test('real foreground/default/background results separate process time from lifecycle stages', async () => {
+  const f = setup();
+  for (const args of [{}, { background: false }, { background: true }]) {
+    const first = await f.dispatch('execute_command', { command: 'printf TIMED_OUTPUT', ...args });
+    const result = args.background ? await terminal(first.command_id, f.context) : first;
+    assert.equal(result.status, 'completed'); assert.equal(result.stdout, 'TIMED_OUTPUT');
+    const timing = result.lifecycle_timing;
+    assert.equal(timing.clock, 'monotonic');
+    assert.ok(timing.total_ms >= 0); assert.equal(timing.subprocess_ms, result.duration_ms);
+    for (const field of ['preparation_ms', 'recovery_pre_capture_ms', 'execution_envelope_ms', 'result_assembly_ms', 'recovery_finalization_ms']) assert.ok(timing[field] >= 0, field);
+    if (args.background) {
+      const batch = manager.take(f.context); assert.equal(batch.length, 1); assert.match(batch[0].content, /TIMED_OUTPUT/);
+      manager.acknowledge(f.context, batch.map(event => event.id), true);
+    } else {
+      assert.deepEqual(manager.take(f.context), []);
+      if (args.background === undefined) { assert.equal(result.background, false); assert.ok(result.foreground_wait_ms >= 0); }
+    }
+  }
+});
+
+test('foreground and managed background preserve equivalent worker failure facts and recovery metadata', async () => {
+  const foreground = require('../src/main/foregroundCommand');
+  const diagnostics = require('../src/main/commandDiagnostics');
+  const original = foreground.runForeground;
+  const f = setup();
+  foreground.runForeground = async () => {
+    throw diagnostics.attach(diagnostics.eventError({code: 'NETWORK_COMMAND_FAILED', message: 'Supervisor exception',
+      stage: 'command_supervision', executionStarted: true, causes: [{type: 'TypeError', message: 'invalid worker state'}]}),
+      {stdout: 'partial progress', stderr: 'last diagnostic'});
+  };
+  try {
+    const direct = await f.dispatch('execute_command', {command: 'fixture', background: false});
+    const started = await f.dispatch('execute_command', {command: 'fixture', background: true});
+    const managed = await terminal(started.command_id, f.context);
+    for (const result of [direct, managed]) {
+      assert.equal(result.success, false); assert.equal(result.code, 'NETWORK_COMMAND_FAILED');
+      assert.equal(result.stage, 'command_supervision'); assert.equal(result.executionStarted, true);
+      assert.equal(result.error, 'Supervisor exception'); assert.equal(result.stdout, 'partial progress');
+      assert.equal(result.stderr, 'last diagnostic'); assert.equal(result.causes[0].type, 'TypeError');
+      assert.ok(result.recoveryCheckpointId); assert.ok(!result.error.includes('Recovery checkpoint'));
+      assert.equal(result.executionStatus, 'runtime_error');
+    }
+    const event = manager.take(f.context).find(event => event.id === managed.command_id);
+    assert.ok(event.content.includes('command_supervision')); assert.ok(event.content.includes('invalid worker state'));
+  } finally {foreground.runForeground = original; await manager.closeRun(f.context);}
 });

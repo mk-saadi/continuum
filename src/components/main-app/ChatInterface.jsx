@@ -1,9 +1,15 @@
+import { focusComposerOnClick } from "../../lib/composerFocus.mjs";
 import { useToastMessage } from "../../hooks/useAppToast.jsx";
 import Tooltip from "../Tooltip.jsx";
 import { WorkspacePreviewContext } from "../../context/WorkspacePreviewContext.jsx";
-import { selectMascotSession, mascotAttention, mascotBusy, mascotRequestFailure } from '../../lib/mascotActivity.mjs';
+import {
+	selectMascotSession,
+	mascotAttention,
+	mascotBusy,
+	mascotRequestFailure,
+} from "../../lib/mascotActivity.mjs";
 import { reconcileMessageSnapshot } from "../../lib/messageSnapshot.mjs";
-import { useCompactionActivity } from '../../hooks/useCompactionActivity.js';
+import { useCompactionActivity } from "../../hooks/useCompactionActivity.js";
 import RightSidebar from "../RightSidebar";
 import { getSidebarMode } from "../../lib/sidebarControls.mjs";
 import AssistantAvatar from "../AssistantAvatar";
@@ -22,7 +28,13 @@ import { composerFileName } from "../../utils/composerAttachments.mjs";
 import { AttachmentControls, AttachmentIssues } from "../chat/AttachmentControls.jsx";
 import { assistantLabel, resolveDisplayName, formatModelName } from "../../lib/messageIdentity.mjs";
 import { combineQuotedMessage, extractScopedSelectionText } from "../../lib/textSelection.mjs";
-import { applyFindMarks, clearFindMarks, markIndexForMessage, scrollMarkIntoView, setActiveFindMark } from "../../lib/chatFind.mjs";
+import {
+	applyFindMarks,
+	clearFindMarks,
+	markIndexForMessage,
+	scrollMarkIntoView,
+	setActiveFindMark,
+} from "../../lib/chatFind.mjs";
 import { findMessageMatches, resolveActiveMatchIndex } from "../../lib/chatSearch.mjs";
 import { indexDesktopDocuments, runDesktopChat } from "../../lib/desktopChat.mjs";
 import { firstPromptTitle } from "../../lib/chatTitle.mjs";
@@ -34,7 +46,7 @@ import { WorkspaceMessage } from "../chat/WorkspaceTimeline.jsx";
 import TextSelectionMenu from "../chat/TextSelectionMenu.jsx";
 import ChatFindBar from "../chat/ChatFindBar.jsx";
 import PendingInteractions, { readSkillDecision } from "../chat/PendingInteractions.jsx";
-import AttachmentPreview from "../chat/AttachmentPreview.jsx";
+import AttachmentPreview, { isImageAttachment } from "../chat/AttachmentPreview.jsx";
 import { activeStepsOf, getTurnInteractions, pendingSkillProposals } from "../../lib/executionEvents.mjs";
 import { fetchSessionGroups } from "../../lib/sessionGroups.mjs";
 import { useLeftSidebar, useRightSidebar } from "../../context/UIStateContext.jsx";
@@ -53,11 +65,20 @@ import {
 function SelectedFilePreview({ file, onRemove, onChange, disabled }) {
 	const [previewUrl, setPreviewUrl] = useState(null);
 	useEffect(() => {
-        if(file.version_id) {
-            let active=true;
-            window.api.previewAttachment({sessionId:file.session_id,attachment:file}).then(result=>{if(active)setPreviewUrl(result.dataUrl);}).catch(()=>{if(active)setPreviewUrl(null);});
-            return ()=>{active=false;};
-        }
+		if (file.version_id) {
+			let active = true;
+			window.api
+				.previewAttachment({ sessionId: file.session_id, attachment: file })
+				.then((result) => {
+					if (active) setPreviewUrl(result.dataUrl);
+				})
+				.catch(() => {
+					if (active) setPreviewUrl(null);
+				});
+			return () => {
+				active = false;
+			};
+		}
 		if (file.dataUrl) {
 			setPreviewUrl(file.dataUrl);
 			return;
@@ -79,18 +100,20 @@ function SelectedFilePreview({ file, onRemove, onChange, disabled }) {
 				<span className="flex h-16 items-center justify-center text-xs">Text file</span>
 			)}
 			<Tooltip content={file.name}>
-				<span
-					className="truncate text-[11px]"
-				>
-					{file.name}
-				</span>
+				<span className="truncate text-[11px]">{file.name}</span>
 			</Tooltip>
-            {file.version_id && <AttachmentControls attachment={file} onChange={result=>result?onChange?.(result):onRemove(false)} disabled={disabled} />}
+			{file.version_id && !isImageAttachment(file) && (
+				<AttachmentControls
+					attachment={file}
+					onChange={(result) => (result ? onChange?.(result) : onRemove(false))}
+					disabled={disabled}
+				/>
+			)}
 			<button
 				type="button"
 				aria-label={`Remove ${file.name}`}
 				disabled={disabled}
-				onClick={()=>onRemove(true)}
+				onClick={() => onRemove(true)}
 				className="absolute right-1 top-1 flex size-5 cursor-pointer items-center justify-center ui-radius-round bg-[var(--input)] text-[var(--text-primary)] shadow disabled:opacity-50"
 			>
 				<LuX />
@@ -267,18 +290,26 @@ export function ChatInterface({
 		return () => cancelAnimationFrame(frame);
 	}, [tabActive, view, palace.sessionId]);
 	const [selectedFiles, setSelectedFiles] = useState([]);
-    const previousSelections = useRef([]);
-    useEffect(()=>{
-      for(const file of previousSelections.current) {
-        if(file.draft_token && !selectedFiles.some(f=>f.draft_token===file.draft_token))
-          window.api.recoverAttachment({sessionId:file.session_id,attachment:file,action:'omit'}).catch(()=>{});
-      }
-      previousSelections.current=selectedFiles;
-    },[selectedFiles]);
-    useEffect(()=>()=>{
-      for(const file of previousSelections.current) if(file.draft_token)
-        window.api.recoverAttachment({sessionId:file.session_id,attachment:file,action:'omit'}).catch(()=>{});
-    },[]);
+	const previousSelections = useRef([]);
+	useEffect(() => {
+		for (const file of previousSelections.current) {
+			if (file.draft_token && !selectedFiles.some((f) => f.draft_token === file.draft_token))
+				window.api
+					.recoverAttachment({ sessionId: file.session_id, attachment: file, action: "omit" })
+					.catch(() => {});
+		}
+		previousSelections.current = selectedFiles;
+	}, [selectedFiles]);
+	useEffect(
+		() => () => {
+			for (const file of previousSelections.current)
+				if (file.draft_token)
+					window.api
+						.recoverAttachment({ sessionId: file.session_id, attachment: file, action: "omit" })
+						.catch(() => {});
+		},
+		[],
+	);
 	const [dragActive, setDragActive] = useState(false);
 	const dragDepth = useRef(0);
 	const [quotedSelection, setQuotedSelection] = useState("");
@@ -293,8 +324,10 @@ export function ChatInterface({
 		setSelectedFiles([]);
 	}, []);
 	const [streaming, setStreaming] = useState(false);
-    const [liveResponseCost, setLiveResponseCost] = useState(null);
-    useEffect(() => { setLiveResponseCost(null); }, [palace.sessionId, streaming]);
+	const [liveResponseCost, setLiveResponseCost] = useState(null);
+	useEffect(() => {
+		setLiveResponseCost(null);
+	}, [palace.sessionId, streaming]);
 	// Phase 2.1 live steering state. `activeRunId` is minted by the main process
 	// and arrives with the generating status event; it is never guessed here.
 	const [activeRunId, setActiveRunId] = useState(null);
@@ -393,10 +426,13 @@ export function ChatInterface({
 		}
 	}, [streaming]);
 	useEffect(() => {
-		if (tabActive) selectMascotSession(view === 'chat' ? palace.sessionId : null);
+		if (tabActive) selectMascotSession(view === "chat" ? palace.sessionId : null);
 	}, [tabActive, palace.sessionId, view]);
 	useEffect(() => {
-		mascotAttention(palace.sessionId, !!(toolApprovals.length || toolLimit || pausedLoop || Object.keys(pendingQuestions).length));
+		mascotAttention(
+			palace.sessionId,
+			!!(toolApprovals.length || toolLimit || pausedLoop || Object.keys(pendingQuestions).length),
+		);
 	}, [palace.sessionId, toolApprovals, toolLimit, pausedLoop, pendingQuestions]);
 	useEffect(() => {
 		mascotBusy(palace.sessionId, streaming || !!indexing);
@@ -406,7 +442,7 @@ export function ChatInterface({
 	useEffect(() => {
 		const off = window.chatAPI?.onStreamStatus?.(({ sessionId, status, runId }) => {
 			if (sessionId !== sessionIdRef.current) return;
-			const next = ["generating", "waiting_commands"].includes(status) ? runId ?? null : null;
+			const next = ["generating", "waiting_commands"].includes(status) ? (runId ?? null) : null;
 			activeRunIdRef.current = next;
 			setActiveRunId(next);
 		});
@@ -466,9 +502,7 @@ export function ChatInterface({
 			}
 		}
 		if (!sessionId || !runId) {
-			setSteeringError(
-				"The run has already ended. Your instruction was kept in the composer.",
-			);
+			setSteeringError("The run has already ended. Your instruction was kept in the composer.");
 			return false;
 		}
 		setSteeringError("");
@@ -491,8 +525,7 @@ export function ChatInterface({
 			return true;
 		} catch (error) {
 			setSteeringError(
-				error?.message ||
-					"Could not send the steering instruction. Your text was kept.",
+				error?.message || "Could not send the steering instruction. Your text was kept.",
 			);
 			return false;
 		} finally {
@@ -514,9 +547,7 @@ export function ChatInterface({
 				setSteeringItems((previous) => mergeSteeringItem(previous, record));
 			}
 		} catch (error) {
-			setSteeringError(
-				error?.message || "Could not withdraw that instruction.",
-			);
+			setSteeringError(error?.message || "Could not withdraw that instruction.");
 		}
 	}, []);
 	const steeringForRun = useMemo(
@@ -563,7 +594,9 @@ export function ChatInterface({
 				// `null` means the row no longer exists; the tab is about to be
 				// dropped by the tab-state validation, so show nothing rather
 				// than treating it as a load failure.
-				setMessages(previous => reconcileMessageSnapshot(previous, session ? displayMessages(session) : []));
+				setMessages((previous) =>
+					reconcileMessageSnapshot(previous, session ? displayMessages(session) : []),
+				);
 				loadedSessionRef.current = sessionId;
 			})
 			.catch((error) => {
@@ -609,16 +642,24 @@ export function ChatInterface({
 	// own visibility or tab state.
 	const isWorkspaceChat = getSidebarMode(chatProjectId) === "workspace";
 	const [selectedWorkspaceFile, setSelectedWorkspaceFile] = useState(null);
-	const openWorkspacePreview = useCallback(async (href) => {
-        if (!isWorkspaceChat || !chatProjectId) return false;
-        const result = await window.api.resolveWorkspacePreviewFile(chatProjectId, href);
-        if (!result) return false;
-        setSelectedWorkspaceFile(result.path);
-        return true;
-    }, [isWorkspaceChat, chatProjectId]);
-    const closeWorkspaceFile = useCallback(() => setSelectedWorkspaceFile(null), []);
+	const [workspaceSearchLocation, setWorkspaceSearchLocation] = useState(null);
+	const selectWorkspaceFile = useCallback((path, location) => {
+		setSelectedWorkspaceFile(path);
+		setWorkspaceSearchLocation(location ? { ...location, path } : null);
+	}, []);
+	const openWorkspacePreview = useCallback(
+		async (href) => {
+			if (!isWorkspaceChat || !chatProjectId) return false;
+			const result = await window.api.resolveWorkspacePreviewFile(chatProjectId, href);
+			if (!result) return false;
+			setSelectedWorkspaceFile(result.path);
+			return true;
+		},
+		[isWorkspaceChat, chatProjectId],
+	);
+	const closeWorkspaceFile = useCallback(() => setSelectedWorkspaceFile(null), []);
 	useEffect(() => setSelectedWorkspaceFile(null), [chatProjectId]);
-    const compactionActivity = useCompactionActivity(palace.api, palace.sessionId, true);
+	const compactionActivity = useCompactionActivity(palace.api, palace.sessionId, true);
 	// Skill proposals awaiting review above the composer. Resolved decisions
 	// persist per step id in localStorage; the transcript shows the outcome.
 	// Decision changes have their own version counter so derivation only re-runs
@@ -631,20 +672,30 @@ export function ChatInterface({
 		[messages, skillDecisionVersion],
 	);
 	const changePermissionMode = (mode) => {
-        window.memoryPalace?.setPermissionMode?.(palace.sessionId, mode).catch(error => console.error('Permission update failed', error));
+		window.memoryPalace
+			?.setPermissionMode?.(palace.sessionId, mode)
+			.catch((error) => console.error("Permission update failed", error));
 		setPermissionBySession((current) => ({ ...current, [palace.sessionId]: mode }));
 		onTabUpdate?.({ permissionMode: mode });
 	};
 	const [historyError, setHistoryError] = useState("");
-    useEffect(()=>{
-        const changed=event=>{
-            if(event.detail?.sessionId!==palace.sessionId)return;
-            setHistoryError('');
-            if(palace.api?.loadSession) loadDisplaySession(palace.sessionId).then(session=>{if(session)setMessages(previous => reconcileMessageSnapshot(previous, displayMessages(session)));}).catch(error=>setHistoryError(error.message));
-        };
-        window.addEventListener('attachments-changed',changed);
-        return ()=>window.removeEventListener('attachments-changed',changed);
-    },[palace.sessionId]);
+	useEffect(() => {
+		const changed = (event) => {
+			if (event.detail?.sessionId !== palace.sessionId) return;
+			setHistoryError("");
+			if (palace.api?.loadSession)
+				loadDisplaySession(palace.sessionId)
+					.then((session) => {
+						if (session)
+							setMessages((previous) =>
+								reconcileMessageSnapshot(previous, displayMessages(session)),
+							);
+					})
+					.catch((error) => setHistoryError(error.message));
+		};
+		window.addEventListener("attachments-changed", changed);
+		return () => window.removeEventListener("attachments-changed", changed);
+	}, [palace.sessionId]);
 	// Notify when saving a casual reply hits the compression lock.
 	const [summarizeNotice, setSummarizeNotice] = useState("");
 	useToastMessage(historyError);
@@ -665,12 +716,20 @@ export function ChatInterface({
 	// Scheduled runs create chats in the background, outside this pane. Refresh
 	// when opening a project so its recent chats include those new sessions.
 	useEffect(() => {
-		if (tabActive && view === "project")
-			refreshHistory().catch((err) => setHistoryError(err.message));
+		if (tabActive && view === "project") refreshHistory().catch((err) => setHistoryError(err.message));
 	}, [tabActive, view, activeProjectId, refreshHistory]);
-	useEffect(() => palace.api?.onSessionDeleted?.(({ sessionId }) => {
-        setGroups(current => current.map(group => ({ ...group, sessions: group.sessions.filter(session => session.id !== sessionId) })));
-    }), [palace.api]);
+	useEffect(
+		() =>
+			palace.api?.onSessionDeleted?.(({ sessionId }) => {
+				setGroups((current) =>
+					current.map((group) => ({
+						...group,
+						sessions: group.sessions.filter((session) => session.id !== sessionId),
+					})),
+				);
+			}),
+		[palace.api],
+	);
 
 	const newChat = () => {
 		if (busyRef.current) return;
@@ -733,22 +792,41 @@ export function ChatInterface({
 		}
 	};
 
-    const historyNavigation = useRef(0);
-    useEffect(() => { if (!tabActive) historyNavigation.current++; return () => { historyNavigation.current++; }; }, [tabActive]);
+	const historyNavigation = useRef(0);
+	useEffect(() => {
+		if (!tabActive) historyNavigation.current++;
+		return () => {
+			historyNavigation.current++;
+		};
+	}, [tabActive]);
 	const loadChat = async (id, options = {}) => {
-        if (onNavigateChat) {
-          const request = ++historyNavigation.current;
-          if (id === palace.sessionId) { onChat(); return; }
-          try {
-            const session = await loadDisplaySession(id);
-            if (request !== historyNavigation.current) return;
-            if (!session) { await refreshHistory().catch(() => {}); throw new Error('This chat no longer exists.'); }
-            const targetProject = projects.find(project => project.id === session.project_id) ?? null;
-            const mode = resolveChatPermissionMode({ sessionId: id, currentSessionId: palace.sessionId, tabMode: tabPermissionMode, sessionMode: permissionBySession[id], project: targetProject });
-            onNavigateChat(session, mode, { newTab: !!options.newTab });
-          } catch (error) { if (request === historyNavigation.current) setHistoryError(error.message); }
-          return;
-        }
+		if (onNavigateChat) {
+			const request = ++historyNavigation.current;
+			if (id === palace.sessionId) {
+				onChat();
+				return;
+			}
+			try {
+				const session = await loadDisplaySession(id);
+				if (request !== historyNavigation.current) return;
+				if (!session) {
+					await refreshHistory().catch(() => {});
+					throw new Error("This chat no longer exists.");
+				}
+				const targetProject = projects.find((project) => project.id === session.project_id) ?? null;
+				const mode = resolveChatPermissionMode({
+					sessionId: id,
+					currentSessionId: palace.sessionId,
+					tabMode: tabPermissionMode,
+					sessionMode: permissionBySession[id],
+					project: targetProject,
+				});
+				onNavigateChat(session, mode, { newTab: !!options.newTab });
+			} catch (error) {
+				if (request === historyNavigation.current) setHistoryError(error.message);
+			}
+			return;
+		}
 		if (busyRef.current) return;
 		busyRef.current = true;
 		setIndexing(null);
@@ -789,7 +867,7 @@ export function ChatInterface({
 				projectId: session.project_id ?? null,
 				permissionMode: nextPermissionMode,
 			});
-			setMessages(previous => reconcileMessageSnapshot(previous, displayMessages(session)));
+			setMessages((previous) => reconcileMessageSnapshot(previous, displayMessages(session)));
 			onChat();
 			clearFiles();
 			setEditing(null);
@@ -811,23 +889,23 @@ export function ChatInterface({
 		try {
 			const id = crypto.randomUUID();
 			await palace.api.getOrCreateSession(id, selectedModel, projectId);
-            if (initialPermissionMode) {
-                await window.memoryPalace?.setPermissionMode?.(id, initialPermissionMode);
-                setPermissionBySession((current) => ({ ...current, [id]: initialPermissionMode }));
-            }
-            // Attachments are staged against the composer's current session.
-            // Draft grants are conversation-scoped, so move them onto the new
-            // conversation before the session switch or the send is rejected.
-            if (selectedFiles.length) {
-                if (!window.api?.retargetAttachments)
-                    throw new Error('Attachment support requires the updated desktop application.');
-                const moved = await window.api.retargetAttachments({
-                    fromSessionId: palace.sessionId,
-                    toSessionId: id,
-                    attachments: selectedFiles,
-                });
-                setSelectedFiles(moved);
-            }
+			if (initialPermissionMode) {
+				await window.memoryPalace?.setPermissionMode?.(id, initialPermissionMode);
+				setPermissionBySession((current) => ({ ...current, [id]: initialPermissionMode }));
+			}
+			// Attachments are staged against the composer's current session.
+			// Draft grants are conversation-scoped, so move them onto the new
+			// conversation before the session switch or the send is rejected.
+			if (selectedFiles.length) {
+				if (!window.api?.retargetAttachments)
+					throw new Error("Attachment support requires the updated desktop application.");
+				const moved = await window.api.retargetAttachments({
+					fromSessionId: palace.sessionId,
+					toSessionId: id,
+					attachments: selectedFiles,
+				});
+				setSelectedFiles(moved);
+			}
 			// Persist the submitted prompt as a draft until generation accepts it.
 			try {
 				localStorage.setItem(`chat_draft_${id}`, text);
@@ -843,9 +921,9 @@ export function ChatInterface({
 			onTabUpdate?.({
 				projectId,
 				title: "New chat",
-				permissionMode: initialPermissionMode ?? defaultPermissionMode(
-					projects.find((candidate) => candidate.id === projectId) ?? null,
-				),
+				permissionMode:
+					initialPermissionMode ??
+					defaultPermissionMode(projects.find((candidate) => candidate.id === projectId) ?? null),
 			});
 			setMessages([]);
 			setEditing(null);
@@ -878,7 +956,7 @@ export function ChatInterface({
 				setPromptQueue([]);
 				palace.setSessionId(sessionId);
 				onTabSaved?.(sessionId);
-				setMessages(previous => reconcileMessageSnapshot(previous, displayMessages(session)));
+				setMessages((previous) => reconcileMessageSnapshot(previous, displayMessages(session)));
 				clearFiles();
 				setEditing(null);
 				palace.setDraftTokens(0);
@@ -1037,7 +1115,7 @@ export function ChatInterface({
 	// non-Latin keyboard layouts still trigger on the physical F key.
 	useEffect(() => {
 		const onFindKey = (event) => {
-            if (event.target.closest?.('[aria-label="File preview"]')) return;
+			if (event.target.closest?.('[aria-label="File preview"]')) return;
 			if (event.key === "Escape" && findOpen) {
 				closeFindRef.current?.();
 				return;
@@ -1048,10 +1126,7 @@ export function ChatInterface({
 			event.preventDefault();
 			let selected = "";
 			try {
-				selected = extractScopedSelectionText(
-					messagesRef.current,
-					window.getSelection?.() ?? null,
-				);
+				selected = extractScopedSelectionText(messagesRef.current, window.getSelection?.() ?? null);
 			} catch {
 				selected = "";
 			}
@@ -1065,16 +1140,28 @@ export function ChatInterface({
 	useEffect(() => {
 		if (!tabActive || !navigationTarget || loadedSessionRef.current !== palace.sessionId) return;
 		if (spotlightNavigationRef.current?.nonce === navigationTarget.nonce) return;
-		if (!messages.some(message => message.id === navigationTarget.messageId)) return;
+		if (!messages.some((message) => message.id === navigationTarget.messageId)) return;
 		isUserScrolledUp.current = true;
 		transcript.showTarget(navigationTarget.messageId);
 		virtual.resetToStart();
 		spotlightNavigationRef.current = { nonce: navigationTarget.nonce, pending: true };
-	}, [navigationTarget, tabActive, messages, palace.sessionId, transcript.showTarget, virtual.resetToStart]);
+	}, [
+		navigationTarget,
+		tabActive,
+		messages,
+		palace.sessionId,
+		transcript.showTarget,
+		virtual.resetToStart,
+	]);
 	useLayoutEffect(() => {
-		if (!navigationTarget || spotlightNavigationRef.current?.nonce !== navigationTarget.nonce || !spotlightNavigationRef.current?.pending) return;
+		if (
+			!navigationTarget ||
+			spotlightNavigationRef.current?.nonce !== navigationTarget.nonce ||
+			!spotlightNavigationRef.current?.pending
+		)
+			return;
 		if (!transcript.containsMessage(navigationTarget.messageId)) return;
-		if (virtual.scrollToKey(navigationTarget.messageId, { align: 'center' })) {
+		if (virtual.scrollToKey(navigationTarget.messageId, { align: "center" })) {
 			spotlightNavigationRef.current.pending = false;
 		}
 	}, [navigationTarget, transcript.visibleMessages, virtual.first, virtual.last, virtual.scrollToKey]);
@@ -1195,7 +1282,16 @@ export function ChatInterface({
 			}
 		}
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [findOpen, findQuery, findMatches, activeIndex, transcript.visibleMessages, virtual.first, virtual.last, streaming]);
+	}, [
+		findOpen,
+		findQuery,
+		findMatches,
+		activeIndex,
+		transcript.visibleMessages,
+		virtual.first,
+		virtual.last,
+		streaming,
+	]);
 	const closeFind = useCallback(() => {
 		if (messagesRef.current) clearFindMarks(messagesRef.current);
 		findMarksRef.current = [];
@@ -1214,9 +1310,7 @@ export function ChatInterface({
 		if (!total) return;
 		const next = (findActiveRef.current + direction + total) % total;
 		const match = list[next];
-		findTargetRef.current = match
-			? { messageId: match.messageId, occurrence: match.occurrence }
-			: null;
+		findTargetRef.current = match ? { messageId: match.messageId, occurrence: match.occurrence } : null;
 		findActiveRef.current = next;
 		pendingFindScrollRef.current = true;
 		setFindTick((tick) => tick + 1);
@@ -1339,12 +1433,17 @@ export function ChatInterface({
 		abortRef.current = controller;
 		try {
 			// Original encoded bytes are the attachment; previews never replace them.
-			if(!window.api?.stageAttachments) throw new Error('Attachment references require the updated desktop application.');
-            const originals = await window.api.stageAttachments(files,attachmentTarget);
+			if (!window.api?.stageAttachments)
+				throw new Error("Attachment references require the updated desktop application.");
+			const originals = await window.api.stageAttachments(files, attachmentTarget);
 			const documents = originals.filter((file) => /\.(pdf|txt|md|csv)$/i.test(file.name));
 			if (documents.length) {
 				const uploaded = documents;
-				await indexDesktopDocuments(uploaded, { sessionId:palace.sessionId, signal: controller.signal, onProgress: setIndexing });
+				await indexDesktopDocuments(uploaded, {
+					sessionId: palace.sessionId,
+					signal: controller.signal,
+					onProgress: setIndexing,
+				});
 			}
 			controller.signal.throwIfAborted();
 			setSelectedFiles((current) => [...current, ...originals]);
@@ -1454,7 +1553,7 @@ export function ChatInterface({
 				if (!queued && !edit && !retry && selectedFiles.length) {
 					if (!window.api?.stageAttachments)
 						throw new Error("File uploads are available in the desktop app.");
-                    attachments = selectedFiles;
+					attachments = selectedFiles;
 				}
 				controller.signal.throwIfAborted();
 				const requestMessages = edit
@@ -1484,7 +1583,10 @@ export function ChatInterface({
 					setQuotedSelection("");
 				}
 				const saved = await loadDisplaySession(palace.sessionId);
-				setMessages(previous => [...reconcileMessageSnapshot(previous, saved ? displayMessages(saved) : []), assistantMsg]);
+				setMessages((previous) => [
+					...reconcileMessageSnapshot(previous, saved ? displayMessages(saved) : []),
+					assistantMsg,
+				]);
 				await refreshHistory();
 				const result = await runDesktopChat({
 					activeChatProvider,
@@ -1498,7 +1600,13 @@ export function ChatInterface({
 					modelName: identity.modelName,
 					onMessageCreated: (id) => {
 						persistedMessageId = id;
-                        if (isWorkspaceChat) setMessages(previous => previous.map(message => message.id === assistantMsg.id ? { ...message, persistedMessageId: id } : message));
+						setMessages((previous) =>
+							previous.map((message) =>
+								message.id === assistantMsg.id
+									? { ...message, persistedMessageId: id }
+									: message,
+							),
+						);
 					},
 					displayName: identity.displayName,
 					onExecutionSteps: (steps) => {
@@ -1528,7 +1636,8 @@ export function ChatInterface({
 						);
 					},
 					onPhase: (event) => {
-						if (!controller.signal.aborted && event.runId === activeRunIdRef.current) palace.noteLivePhase?.(event);
+						if (!controller.signal.aborted && event.runId === activeRunIdRef.current)
+							palace.noteLivePhase?.(event);
 					},
 					onText: (delta) => {
 						streamBuffer.push(delta);
@@ -1537,18 +1646,16 @@ export function ChatInterface({
 				if (result?.runId) {
 					setMessages((prev) =>
 						prev.map((message) =>
-							message.id === assistantMsg.id
-								? { ...message, run_id: result.runId }
-								: message,
+							message.id === assistantMsg.id ? { ...message, run_id: result.runId } : message,
 						),
 					);
 				}
 			} catch (err) {
 				failed = true;
 				if (err.name !== "AbortError") {
-                    setHistoryError(err.message);
-                    mascotRequestFailure(palace.sessionId, assistantMsg.id, err.message);
-                }
+					setHistoryError(err.message);
+					mascotRequestFailure(palace.sessionId, assistantMsg.id, err.message);
+				}
 			} finally {
 				assistantText = streamBuffer.flush();
 				palace.setDraftTokens(Math.ceil(assistantText.length / 4));
@@ -1618,7 +1725,10 @@ export function ChatInterface({
 				if (edit) {
 					try {
 						const session = await loadDisplaySession(palace.sessionId);
-						if (session) setMessages(previous => reconcileMessageSnapshot(previous, displayMessages(session)));
+						if (session)
+							setMessages((previous) =>
+								reconcileMessageSnapshot(previous, displayMessages(session)),
+							);
 					} catch (error) {
 						setHistoryError(error.message);
 					}
@@ -1681,30 +1791,56 @@ export function ChatInterface({
 		void sendMessage(edit, retry, submittedText, draftSessionId, queued);
 	}, [agentLoading, loading, palace.sessionId, sendMessage]);
 	const desktopTargetId = useRef(crypto.randomUUID());
-    const desktopTargetKey = `${desktopTargetId.current}:${palace.sessionId || 'new'}`;
-    const desktopPromptReady = tabActive && view === 'chat' && chatAvailable && !!selectedModel && !!palace.api && !agentLoading && !selectedFiles.length;
-    useEffect(() => {
-        if (!tabActive) return;
-        window.desktopMascotMain?.target({id:desktopTargetKey,ready:desktopPromptReady,
-            name:activeModelName || selectedModel || 'Selected chat',
-            reason:selectedFiles.length ? 'Finish or clear attachments in Continuum first.' : 'Open a chat and choose a ready model in Continuum.'}).catch(()=>{});
-    },[tabActive,desktopTargetKey,desktopPromptReady,activeModelName,selectedModel,selectedFiles.length]);
-    useEffect(() => {
-        if (!tabActive) return;
-        return window.desktopMascotMain?.onPrompt(event => {
-            if (event.targetId !== desktopTargetKey) return;
-            const error = !desktopPromptReady ? 'This chat is not ready. Choose a model in Continuum.'
-                : busyRef.current || pendingAgent.current || pendingSend.current || loading ? 'This chat is busy. Wait for it to finish.' : '';
-            window.desktopMascotMain.acknowledge({id:event.id,...(error ? {error} : {})}).catch(()=>{});
-            if (!error) void sendMessage(null,false,event.text,palace.sessionId,true);
-        });
-    },[tabActive,desktopTargetKey,desktopPromptReady,loading,sendMessage,palace.sessionId]);
-    useEffect(() => {
-        if (!tabActive) return;
-        return window.desktopMascotMain?.onCancel(event => {
-            if(event.targetId===desktopTargetKey)abortRef.current?.abort();
-        });
-    },[tabActive,desktopTargetKey]);
+	const desktopTargetKey = `${desktopTargetId.current}:${palace.sessionId || "new"}`;
+	const desktopPromptReady =
+		tabActive &&
+		view === "chat" &&
+		chatAvailable &&
+		!!selectedModel &&
+		!!palace.api &&
+		!agentLoading &&
+		!selectedFiles.length;
+	useEffect(() => {
+		if (!tabActive) return;
+		window.desktopMascotMain
+			?.target({
+				id: desktopTargetKey,
+				ready: desktopPromptReady,
+				name: activeModelName || selectedModel || "Selected chat",
+				reason: selectedFiles.length
+					? "Finish or clear attachments in Continuum first."
+					: "Open a chat and choose a ready model in Continuum.",
+			})
+			.catch(() => {});
+	}, [
+		tabActive,
+		desktopTargetKey,
+		desktopPromptReady,
+		activeModelName,
+		selectedModel,
+		selectedFiles.length,
+	]);
+	useEffect(() => {
+		if (!tabActive) return;
+		return window.desktopMascotMain?.onPrompt((event) => {
+			if (event.targetId !== desktopTargetKey) return;
+			const error = !desktopPromptReady
+				? "This chat is not ready. Choose a model in Continuum."
+				: busyRef.current || pendingAgent.current || pendingSend.current || loading
+					? "This chat is busy. Wait for it to finish."
+					: "";
+			window.desktopMascotMain
+				.acknowledge({ id: event.id, ...(error ? { error } : {}) })
+				.catch(() => {});
+			if (!error) void sendMessage(null, false, event.text, palace.sessionId, true);
+		});
+	}, [tabActive, desktopTargetKey, desktopPromptReady, loading, sendMessage, palace.sessionId]);
+	useEffect(() => {
+		if (!tabActive) return;
+		return window.desktopMascotMain?.onCancel((event) => {
+			if (event.targetId === desktopTargetKey) abortRef.current?.abort();
+		});
+	}, [tabActive, desktopTargetKey]);
 	const isGenerating = streaming || loading || agentLoading;
 	useEffect(() => {
 		if (
@@ -1737,6 +1873,7 @@ export function ChatInterface({
 			: [
 					{
 						content: message.content,
+						run_id: message.run_id,
 						status: message.status,
 						thinking: message.thinkingText,
 						thinking_duration: message.thinkingDuration,
@@ -1751,6 +1888,7 @@ export function ChatInterface({
 		const index = previousVariants.length;
 		let draft = {
 			status: "in_progress",
+			run_id: null,
 			content: "",
 			executionSteps: [],
 			stats: null,
@@ -1789,6 +1927,7 @@ export function ChatInterface({
 				activeChatProvider,
 				permissionMode,
 				regenerate: true,
+				onRunStarted: (runId) => updateDraft({ run_id: runId }),
 				sessionId: palace.sessionId,
 				modelId: selectedModel,
 				modelName: draft.model_name,
@@ -1912,773 +2051,898 @@ export function ChatInterface({
 	}, []);
 	return (
 		<WorkspacePreviewContext.Provider value={isWorkspaceChat ? openWorkspacePreview : null}>
-		<div data-chat-mode={isWorkspaceChat ? "workspace" : "casual"} className="relative flex h-full min-h-0 flex-1 overflow-hidden">
-			{toolApprovals[0] && (
-				<ToolApprovalToast
-					key={toolApprovals[0].approvalId}
-					approval={toolApprovals[0]}
-				/>
-			)}
-			{toolLimit && (
-				<ToolLimitToast
-					key={toolLimit.requestId + ":" + toolLimit.currentCount}
-					limit={toolLimit}
-					onError={setHistoryError}
-				/>
-			)}
-			{pausedLoop && (
-				<div
-					role="status"
-					className="absolute top-3 left-1/2 z-50 -translate-x-1/2 ui-radius-surface border border-amber-400/40 bg-slate-900 p-4 text-white shadow-lg"
-				>
-					<p>Agent reached max autonomous turns.</p>
-					<div className="mt-2 flex gap-3">
-						<button
-							type="button"
-							className="ui-radius-control bg-blue-600 px-3 py-1"
-							onClick={() =>
-								window.chatAPI
-									.respondToLoop(pausedLoop.requestId, "continue")
-									.catch((error) => setHistoryError(error.message))
-							}
-						>
-							Continue
-						</button>
-						<button
-							type="button"
-							className="ui-radius-control border px-3 py-1"
-							onClick={() =>
-								window.chatAPI
-									.respondToLoop(pausedLoop.requestId, "stop")
-									.catch((error) => setHistoryError(error.message))
-							}
-						>
-							Stop
-						</button>
-					</div>
-				</div>
-			)}
-			<LeftSidebarState isSidebarOpen={isSidebarOpen}>
-				{(isSidebarOpen) => (
-            <ResizableSidebar open={isSidebarOpen && view !== "projects" && view !== "tasks"}>
-					<Sidebar
-						projects={projects}
-						view={view}
-						activeProjectId={activeProjectId}
-						onProjects={onProjects}
-						onProject={onProject}
-						onCreateProject={onCreateProject}
-						onChat={onChat}
-						onTasks={onTasks}
-						tasksActive={view === "tasks"}
-						isWorkspace={isWorkspaceChat}
-						chatProjectId={chatProjectId}
-						selectedFilePath={selectedWorkspaceFile}
-						onSelectFile={setSelectedWorkspaceFile}
-                        explorerActive={tabActive && view === "chat" && isSidebarOpen}
-						onNewWorkspaceChat={() => newWorkspaceChat(chatProjectId)}
-						canStartChat={!!chatAvailable && !!selectedModel}
-						isOpen={isSidebarOpen}
-						groups={groups}
-						activeId={palace.sessionId}
-						disabled={streaming || loading}
-						onLoad={loadChat}
-						onNew={newChat}
-						onAction={async (kind, id, value) => {
-							if (busyRef.current) throw new Error("Wait for the current operation to finish.");
-							busyRef.current = true;
-							setIndexing(null);
-							setLoading(true);
-							try {
-								if (kind === "New Folder") await palace.api.createFolder(value);
-								else if (kind === "Rename") {
-									await palace.api.renameSession(id, value);
-									// A manual rename is the locked title — reflect it in the
-									// open tab instead of waiting for the session to reload.
-									if (id === palace.sessionId) onTabUpdate?.({ title: value.trim() });
-								} else if (kind === "Move to Folder") await palace.api.moveSession(id, value);
-								else {
-									await palace.api.deleteSession(id);
-									if (id === palace.sessionId) {
-										onTabUpdate?.({
-											title: "New chat",
-											status: "idle",
-											permissionMode: defaultPermissionMode(activeProject),
-											// The replacement session has no row yet.
-											saved: false,
-										});
-										pendingAgent.current = null;
-										pendingSend.current = null;
-										setPromptQueue([]);
-										palace.setSessionId(crypto.randomUUID());
-										setMessages([]);
-										clearFiles();
-										setEditing(null);
-										palace.setDraftTokens(0);
-									}
-								}
-								await refreshHistory();
-							} finally {
-								busyRef.current = false;
-								setLoading(false);
-							}
-						}}
-					/>
-            </ResizableSidebar>
-				)}
-			</LeftSidebarState>
-			{renderWorkspace?.({
-				groups,
-				loadChat,
-				startProjectChat,
-				busy: streaming || loading || agentLoading,
-				canStartChat: !!chatAvailable && !!selectedModel,
-                chatComposer: {
-                    modelId: selectedModel, activeChatProvider,
-                    onAttach: () => fileInputRef.current?.click(),
-                    onPasteFiles: addAttachments,
-                    attachDisabled: !window.api?.stageAttachments,
-                    attachmentTooltip: uploadPolicy.tooltip,
-                    hasAttachments: selectedFiles.length > 0,
-                    attachments: <>{selectedFiles.length > 0 && <div className="flex gap-2 overflow-auto py-2" aria-label="Selected attachments">
-                        {selectedFiles.map((file, index) => <SelectedFilePreview key={`${file.name}-${index}`} file={file} onChange={result=>setSelectedFiles(files=>files.map((f,i)=>i===index?result:f))}
-                            disabled={streaming || loading} onRemove={(revoke=true) => {
-                                if(revoke && file.draft_token) window.api.recoverAttachment({sessionId:file.session_id ?? palace.sessionId,attachment:file,action:'omit'}).catch(error=>setHistoryError(error.message));
-                                setSelectedFiles((files) => files.filter((_, i) => i !== index));
-                            }} />)}
-                    </div>}</>,
-                },
-			})}
-            <WorkspaceSplit visible={view === "chat"} preview={isWorkspaceChat && selectedWorkspaceFile ? <WorkspaceFilePreview onAddToChat={askAboutSelection} onSelectFile={setSelectedWorkspaceFile} sessionId={palace.sessionId} running={streaming || loading || agentLoading} projectId={chatProjectId} path={selectedWorkspaceFile} onClose={closeWorkspaceFile} /> : null}>
 			<div
-				style={view === "chat" ? undefined : { display: "none" }}
-				className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden transition-all duration-300 ease-in-out motion-reduce:transition-none"
+				data-chat-mode={isWorkspaceChat ? "workspace" : "casual"}
+				className="relative flex h-full min-h-0 flex-1 overflow-hidden"
 			>
-				{/* bg-[var(--bg-secondary)]!  */}
-                <AttachmentIssues sessionId={palace.sessionId} refreshKey={historyError} />
-
-				{findOpen && view === "chat" && (
-					<ChatFindBar
-						query={findQuery}
-						onQueryChange={setFindQuery}
-						active={findPosition.active}
-						total={findPosition.total}
-						onPrev={() => stepFind(-1)}
-						onNext={() => stepFind(1)}
-						onClose={closeFind}
+				{toolApprovals[0] && (
+					<ToolApprovalToast
+						key={toolApprovals[0].approvalId}
+						approval={toolApprovals[0]}
 					/>
 				)}
-
-				<div
-					className="min-h-0 flex-1 overflow-y-auto overscroll-contain scroll-auto px-4 py-6 max-[450px]:px-3 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-[var(--scrollbar-track)] [&::-webkit-scrollbar-thumb]:ui-radius-small [&::-webkit-scrollbar-thumb]:bg-[var(--scrollbar-thumb)]"
-					ref={messagesRef}
-					onScroll={handleScroll}
-				>
-					<div
-						data-transcript-list=""
-						data-window-count={transcript.visibleMessages.length}
-						data-window-first-id={transcript.visibleMessages[0]?.id ?? ""}
-						data-window-last-id={transcript.visibleMessages.at(-1)?.id ?? ""}
-						data-vt-first={virtual.first}
-						data-vt-last={virtual.last}
-						data-vt-mounted={virtual.mountedCount}
-						className={`mx-auto flex min-h-full w-full flex-col gap-7 ${
-							isWorkspaceChat ? "max-w-[860px] pb-10" : "max-w-[960px]"
-						}`}
-					>
-						{messages.length === 0 ? (
-							<div className="flex flex-1 flex-col items-center justify-center gap-3 max-[450px]:gap-1 max-[450px]:text-center text-[var(--text-muted)]">
-								<span className="text-[50px] opacity-40 max-[450px]:text-xl">
-									<BsRobot />
-								</span>
-								<span className="text-[13px] max-[450px]:text-[11px]">
-									{chatAvailable
-										? "Load the engine and start chatting"
-										: "Waiting for engine to report an active port..."}
-								</span>
-							</div>
-						) : isWorkspaceChat ? (
-							<>
-								{virtual.topSpacer > 0 && (
-									<div aria-hidden="true" style={{ height: virtual.topSpacer }} />
-								)}
-								{virtual.mountedMessages.map((msg, i) => (
-									<WorkspaceMessage
-                                        compactionActivity={compactionActivity}
-										key={msg?.id ?? `ws-${virtual.first + i}`}
-										message={msg}
-										index={virtual.first + i}
-										lastMessageId={messages.at(-1)?.id ?? null}
-										streamBuffer={streamBuffer}
-										activeStreamMessageId={activeStreamMessageIdRef.current}
-										onStreamFrame={onStreamFrame}
-										projectId={chatProjectId}
-										sessionId={palace.sessionId}
-										pendingQuestions={pendingQuestions}
-										disabled={streaming || loading}
-										onSelectReplyVariant={selectReplyVariant}
-										activeModelName={activeModelName}
-										selectedModel={selectedModel}
-										sessionAgent={sessionAgent}
-										avatarSettings={avatarSettings}
-										onDelete={(id) => handleMessageAction("delete", id)}
-										onBranch={(id) => handleMessageAction("branch", id)}
-										onRegenerate={regenerateReply}
-										onStartEdit={(messageToEdit) => {
-											setEditing(messageToEdit.id);
-											setEditText(messageToEdit.content);
-										}}
-										onError={setHistoryError}
-										editing={editing}
-										editText={editText}
-										onEditChange={setEditText}
-										onCancelEdit={() => setEditing(null)}
-										onSubmitEdit={(messageToEdit) => sendMessage(messageToEdit)}
-										registerRow={virtual.getMeasureRef}
-										steeringPrompts={additionalPromptsFor(msg)}
-										steeringInteractions={turnInteractionsFor(msg)}
-									/>
-								))}
-								{virtual.bottomSpacer > 0 && (
-									<div aria-hidden="true" style={{ height: virtual.bottomSpacer }} />
-								)}
-							</>
-						) : (
-							<>
-								{virtual.topSpacer > 0 && (
-									<div aria-hidden="true" style={{ height: virtual.topSpacer }} />
-								)}
-								{virtual.mountedMessages.map((msg, i) => {
-									const windowIndex = virtual.first + i;
-									const isEditing = editing === msg.id && msg.id;
-									return (
-										<div
-											key={msg.id ?? `message-${windowIndex}`}
-											ref={virtual.getMeasureRef(
-												msg.id != null ? String(msg.id) : `__vt_${msg.role ?? "m"}_${windowIndex}`,
-											)}
-											data-message-id={msg.id}
-											className={`group flex min-w-0 flex-col transition-[opacity,transform] duration-300 starting:opacity-0 starting:translate-y-1 motion-reduce:transition-none ${
-												msg.role === "user"
-												? "max-w-[85%] self-end items-end"
-												: "w-full self-start items-start"
-										}`}
-									>
-										{/** Avatar / Name Header **/}
-										{msg.role === "assistant" && (
-											<span className="mb-2 flex items-center gap-2 text-xs font-medium text-[var(--text-secondary)]">
-												<AssistantAvatar
-													sessionAvatarUrl={sessionAgent?.avatar_url}
-													settings={avatarSettings}
-													modelId={msg.modelId || selectedModel}
-												/>
-												{assistantLabel(msg, activeModelName)}
-											</span>
-										)}
-										{/** EDITING STATE **/}
-										{isEditing ? (
-											<div className="flex w-full flex-col gap-2.5">
-												<form
-													className="flex flex-col gap-2 w-full"
-													onSubmit={(event) => {
-														event.preventDefault();
-														sendMessage(msg);
-													}}
-												>
-													<textarea
-														className="max-h-[300px] min-h-[150px] w-full! resize-y ui-radius-surface border border-[var(--accent)] bg-[var(--surface-raised)] p-3 text-sm leading-relaxed text-[var(--text-primary)] outline-none select-text"
-														aria-label="Edit message"
-														autoFocus
-														value={editText}
-														disabled={streaming || loading}
-														onChange={(event) => setEditText(event.target.value)}
-														onKeyDown={(e) => {
-															if (
-																e.key === "Enter" &&
-																(e.ctrlKey || e.metaKey)
-															) {
-																e.preventDefault();
-																if (
-																	editText.trim() &&
-																	chatAvailable &&
-																	selectedModel
-																) {
-																	sendMessage(msg);
-																}
-															} else if (e.key === "Escape") {
-																setEditing(null);
-															}
-														}}
-													/>
-													{/** Attachments Tray during edit mode **/}
-													{msg.attachments?.length > 0 && (
-														<div className="mt-1">
-															<AttachmentPreview
-																attachments={msg.attachments}
-															/>
-														</div>
-													)}
-													{/** Save / Discard Actions Outside Main Box **/}
-													<div className="flex items-center justify-end gap-2 mt-1">
-														<button
-															type="button"
-															className="cursor-pointer ui-radius-control px-3 py-1.5 text-[11px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-50"
-															disabled={streaming || loading}
-															onClick={() => setEditing(null)}
-														>
-															Cancel (Esc)
-														</button>
-														<button
-															type="submit"
-															className="ui-radius-control text-[var(--on-accent)] cursor-pointer transition-all duration-200 disabled:opacity-40 disabled:cursor-not-allowed bg-[var(--accent)] hover:bg-[var(--accent-hover)] px-3.5 py-1.5 text-[11px] font-medium shadow-[0_4px_20px_var(--window-shadow)] hover:opacity-90"
-															disabled={
-																streaming ||
-																loading ||
-																!editText.trim() ||
-																!chatAvailable ||
-																!selectedModel
-															}
-														>
-															Save (Ctrl + Enter)
-														</button>
-													</div>
-												</form>
-											</div>
-										) : (
-											/** NORMAL DISPLAY STATE **/
-											<>
-												<div
-													className={`min-w-0 max-w-full break-words whitespace-pre-wrap select-text text-[var(--text-primary)] ${
-														msg.role === "user"
-															? "material-chat-user ui-radius-surface ui-radius-tail px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]"
-															: "w-full text-sm leading-[1.7] [overflow-wrap:anywhere]"
-													}`}
-												>
-													{msg.role === "assistant" ? (
-														<ChatMessage
-                                                        compactionActivity={compactionActivity}
-															message={msg}
-															streamBuffer={
-																msg.streaming &&
-																activeStreamMessageIdRef.current === msg.id
-																	? streamBuffer
-																	: undefined
-															}
-															onStreamFrame={onStreamFrame}
-															// Skill proposals register against the chat's own
-															// project (session row, else the tab binding) —
-															// never the currently selected tab's project.
-															projectId={chatProjectId}
-															sessionId={palace.sessionId}
-															pendingQuestions={pendingQuestions}
-															onAnswerQuestion={answerQuestion}
-															showHeader={false}
-															disabled={streaming || loading}
-															onSelectReplyVariant={selectReplyVariant}
-															mode="casual"
-															interactive={false}
-															// Resolved questions/skills render inside the reply's
-															// Additional prompts footer, so the inline footer is
-															// suppressed here.
-															showTurnOutcomes={false}
-														/>
-													) : (
-														msg.content ||
-														(msg.streaming || msg.attachments?.length
-															? ""
-															: "...")
-													)}
-													{/** Attachments inside bubble during view mode **/}
-													{msg.attachments?.length > 0 && (
-														<div className="mt-2">
-															<AttachmentPreview
-																attachments={msg.attachments}
-															/>
-														</div>
-													)}
-												</div>
-												{msg.role !== "assistant" && (
-													<MessageContextStatus message={msg} />
-												)}
-												{/** Steering instructions and resolved interactions from this run. **/}
-												{msg.role === "assistant" && !msg.streaming && (
-													<AdditionalPrompts
-														prompts={additionalPromptsFor(msg)}
-														interactions={turnInteractionsFor(msg)}
-													/>
-												)}
-												{/** Actions toolbar **/}
-												{["user", "assistant"].includes(msg.role) && (
-													<MessageActions
-														message={msg}
-														disabled={streaming || loading || !palace.api}
-														onDelete={(id) => handleMessageAction("delete", id)}
-														onBranch={(id) => handleMessageAction("branch", id)}
-														onRegenerate={() => regenerateReply(msg)}
-														onSelectReplyVariant={selectReplyVariant}
-														onSelectPromptVersion={(offset) =>
-															selectMessageBranch(msg, offset)
-														}
-														isLast={windowIndex === transcript.visibleMessages.length - 1}
-														onEdit={(messageToEdit) => {
-															setEditing(messageToEdit.id);
-															setEditText(messageToEdit.content);
-														}}
-														onError={setHistoryError}
-													/>
-												)}
-
-											</>
-										)}
-									</div>
-								);
-							})}
-								{virtual.bottomSpacer > 0 && (
-									<div aria-hidden="true" style={{ height: virtual.bottomSpacer }} />
-								)}
-							</>
-						)}
-					</div>
-				</div>
-				{(showScrollToBottom || transcript.hasNewer) && (
-					<div className="pointer-events-none relative z-[55] mx-auto h-0 w-[calc(100%-2rem)] max-w-[980px] shrink-0 max-[450px]:w-[calc(100%-1.5rem)]">
-						<Tooltip content="Scroll to bottom">
-							<button
-								type="button"
-								aria-label="Scroll to bottom"
-								onClick={jumpToLatest}
-								className="material-orb sk-icon-button material-fill sk-fill pointer-events-auto absolute bottom-3 right-3 flex size-9 cursor-pointer items-center justify-center text-[var(--text-secondary)] shadow-lg hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
-							>
-								<FiArrowDown aria-hidden="true" className="size-4" />
-							</button>
-						</Tooltip>
-					</div>
+				{toolLimit && (
+					<ToolLimitToast
+						key={toolLimit.requestId + ":" + toolLimit.currentCount}
+						limit={toolLimit}
+						onError={setHistoryError}
+					/>
 				)}
-				{/* Pending questions and skill approvals stay anchored above the
-				composer, independent of conversation scroll. The transcript
-				below keeps only the resolved outcome at the step's position. */}
-				{/* Transcript text-selection menu (Copy / Ask question). Scoped to
-				the transcript scroll container, so it appears only for chat
-				transcript selections in both Casual and Workspace modes. */}
-				<TextSelectionMenu
-					scopeRef={messagesRef}
-					onAskQuestion={askAboutSelection}
-				/>
-				<PendingInteractions
-					pendingQuestions={pendingQuestions}
-					skillProposals={skillProposals}
-					onAnswerQuestion={answerQuestion}
-					onDecision={() => bumpSkillDecisions((version) => version + 1)}
-					projectId={chatProjectId}
-				/>
-				{selectedFiles.length > 0 && (
-					<div
-						aria-label="Selected attachments"
-						className={`mx-auto mb-3 flex w-[calc(100%-2rem)] max-h-36 shrink-0 gap-2 overflow-auto border-t border-[var(--border)] py-2 max-w-[980px]`}
-					>
-						{selectedFiles.map((file, index) => (
-							<SelectedFilePreview
-								key={`${file.name}-${file.lastModified}-${index}`}
-								file={file}
-                                onChange={result=>setSelectedFiles(files=>files.map((f,i)=>i===index?result:f))}
-								disabled={streaming || loading}
-								onRemove={(revoke=true) => {
-                                if(revoke && file.draft_token) window.api.recoverAttachment({sessionId:file.session_id ?? palace.sessionId,attachment:file,action:'omit'}).catch(error=>setHistoryError(error.message));
-									setSelectedFiles((files) => files.filter((_, i) => i !== index));
-								}}
-							/>
-						))}
-					</div>
-				)}
-				{indexing && (
+				{pausedLoop && (
 					<div
 						role="status"
-						className="flex items-center gap-2 border-t border-[var(--border)] px-3 py-2 text-xs"
+						className="absolute top-3 left-1/2 z-50 -translate-x-1/2 ui-radius-surface border border-amber-400/40 bg-slate-900 p-4 text-white shadow-lg"
 					>
-						<span>
-							{indexing.stage} {indexing.fileName}{" "}
-							{indexing.total > 0 ? `(${indexing.completed}/${indexing.total} chunks)` : "…"}
-						</span>
-						<button
-							type="button"
-							className="ui-radius-control border border-[var(--border)] px-2 py-1"
-							onClick={handleStop}
-						>
-							Cancel
-						</button>
-					</div>
-				)}
-
-
-
-				{(steeringForRun.length > 0) && (
-					<div
-						aria-label="Steering instructions"
-						className="mx-auto mb-2 w-[calc(100%-2rem)] max-w-[980px] max-[450px]:w-[calc(100%-1.5rem)]"
-					>
-						<div className="flex items-center justify-between gap-2 px-1 pb-1 text-[11px] text-[var(--text-muted)]">
+						<p>Agent reached max autonomous turns.</p>
+						<div className="mt-2 flex gap-3">
 							<button
 								type="button"
-								aria-expanded={steeringExpanded}
-								onClick={() => setSteeringExpanded((value) => !value)}
-								className="inline-flex cursor-pointer items-center gap-1 font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+								className="ui-radius-control bg-blue-600 px-3 py-1"
+								onClick={() =>
+									window.chatAPI
+										.respondToLoop(pausedLoop.requestId, "continue")
+										.catch((error) => setHistoryError(error.message))
+								}
 							>
-								<FiMessageSquare aria-hidden="true" />
-								Steering
-								{steeringForRun.some((item) => item.state === "queued") && (
-									<span>
-										(
-										{steeringForRun.filter((item) => item.state === "queued").length}{" "}
-										queued)
-									</span>
-								)}
-								<FiChevronDown
-									aria-hidden="true"
-									className={`size-3 transition-transform duration-200 ${
-										steeringExpanded ? "" : "-rotate-90"
-									}`}
-								/>
+								Continue
 							</button>
-							{activeRunId && (
-								<span>Delivered at the next safe model-request boundary</span>
-							)}
+							<button
+								type="button"
+								className="ui-radius-control border px-3 py-1"
+								onClick={() =>
+									window.chatAPI
+										.respondToLoop(pausedLoop.requestId, "stop")
+										.catch((error) => setHistoryError(error.message))
+								}
+							>
+								Stop
+							</button>
 						</div>
-						{steeringExpanded && steeringForRun.length > 0 && (
-							<ul className="flex flex-col gap-1">
-								{steeringForRun.map((item) => {
-									const label = STEERING_STATE_LABELS[item.state] ?? item.state;
-									const terminal = ["delivered", "undelivered", "cancelled"].includes(
-										item.state,
-									);
-									return (
-										<li
-											key={item.id}
-											className="flex items-start gap-2 ui-radius-control border border-[var(--border)] bg-[var(--surface-raised)] px-2 py-1.5 text-xs text-[var(--text-secondary)]"
-										>
-											<Tooltip content={item.failureReason || undefined}>
-												<span
-													className={`shrink-0 ui-radius-control px-1.5 py-0.5 text-[10px] font-medium ${
-														item.state === "delivered"
-															? "bg-[var(--accent)]/15 text-[var(--accent)]"
-															: item.state === "undelivered"
-																? "bg-[var(--error)]/15 text-[var(--error)]"
-																: "bg-[var(--surface-hover)] text-[var(--text-muted)]"
-													}`}
-												>
-													{label}
-												</span>
-											</Tooltip>
-											<span className="min-w-0 flex-1 whitespace-pre-wrap break-words line-clamp-3">
-												{item.content}
-											</span>
-											{item.state === "queued" && activeRunId && (
-												<button
-													type="button"
-													onClick={() => withdrawSteering(item)}
-													className="shrink-0 cursor-pointer text-[11px] text-[var(--text-muted)] underline-offset-2 hover:text-[var(--text-primary)] hover:underline"
-												>
-													Withdraw
-												</button>
-											)}
-											{terminal && item.state === "undelivered" && item.failureReason && (
-												<span className="shrink-0 text-[11px] text-[var(--text-muted)]">
-													{item.failureReason}
-												</span>
-											)}
-										</li>
-									);
-								})}
-							</ul>
+					</div>
+				)}
+				<LeftSidebarState isSidebarOpen={isSidebarOpen}>
+					{(isSidebarOpen) => (
+						<ResizableSidebar open={isSidebarOpen && view !== "projects" && view !== "tasks"}>
+							<Sidebar
+								projects={projects}
+								view={view}
+								activeProjectId={activeProjectId}
+								onProjects={onProjects}
+								onProject={onProject}
+								onCreateProject={onCreateProject}
+								onChat={onChat}
+								onTasks={onTasks}
+								tasksActive={view === "tasks"}
+								isWorkspace={isWorkspaceChat}
+								chatProjectId={chatProjectId}
+								selectedFilePath={selectedWorkspaceFile}
+								onSelectFile={selectWorkspaceFile}
+								explorerActive={tabActive && view === "chat" && isSidebarOpen}
+								onNewWorkspaceChat={() => newWorkspaceChat(chatProjectId)}
+								canStartChat={!!chatAvailable && !!selectedModel}
+								isOpen={isSidebarOpen}
+								groups={groups}
+								activeId={palace.sessionId}
+								disabled={streaming || loading}
+								onLoad={loadChat}
+								onNew={newChat}
+								onAction={async (kind, id, value) => {
+									if (busyRef.current)
+										throw new Error("Wait for the current operation to finish.");
+									busyRef.current = true;
+									setIndexing(null);
+									setLoading(true);
+									try {
+										if (kind === "New Folder") await palace.api.createFolder(value);
+										else if (kind === "Rename") {
+											await palace.api.renameSession(id, value);
+											// A manual rename is the locked title — reflect it in the
+											// open tab instead of waiting for the session to reload.
+											if (id === palace.sessionId)
+												onTabUpdate?.({ title: value.trim() });
+										} else if (kind === "Move to Folder")
+											await palace.api.moveSession(id, value);
+										else {
+											await palace.api.deleteSession(id);
+											if (id === palace.sessionId) {
+												onTabUpdate?.({
+													title: "New chat",
+													status: "idle",
+													permissionMode: defaultPermissionMode(activeProject),
+													// The replacement session has no row yet.
+													saved: false,
+												});
+												pendingAgent.current = null;
+												pendingSend.current = null;
+												setPromptQueue([]);
+												palace.setSessionId(crypto.randomUUID());
+												setMessages([]);
+												clearFiles();
+												setEditing(null);
+												palace.setDraftTokens(0);
+											}
+										}
+										await refreshHistory();
+									} finally {
+										busyRef.current = false;
+										setLoading(false);
+									}
+								}}
+							/>
+						</ResizableSidebar>
+					)}
+				</LeftSidebarState>
+				{renderWorkspace?.({
+					groups,
+					loadChat,
+					startProjectChat,
+					busy: streaming || loading || agentLoading,
+					canStartChat: !!chatAvailable && !!selectedModel,
+					chatComposer: {
+						modelId: selectedModel,
+						activeChatProvider,
+						onAttach: () => fileInputRef.current?.click(),
+						onPasteFiles: addAttachments,
+						attachDisabled: !window.api?.stageAttachments,
+						attachmentTooltip: uploadPolicy.tooltip,
+						hasAttachments: selectedFiles.length > 0,
+						attachments: (
+							<>
+								{selectedFiles.length > 0 && (
+									<div
+										className="flex gap-2 overflow-auto py-2"
+										aria-label="Selected attachments"
+									>
+										{selectedFiles.map((file, index) => (
+											<SelectedFilePreview
+												key={`${file.name}-${index}`}
+												file={file}
+												onChange={(result) =>
+													setSelectedFiles((files) =>
+														files.map((f, i) => (i === index ? result : f)),
+													)
+												}
+												disabled={streaming || loading}
+												onRemove={(revoke = true) => {
+													if (revoke && file.draft_token)
+														window.api
+															.recoverAttachment({
+																sessionId:
+																	file.session_id ?? palace.sessionId,
+																attachment: file,
+																action: "omit",
+															})
+															.catch((error) => setHistoryError(error.message));
+													setSelectedFiles((files) =>
+														files.filter((_, i) => i !== index),
+													);
+												}}
+											/>
+										))}
+									</div>
+								)}
+							</>
+						),
+					},
+				})}
+				<WorkspaceSplit
+					visible={view === "chat"}
+					preview={
+						isWorkspaceChat && selectedWorkspaceFile ? (
+							<WorkspaceFilePreview
+								searchLocation={
+									workspaceSearchLocation?.path === selectedWorkspaceFile
+										? workspaceSearchLocation
+										: null
+								}
+								onAddToChat={askAboutSelection}
+								onSelectFile={selectWorkspaceFile}
+								sessionId={palace.sessionId}
+								running={streaming || loading || agentLoading}
+								projectId={chatProjectId}
+								path={selectedWorkspaceFile}
+								onClose={closeWorkspaceFile}
+							/>
+						) : null
+					}
+				>
+					<div
+						style={view === "chat" ? undefined : { display: "none" }}
+						className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden transition-all duration-300 ease-in-out motion-reduce:transition-none"
+					>
+						{/* bg-[var(--bg-secondary)]!  */}
+						<AttachmentIssues
+							sessionId={palace.sessionId}
+							refreshKey={historyError}
+						/>
+
+						{findOpen && view === "chat" && (
+							<ChatFindBar
+								query={findQuery}
+								onQueryChange={setFindQuery}
+								active={findPosition.active}
+								total={findPosition.total}
+								onPrev={() => stepFind(-1)}
+								onNext={() => stepFind(1)}
+								onClose={closeFind}
+							/>
 						)}
 
-					</div>
-				)}
-
-				<div
-					onDragEnter={(event) => {
-						event.preventDefault();
-						if (loading || streaming) return;
-						if (!Array.from(event.dataTransfer?.types ?? []).includes("Files")) return;
-						dragDepth.current += 1;
-						setDragActive(true);
-					}}
-					onDragOver={(event) => {
-						event.preventDefault();
-						event.dataTransfer.dropEffect = loading || streaming ? "none" : "copy";
-					}}
-					onDragLeave={(event) => {
-						event.preventDefault();
-						dragDepth.current = Math.max(0, dragDepth.current - 1);
-						if (dragDepth.current === 0) setDragActive(false);
-					}}
-					onDrop={(event) => {
-						event.preventDefault();
-						dragDepth.current = 0;
-						setDragActive(false);
-						if (!busyRef.current) addAttachments(Array.from(event.dataTransfer.files));
-					}}
-					data-dragging={dragActive}
-					className={`material-chat-composer sk-composer mx-auto relative mb-3 flex w-[calc(100%-2rem)] flex-col gap-2 px-3.5 py-2.5 max-[450px]:w-[calc(100%-1.5rem)] max-[450px]:px-2.5 max-[450px]:py-[7px] max-w-[980px]`}
-				>
-					{dragActive && (
 						<div
-							aria-hidden="true"
-							className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center ui-radius-surface border-2 border-dashed border-[var(--accent)] bg-[var(--accent)]/10 text-sm font-medium text-[var(--accent)]"
+							className="min-h-0 flex-1 overflow-y-auto overscroll-contain scroll-auto px-4 py-6 max-[450px]:px-3 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-[var(--scrollbar-track)] [&::-webkit-scrollbar-thumb]:ui-radius-small [&::-webkit-scrollbar-thumb]:bg-[var(--scrollbar-thumb)]"
+							ref={messagesRef}
+							onScroll={handleScroll}
 						>
-							Drop files to attach
+							<div
+								data-transcript-list=""
+								data-window-count={transcript.visibleMessages.length}
+								data-window-first-id={transcript.visibleMessages[0]?.id ?? ""}
+								data-window-last-id={transcript.visibleMessages.at(-1)?.id ?? ""}
+								data-vt-first={virtual.first}
+								data-vt-last={virtual.last}
+								data-vt-mounted={virtual.mountedCount}
+								className={`mx-auto flex min-h-full w-full flex-col gap-7 ${
+									isWorkspaceChat ? "max-w-[900px] pb-10" : "max-w-[800px]"
+								}`}
+							>
+								{messages.length === 0 ? (
+									<div className="flex flex-1 flex-col items-center justify-center gap-3 max-[450px]:gap-1 max-[450px]:text-center text-[var(--text-muted)]">
+										<span className="text-[50px] opacity-40 max-[450px]:text-xl">
+											<BsRobot />
+										</span>
+										<span className="text-[13px] max-[450px]:text-[11px]">
+											{chatAvailable
+												? "Load the engine and start chatting"
+												: "Waiting for engine to report an active port..."}
+										</span>
+									</div>
+								) : isWorkspaceChat ? (
+									<>
+										{virtual.topSpacer > 0 && (
+											<div
+												aria-hidden="true"
+												style={{ height: virtual.topSpacer }}
+											/>
+										)}
+										{virtual.mountedMessages.map((msg, i) => (
+											<WorkspaceMessage
+												compactionActivity={compactionActivity}
+												key={msg?.id ?? `ws-${virtual.first + i}`}
+												message={msg}
+												index={virtual.first + i}
+												lastMessageId={messages.at(-1)?.id ?? null}
+												streamBuffer={streamBuffer}
+												activeStreamMessageId={activeStreamMessageIdRef.current}
+												onStreamFrame={onStreamFrame}
+												projectId={chatProjectId}
+												sessionId={palace.sessionId}
+												pendingQuestions={pendingQuestions}
+												disabled={streaming || loading}
+												onSelectReplyVariant={selectReplyVariant}
+												activeModelName={activeModelName}
+												selectedModel={selectedModel}
+												sessionAgent={sessionAgent}
+												avatarSettings={avatarSettings}
+												onDelete={(id) => handleMessageAction("delete", id)}
+												onBranch={(id) => handleMessageAction("branch", id)}
+												onRegenerate={regenerateReply}
+												onStartEdit={(messageToEdit) => {
+													setEditing(messageToEdit.id);
+													setEditText(messageToEdit.content);
+												}}
+												onError={setHistoryError}
+												editing={editing}
+												editText={editText}
+												onEditChange={setEditText}
+												onCancelEdit={() => setEditing(null)}
+												onSubmitEdit={(messageToEdit) => sendMessage(messageToEdit)}
+												registerRow={virtual.getMeasureRef}
+												steeringPrompts={additionalPromptsFor(msg)}
+												steeringInteractions={turnInteractionsFor(msg)}
+											/>
+										))}
+										{virtual.bottomSpacer > 0 && (
+											<div
+												aria-hidden="true"
+												style={{ height: virtual.bottomSpacer }}
+											/>
+										)}
+									</>
+								) : (
+									<>
+										{virtual.topSpacer > 0 && (
+											<div
+												aria-hidden="true"
+												style={{ height: virtual.topSpacer }}
+											/>
+										)}
+										{virtual.mountedMessages.map((msg, i) => {
+											const windowIndex = virtual.first + i;
+											const isEditing = editing === msg.id && msg.id;
+											return (
+												<div
+													key={msg.id ?? `message-${windowIndex}`}
+													ref={virtual.getMeasureRef(
+														msg.id != null
+															? String(msg.id)
+															: `__vt_${msg.role ?? "m"}_${windowIndex}`,
+													)}
+													data-message-id={msg.id}
+													className={`group flex min-w-0 flex-col transition-[opacity,transform] duration-300 starting:opacity-0 starting:translate-y-1 motion-reduce:transition-none ${
+														msg.role === "user"
+															? "max-w-[85%] self-end items-end"
+															: "w-full self-start items-start"
+													}`}
+												>
+													{/** Avatar / Name Header **/}
+													{msg.role === "assistant" && (
+														<span className="mb-2 flex items-center gap-2 text-xs font-medium text-[var(--text-secondary)]">
+															<AssistantAvatar
+																sessionAvatarUrl={sessionAgent?.avatar_url}
+																settings={avatarSettings}
+																modelId={msg.modelId || selectedModel}
+															/>
+															{assistantLabel(msg, activeModelName)}
+														</span>
+													)}
+													{/** EDITING STATE **/}
+													{isEditing ? (
+														<div className="flex w-full flex-col gap-2.5">
+															<form
+																className="flex flex-col gap-2 w-full"
+																onSubmit={(event) => {
+																	event.preventDefault();
+																	sendMessage(msg);
+																}}
+															>
+																<textarea
+																	className="max-h-[300px] min-h-[150px] w-full! resize-y ui-radius-surface border border-[var(--accent)] bg-[var(--surface-raised)] p-3 text-sm leading-relaxed text-[var(--text-primary)] outline-none select-text"
+																	aria-label="Edit message"
+																	autoFocus
+																	value={editText}
+																	disabled={streaming || loading}
+																	onChange={(event) =>
+																		setEditText(event.target.value)
+																	}
+																	onKeyDown={(e) => {
+																		if (
+																			e.key === "Enter" &&
+																			(e.ctrlKey || e.metaKey)
+																		) {
+																			e.preventDefault();
+																			if (
+																				editText.trim() &&
+																				chatAvailable &&
+																				selectedModel
+																			) {
+																				sendMessage(msg);
+																			}
+																		} else if (e.key === "Escape") {
+																			setEditing(null);
+																		}
+																	}}
+																/>
+																{/** Attachments Tray during edit mode **/}
+																{msg.attachments?.length > 0 && (
+																	<div className="mt-1">
+																		<AttachmentPreview
+																			attachments={msg.attachments}
+																		/>
+																	</div>
+																)}
+																{/** Save / Discard Actions Outside Main Box **/}
+																<div className="flex items-center justify-end gap-2 mt-1">
+																	<button
+																		type="button"
+																		className="cursor-pointer ui-radius-control px-3 py-1.5 text-[11px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-50"
+																		disabled={streaming || loading}
+																		onClick={() => setEditing(null)}
+																	>
+																		Cancel (Esc)
+																	</button>
+																	<button
+																		type="submit"
+																		className="ui-radius-control text-[var(--on-accent)] cursor-pointer transition-all duration-200 disabled:opacity-40 disabled:cursor-not-allowed bg-[var(--accent)] hover:bg-[var(--accent-hover)] px-3.5 py-1.5 text-[11px] font-medium shadow-[0_4px_20px_var(--window-shadow)] hover:opacity-90"
+																		disabled={
+																			streaming ||
+																			loading ||
+																			!editText.trim() ||
+																			!chatAvailable ||
+																			!selectedModel
+																		}
+																	>
+																		Save (Ctrl + Enter)
+																	</button>
+																</div>
+															</form>
+														</div>
+													) : (
+														/** NORMAL DISPLAY STATE **/
+														<>
+                                    {msg.role === "user" && msg.attachments?.some(isImageAttachment) && (
+                                        <div className="mb-2 max-w-full">
+                                            <AttachmentPreview attachments={msg.attachments.filter(isImageAttachment)} />
+                                        </div>
+                                    )}
+															<div
+																className={`min-w-0 max-w-full break-words whitespace-pre-wrap select-text text-[var(--text-primary)] ${
+																	msg.role === "user"
+																		? "material-chat-user ui-radius-surface ui-radius-tail px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]"
+																		: "w-full text-sm leading-[1.7] [overflow-wrap:anywhere]"
+																}`}
+															>
+																{msg.role === "assistant" ? (
+																	<ChatMessage
+																		compactionActivity={
+																			compactionActivity
+																		}
+																		message={msg}
+																		streamBuffer={
+																			msg.streaming &&
+																			activeStreamMessageIdRef.current ===
+																				msg.id
+																				? streamBuffer
+																				: undefined
+																		}
+																		onStreamFrame={onStreamFrame}
+																		// Skill proposals register against the chat's own
+																		// project (session row, else the tab binding) —
+																		// never the currently selected tab's project.
+																		projectId={chatProjectId}
+																		sessionId={palace.sessionId}
+																		pendingQuestions={pendingQuestions}
+																		onAnswerQuestion={answerQuestion}
+																		showHeader={false}
+																		disabled={streaming || loading}
+																		onSelectReplyVariant={
+																			selectReplyVariant
+																		}
+																		mode="casual"
+																		interactive={false}
+																		// Resolved questions/skills render inside the reply's
+																		// Additional prompts footer, so the inline footer is
+																		// suppressed here.
+																		showTurnOutcomes={false}
+																	/>
+																) : (
+																	msg.content ||
+																	(msg.streaming || msg.attachments?.length
+																		? ""
+																		: "...")
+																)}
+																{/** Attachments inside bubble during view mode **/}
+																{msg.attachments?.some((file) => msg.role !== "user" || !isImageAttachment(file)) && (
+																	<div className="mt-2">
+																		<AttachmentPreview
+																			attachments={msg.role === "user" ? msg.attachments.filter((file) => !isImageAttachment(file)) : msg.attachments}
+																		/>
+																	</div>
+																)}
+															</div>
+															{msg.role !== "assistant" && (
+																<MessageContextStatus message={msg} />
+															)}
+															{/** Steering instructions and resolved interactions from this run. **/}
+															{msg.role === "assistant" && !msg.streaming && (
+																<AdditionalPrompts
+																	prompts={additionalPromptsFor(msg)}
+																	interactions={turnInteractionsFor(msg)}
+																/>
+															)}
+															{/** Actions toolbar **/}
+															{["user", "assistant"].includes(msg.role) && (
+																<MessageActions
+																	message={msg}
+																	disabled={
+																		streaming || loading || !palace.api
+																	}
+																	onDelete={(id) =>
+																		handleMessageAction("delete", id)
+																	}
+																	onBranch={(id) =>
+																		handleMessageAction("branch", id)
+																	}
+																	onRegenerate={() => regenerateReply(msg)}
+																	onSelectReplyVariant={selectReplyVariant}
+																	onSelectPromptVersion={(offset) =>
+																		selectMessageBranch(msg, offset)
+																	}
+																	isLast={
+																		windowIndex ===
+																		transcript.visibleMessages.length - 1
+																	}
+																	onEdit={(messageToEdit) => {
+																		setEditing(messageToEdit.id);
+																		setEditText(messageToEdit.content);
+																	}}
+																	onError={setHistoryError}
+																/>
+															)}
+														</>
+													)}
+												</div>
+											);
+										})}
+										{virtual.bottomSpacer > 0 && (
+											<div
+												aria-hidden="true"
+												style={{ height: virtual.bottomSpacer }}
+											/>
+										)}
+									</>
+								)}
+							</div>
 						</div>
-					)}
-					{promptQueue.length > 0 && (
-						<div
-							aria-label="Queued prompts"
-							className="absolute bottom-full left-0 right-0 z-10 mb-2 flex max-h-28 flex-wrap gap-1 overflow-y-auto"
-						>
-							{promptQueue.map((item, index) => (
-								<Tooltip key={`${item.id}-${index}`} content={item.text}>
-									<button
-										type="button"
-										aria-label={`Remove queued prompt: ${item.text}`}
-										onClick={() =>
-											setPromptQueue((previous) =>
-												previous.filter((entry) => entry !== item),
+						{(showScrollToBottom || transcript.hasNewer) && (
+							<div className={`pointer-events-none relative z-[55] mx-auto h-0 w-[calc(100%-2rem)] ${isWorkspaceChat ? "max-w-[945px]" : "max-w-[840px]"} shrink-0 max-[450px]:w-[calc(100%-1.5rem)]`}>
+								<button
+									type="button"
+									aria-label="Scroll to bottom"
+									onClick={jumpToLatest}
+									className="material-orb sk-icon-button material-fill sk-fill pointer-events-auto absolute bottom-3 right-3 flex size-9 cursor-pointer items-center justify-center text-[var(--text-secondary)] shadow-lg hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+								>
+									<FiArrowDown
+										aria-hidden="true"
+										className="size-4"
+									/>
+								</button>
+							</div>
+						)}
+						{/* Pending questions and skill approvals stay anchored above the
+				composer, independent of conversation scroll. The transcript
+				below keeps only the resolved outcome at the step's position. */}
+						{/* Transcript text-selection menu (Copy / Ask question). Scoped to
+				the transcript scroll container, so it appears only for chat
+				transcript selections in both Casual and Workspace modes. */}
+						<TextSelectionMenu
+							scopeRef={messagesRef}
+							onAskQuestion={askAboutSelection}
+						/>
+						<PendingInteractions
+							pendingQuestions={pendingQuestions}
+							skillProposals={skillProposals}
+							onAnswerQuestion={answerQuestion}
+							onDecision={() => bumpSkillDecisions((version) => version + 1)}
+							projectId={chatProjectId}
+						/>
+						{selectedFiles.length > 0 && (
+							<div
+								aria-label="Selected attachments"
+								className={`mx-auto mb-3 flex w-[calc(100%-2rem)] max-h-36 shrink-0 gap-2 overflow-auto border-t border-[var(--border)] py-2 ${isWorkspaceChat ? "max-w-[945px]" : "max-w-[840px]"}`}
+							>
+								{selectedFiles.map((file, index) => (
+									<SelectedFilePreview
+										key={`${file.name}-${file.lastModified}-${index}`}
+										file={file}
+										onChange={(result) =>
+											setSelectedFiles((files) =>
+												files.map((f, i) => (i === index ? result : f)),
 											)
 										}
-										className="max-w-full truncate ui-radius-control border border-[var(--border)] bg-[var(--surface-raised)] px-2 py-1 text-xs text-[var(--text-secondary)] shadow-sm hover:text-[var(--text-primary)]"
-									>
-										<IoIosHourglass /> Queued ({promptQueue.length}): &quot;
-										{item.text.slice(0, 30)}
-										{item.text.length > 30 ? "..." : ""}&quot; (click to remove)
-									</button>
-								</Tooltip>
-							))}
-						</div>
-					)}
-					{hasUnrepliedMessage && promptQueue.length === 0 && (
-						<div className="absolute -top-10 left-0 right-0 flex justify-center pointer-events-none">
-							<button
-								type="button"
-								onClick={generateReply}
-								disabled={loading || !chatAvailable || !selectedModel || !palace.api}
-								className="pointer-events-auto ui-radius-pill sk-button sk-primary text-[var(--on-accent)] cursor-pointer transition-all duration-300 disabled:opacity-40 disabled:cursor-not-allowed bg-[var(--accent)] hover:bg-[var(--accent-hover)] px-4 py-1.5 text-xs backdrop-blur-sm shadow-[0_4px_20px_var(--window-shadow)]"
+										disabled={streaming || loading}
+										onRemove={(revoke = true) => {
+											if (revoke && file.draft_token)
+												window.api
+													.recoverAttachment({
+														sessionId: file.session_id ?? palace.sessionId,
+														attachment: file,
+														action: "omit",
+													})
+													.catch((error) => setHistoryError(error.message));
+											setSelectedFiles((files) => files.filter((_, i) => i !== index));
+										}}
+									/>
+								))}
+							</div>
+						)}
+						{indexing && (
+							<div
+								role="status"
+								className="flex items-center gap-2 border-t border-[var(--border)] px-3 py-2 text-xs"
 							>
-								Generate a reply (Ctrl + R)
-							</button>
-						</div>
-					)}
-					<input
-						ref={fileInputRef}
-						type="file"
-						multiple
-						accept={uploadPolicy.accept}
-						className="hidden"
-						aria-label="Choose attachments"
-						disabled={streaming || loading}
-						onChange={(event) => {
-							const files = Array.from(event.target.files || []);
-							event.target.value = "";
-							addAttachments(files);
-						}}
-					/>
-
-					{quotedSelection ? (
-						<div
-							aria-label="Quoted selection"
-							className="min-w-0 ui-radius-control border border-[var(--control-border)] bg-[var(--input)] px-2.5 py-2"
-						>
-							<p className="line-clamp-3 min-w-0 break-words whitespace-pre-wrap text-xs leading-relaxed text-[var(--text-secondary)] select-text">
-								{quotedSelection}
-							</p>
-							<div className="mt-1.5 flex items-center justify-between gap-2">
-								<span className="inline-flex items-center gap-1 text-[11px] text-[var(--text-muted)]">
-									<FiMessageSquare aria-hidden="true" />
-									Selection
+								<span>
+									{indexing.stage} {indexing.fileName}{" "}
+									{indexing.total > 0
+										? `(${indexing.completed}/${indexing.total} chunks)`
+										: "…"}
 								</span>
 								<button
 									type="button"
-									aria-label="Remove quoted selection"
-									onClick={() => setQuotedSelection("")}
-									className="flex size-5 cursor-pointer items-center justify-center ui-radius-round text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
+									className="ui-radius-control border border-[var(--border)] px-2 py-1"
+									onClick={handleStop}
 								>
-									<LuX className="size-3" />
+									Cancel
 								</button>
 							</div>
-						</div>
-					) : null}
+						)}
 
-					<ChatInput
-						modelId={selectedModel}
-						permissionMode={permissionMode}
-						permissionModes={availablePermissionModes(project)}
-						allowMidRunQuestions={isWorkspaceChat ? true : allowMidRunQuestions}
-						onMidRunQuestionsChange={changeMidRunQuestions}
-						midRunQuestionsBusy={midRunQuestionsBusy}
-						midRunQuestionsError=""
-						midRunQuestionsLocked={isWorkspaceChat}
-						onPermissionModeChange={changePermissionMode}
-						ref={composerRef}
-						sessionId={palace.sessionId}
-						hasQuote={!!quotedSelection}
-						onQueue={(text) => {
-							// Bake the quote in now: the queued send must not pick up
-							// a different (or dismissed) quote when it later runs.
-							queuePrompt(combineQuotedMessage(quotedSelection, text));
-							setQuotedSelection("");
-						}}
-						onSubmit={(text) => sendMessage(null, false, text)}
-						onSteer={submitSteering}
-						steeringEnabled={streaming}
-						steeringBusy={steeringBusy}
-						onStop={handleStop}
-						onAttach={() => fileInputRef.current?.click()}
-						onPasteFiles={(files) => addAttachments(files)}
-						canSubmit={!!chatAvailable && !!selectedModel && !!palace.api && !agentLoading}
-						hasAttachments={selectedFiles.length > 0}
-						streaming={streaming}
-						loading={loading}
-						attachDisabled={!window.api?.stageAttachments}
-						attachmentTooltip={`${uploadPolicy.tooltip} You can also paste (Ctrl+V) or drag & drop files onto the composer.`}
-						sendTitle={chatAvailable ? "Send" : "Select a cloud model or load a local model"}
-						activeChatProvider={activeChatProvider}
-					/>
-				</div>
+						{steeringForRun.length > 0 && (
+							<div
+								aria-label="Steering instructions"
+								className={`mx-auto mb-2 w-[calc(100%-2rem)] ${isWorkspaceChat ? "max-w-[945px]" : "max-w-[840px]"} max-[450px]:w-[calc(100%-1.5rem)]`}
+							>
+								<div className="flex items-center justify-between gap-2 px-1 pb-1 text-[11px] text-[var(--text-muted)]">
+									<button
+										type="button"
+										aria-expanded={steeringExpanded}
+										onClick={() => setSteeringExpanded((value) => !value)}
+										className="inline-flex cursor-pointer items-center gap-1 font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+									>
+										<FiMessageSquare aria-hidden="true" />
+										Steering
+										{steeringForRun.some((item) => item.state === "queued") && (
+											<span>
+												(
+												{
+													steeringForRun.filter((item) => item.state === "queued")
+														.length
+												}{" "}
+												queued)
+											</span>
+										)}
+										<FiChevronDown
+											aria-hidden="true"
+											className={`size-3 transition-transform duration-200 ${
+												steeringExpanded ? "" : "-rotate-90"
+											}`}
+										/>
+									</button>
+									{activeRunId && (
+										<span>Delivered at the next safe model-request boundary</span>
+									)}
+								</div>
+								{steeringExpanded && steeringForRun.length > 0 && (
+									<ul className="flex flex-col gap-1">
+										{steeringForRun.map((item) => {
+											const label = STEERING_STATE_LABELS[item.state] ?? item.state;
+											const terminal = [
+												"delivered",
+												"undelivered",
+												"cancelled",
+											].includes(item.state);
+											return (
+												<li
+													key={item.id}
+													className="flex items-start gap-2 ui-radius-control border border-[var(--border)] bg-[var(--surface-raised)] px-2 py-1.5 text-xs text-[var(--text-secondary)]"
+												>
+													<Tooltip content={item.failureReason || undefined}>
+														<span
+															className={`shrink-0 ui-radius-control px-1.5 py-0.5 text-[10px] font-medium ${
+																item.state === "delivered"
+																	? "bg-[var(--accent)]/15 text-[var(--accent)]"
+																	: item.state === "undelivered"
+																		? "bg-[var(--error)]/15 text-[var(--error)]"
+																		: "bg-[var(--surface-hover)] text-[var(--text-muted)]"
+															}`}
+														>
+															{label}
+														</span>
+													</Tooltip>
+													<span className="min-w-0 flex-1 whitespace-pre-wrap break-words line-clamp-3">
+														{item.content}
+													</span>
+													{item.state === "queued" && activeRunId && (
+														<button
+															type="button"
+															onClick={() => withdrawSteering(item)}
+															className="shrink-0 cursor-pointer text-[11px] text-[var(--text-muted)] underline-offset-2 hover:text-[var(--text-primary)] hover:underline"
+														>
+															Withdraw
+														</button>
+													)}
+													{terminal &&
+														item.state === "undelivered" &&
+														item.failureReason && (
+															<span className="shrink-0 text-[11px] text-[var(--text-muted)]">
+																{item.failureReason}
+															</span>
+														)}
+												</li>
+											);
+										})}
+									</ul>
+								)}
+							</div>
+						)}
+
+						<div
+							onDragEnter={(event) => {
+								event.preventDefault();
+								if (loading || streaming) return;
+								if (!Array.from(event.dataTransfer?.types ?? []).includes("Files")) return;
+								dragDepth.current += 1;
+								setDragActive(true);
+							}}
+							onDragOver={(event) => {
+								event.preventDefault();
+								event.dataTransfer.dropEffect = loading || streaming ? "none" : "copy";
+							}}
+							onDragLeave={(event) => {
+								event.preventDefault();
+								dragDepth.current = Math.max(0, dragDepth.current - 1);
+								if (dragDepth.current === 0) setDragActive(false);
+							}}
+							onDrop={(event) => {
+								event.preventDefault();
+								dragDepth.current = 0;
+								setDragActive(false);
+								if (!busyRef.current) addAttachments(Array.from(event.dataTransfer.files));
+							}}
+							onClick={focusComposerOnClick}
+							data-generating={streaming || undefined}
+							data-dragging={dragActive}
+							className={`modern-composer material-chat-composer sk-composer mx-auto relative mb-3 flex w-[calc(100%-2rem)] flex-col gap-2 px-3.5 py-2.5 max-[450px]:w-[calc(100%-1.5rem)] max-[450px]:px-2.5 max-[450px]:py-[7px] ${isWorkspaceChat ? "max-w-[945px]" : "max-w-[840px]"}`}
+						>
+							{dragActive && (
+								<div
+									aria-hidden="true"
+									className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center ui-radius-surface border-2 border-dashed border-[var(--accent)] bg-[var(--accent)]/10 text-sm font-medium text-[var(--accent)]"
+								>
+									Drop files to attach
+								</div>
+							)}
+							{promptQueue.length > 0 && (
+								<div
+									aria-label="Queued prompts"
+									className="modern-composer-queue flex max-h-28 flex-wrap gap-1 overflow-y-auto"
+								>
+									{promptQueue.map((item, index) => (
+										<Tooltip
+											key={`${item.id}-${index}`}
+											content={item.text}
+										>
+											<button
+												type="button"
+												aria-label={`Remove queued prompt: ${item.text}`}
+												onClick={() =>
+													setPromptQueue((previous) =>
+														previous.filter((entry) => entry !== item),
+													)
+												}
+												className="max-w-full truncate ui-radius-control border border-[var(--border)] bg-[var(--surface-raised)] px-2 py-1 text-xs text-[var(--text-secondary)] shadow-sm hover:text-[var(--text-primary)]"
+											>
+												<IoIosHourglass /> Queued ({promptQueue.length}): &quot;
+												{item.text.slice(0, 30)}
+												{item.text.length > 30 ? "..." : ""}&quot; (click to remove)
+											</button>
+										</Tooltip>
+									))}
+								</div>
+							)}
+							{hasUnrepliedMessage && promptQueue.length === 0 && (
+								<div className="absolute -top-10 left-0 right-0 flex justify-center pointer-events-none">
+									<button
+										type="button"
+										onClick={generateReply}
+										disabled={loading || !chatAvailable || !selectedModel || !palace.api}
+										className="pointer-events-auto ui-radius-pill sk-button sk-primary text-[var(--on-accent)] cursor-pointer transition-all duration-300 disabled:opacity-40 disabled:cursor-not-allowed bg-[var(--accent)] hover:bg-[var(--accent-hover)] px-4 py-1.5 text-xs backdrop-blur-sm shadow-[0_4px_20px_var(--window-shadow)]"
+									>
+										Generate a reply (Ctrl + R)
+									</button>
+								</div>
+							)}
+							<input
+								ref={fileInputRef}
+								type="file"
+								multiple
+								accept={uploadPolicy.accept}
+								className="hidden"
+								aria-label="Choose attachments"
+								disabled={streaming || loading}
+								onChange={(event) => {
+									const files = Array.from(event.target.files || []);
+									event.target.value = "";
+									addAttachments(files);
+								}}
+							/>
+
+							{quotedSelection ? (
+								<div
+									aria-label="Quoted selection"
+									className="min-w-0 ui-radius-control border border-[var(--control-border)] bg-[var(--input)] px-2.5 py-2"
+								>
+									<p className="line-clamp-3 min-w-0 break-words whitespace-pre-wrap text-xs leading-relaxed text-[var(--text-secondary)] select-text">
+										{quotedSelection}
+									</p>
+									<div className="mt-1.5 flex items-center justify-between gap-2">
+										<span className="inline-flex items-center gap-1 text-[11px] text-[var(--text-muted)]">
+											<FiMessageSquare aria-hidden="true" />
+											Selection
+										</span>
+										<button
+											type="button"
+											aria-label="Remove quoted selection"
+											onClick={() => setQuotedSelection("")}
+											className="flex size-5 cursor-pointer items-center justify-center ui-radius-round text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
+										>
+											<LuX className="size-3" />
+										</button>
+									</div>
+								</div>
+							) : null}
+
+							<ChatInput
+								modernComposer
+								modelId={selectedModel}
+								permissionMode={permissionMode}
+								permissionModes={availablePermissionModes(project)}
+								allowMidRunQuestions={isWorkspaceChat ? true : allowMidRunQuestions}
+								onMidRunQuestionsChange={changeMidRunQuestions}
+								midRunQuestionsBusy={midRunQuestionsBusy}
+								midRunQuestionsError=""
+								midRunQuestionsLocked={isWorkspaceChat}
+								onPermissionModeChange={changePermissionMode}
+								ref={composerRef}
+								sessionId={palace.sessionId}
+								hasQuote={!!quotedSelection}
+								onQueue={(text) => {
+									// Bake the quote in now: the queued send must not pick up
+									// a different (or dismissed) quote when it later runs.
+									queuePrompt(combineQuotedMessage(quotedSelection, text));
+									setQuotedSelection("");
+								}}
+								onSubmit={(text) => sendMessage(null, false, text)}
+								onSteer={submitSteering}
+								steeringEnabled={streaming}
+								steeringBusy={steeringBusy}
+								onStop={handleStop}
+								onAttach={() => fileInputRef.current?.click()}
+								onPasteFiles={(files) => addAttachments(files)}
+								canSubmit={
+									!!chatAvailable && !!selectedModel && !!palace.api && !agentLoading
+								}
+								hasAttachments={selectedFiles.length > 0}
+								streaming={streaming}
+								loading={loading}
+								attachDisabled={!window.api?.stageAttachments}
+								attachmentTooltip={`${uploadPolicy.tooltip} You can also paste (Ctrl+V) or drag & drop files onto the composer.`}
+								sendTitle={
+									chatAvailable ? "Send" : "Select a cloud model or load a local model"
+								}
+								activeChatProvider={activeChatProvider}
+							/>
+						</div>
+					</div>
+				</WorkspaceSplit>
+				<RightSidebarState
+					isRightSidebarOpen={isRightSidebarOpen}
+					onClose={onCloseRightSidebar}
+				>
+					{(isRightSidebarOpen, onClose) => (
+						<RightSidebar
+							open={view === "chat" && isRightSidebarOpen}
+							onClose={onClose}
+							sessionId={palace.sessionId}
+							modelId={selectedModel}
+							contextMeasurement={palace.measured}
+							contextLiveTelemetry={palace.liveTelemetry}
+							contextRunTelemetry={palace.turnTelemetry}
+							agents={agents}
+							sessionAgent={sessionAgent}
+							disabled={streaming || loading || agentLoading || !window.api?.applyAgent}
+							onSelectAgent={selectAgent}
+							onSavePrompt={savePrompt}
+							tuningVersion={tuningVersion}
+							isWorkspace={isWorkspaceChat}
+							projectName={project?.name ?? null}
+							modelName={activeModelName || selectedModel}
+							cloudChat={activeChatProvider.type === "cloud"}
+							runtime={{
+								liveResponseCost,
+								streaming,
+								loading,
+								agentLoading,
+								toolApprovals,
+								pendingQuestions,
+								toolLimit,
+								pausedLoop,
+								messages,
+								indexing,
+							}}
+						/>
+					)}
+				</RightSidebarState>
 			</div>
-            </WorkspaceSplit>
-			<RightSidebarState isRightSidebarOpen={isRightSidebarOpen} onClose={onCloseRightSidebar}>
-				{(isRightSidebarOpen, onClose) => (
-			<RightSidebar
-				open={view === "chat" && isRightSidebarOpen}
-				onClose={onClose}
-				sessionId={palace.sessionId}
-				modelId={selectedModel}
-                contextMeasurement={palace.measured}
-                contextLiveTelemetry={palace.liveTelemetry}
-                contextRunTelemetry={palace.turnTelemetry}
-				agents={agents}
-				sessionAgent={sessionAgent}
-				disabled={streaming || loading || agentLoading || !window.api?.applyAgent}
-				onSelectAgent={selectAgent}
-				onSavePrompt={savePrompt}
-				tuningVersion={tuningVersion}
-				isWorkspace={isWorkspaceChat}
-				projectName={project?.name ?? null}
-				modelName={activeModelName || selectedModel}
-				cloudChat={activeChatProvider.type === "cloud"}
-				runtime={{
-					liveResponseCost,
-					streaming,
-					loading,
-					agentLoading,
-					toolApprovals,
-					pendingQuestions,
-					toolLimit,
-					pausedLoop,
-					messages,
-					indexing,
-				}}
-			/>
-				)}
-			</RightSidebarState>
-		</div>
-        </WorkspacePreviewContext.Provider>
+		</WorkspacePreviewContext.Provider>
 	);
 }

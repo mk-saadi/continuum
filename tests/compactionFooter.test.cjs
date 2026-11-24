@@ -1,0 +1,22 @@
+const assert = require('node:assert/strict');
+const test = require('node:test');
+test('compaction footer displays saved text tokens and elapsed time without diagnostics', async () => {
+  const result = await require('esbuild').build({ stdin: { contents: `import React from 'react'; import {renderToStaticMarkup} from 'react-dom/server'; import CompactionActivity from './src/components/chat/CompactionActivity.jsx'; export const render = event => renderToStaticMarkup(<CompactionActivity event={event}/>);`, resolveDir: process.cwd(), loader: 'jsx' }, bundle: true, platform: 'node', format: 'cjs', write: false });
+  const compiled = {exports:{}};
+  new Function('module','exports','require',result.outputFiles[0].text)(compiled,compiled.exports,require);
+  const event = {status:'completed',metadata:{compactionSummary:'Saved summary',durationMs:226300,compactionUsage:{inputTokens:55118,outputTokens:4256,summaryOutputTokens:547,summaryOutputMethod:'server-template-tokenizer',inputMethod:'server-template-tokenizer',outputMethod:'provider-usage'},generationStages:2,conversationTokens:744}};
+  const html = compiled.exports.render(event);
+  assert.match(html,/Input: 55,118 tokens/); assert.match(html,/Output: 547 tokens/); assert.match(html,/Time: 226.3s/);
+  assert.match(html,/Generated: 4,256 tokens \(including thinking\)/);
+  assert.doesNotMatch(html,/Compaction details|Generation stages|Summary \+ recent|Model requests/);
+  const failed = {status:'failed',metadata:{phase:'thinking',durationMs:386120,compactionUsage:{inputTokens:36635,outputTokens:16384,outputMethod:'provider-usage'}}};
+  const failure = compiled.exports.render(failed);
+  assert.match(failure,/Generated: 16,384 tokens/);
+  assert.match(failure,/Output: no completed summary/);
+  assert.doesNotMatch(failure,/pending|Model thinking/);
+  const writing = compiled.exports.render({status:'generating',metadata:{phase:'writing',summaryDraft:'LIVE_SUMMARY',reasoningText:'PRIVATE_THINKING'}});
+  assert.match(writing,/LIVE_SUMMARY/);
+  assert.doesNotMatch(writing,/PRIVATE_THINKING/);
+  delete event.metadata.compactionUsage.summaryOutputTokens;
+  assert.match(compiled.exports.render(event),/Output: ≈4 tokens/);
+});

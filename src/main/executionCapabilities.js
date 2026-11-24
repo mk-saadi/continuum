@@ -41,7 +41,7 @@ function manifest(mode, cwd) {
 function section(mode, cwd) {
   const m = manifest(mode, cwd);
   const runtime = m.sandboxed ? 'node/npm/python3/git unknown' : Object.entries(m.runtimes).map(([k,v]) => `${k} ${v}`).join(',');
-  const permissionInstructions = mode === 'read_only' ? '\nShell execution is disabled by Read Only permission mode, not a missing shell installation. No shell approval prompt is available in this mode. If the task requires a command, explain that the user must select Ask for Approval (which prompts unless a matching saved approval exists) or Full Access. Do not claim the shell backend is broken.\n' : '';
+  const permissionInstructions = mode === 'read_only' ? '\nShell execution is disabled by Read Only permission mode, not a missing shell installation. No shell approval prompt is available in this mode. If the task requires a command, explain that the user must select an appropriate permission mode; Workspace Write supports eligible contained commands and Ask for Approval prompts unless a matching saved approval exists. Do not claim the shell backend is broken.\n' : '';
   const filesystemInstructions = m.sandboxed ? `
 [WORKSPACE FILESYSTEM RULES]
 The project root is ${JSON.stringify(cwd)}. File tools resolve project-relative paths against that root; shell relative paths resolve against the command's cwd. Use verified paths within the project for authorized reads, edits, scripts, and saved output. Workspace Write permits eligible contained commands and project edits without confirmation; approval requirements returned by tools still apply. Ask for Approval requires command approval.
@@ -73,4 +73,18 @@ function preflight(args, sandbox, runId, revision) {
     operation_executed: false, exitCode: null, command: args.command, stdout: '', stderr: '',
     reason: 'X11 display sockets are unavailable in this sandbox. Operation was not executed. Use non-graphical verification or ask the user to explicitly choose an appropriate mode.' };
 }
-module.exports = { networkState, manifest, section, preflight, displayFailure, remember };
+
+// Readiness already invalidates its verification cache when source/resources
+// change. Reuse it rather than latching a command-specific backend failure.
+function commandBackend(mode, cwd) {
+  if (mode !== 'workspace_write' || !cwd) return null;
+  const network = networkState();
+  // An uninitialized importer is not evidence that an app backend failed.
+  if (network.code === 'NETWORK_DEPENDENCIES_NOT_PACKAGED' && !require('./localDevelopmentNetwork').active() && require('electron').app?.isPackaged !== true) return null;
+  if (network.selected === 'isolated' || network.operational || !['NETWORK_RESOURCE_VALIDATION_FAILED', 'NETWORK_DEPENDENCIES_NOT_PACKAGED'].includes(network.code)) return null;
+  return { success: false, status: 'infrastructure_unavailable', executionStatus: 'infrastructure_unavailable',
+    code: network.code, requiredCapability: 'workspace_execution', stage: 'capability_preflight', executionStarted: false,
+    operation_executed: false, exitCode: null, stdout: '', stderr: '', reason: network.description };
+}
+
+module.exports = { commandBackend, networkState, manifest, section, preflight, displayFailure, remember };

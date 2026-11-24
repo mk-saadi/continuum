@@ -75,6 +75,17 @@ html[data-appearance="neumorphism"] {
     box-shadow: var(--neu-raised);
     border-radius: var(--neu-control-radius);
   }
+  /* Joined controls form one capsule; inner corners are square and the outer
+     corners keep the neumorphic control radius. */
+  .material-button-group > * { border-radius: 0; }
+  .material-button-group > *:first-child {
+    border-start-start-radius: var(--neu-control-radius);
+    border-end-start-radius: var(--neu-control-radius);
+  }
+  .material-button-group > *:last-child {
+    border-start-end-radius: var(--neu-control-radius);
+    border-end-end-radius: var(--neu-control-radius);
+  }
   :is(.material-orb, .knob-field__body) { border-radius: 50%; }
   .material-primary { background-color: var(--neu-material); color: var(--accent); border-color: transparent; }
   :is(.material-control, .material-primary, .sk-primary, .material-orb, .material-choice, .material-theme-choice, .material-style-choice, .material-chrome-button):hover:not(:disabled, [aria-disabled="true"], .material-control--danger) {

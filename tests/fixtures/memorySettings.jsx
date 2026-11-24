@@ -8,7 +8,7 @@ const listeners = new Set();
 const status = () => ({ servers: Object.entries(config.mcpServers).map(([name, definition]) => ({
   name, status: definition.disabled ? 'disabled' : name === 'broken' ? 'error' : 'connected',
   error: name === 'broken' ? 'spawn /missing ENOENT' : undefined,
-  tools: name === 'terminal' ? ['run_command', 'run_script'].map(label => ({ name: label, label })) : [],
+  tools: name === 'terminal' ? (window.fixtureMcpTools || ['run_command', 'run_script']).map(label => ({ name: label, label })) : [],
 })) });
 function publish() { for (const callback of listeners) callback(status()); return { config: structuredClone(config) }; }
 window.chatAPI = { listToolRules: async () => [], deleteToolRule: async () => {} };

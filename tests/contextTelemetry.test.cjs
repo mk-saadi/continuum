@@ -68,7 +68,8 @@ async function main() {
       { promptTokens: null, completionTokens: null, totalTokens: null, startTime: 0, endTime: 1, tokensPerSecond: null },
       { promptTokens: 15, completionTokens: 5, totalTokens: 20, startTime: 1, endTime: 2, tokensPerSecond: 20 },
     ], 0);
-    assert.equal(incomplete.scope, 'final');
+    assert.equal(incomplete.scope, 'all');
+    assert.equal(incomplete.usageCoverage, 'partially_measured');
     assert.equal(incomplete.peakPromptTokens, 15);
     assert.equal(incomplete.promptCoverage, 'partial');
   });

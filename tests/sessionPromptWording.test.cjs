@@ -89,6 +89,53 @@ async function main() {
     assert.match(prompt, /Follow applicable user requirements and newer corrections/);
   });
 
+  await test('Workspace request assembly carries investigation guidance once across rebuilds', () => {
+    const { prepareChatMessages, rebuildChatMessages } = require('../src/main/promptBuilder');
+    const profiles = require('../src/main/profileSettings');
+    const id = crypto.randomUUID();
+    sessions.getOrCreateSession(id, MODEL, workspaceProject.id);
+    profiles.saveSessionMemorySettings(id, MODEL, { memoryEnabled: false });
+    const userText = 'Read only: verify these claims; inspect at most two files.';
+    const initial = prepareChatMessages({ sessionId: id, modelId: MODEL, userText });
+    const rebuilt = rebuildChatMessages({ sessionId: id, modelId: MODEL, userText });
+    for (const messages of [initial, rebuilt]) {
+      const prompts = messages.filter(message => message.memoryContext);
+      assert.equal(prompts.length, 1);
+      const prompt = prompts[0].content;
+      // Pin policy concepts and scope at the assembled request boundary, not a full snapshot.
+      assert.equal(prompt.split('For bounded investigations,').length - 1, 1);
+      assert.match(prompt, /sufficient evidence or identify uncertainty/);
+      assert.match(prompt, /search\/preview content counts as inspected files/);
+      assert.match(prompt, /filename-only discovery does not/);
+      assert.match(prompt, /independent necessary reads\/searches.*existing executor/);
+      assert.match(prompt, /dependent follow-ups sequential/);
+      assert.match(prompt, /Do not batch speculative reads, bypass permissions or reorder mutations/);
+      assert.match(prompt, /Reuse content in active context/);
+      assert.match(prompt, /remaining evidence gap/);
+      assert.match(prompt, /Separate observed implementation, inference and unverified runtime/);
+      assert.match(prompt, /summary uncertainties/);
+      assert.match(prompt, /unchanged does not imply a fixed value/);
+      assert.match(prompt, /one targeted object does not mean all objects/);
+      assert.match(prompt, /For substantial work, create a multi-step plan/);
+      assert.match(prompt, /Small investigations need no visible checklist/);
+      assert.match(prompt, /run relevant tests before claiming completion/);
+      assert.match(prompt, /Keep short shell commands foreground/);
+      assert.match(prompt, /next dependency/);
+      assert.match(prompt, /specific dependency or missing notification/);
+      assert.match(prompt, /Respect approvals, workspace boundaries/);
+      assert.match(prompt, /explicit human confirmation/);
+      assert.doesNotMatch(prompt, /Inspect local files and logs directly with execute_command/);
+      assert.equal(messages.filter(message => message.role === 'user').at(-1).content, userText);
+    }
+    const casual = content('auto');
+    assert.doesNotMatch(casual, /For bounded investigations,|Before answering, reconcile|Small investigations/);
+    // The shared Casual activation reminder keeps its existing protocol.
+    assert.match(require('../src/main/promptBuilder').subAgentProtocol, /Inspect local files and logs directly with execute_command/);
+    const noDelegation = buildSessionSystemPrompt({ sessionId: id, modelId: MODEL, delegationAvailable: false }).content;
+    assert.equal(noDelegation.split('For bounded investigations,').length - 1, 1);
+    assert.doesNotMatch(noDelegation, /### Sub-Agent Delegation Protocol/);
+  });
+
   console.log('Session prompt wording: protocol, visualization, and rule behavior pinned.');
 }
 

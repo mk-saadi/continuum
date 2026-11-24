@@ -473,6 +473,8 @@ function registerIpcHandlers({
 			require("./workspaceExplorer").repositoryInfo(projectId),
 		"workspace:git-status": ({ projectId } = {}) =>
 			require("./workspaceExplorer").gitStatus(projectId),
+		"workspace:search-text": ({ projectId, query, matchCase } = {}) =>
+			require("./workspaceExplorer").searchText(projectId, query, matchCase),
 		"workspace:search-files": ({ projectId, query } = {}) =>
 			require("./workspaceExplorer").searchFiles(projectId, query),
 		"workspace:list-directory": ({ projectId, relativePath } = {}) =>
@@ -653,6 +655,7 @@ function registerIpcHandlers({
 			// generating status event.
 			const runId = require('node:crypto').randomUUID();
 			controller.runId = runId;
+            notify({ type: 'run-started', runId });
             let settleRun;
             controller.settled = new Promise(resolve => { settleRun = resolve; });
             const lspExecutionContext = require('./lspExecutionContext').createContext(sessionId, permissionMode, runId);
@@ -891,16 +894,24 @@ function registerIpcHandlers({
                                 require('./promptMeasurement').preparedConfigurationIdentity(sessionId, modelId) === configuration;
                             const configuration = require('./promptMeasurement').preparedConfigurationIdentity(sessionId, modelId);
                             try {
+                                const summaryReasoning = await reasoningRuntime.resolveCompactionReasoning({
+                                    target, modelId, localModel,
+                                    contextSize: boundary.contextWindowLimit ?? config?.activeModelConfig?.contextLength,
+                                });
+                                const summaryRequestFields = reasoningRuntime.requestFieldsForEngine(
+                                    cloud ? { provider: 'cloud', chatTarget: target } : {}, summaryReasoning);
                                 const result = await require('./mainChatCompaction').compactAtBoundary({ ...boundary,
+                                    summaryRequestFields,
                                     sessionId, modelId, owner: controller, messageId: persistence?.messageId,
+                                    modelOutputLimit: cloud ? require('./cloudProviders').getKnownModelMetadata(target.provider, target.model)?.maxOutputTokens : config?.modelMetadata?.maxOutputTokens,
                                     onActivity: emitActivity, onStatus: (status, details) => { if (!sender.isDestroyed()) sender.send('session:compression-complete', { sessionId, status, deferred: status === 'deferred', ...(status === 'failed' ? { error: details.reason } : {}) }); }, providerId: cloud ? target.provider : 'local',
                                     signal: controller.signal, isCurrent,
                                     measure: payload => cloud ? measurement(payload) : measurement(`http://127.0.0.1:${config.port}/v1/chat/completions`, payload,
                                         { signal: controller.signal, contextWindowLimit: config.activeModelConfig?.contextLength ?? 32768 }, boundary.contextWindowLimit ?? undefined),
-                                    generate: cloud ? async (candidateRequest, { signal }) => {
-                                        const response = await createCloudFetch(target, { stream: false })('cloud:compaction-summary', {
+                                    generate: cloud ? async (candidateRequest, { signal, onProgress }) => {
+                                        const response = await createCloudFetch(target, { stream: true })('cloud:compaction-summary', {
                                             body: JSON.stringify(candidateRequest), signal });
-                                        return require('./subagents/providers/streamCompletion').readCompletion(response);
+                                        return require('./subagents/providers/streamCompletion').readCompletion(response, onProgress);
                                     } : (candidateRequest, { signal, onProgress }) => generateCompactionSummary(candidateRequest, modelId, { signal, onProgress }),
                                 });
                                 if (result.compressed && !sender.isDestroyed()) sender.send('session:compression-complete', {
@@ -926,7 +937,7 @@ function registerIpcHandlers({
                         await mcpManager.reconnectPrepared?.(sessionId, { signal: controller.signal, authorize: async serverName => {
                             const contexts = require('./lspExecutionContext');
                             const mode = contexts.currentMode(sessionId, permissionMode);
-                            if (mode === 'read_only') return null;
+                            if (mode === 'read_only' && !mcpManager.getApprovalFacts(serverName).trustedNativePlaywright) return null;
                             let approval;
                             try {
                                 approval = await guardTool({ name: 'find_and_prepare_mcp_tools', args: { query: serverName },
@@ -1179,12 +1190,14 @@ function registerIpcHandlers({
 								}
 							}
 							const failed = Boolean(failedToolReason(output, call.name));
-							result = truncateToolOutput((await import('../lib/toolResultFormatter.mjs')).formatToolResult(result, call.name, { workspaceRoot: backgroundContext?.workspace }).displayResult);
+							const formattedTool = (await import('../lib/toolResultFormatter.mjs')).formatToolResult(result, call.name, { workspaceRoot: backgroundContext?.workspace });
+							result = truncateToolOutput(formattedTool.displayResult);
 							notify({
 								type: "tool",
 								id,
 								...target,
 								status: failed ? "error" : "complete",
+								...(formattedTool.toolImages?.length ? { toolImages: formattedTool.toolImages } : {}),
 								result: displayValue(result),
 							});
 							return output;
@@ -1449,9 +1462,11 @@ function registerIpcHandlers({
 		"session:branch-chat": ({ sourceSessionId, targetMessageId }) =>
 			branchChat(sourceSessionId, targetMessageId),
 		"session:edit-message": ({ messageId, newContent }) => editMessage(messageId, newContent),
-		"agent:get-tools": ({ sessionId = null, permissionMode } = {}) => agentTools.filter(tool =>
-            (!require('./tools/lspTools').LSP_TOOL_NAMES.includes(tool.function.name) || require('./tools/lspTools').available(sessionProject(sessionId))) && require('./toolPermissions').isToolVisible(tool.function.name, { project: sessionProject(sessionId),
-                permissionMode: require('./lspExecutionContext').currentMode(sessionId, permissionMode) })),
+        "agent:get-tools": ({ sessionId = null, permissionMode } = {}) => {
+          const nativeNames = new Set(agentTools.map(tool => tool.function.name));
+          const memoryEnabled = sessionId ? require('./profileSettings').getSessionSettings(sessionId, null).effective.memoryEnabled : true;
+          return getToolContext([], memoryEnabled, sessionId, permissionMode, null, {fullCatalog: true}).tools.filter(tool => nativeNames.has(tool.function.name));
+        },
         "agent:execute-tool": async ({ name, arguments: args, sessionId, permissionMode }, _notify, sender) => {
             if (!['delegate_task', 'extract_web_page_data', 'spawn_sub_agent'].includes(name)) {
                 const result = await executeAgentTool({ name, arguments: args, sessionId, permissionMode });

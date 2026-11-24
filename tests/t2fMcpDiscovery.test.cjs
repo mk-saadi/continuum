@@ -45,8 +45,8 @@ test('Gate B: 150-tool server selects two, increments three, isolates sessions a
     const old=m.getTools('a')[0].function.name;
     assert.throws(()=>m.resolveTool(m.toolName('server-000','read_issue_3'),'a'),/unavailable/);
     await assert.rejects(m.callTool('server-000','read_issue_3',{}, {sessionId:'a'}),/NOT_SELECTED/);
-    // Trusted sessionless dispatch exercises the original client without DB/accounts.
-    const target=m.resolveTool(old,'a');await m.callTool(target.serverName,target.toolName,{});assert.equal(f.calls(),1);
+    // Explicit Full Access sessionless dispatch exercises the original client without DB/accounts.
+    const target=m.resolveTool(old,'a');await m.callTool(target.serverName,target.toolName,{}, {permissionMode:'full_access'});assert.equal(f.calls(),1);
     await m.activateTools('server-000',['read_issue_3'],'a');assert.equal(m.getTools('a').length,3);
     m.servers.get('server-000').disabledTools.add('read_issue_2');assert.throws(()=>m.resolveTool(old,'a'),/unavailable/);
     await assert.rejects(m.activateTools('server-000',['unknown'],'a'),/TOOL_REMOVED/);

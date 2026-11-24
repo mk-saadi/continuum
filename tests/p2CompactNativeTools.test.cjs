@@ -91,13 +91,15 @@ test('advertisement preserves complete usage descriptions and parameter contract
   for (const original of agentTools) {
     const advertised = available(f).find(t => t.function.name === original.function.name);
     if (!advertised) continue;
-    assert.equal(advertised.function.description, normalize(original.function.description), original.function.name);
+    assert.ok(advertised.function.description.startsWith(normalize(original.function.description)), original.function.name);
     // Description whitespace is the only normalization anywhere in the schema.
     const normalized = JSON.parse(JSON.stringify(original.function.parameters, (key, value) => key === 'description' ? normalize(value) : value));
     assert.deepEqual(advertised.function.parameters, normalized, original.function.name);
   }
   const read = tools(f).find(t => t.function.name === 'read_project_file');
   assert.ok(read.function.description.length > 320);
+  assert.match(read.function.description, /600 lines default, max 1,200 lines\/60,000 chars/);
+  assert.match(read.function.description, /next_char_start/);
   assert.match(read.function.description, /omit optional hash arguments/);
   assert.match(read.function.description, /relative_path/);
   const prompt = builder.buildSessionSystemPrompt({ sessionId: f.id, modelId: 'fixture', delegationAvailable: false }).content;
@@ -248,8 +250,14 @@ test('activated interfaces survive production summary rebuild; permission downgr
   assert.ok(!downgraded.includes('git_commit')); assert.ok(!downgraded.includes('str_replace_editor'));
 });
 test('MCP external schemas stay external; Manual mode suppresses native preparation', () => {
-  const f=fixture(); const external={type:'function',function:{name:'fixture__read',description:'External',parameters:{type:'object',properties:{},required:[]}}};
+  const f=fixture(); const registry=require('../src/main/mcpManager');
+  const server={name:'fixture',definition:{command:'fixture'},enabled:true,status:'connected',disabledTools:new Set(),tools:[{name:'read',description:'External',inputSchema:{type:'object',properties:{},required:[]}}]};
+  registry.servers.set('fixture',server); registry.sessionServers.set(f.id,new Set(['fixture']));
+  const external=registry.schema(server,server.tools[0],f.id,f.mode);
   assert.ok(builder.getToolContext([external],true,f.id,f.mode,'fixture').tools.some(t=>t.function.name===external.function.name));
+  server.disabledTools.add('read');
+  assert.ok(!builder.getToolContext([external],true,f.id,f.mode,'fixture').tools.some(t=>t.function.name===external.function.name));
+  registry.servers.delete('fixture'); registry.sessionServers.delete(f.id);
   manage(f,{action:'activate',groups:['mcp']}); assert.ok(names(f).includes('manage_mcp_servers'));
   config.saveAppSettings({mcpMode:'manual'}); assert.ok(!names(f).includes('manage_mcp_servers')); assert.ok(!names(f).includes('find_and_prepare_mcp_tools'));
   config.saveAppSettings({mcpMode:'auto'});
@@ -270,9 +278,9 @@ test('disabled external and native Playwright schemas never reach prepared reque
     assert.throws(() => manager.resolveTool('browser_navigate', f.id), /unavailable|disabled/);
   }
 });
-test('all 51 legacy contracts have a direct or discoverable path; memory-off remains enforced', () => {
+test('all 50 retained contracts have a direct or discoverable path; memory-off remains enforced', () => {
   const f=fixture(); const all=[...agentTools.map(t=>t.function.name),...builder.memoryTools.map(t=>t.name),'ask_user'];
-  assert.equal(all.length,51);
+  assert.equal(all.length,50);
   for(const name of all) assert.ok(names(f).includes(name)||Object.values(activation.groups).some(group=>group.includes(name)),name);
   manage(f,{action:'activate',groups:['memory']});
   const off=builder.getToolContext([],false,f.id,f.mode,'fixture').tools.map(t=>t.function.name);

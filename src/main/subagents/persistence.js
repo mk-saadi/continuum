@@ -29,6 +29,8 @@ function previewTurnText(value, full = false) {
 function mapContextTurns(context) {
   if (!Array.isArray(context)) return [];
   const turns = [];
+  const toolNames = new Map(context.flatMap(message => (message?.tool_calls ?? [])
+    .map(call => [call.id, call.function?.name])));
   for (const message of context.slice(-TURNS_CAP)) {
     if (!message || typeof message !== 'object') continue;
     const role = message.role;
@@ -40,7 +42,10 @@ function mapContextTurns(context) {
       }
       return { name: call?.function?.name ?? 'tool', arguments: previewTurnText(args) };
     }) : [];
-    turns.push({ role, text: previewTurnText(message.content, role !== 'tool'), toolCalls: calls });
+    const filePreview = role === 'tool' && toolNames.get(message.tool_call_id) === 'read_project_file'
+      ? require('../../lib/fileReadPage.cjs').previewFilePage(message.content, TURN_TEXT_CAP) : null;
+    turns.push({ role, text: filePreview !== null ? { text: filePreview, truncated: false }
+      : previewTurnText(message.content, role !== 'tool'), toolCalls: calls });
   }
   return turns;
 }

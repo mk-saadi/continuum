@@ -919,17 +919,6 @@ export default function RightSidebar({
 							</p>
 						</div>
 					</div>
-					<button
-						type="button"
-						aria-label="Close chat controls"
-						className="material-orb sk-icon-button material-fill sk-fill size-7 cursor-pointer shrink-0"
-						onClick={onClose}
-					>
-						<LuX
-							size={17}
-							aria-hidden="true"
-						/>
-					</button>
 				</header>
 
 				<div

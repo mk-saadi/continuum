@@ -230,7 +230,28 @@ app.whenReady().then(async () => {
       await new Promise(resolve => setTimeout(resolve, 450));
       check(text().includes('Tasks run inside Continuum while the app is open'), 'runtime explanation is accessible on focus');
       runtimeInfo.blur();
-      check(text().includes('1') && text().includes('Upcoming'), 'overview renders');
+      check(!document.querySelector('.tasks-overview'), 'overview cards removed');
+      check(Array.from(document.querySelectorAll('.tasks-filters .tasks-filter')).every((button) => /[0-9]+/.test(button.querySelector('.tasks-filter-count')?.textContent ?? '')), 'task filter counts render');
+
+      // A long list scrolls inside the table while its controls stay fixed.
+      const tableScroll = document.querySelector('.tasks-table-scroll');
+      const tableBody = tableScroll.querySelector('tbody');
+      const toolbar = document.querySelector('.tasks-toolbar');
+      const toolbarTop = toolbar.getBoundingClientRect().top;
+      const extraRows = Array.from({ length: 40 }, () => tableBody.firstElementChild.cloneNode(true));
+      extraRows.forEach(row => tableBody.appendChild(row));
+      await wait();
+      check(tableScroll.scrollHeight > tableScroll.clientHeight, 'long task table has internal overflow');
+      tableScroll.scrollTop = tableScroll.scrollHeight;
+      await wait();
+      check(tableScroll.scrollTop > 0, 'task table scrolls');
+      check(toolbar.getBoundingClientRect().top === toolbarTop, 'task search and tabs remain fixed');
+      const listPanel = document.querySelector('.tasks-list-panel');
+      check(listPanel.scrollHeight <= listPanel.clientHeight + 1, 'task panel does not overflow');
+      check(document.querySelector('.tasks-page').scrollHeight <= document.querySelector('.tasks-page').clientHeight + 1, 'long task list does not grow page');
+      extraRows.forEach(row => row.remove());
+      tableScroll.scrollTop = 0;
+      await wait();
 
       // ---- Results open directly, with independent task/status filters -------
       const results = document.querySelector('.tasks-results');

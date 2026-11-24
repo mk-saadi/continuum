@@ -25,7 +25,6 @@ import {
 	isActiveRun,
 	modelLabel,
 	nextRunSummary,
-	summarize,
 	taskState,
 } from "../../lib/scheduledTasks.mjs";
 import { useAppToast } from "../../hooks/useAppToast.jsx";
@@ -48,26 +47,6 @@ function useNow() {
 		return () => clearInterval(timer);
 	}, []);
 	return now;
-}
-
-function OverviewCard({ icon, title, value, tone }) {
-	return (
-		<article
-			className="material-panel sk-panel sk-card sk-texture-satin tasks-card"
-			data-tone={tone}
-		>
-			<header>
-				<span
-					className="tasks-card-icon"
-					aria-hidden="true"
-				>
-					{icon}
-				</span>
-				<h2>{title}</h2>
-				<span className="tasks-card-value">{value}</span>
-			</header>
-		</article>
-	);
 }
 
 function DeleteDialog({ task, runs, busy, error, onCancel, onConfirm }) {
@@ -290,7 +269,12 @@ export default function TasksView({ models = [], projects = [], onOpenRun, chatB
 		[refreshAll, notify],
 	);
 
-	const summary = useMemo(() => summarize(data.tasks, data.runs, now), [data, now]);
+	const filterCounts = useMemo(
+		() => Object.fromEntries(FILTERS.map(({ value }) => [
+			value, filterTasks(data.tasks, data.runs, { filter: value }).length,
+		])),
+		[data],
+	);
 	const visible = useMemo(
 		() => filterTasks(data.tasks, data.runs, { query, filter }),
 		[data, query, filter],
@@ -397,11 +381,6 @@ export default function TasksView({ models = [], projects = [], onOpenRun, chatB
 					</p>
 				)}
 
-				<section className="tasks-overview" aria-label="Overview">
-					<OverviewCard icon={<FiCalendar />} title="Upcoming" value={summary.upcoming.length} tone="neutral" />
-					<OverviewCard icon={<FiPlay />} title="Running now" value={summary.running.length} tone={summary.running.length ? "active" : "neutral"} />
-					<OverviewCard icon={<FiPause />} title="Paused" value={summary.paused.length} tone="neutral" />
-				</section>
 
 				<div className="tasks-mobile-tabs" role="group" aria-label="Tasks page view">
 					<button className="material-control sk-button tasks-filter" aria-pressed={mobileView === "tasks"} onClick={() => setMobileView("tasks")}>Scheduled tasks</button>
@@ -435,7 +414,7 @@ export default function TasksView({ models = [], projects = [], onOpenRun, chatB
 										aria-pressed={filter === option.value}
 										onClick={() => setFilter(option.value)}
 									>
-										{option.label}
+										{option.label} <span className="tasks-filter-count">{filterCounts[option.value]}</span>
 									</button>
 								))}
 							</div>

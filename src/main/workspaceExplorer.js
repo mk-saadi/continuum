@@ -57,6 +57,68 @@ async function searchFiles(projectId, query) {
   return { items, truncated };
 }
 
+// Traverse the full source tree; bound individual reads and returned matches only.
+// Aggregate byte/time budgets can miss source files behind unrelated assets.
+const TEXT_SEARCH_FILE_LIMIT = 8 * 1024 * 1024;
+async function searchText(projectId, query, matchCase = false) {
+  if (typeof query !== 'string' || query.length > 256 || /[\r\n]/.test(query))
+    throw new Error('Enter a single-line search up to 256 characters.');
+  if (typeof matchCase !== 'boolean') throw new Error('Match case must be a boolean.');
+  if (!query) return { items: [], truncated: false, skipped: 0 };
+  await targetFor(projectId);
+  const ignored = new Set(['.git', 'node_modules', 'dist', 'build', 'coverage', '.next', '.nuxt', '.cache', '__pycache__', '.venv', 'venv', 'vendor', '.llm_workspace', 'release', 'release-local', '.hg', '.svn', '.idea', '.gradle', '.tox', '.mypy_cache', '.pytest_cache', '.ruff_cache', '.svelte-kit', '.output', '.parcel-cache', '.turbo']);
+  const pending = ['.'];
+  const items = [];
+  const expression = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), matchCase ? 'gu' : 'giu');
+  let count = 0, skipped = 0, truncated = false;
+  let directoryIndex = 0;
+  search: while (directoryIndex < pending.length) {
+    const directory = pending[directoryIndex++];
+    let handle;
+    try { handle = await fs.opendir(await targetFor(projectId, directory)); }
+    catch (error) { if (directory === '.') throw error; skipped++; continue; }
+    for await (const entry of handle) {
+      if (entry.isSymbolicLink()) continue;
+      const relative = path.posix.join(directory === '.' ? '' : directory, entry.name);
+      if (entry.isDirectory()) { if (!ignored.has(entry.name)) pending.push(relative); continue; }
+      if (!entry.isFile()) continue;
+      let file;
+      try {
+        const target = await targetFor(projectId, relative);
+        file = await fs.open(target, require('node:fs').constants.O_RDONLY | require('node:fs').constants.O_NONBLOCK | require('node:fs').constants.O_NOFOLLOW);
+        const stat = await file.stat();
+        if (!stat.isFile() || stat.size > TEXT_SEARCH_FILE_LIMIT) { skipped++; continue; }
+        const buffer = Buffer.alloc(stat.size);
+        let bytesRead = 0;
+        while (bytesRead < buffer.length) {
+          const read = await file.read(buffer, bytesRead, buffer.length - bytesRead, bytesRead);
+          if (!read.bytesRead) break;
+          bytesRead += read.bytesRead;
+        }
+        const data = buffer.subarray(0, bytesRead);
+        if (data.includes(0) || !Buffer.from(data.toString('utf8')).equals(data)) { skipped++; continue; }
+        const matches = [];
+        const lines = data.toString('utf8').split(/\r?\n/);
+        for (let index = 0; index < lines.length; index++) {
+          expression.lastIndex = 0;
+          for (const match of lines[index].matchAll(expression)) {
+            if (count === 500) { truncated = true; break; }
+            const start = Math.max(0, match.index - 80);
+            matches.push({ line: index + 1, column: match.index + 1, text: lines[index].slice(start, match.index + query.length + 160), start: match.index - start, length: match[0].length });
+            count++;
+          }
+          if (truncated) break;
+        }
+        if (matches.length) items.push({ path: relative, matches });
+        if (truncated) break search;
+      } catch { skipped++; }
+      finally { if (file) await file.close(); }
+    }
+  }
+  items.sort((a, b) => a.path.localeCompare(b.path));
+  return { items, truncated, skipped };
+}
+
 async function readFile(projectId, relativePath) {
   const target = await targetFor(projectId, relativePath);
   // Opening nonblocking avoids hanging on named pipes and other special files.
@@ -162,4 +224,4 @@ async function revealFile(projectId, relativePath) {
   if (!(await fs.stat(target)).isFile()) throw new Error('Select a regular file.');
   require('electron').shell.showItemInFolder(target);
 }
-module.exports = { searchFiles, writeFile, resolvePreviewFile, revealFile, listDirectory, readFile, gitStatus, repositoryInfo };
+module.exports = { searchText, searchFiles, writeFile, resolvePreviewFile, revealFile, listDirectory, readFile, gitStatus, repositoryInfo };

@@ -55,7 +55,7 @@ const CHILD_AGENT_SYSTEM_PROMPT =
   + 'Editing, writing, running commands, memory, and other capabilities are unavailable to you; a tool error is '
   + 'reported back as an error message, so adapt and continue rather than repeating the same failing call. '
   + 'Once you have gathered enough evidence, stop calling tools and return your final answer. Do not ask follow-up questions. '
-  + TOOL_BATCH_GUIDANCE;
+  + require('../agentWorkflowGuidance').child + ' ' + TOOL_BATCH_GUIDANCE;
 
 // The explicit child tool allowlist. These map 1:1 onto the existing native
 // read-only tools — same implementations, same path checks, same bounded
@@ -510,7 +510,7 @@ async function runInvestigationExecution({ session, task, rootPath, engine, sign
           ok: !toolContent.startsWith('Error:') && (!LSP_TOOL_NAMES.includes(call.function.name) || !toolContent.includes('\"success\":false')), chars: toolContent.length, durationMs: performance.now() - toolStarted });
       }
       automaticOutputBytes += Buffer.byteLength(toolContent, 'utf8');
-      let projected = require('./contextRecovery').trimToolResult(toolContent, { task: task ?? session.inputSummary?.task ?? '', contextLength: state.budgets.contextLength });
+      let projected = require('./contextRecovery').trimToolResult(toolContent, { task: task ?? session.inputSummary?.task ?? '', contextLength: state.budgets.contextLength, nativeTool: call.function.name });
       if (projected !== toolContent) {
         const original = { tool: 'read_child_history', id: session.rawContext.length + 1, offset: 0 };
         try {

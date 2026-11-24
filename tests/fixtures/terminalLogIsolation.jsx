@@ -11,6 +11,7 @@ window.mountApp = () => {
   localStorage.clear();
   window.api = {
     getConfig: async () => ({ modelDirectory: '/models' }),
+    getAppSettings: async () => ({}),
     listProjects: async () => [],
     getCloudProviders: async () => [],
   };

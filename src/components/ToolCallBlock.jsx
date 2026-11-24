@@ -9,6 +9,7 @@ import { toolDisplayName } from '../lib/executionEvents.mjs';
 import { TOOL_DISPLAY_LIMIT } from '../lib/toolDisplay.mjs';
 import SubagentTranscriptModal from './chat/SubagentTranscriptModal.jsx';
 import SubagentLimitBadge from './chat/SubagentLimitBadge.jsx';
+import ToolImagePreview from './chat/ToolImagePreview.jsx';
 
 import lspLabels from '../lib/lspToolLabels.json';
 
@@ -93,6 +94,7 @@ const ToolCallBlock = React.memo(function ToolCallBlock({ step }) {
         <span className="min-w-0 flex-1 truncate"><span className="font-medium">Arguments:</span> {preview(step.args)}</span>
         <span className="min-w-0 flex-1 truncate"><span className="font-medium">Result:</span> {lspLabel ? lspSummary : preview(step.result ?? step.error)}</span>
       </div>}
+      <ToolImagePreview images={step.toolImages} />
       <div id={detailsId} hidden={!expanded} className="space-y-3 border-t border-[var(--subtle-border)] p-3">
       {showTranscript && (
         <div className="flex flex-wrap items-center gap-2">

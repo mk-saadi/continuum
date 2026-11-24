@@ -1,0 +1,47 @@
+/* Layout only: shared material-* / sk-* styles own the appearance. */
+.material-chat-composer.modern-composer {
+ padding: 10px 14px;
+ gap: 8px;
+}
+/* Preserve the requested gentle separation for the neumorphic surface. */
+html[data-appearance="neumorphism"] [data-chat-mode] .material-chat-composer.modern-composer,
+html[data-appearance="neumorphism"] [data-chat-mode] .material-chat-composer.modern-composer:focus-within {
+ background: color-mix(in srgb, var(--neu-material) 80%, var(--input));
+}
+/* Keep the style's depth while adding the same quiet focus indication. */
+html .material-chat-composer.modern-composer:focus-within,
+html .material-chat-composer.modern-composer[data-generating="true"] {
+ outline: 2px solid color-mix(in srgb, var(--accent) 20%, transparent) !important;
+ outline-offset: 0;
+}
+html[data-style="skeu"] [data-chat-mode] .modern-composer.sk-composer {
+ box-shadow: var(--sk-inset);
+}
+.modern-composer textarea {
+ min-height: 38px;
+ padding: 9px 0;
+ border: none !important;
+ border-radius: 0 !important;
+ background: transparent !important;
+ box-shadow: none !important;
+ font-size: 14px;
+ line-height: 1.4;
+}
+.modern-composer .modern-composer-toolbar { padding: 0; gap: 8px; }
+.modern-composer .composer-permission { width: 32px; flex-shrink: 0; }
+.modern-composer .select-field-icon-only,
+.modern-composer .modern-composer-toolbar button:not([role="option"]) {
+ min-height: 32px;
+ height: 32px;
+ padding: 0;
+ width: 32px;
+
+}
+.modern-composer .select-field-icon-only .select-field-trigger { justify-content: center; padding: 0; }
+.modern-composer .modern-composer-toolbar button svg { width: 15px; height: 15px; }
+.modern-composer .composer-settings-trigger { position: relative; justify-content: center; padding: 0; }
+.modern-composer .modern-composer-queue { position: static; }
+.modern-composer .modern-composer-queue button { padding: 8px 12px; }
+@media (max-width: 600px) {
+ .material-chat-composer.modern-composer { padding: 7px 10px; }
+}

@@ -50,7 +50,7 @@ function readiness() {
   try { require('./networkDependencies').resolveBundled(); }
   catch (error) {
     const friendly = error.code === 'NETWORK_RESOURCE_VALIDATION_FAILED'
-      ? 'Pinned networking resources failed validation; rebuild with verified resources.' :
+      ? isLocal ? `Local networking resources are stale or invalid (${error.message}). Repair with npm run local:network:prepare; corrupt resources and invalid pins remain rejected.` : 'Pinned networking resources failed validation; rebuild with verified resources.' :
       isLocal && error.code === 'NETWORK_DEPENDENCIES_NOT_PACKAGED'
         ? 'Prepare the local networking resources first: npm run local:network:prepare.'
         : 'Networking resources or runtime prerequisites for this build are missing, unsupported or failed verification.';

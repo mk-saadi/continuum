@@ -1,5 +1,6 @@
 'use strict';
 const { createHash } = require('node:crypto');
+const { triggerTokens } = require('./compactionPolicy');
 const { mergeSystemMessages } = require('../lib/systemMessages.cjs');
 
 class ContextBudgetError extends Error {
@@ -30,12 +31,24 @@ function runtimeIdentityFor(url) {
 }
 function reserveTokens(payload, limit) {
   const output = payload.max_tokens > 0 ? payload.max_tokens : Math.min(1024, Math.floor(limit / 4));
-  // `reasoning_budget_tokens` is the installed local runtime's field; the
-  // others are legacy aliases that old callers/tests may still pass.
-  const thinking = Math.max(0, payload.reasoning_budget_tokens ?? payload.max_thinking_tokens
-    ?? payload.thinking_budget ?? payload.reasoning_budget ?? 0);
-  // Thinking is part of generated output, not a second independent allowance.
-  return Math.max(output, thinking) + Math.min(128, Math.ceil(limit / 100));
+  // A thinking ceiling limits generation; it does not reserve that many
+  // tokens on every request. The wire guard fits generation to remaining room.
+  return output + Math.min(128, Math.ceil(limit / 100));
+}
+function fitGenerationToContext(payload, measured) {
+  const safety = Math.min(128, Math.ceil(measured.limit / 100));
+  const input = Math.ceil(measured.tokens);
+  const remaining = Math.floor(measured.limit - input - safety);
+  if (remaining < 1) throw new ContextBudgetError('no room for generation');
+  const output = payload.max_tokens > 0 ? Math.min(payload.max_tokens, remaining) : remaining;
+  const result = { ...payload, max_tokens: output };
+  // Keep answer room inside the same output allowance. Never increase a user's
+  // cap, and never persist this request-specific reduction as a preference.
+  const thinkingRoom = Math.max(0, output - Math.min(1024, output));
+  for (const key of ['reasoning_budget_tokens', 'max_thinking_tokens', 'thinking_budget', 'reasoning_budget']) {
+    if (Number.isSafeInteger(payload[key]) && payload[key] > 0) result[key] = Math.min(payload[key], thinkingRoom);
+  }
+  return result;
 }
 // Capacity and occupancy are independent: cached input still occupies context.
 function createRuntimeBudget({ provider = 'local', modelId = null, runtimeIdentity = null,
@@ -55,9 +68,9 @@ function createRuntimeBudget({ provider = 'local', modelId = null, runtimeIdenti
     runtimeContextTokens: verified && provider === 'local' ? runtimeContextTokens : null,
     advertisedContextTokens: verified && provider !== 'local' ? runtimeContextTokens : null,
     capacityTokens: limit, reservedOutputTokens: reserve - safety, reservedSafetyTokens: safety,
-    usableInputTokens, autoCompactionThresholdRatio: 0.90,
+    usableInputTokens, autoCompactionThresholdRatio: triggerTokens(limit, usableInputTokens, measurementMethod) / usableInputTokens,
     compactionHeadroomTokens: measurementMethod === 'server-template-tokenizer' ? 0 : Math.ceil(usableInputTokens * .05),
-    autoCompactionTriggerTokens: Math.floor(usableInputTokens * (measurementMethod === 'server-template-tokenizer' ? 1 : .95) * 0.90),
+    autoCompactionTriggerTokens: triggerTokens(limit, usableInputTokens, measurementMethod),
     currentInputTokens, measurementMethod,
     capacityMethod: verified ? (provider === 'local' ? 'runtime-reported' : 'provider-advertised') : 'conservative-fallback',
     capacityConfidence: verified && provider === 'local' ? 'verified' : 'unverified',
@@ -71,8 +84,9 @@ function withEffectiveLimit(measured, payload, ceiling = null) {
   return { ...measured, limit, reserve, budget: usableInputTokens,
     ...(measured.budgetContract ? { budgetContract: { ...measured.budgetContract, capacityTokens: limit,
       usableInputTokens, reservedSafetyTokens: safety,
+      autoCompactionThresholdRatio: triggerTokens(limit, usableInputTokens, measured.method) / usableInputTokens,
       compactionHeadroomTokens: measured.method === 'server-template-tokenizer' ? 0 : Math.ceil(usableInputTokens * .05),
-      autoCompactionTriggerTokens: Math.floor(usableInputTokens * (measured.method === 'server-template-tokenizer' ? 1 : .95) * .9) } } : {}) };
+      autoCompactionTriggerTokens: triggerTokens(limit, usableInputTokens, measured.method) } } : {}) };
 }
 function atCompactionPressure(budget) {
   return budget.currentInputTokens >= budget.autoCompactionTriggerTokens;
@@ -203,7 +217,7 @@ function createPromptMeasurer(fetchImpl) {
     const imageCount = payload.messages.reduce((n, message) => n + (Array.isArray(message.content)
       ? message.content.filter(part => part?.type === 'image_url').length : 0), 0);
     return { tokens, method, measurementStatus: method === 'server-template-tokenizer' ? 'verified' : note === 'tokenizer-operation-unsupported' ? 'unsupported' : note === 'tokenizer-measurement-failed' ? 'temporarily-unavailable' : 'estimated', limit: budgetContract.capacityTokens, budget: budgetContract.usableInputTokens,
-      budgetContract, imageCount, imageAllowanceTokens: imageCount * 4096,
+      modelOutputLimit: loaded?.modelMetadata?.maxOutputTokens ?? null, budgetContract, imageCount, imageAllowanceTokens: imageCount * 4096,
       ...(multimodal ? { note: payload.messages.some(message => Array.isArray(message.content) && message.content.some(part => ['input_audio', 'input_video', 'audio_url', 'video_url'].includes(part?.type))) ? 'media-tokens-estimated' : 'image-tokens-estimated' } : note ? { note } : {}) };
   }
   return (url, payload, options = {}, knownLimit) => {
@@ -260,9 +274,10 @@ function createContextGuardedFetch(fetchImpl) {
     const send = async (measured) => {
       const reservation = modelRequestBudget?.beforeRequest(payload, measured);
       if (reservation) payload = normalize(reservation.payload);
+      const wirePayload = fitGenerationToContext(payload, measured);
       options.signal?.throwIfAborted();
       onRequestMeasurement?.({ ...measured, timestamp: new Date().toISOString() });
-      const response = await fetchImpl(url, { ...wireOptions, body: JSON.stringify(payload) });
+      const response = await fetchImpl(url, { ...wireOptions, body: JSON.stringify(wirePayload) });
       if (reservation) modelRequestBudget.trackResponse(response, reservation);
       return response;
     };
@@ -290,4 +305,4 @@ function createContextGuardedFetch(fetchImpl) {
   guardedFetch.contextGuarded = true;
   return guardedFetch;
 }
-module.exports = { withEffectiveLimit, setContextRuntimeProvider, createRuntimeBudget, atCompactionPressure, createContextGuardedFetch, createPromptMeasurer, ContextBudgetError, isContextOverflow, approximateTokens, reserveTokens };
+module.exports = { fitGenerationToContext, withEffectiveLimit, setContextRuntimeProvider, createRuntimeBudget, atCompactionPressure, createContextGuardedFetch, createPromptMeasurer, ContextBudgetError, isContextOverflow, approximateTokens, reserveTokens };

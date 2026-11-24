@@ -32,10 +32,10 @@ function validatePairs(messages) {
   }
   if (pending.size) throw compactionError('in-flight-tool-round');
 }
-// Keep small outputs untouched. Large JSON file results retain their metadata,
-// while the model sees explicit, task-focused head/tail/error/value excerpts.
+// Native file pages retain their bounded content and precise continuation.
+// Other large results use explicit, task-focused head/tail/error/value excerpts.
 // The original native result is recorded separately before this projection.
-function trimToolResult(content, { task = '', contextLength = 32768, maxCharacters = null } = {}) {
+function trimToolResult(content, { task = '', contextLength = 32768, maxCharacters = null, nativeTool = null } = {}) {
   const slice = (text, start, end = text.length) => {
     start = start < 0 ? Math.max(0, text.length + start) : start;
     if (/[\uDC00-\uDFFF]/.test(text[start] ?? '')) start++;
@@ -43,6 +43,12 @@ function trimToolResult(content, { task = '', contextLength = 32768, maxCharacte
     return text.slice(start, end);
   };
   const cap = maxCharacters ?? Math.min(12000, Math.max(1200, Math.floor(contextLength * .12 * 3)));
+  const filePages = require('../../lib/fileReadPage.cjs');
+  if (nativeTool === 'read_project_file' && filePages.parseFilePage(content)) {
+    const pageCap = maxCharacters ?? filePages.MAX_WIRE_CHARS;
+    const bounded = filePages.boundFilePage(content, value => value.length <= pageCap);
+    if (bounded !== null) return bounded;
+  }
   if (typeof content !== 'string' || content.length <= cap) return content;
   // LSP projections must retain cursor, source version and diagnostic freshness as valid JSON.
   try {
@@ -225,7 +231,14 @@ function createChildContextAdapter({ session, messages, engine, state, fetchImpl
       const oldSummary = [prior, meta.checkpoint ? JSON.stringify(meta.checkpoint) : ''].filter(Boolean).join('\n\n');
       const clean = { ...payload, messages: payload.messages.filter(m => !isDerived(m)) };
       if (oldSummary) clean.messages.unshift({ role: 'system', content: `${core.MARKER}\n${oldSummary}` });
+      const reasoningRuntime = require('../reasoningRuntime');
+      const summaryReasoning = await reasoningRuntime.resolveCompactionReasoning({
+        target: reasoningRuntime.targetFromEngine(engine), modelId: engine.modelId,
+        localModel: engine.localModel, contextSize: limit,
+      });
       return core.compact({ owner: session, payload: clean, oldSummary, force, measure, signal,
+        summaryRequestFields: reasoningRuntime.requestFieldsForEngine(engine, summaryReasoning),
+        modelOutputLimit: engine.localModel?.maxOutputTokens ?? engine.maxOutputTokens,
         isCurrent: () => isCurrent() && configuration === configurationIdentity() && fingerprint === JSON.stringify(messages) && rawLength === session.rawContext.length && identity === JSON.stringify(engine) && runtimeIdentity() === currentRuntime,
         generate: async (request, { continuationPayload }) => {
           // Every stage must leave a request and output allowance for resuming.

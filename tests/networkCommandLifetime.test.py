@@ -1,6 +1,7 @@
 """Exercise long-job worker limits and renewal without requiring namespaces."""
 import ast
 import pathlib
+import subprocess
 import threading
 import types
 import unittest
@@ -12,7 +13,7 @@ class LifetimeTests(unittest.TestCase):
     def worker(self):
         tree = ast.parse(SOURCE.read_text())
         functions = [node for node in tree.body if isinstance(node, ast.FunctionDef)
-                     and node.name in ('command_limits', 'execute')]
+                     and node.name in ('command_limits', 'execute', 'failure_event')]
         limits, events, launches = {}, [], []
         resource = types.SimpleNamespace(
             RLIM_INFINITY=-1, RLIMIT_NOFILE='files', RLIMIT_CORE='core', RLIMIT_CPU='cpu', RLIMIT_AS='memory',
@@ -31,7 +32,7 @@ class LifetimeTests(unittest.TestCase):
         owner = types.SimpleNamespace(
             _lock=threading.RLock(), _deadline=101, net_fd=1, user_fd=2,
             _authorize=lambda *args: None, _enter=lambda: [], _spawn=spawn)
-        env = {'resource': resource, 'owner': owner, 'module': types.SimpleNamespace(NetworkError=NetworkError),
+        env = {'subprocess': subprocess, 'resource': resource, 'owner': owner, 'module': types.SimpleNamespace(NetworkError=NetworkError),
                'time': types.SimpleNamespace(monotonic=lambda: 100), 'cancelled': set(),
                'members': {}, 'emit': events.append}
         exec(compile(ast.Module(body=functions, type_ignores=[]), str(SOURCE), 'exec'), env)

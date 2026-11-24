@@ -13,7 +13,6 @@ fs.mkdirSync(temp);
 const originalTmpdir = os.tmpdir;
 os.tmpdir = () => temp;
 const originalLoad = Module._load;
-let captureOptions;
 const handlers = new Map();
 Module._load = function (name, ...args) {
 	if (name === "electron")
@@ -23,23 +22,8 @@ Module._load = function (name, ...args) {
 				handle: (key, fn) => handlers.set(key, fn),
 				removeHandler: (key) => handlers.delete(key),
 			},
-			screen: {
-				getPrimaryDisplay: () => ({ id: 1, size: { width: 800, height: 600 }, scaleFactor: 1 }),
-				getAllDisplays: () => [],
-			},
 			BrowserWindow: { getAllWindows: () => [] },
-			desktopCapturer: {
-				getSources: async (options) => {
-					captureOptions = options;
-					return [
-						{
-							id: "screen:1:0",
-							display_id: "1",
-							thumbnail: { isEmpty: () => false, toPNG: () => Buffer.from("png-test") },
-						},
-					];
-				},
-			},
+
 		};
 	return originalLoad.call(this, name, ...args);
 };
@@ -51,7 +35,6 @@ const run = (
 	sessionId = "chat",
 	permissionMode = [
 		"execute_command",
-		"take_screenshot",
 		"approve_mcp_mutation",
 		"manage_mcp_servers",
 	].includes(name)
@@ -339,29 +322,8 @@ const run = (
 			/approval denied|TOOL_ARGUMENTS_INVALID/,
 			"Model cannot grant its own approval",
 		);
-		const image = await run("take_screenshot", {});
-		assert.equal(image.image_url.url, "data:image/png;base64,cG5nLXRlc3Q=");
-		assert.match(image.file_path, /[\\/]\.llm_workspace[\\/]screenshots[\\/]screenshot_\d+\.png$/);
-		assert.equal(fs.readFileSync(image.file_path).toString(), "png-test");
-		assert.equal(
-			fs.existsSync(path.join(workspace, ".gitignore")),
-			false,
-			"Do not create a missing gitignore",
-		);
-		fs.writeFileSync(path.join(workspace, ".gitignore"), "node_modules/");
-		const [secondImage, thirdImage] = await Promise.all([
-			run("take_screenshot", {}),
-			run("take_screenshot", {}),
-		]);
-		assert.notEqual(secondImage.file_path, thirdImage.file_path);
-		assert.equal(
-			fs.readFileSync(path.join(workspace, ".gitignore"), "utf8"),
-			"node_modules/\n.llm_workspace/\n",
-		);
-		assert.equal(
-			(await run("read_project_file", { relative_path: image.file_path })).image_url.url,
-			image.image_url.url,
-		);
+        assert.equal(agentTools.some(tool => tool.function.name === 'take_screenshot'), false);
+        assert.equal((await run('take_screenshot', {})).success, false);
 		fs.writeFileSync(path.join(userData, "attachment.txt"), "App attachment");
 		fs.writeFileSync(path.join(temp, "temp.txt"), "Temporary file");
 		for (const [directory, file, content] of [
@@ -412,34 +374,11 @@ const run = (
 				.success,
 			false,
 		);
-		fs.unlinkSync(path.join(workspace, ".gitignore"));
-		fs.symlinkSync(path.join(userData, "attachment.txt"), path.join(workspace, ".gitignore"));
-		assert.equal(
-			(await run("take_screenshot", {})).success,
-			false,
-			"Screenshot must not modify an external gitignore symlink",
-		);
-		assert.equal(fs.readFileSync(path.join(userData, "attachment.txt"), "utf8"), "App attachment");
-		fs.unlinkSync(path.join(workspace, ".gitignore"));
-		fs.renameSync(path.join(workspace, ".llm_workspace"), path.join(workspace, ".saved_workspace"));
-		fs.symlinkSync(temp, path.join(workspace, ".llm_workspace"));
-		assert.equal(
-			(await run("take_screenshot", {})).success,
-			false,
-			"Screenshot writes must stay in project even when temp reads are allowed",
-		);
-		assert.equal(
-			(await run("take_screenshot", {}, null)).file_path,
-			undefined,
-			"Global screenshot still returns an image without a project path",
-		);
-		assert.deepEqual(captureOptions.types, ["screen", "window"]);
-		assert.equal((await run("take_screenshot", { display_id: "missing" })).success, false);
 		dispose = require("../src/main/ipcHandlers").registerIpcHandlers({
 			isTrustedSender: (event) => event.trusted,
 		});
 		await assert.rejects(handlers.get("agent:execute-tool")({ trusted: false }, {}), /Unauthorized/);
-		assert.equal((await handlers.get("agent:get-tools")({ trusted: true })).length, agentTools.filter(tool => require('../src/main/toolPermissions').isToolVisible(tool.function.name)).length);
+		assert.equal((await handlers.get("agent:get-tools")({ trusted: true })).length, require('../src/main/promptBuilder').getToolContext([], true, null, undefined, null, {fullCatalog:true}).tools.filter(tool => agentTools.some(native => native.function.name === tool.function.name)).length);
 		assert.equal(
 			(
 				await handlers.get("agent:execute-tool")(

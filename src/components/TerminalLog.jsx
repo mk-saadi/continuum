@@ -1,5 +1,7 @@
-import React, { useEffect, useRef, useSyncExternalStore } from "react";
+import React, { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { LuTerminal } from "react-icons/lu";
+import { formatEngineLogs, engineLogTime } from "../lib/engineLogFormat.mjs";
+import "./engineLog.css";
 import { terminalLogStore } from "../lib/terminalLogStore.mjs";
 import { SettingsButton, SettingsCard, SettingsStatus } from "./settings/SettingsSection";
 
@@ -24,6 +26,7 @@ export default function TerminalLog({ engineRunning, serverPort, serverError, ac
 	// them. When the panel is not the visible one it must not subscribe at
 	// all, or a hidden Usage tab keeps re-rendering the whole modal forever.
 	const log = useTerminalLog(active);
+	const rows = useMemo(() => formatEngineLogs(log.lines), [log.lines]);
 	// The scroll container and the pin state live in refs so output bursts
 	// never trigger extra re-renders: we only mutate scrollTop imperatively.
 	const scrollRef = useRef(null);
@@ -36,7 +39,7 @@ export default function TerminalLog({ engineRunning, serverPort, serverError, ac
 		if (el && pinnedRef.current) {
 			el.scrollTop = el.scrollHeight;
 		}
-	}, [log.lines.length]);
+	}, [log.lines]);
 
 	const handleScroll = () => {
 		const el = scrollRef.current;
@@ -68,7 +71,7 @@ export default function TerminalLog({ engineRunning, serverPort, serverError, ac
 				pulse={engineRunning}
 				className="mb-3"
 			>
-				{engineRunning ? `Engine running on port ${serverPort}` : "Engine stopped"}
+				{engineRunning ? (serverPort ? `Engine running on port ${serverPort}` : "Engine running") : "Engine stopped"}
 			</SettingsStatus>
 			{serverError && (
 				<p
@@ -86,14 +89,13 @@ export default function TerminalLog({ engineRunning, serverPort, serverError, ac
 			>
 				{!log.lines.length
 					? "No output yet. Load a model to see logs."
-					: log.lines.map((line, index) => (
-							<div
-								key={index}
-								className={`whitespace-pre-wrap break-all ${line.stream === "stderr" ? "text-[var(--error)]" : ""}`}
-							>
-								{line.data}
-							</div>
-						))}
+					: rows.map((line, index) => (
+                <div key={index} className="engine-log-row" data-level={line.level.toLowerCase()}>
+                  <time className="engine-log-time" dateTime={Number.isFinite(line.timestamp) ? new Date(line.timestamp).toISOString() : undefined}>{engineLogTime(line.timestamp)}</time>
+                  <span className="engine-log-level">[{line.level}]</span>
+                  <span className="engine-log-message">{line.text || '\u00a0'}</span>
+                </div>
+              ))}
 			</div>
 		</SettingsCard>
 	);

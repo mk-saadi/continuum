@@ -221,3 +221,23 @@ test('telemetry-only updates during generation do not invalidate a conversation 
   assert.equal(result.compressed, true);
   assert.equal(service.read(f.id).version, 1);
 });
+
+test('thinking progress and attempt diagnostics survive durable activity polling without reasoning text', async () => {
+  const f = fixture();
+  let seenThinking = false;
+  const result = await service.compactAtBoundary({ ...f.options, generate: async (_request, controls) => {
+    controls.onProgress({ type: 'thinking', text: 'PRIVATE_REASONING_NOT_FOR_ACTIVITY' });
+    const live = require('../src/main/workspaceCompactionActivity').list(f.id).at(-1);
+    assert.equal(live.metadata.phase, 'thinking');
+    assert.ok(live.metadata.requestCount > 0);
+    seenThinking = true;
+    controls.onProgress({ type: 'responding', text: 'Visible summary draft' });
+    return reply('Concise final summary.');
+  } });
+  assert.equal(result.compressed, true); assert.ok(seenThinking);
+  const event = require('../src/main/workspaceCompactionActivity').list(f.id).at(-1);
+  assert.equal(event.status, 'completed');
+  assert.equal(event.metadata.requestCount, event.metadata.compactionUsage.requests.length);
+  assert.ok(event.metadata.compactionUsage.requests[0].firstTextMs != null);
+  assert.ok(!JSON.stringify(event).includes('PRIVATE_REASONING_NOT_FOR_ACTIVITY'));
+});

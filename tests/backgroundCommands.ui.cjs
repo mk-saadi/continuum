@@ -2,6 +2,7 @@
 const { app, BrowserWindow } = require('electron');
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const lifecycleOnly = process.argv.includes('--lifecycle-only');
 app.disableHardwareAcceleration();
 app.whenReady().then(async () => {
   const directory = await fs.mkdtemp(path.join(require('node:os').tmpdir(), 'background-ui-'));
@@ -10,6 +11,7 @@ app.whenReady().then(async () => {
     await require('esbuild').build({ stdin: { contents: `
       import React, {useState} from 'react';
       import {createRoot} from 'react-dom/client';
+      import {ToastProvider} from 'react-toast-master';
       import BackgroundCommandCard from './src/components/chat/BackgroundCommandCard.jsx';
       Object.defineProperty(navigator,'clipboard',{value:{writeText:async value=>{window.copied=value;}}});
       window.previewEnabled=false; window.previewState={available:true,status:'not_created'};
@@ -22,7 +24,7 @@ app.whenReady().then(async () => {
         onBackgroundCommand: fn => {window.pushBackground=fn;return ()=>{window.pushBackground=null;};}
       };
       function Fixture(){const [session,setSession]=useState('a');window.switchSession=setSession;return <BackgroundCommandCard sessionId={session}/>;}
-      createRoot(document.getElementById('root')).render(<Fixture/>);
+      createRoot(document.getElementById('root')).render(<ToastProvider><Fixture/></ToastProvider>);
     `, loader: 'jsx', resolveDir: process.cwd() }, bundle: true, outfile: path.join(directory, 'fixture.js') });
     await fs.writeFile(path.join(directory, 'index.html'), '<div id="root"></div><script src="fixture.js"></script>');
     await window.loadFile(path.join(directory, 'index.html'));
@@ -30,6 +32,7 @@ app.whenReady().then(async () => {
       const wait=()=>new Promise(r=>setTimeout(r,50));
       const check=(condition,message)=>{if(!condition)throw Error(message);};
       for(let i=0;i<50&&!window.pushBackground;i++)await wait();
+      if (!${lifecycleOnly}) {
       check(document.body.textContent.includes('1 running'),'running count');
       window.pushBackground({sessionId:'other',record:{command_id:'secret',command_summary:'SECRET'}});await wait();
       check(!document.body.textContent.includes('SECRET'),'cross-session event ignored');
@@ -60,6 +63,23 @@ app.whenReady().then(async () => {
       stop.click();await wait();
       check(window.stopped.sessionId==='a'&&window.stopped.commandId==='cmd_p','scoped Stop action');
       check(document.body.textContent.includes('user stopped'),'termination reason visible');
+      }
+      window.fixtureRecords=[]; window.switchSession('timing-fixture'); await wait();
+      window.pushBackground({sessionId:'timing-fixture',record:{command_id:'timed',command_summary:'printf evidence',status:'completed',exitCode:0,stdout:'EVIDENCE',duration_ms:20,notification_state:'delivered',lifecycle_timing:{total_ms:10000,subprocess_ms:20}}}); await wait();
+      check(document.body.textContent.includes('Completed'),'successful completion shown');
+      check(document.body.textContent.includes('Agent informed'),'delivery shown');
+      check(document.querySelector('.bc-time')?.title==='Process runner time','summary duration semantics');
+      const metadata=document.querySelector('.bc-metadata');
+      check(metadata.textContent.includes('Lifecycle10s'),'total lifecycle details');
+      check(metadata.textContent.includes('Process runner20ms'),'process time kept separate');
+      window.pushBackground({sessionId:'timing-fixture',record:{command_id:'timed',command_summary:'printf evidence',status:'cancelled',reason:'user_stopped',notification_state:'delivered'}}); await wait();
+      check(document.body.textContent.includes('Stopped'),'intentional stop shown');
+      check(!document.querySelector('.bc-failed'),'stop not a failure');
+      window.pushBackground({sessionId:'timing-fixture',record:{command_id:'timed',command_summary:'printf evidence',status:'nonzero_exit',exitCode:7,notification_state:'delivered'}}); await wait();
+      check(document.querySelector('.bc-failed'),'genuine failure shown');
+      window.pushBackground({sessionId:'timing-fixture',record:{command_id:'timed',command_summary:'printf evidence',status:'starting',started_at:new Date().toISOString(),notification_state:'pending'}}); await wait();
+      check(document.body.textContent.includes('Starting'),'preparation distinguished');
+      check(document.querySelector('.bc-time')?.title.includes('wall-clock estimate'),'active duration marked as estimate');
     })()`);
     console.log('Background command Activity UI: existing checks and gated preview fixture passed.');
   } finally { window.destroy(); await fs.rm(directory, { recursive: true, force: true }); }

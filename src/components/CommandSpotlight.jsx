@@ -46,7 +46,7 @@ export default function CommandSpotlight({ projects = [], models = [], engines =
   const actions = useModalActions(), modals = useModalState();
   const close = () => { requestRef.current++; setOpen(false); };
   const enter = id => { requestRef.current++; setStep(id); setQuery(''); setIndex(0); setData([]); setCursor(null); setError(''); setNotice(''); input.current?.focus(); };
-  const navigate = patch => { tabs.updateTab(tabs.activeTabId, patch); close(); };
+  const navigate = patch => { tabs.updateTab(tabs.activeTabId, patch); tabs.activateTab(tabs.activeTabId); close(); };
 
   useEffect(() => {
     const handler = event => {
@@ -119,7 +119,7 @@ export default function CommandSpotlight({ projects = [], models = [], engines =
     else if (id === 'settings') { close(); actions.openSettings(); }
     else if (id === 'left') left.toggle();
     else if (id === 'right') right.toggle();
-    else if (id === 'tasks') navigate({ view: 'tasks' });
+    else if (id === 'tasks') { tabs.openUtility('tasks'); close(); }
     else if (id === 'casual') { tabs.openTab(tabs.activeTab?.modelId || '', null); close(); }
     else enter(id);
   };

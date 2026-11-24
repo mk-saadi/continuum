@@ -1,0 +1,22 @@
+.workspace-text-file {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 3px 12px 1px;
+  list-style: none;
+  cursor: pointer;
+  color: var(--text-primary);
+}
+.workspace-text-file::-webkit-details-marker { display: none; }
+.workspace-text-file::marker { content: ""; }
+.workspace-text-chevron { flex-shrink: 0; margin-top: 2px; }
+.workspace-text-group[open] > summary .workspace-text-chevron { transform: rotate(90deg); }
+.workspace-text-group .workspace-text-match {
+  color: var(--text-muted);
+  padding: 1px 12px 2px 28px;
+}
+
+.workspace-text-group + .workspace-text-group { margin-top: 4px; }
+.workspace-search-footer { margin-top: 12px; }
+/* The shared TextField frame owns the focus indicator. */
+.workspace-search-field input:focus-visible { outline: none; }

@@ -16,16 +16,17 @@ const LeftSidebarContext = createContext(null);
 const RightSidebarContext = createContext(null);
 const SidebarStoreContext = createContext(null);
 
-export function ChatSidebarProvider({ sessionId, children }) {
+export function ChatSidebarProvider({ sessionId, tabId, children }) {
 	const store = useContext(SidebarStoreContext);
 	return store && sessionId
-		? <ScopedSidebars entry={store.forSession(sessionId)}>{children}</ScopedSidebars>
+		? <ScopedSidebars entry={store.forSession(sessionId)} leftEntry={tabId ? store.forTab(tabId, sessionId) : store.forSession(sessionId)}>{children}</ScopedSidebars>
 		: children;
 }
 
-function ScopedSidebars({ entry, children }) {
+function ScopedSidebars({ entry, leftEntry, children }) {
 	const state = useSyncExternalStore(entry.subscribe, entry.getSnapshot);
-	const left = useMemo(() => ({ open: state.left, setOpen: value => entry.setOpen("left", value), toggle: () => entry.setOpen("left", value => !value) }), [entry, state.left]);
+	const leftState = useSyncExternalStore(leftEntry.subscribe, leftEntry.getSnapshot);
+	const left = useMemo(() => ({ open: leftState.left, setOpen: value => leftEntry.setOpen("left", value), toggle: () => leftEntry.setOpen("left", value => !value) }), [leftEntry, leftState.left]);
 	const right = useMemo(() => ({ open: state.right, setOpen: value => entry.setOpen("right", value), toggle: () => entry.setOpen("right", value => !value) }), [entry, state.right]);
 	return <LeftSidebarContext.Provider value={left}><RightSidebarContext.Provider value={right}>{children}</RightSidebarContext.Provider></LeftSidebarContext.Provider>;
 }

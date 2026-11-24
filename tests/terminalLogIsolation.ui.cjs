@@ -7,7 +7,7 @@
 // stub counts invocations, which is a direct proxy for AppContent rendering:
 // Titlebar is a plain (non-memoized) child, so any AppContent render re-invokes
 // it. Output is delivered through a fake terminalAPI that the store subscribes
-// to at module load, exactly as the preload bridge works in production.
+// to only while the log panel is mounted.
 const IS_ELECTRON = !!process.versions.electron;
 if (!IS_ELECTRON) {
   const test = require('node:test');
@@ -28,6 +28,7 @@ app.on('window-all-closed', (event) => event.preventDefault());
 app.whenReady().then(async () => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'terminal-log-isolation-'));
   const window = new BrowserWindow({ width: 900, height: 800, show: false, webPreferences: { sandbox: true } });
+  window.webContents.on("console-message", (event) => { if (event.level >= 2 || event.level === "error") console.error(event.message); });
   try {
     await esbuild.build({
       entryPoints: [path.join(__dirname, 'fixtures/terminalLogIsolation.jsx')],
@@ -39,6 +40,19 @@ app.whenReady().then(async () => {
       plugins: [{
         name: 'isolate-app-state',
         setup(build) {
+          build.onResolve({ filter: /(?:EnginePage|scheduled-tasks\/TasksView)/ }, args => ({ path: args.path, namespace: 'page-lifecycle' }));
+          build.onLoad({ filter: /.*/, namespace: 'page-lifecycle' }, args => ({
+            resolveDir: process.cwd(),
+            contents: `import { useEffect } from 'react';
+              export default function Page() {
+                useEffect(() => {
+                  const name = ${JSON.stringify(args.path.includes('EnginePage') ? 'engine' : 'tasks')};
+                  window.pageMounts ??= {}; window.pageMounts[name] = (window.pageMounts[name] || 0) + 1;
+                  return () => { window.pageMounts[name]--; };
+                }, []);
+                return null;
+              }`,
+          }));
           build.onResolve({ filter: /(?:MemorySettings|useAvatarSettings|MemoryPalace|ChatInterface|Titlebar)/ }, args => ({ path: args.path, namespace: 'stub' }));
           build.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: `
             export default function Stub() { return { settings: {} }; }
@@ -53,12 +67,14 @@ app.whenReady().then(async () => {
       <div id="app"></div><div id="log"></div>
       <script>
         window.__outputListeners = new Set();
+        window.__logHistory = [];
         window.terminalAPI = {
           onStatus: (fn) => { window.__emitStatus = fn; return () => {}; },
           status: async () => ({ running: false, isLoaded: false, modelPath: null, modelName: null }),
-          onOutput: (fn) => { window.__outputListeners.add(fn); return () => window.__outputListeners.delete(fn); },
+          onOutput: (fn) => { window.__outputListeners.add(fn); fn({ entries: window.__logHistory.slice() }); return () => window.__outputListeners.delete(fn); },
+          clearLogs: () => { window.__logHistory = []; },
         };
-        window.emitTerminal = (data, stream = 'stdout') => { for (const fn of [...window.__outputListeners]) fn({ stream, data }); };
+        window.emitTerminal = (data, stream = 'stdout') => { const entry = { stream, data }; window.__logHistory.push(entry); for (const fn of [...window.__outputListeners]) fn(entry); };
       </script>
       <script src="fixture.js"></script>
     </body></html>`);
@@ -66,7 +82,7 @@ app.whenReady().then(async () => {
 
     const results = await window.webContents.executeJavaScript(`(async () => {
       const wait = (ms = 25) => new Promise(resolve => setTimeout(resolve, ms));
-      const domLines = () => [...document.querySelectorAll('[aria-label="Terminal output"] > div')].map(node => node.textContent);
+      const domLines = () => [...document.querySelectorAll('[aria-label="Terminal output"] .engine-log-message')].map(node => node.textContent);
       const emptyState = () => document.querySelector('[aria-label="Terminal output"]').textContent;
 
       window.mountApp();
@@ -74,6 +90,26 @@ app.whenReady().then(async () => {
       // Let mount-time async work (project scan, engine status) settle so any
       // remaining renders are attributable to terminal output.
       await wait(600);
+      const assertMounts = (engine, tasks) => {
+        if ((window.pageMounts?.engine || 0) !== engine || (window.pageMounts?.tasks || 0) !== tasks)
+          throw Error('Unexpected utility page mounts: ' + JSON.stringify(window.pageMounts));
+      };
+      const clickPage = selector => {
+        const element = document.querySelector(selector);
+        if (!element) throw Error('Missing navigation: ' + selector + ' DOM: ' + document.body.innerHTML.slice(0, 1500));
+        element.click();
+      };
+      assertMounts(0, 0);
+      clickPage('[aria-label="Tasks"]'); await wait(100);
+      assertMounts(0, 1);
+      clickPage('[aria-label="Engine"]'); await wait(100);
+      assertMounts(1, 0);
+      clickPage('[data-tab-id]'); await wait(100);
+      assertMounts(0, 0);
+      clickPage('[aria-label="Engine"]'); await wait(100);
+      assertMounts(1, 0);
+      clickPage('[data-tab-id]'); await wait(100);
+      assertMounts(0, 0);
       const appRendersBefore = window.titlebarRenders;
       const storeBefore = window.getLogLines().length;
       const fixtureBeforeMount = window.logFixtureRenders || 0;
@@ -158,23 +194,23 @@ app.whenReady().then(async () => {
     })()`);
 
     // Output reached the store...
-    assert.equal(results.afterBurst.storeLength, results.storeBefore + 4, 'every chunk is retained in order');
+    assert.equal(results.afterBurst.storeLength, 0, 'renderer does not buffer output without a panel');
     // ...but AppContent did not render because of it.
     assert.equal(results.afterBurst.appRenders, results.appRendersBefore, 'terminal output must not re-render AppContent');
     // No log consumer was mounted yet, so nothing subscribed re-rendered either.
     assert.equal(results.afterBurst.fixtureRenders, results.fixtureBeforeMount);
 
     // Opening the panel shows the history collected while it was closed.
-    assert.deepEqual(results.order, ['engine booting\n', 'loading tensors\n', 'bind failed\n', 'model loaded\n']);
+    assert.deepEqual(results.order, ['engine booting', 'loading tensors', 'bind failed', 'model loaded']);
 
     // Live output updated the DOM but not the log panel's parent.
-    assert.deepEqual(results.afterLive.lines, ['engine booting\n', 'loading tensors\n', 'bind failed\n', 'model loaded\n', 'live chunk\n']);
+    assert.deepEqual(results.afterLive.lines, ['engine booting', 'loading tensors', 'bind failed', 'model loaded', 'live chunk']);
     assert.equal(results.afterLive.fixtureRenders, results.logFixtureRendersAtOpen, 'subscribing component does not re-render on output');
     assert.equal(results.afterLive.appRenders, results.appRendersBefore, 'AppContent stays quiet while the panel is open too');
 
     // Nothing lost, nothing duplicated across unmount/remount.
-    assert.deepEqual(results.reopened, ['engine booting\n', 'loading tensors\n', 'bind failed\n', 'model loaded\n', 'live chunk\n', 'while closed\n']);
-    assert.equal(results.reopened.filter(line => line === 'while closed\n').length, 1, 'remount does not duplicate collected lines');
+    assert.deepEqual(results.reopened, ['engine booting', 'loading tensors', 'bind failed', 'model loaded', 'live chunk', 'while closed']);
+    assert.equal(results.reopened.filter(line => line === 'while closed').length, 1, 'remount does not duplicate collected lines');
 
     // Clear works and is reflected in the store.
     assert.deepEqual(results.cleared.lines, []);

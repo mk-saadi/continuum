@@ -3,8 +3,10 @@ import CommandSpotlight from "./components/CommandSpotlight.jsx";
 import NotificationSoundLifecycle from './components/NotificationSoundLifecycle.jsx';
 import ProjectsView from "./components/ProjectsView";
 import ProjectWorkspace from "./components/ProjectWorkspace";
+import EnginePage from "./components/EnginePage.jsx";
 import TasksView from "./components/scheduled-tasks/TasksView.jsx";
 import ProjectModal from "./components/ProjectModal";
+import PageChrome from "./components/main-app/PageChrome.jsx";
 import Header from "./components/main-app/Header.jsx";
 import MemorySettings from "./components/main-app/MemorySettings.jsx";
 import ModelSelectorModal from "./components/main-app/ModelSelectorModal.jsx";
@@ -18,6 +20,7 @@ import { TabProvider, useTabs } from "./context/TabContext.jsx";
 import { CompressionEventsProvider } from "./context/CompressionEventsContext.jsx";
 import { ChatSidebarProvider, UIStateProvider, useModalActions, useModalState, useTheme } from "./context/UIStateContext.jsx";
 import useBackgroundSettings from "./hooks/useBackgroundSettings";
+import { defaultPermissionMode } from "./lib/permissionModes.mjs";
 import { workspaceHeaderFor } from "./lib/headerWorkspace.mjs";
 
 // Global modal visibility lives in UIStateContext, so this subscriber is the
@@ -70,7 +73,7 @@ function GlobalModals({
 
 // Per-tab settings panel. Subscribing to the modal + theme contexts here means
 // opening the panel (or switching theme) never re-renders the tab's transcript.
-function SettingsModalSlot({ active, palace, avatars, models, engineRunning, serverPort, serverError }) {
+export function SettingsModalSlot({ active, palace, avatars, models, engineRunning, serverPort, serverError }) {
 	const actions = useModalActions();
 	const modals = useModalState();
 	const themeState = useTheme();
@@ -106,10 +109,11 @@ function SettingsModalSlot({ active, palace, avatars, models, engineRunning, ser
 }
 
 function AppContent() {
-	const { tabs, activeTab, activeTabId, updateTab, markTabSaved, openSessionTab } = useTabs();
+	const { tabs, activeTab, activeTabId, updateTab, markTabSaved, openSessionTab, utilityPage } = useTabs();
 	// Stable action object: opening the project modal from the sidebar must not
 	// subscribe AppContent (or TabPane) to modal visibility changes.
 	const modalActions = useModalActions();
+	const utilityHeaderHost = useRef(null);
 	const [projects, setProjects] = useState([]);
 	const [projectsLoading, setProjectsLoading] = useState(true);
 	const [projectsError, setProjectsError] = useState("");
@@ -334,11 +338,21 @@ function AppContent() {
 	);
 	return (
 		<div className="sk-app sk-app-window flex flex-col h-full w-full overflow-hidden bg-[var(--surface)] shadow-[0_8px_32px_var(--window-shadow)]">
-			<ChatSidebarProvider sessionId={activeTab?.sessionId}>
+			<ChatSidebarProvider sessionId={activeTab?.sessionId} tabId={activeTab?.id}>
 				<CommandSpotlight projects={projects} models={models} engines={engines} onLoadedModel={onLoadedModel} />
 			</ChatSidebarProvider>
 			<Titlebar />
 			<TabBar projects={projects} />
+            <div ref={utilityHeaderHost} className="shrink-0" />
+            {utilityPage === "engine" && <div className="flex min-h-0 flex-1 flex-col">
+              <EnginePage engines={engines} serverError={serverError} active={utilityPage === "engine"} />
+            </div>}
+            {utilityPage === "tasks" && <div className="flex min-h-0 flex-1 flex-col overflow-auto">
+              <TasksView models={chatModels} projects={projects} onOpenRun={async id => {
+                const session = await window.memoryPalace.loadDisplaySession(id);
+                if (session) openSessionTab(session, defaultPermissionMode(projects.find(project => project.id === session.project_id)), { newTab: true });
+              }} />
+            </div>}
 			<GlobalModals
 				models={models}
 				selectedModel={selectedModel}
@@ -357,9 +371,11 @@ function AppContent() {
 			/>
 			{tabs.map((tab) => (
 				<TabPane
-					key={tab.id}
+					key={`${tab.id}:${tab.sessionId}`}
 					tab={tab}
-					active={tab.id === activeTabId}
+					active={tab.id === activeTabId && !utilityPage}
+                    utilityPage={tab.id === activeTabId ? utilityPage : null}
+                    headerHost={utilityHeaderHost.current}
 					updateTab={updateTab}
 					projects={projects}
 					projectsLoading={projectsLoading}
@@ -389,6 +405,8 @@ function AppContent() {
 const TabPane = memo(function TabPane({
 	tab,
 	active,
+	utilityPage = null,
+	headerHost = null,
 	updateTab,
 	projects,
 	projectsLoading,
@@ -437,18 +455,21 @@ const TabPane = memo(function TabPane({
 	);
 	const view = tab.view || "chat";
 	const onChat = () => update({ view: "chat" });
-	const onTasks = () => update({ view: "tasks" });
+	const { openUtility } = useTabs();
+	const onTasks = () => openUtility("tasks");
 	const onProject = (id) => update({ projectId: id, view: "project" });
 	// Chat vs Workspace Chat for the Header, keyed on tab.projectId.
 	const workspaceHeader = workspaceHeaderFor(tab, projects, update);
 	return (
-		<ChatSidebarProvider sessionId={tab.sessionId}>
+		<ChatSidebarProvider sessionId={tab.sessionId} tabId={tab.id}>
 		<div
 			style={active ? undefined : { display: "none" }}
 			aria-hidden={!active}
 			className="flex min-h-0 flex-1 flex-col"
 		>
+			<PageChrome utilityPage={utilityPage} host={headerHost}>
 			<Header
+                pageTitle={utilityPage === "tasks" ? "Tasks" : utilityPage === "engine" ? "Local engine" : "Chat"}
 				contextStatus={contextStatus}
 				loadWarning={loadWarning}
 				isCloud={isCloud}
@@ -464,11 +485,11 @@ const TabPane = memo(function TabPane({
 				modelId={tab.modelId}
 				onUnloadModel={onUnloadModel}
 				palace={palace}
-				workspace={view === "tasks" && workspaceHeader ? { ...workspaceHeader, name: null } : workspaceHeader}
-                sidebarsDisabled={view === "projects" || view === "tasks"}
+				workspace={utilityPage ? null : view === "tasks" && workspaceHeader ? { ...workspaceHeader, name: null } : workspaceHeader}
+                sidebarsDisabled={Boolean(utilityPage) || view === "projects" || view === "tasks"}
 			/>
 			<SettingsModalSlot
-				active={active}
+				active={active || Boolean(utilityPage)}
 				palace={palace}
 				avatars={avatars}
 				models={localModels}
@@ -476,6 +497,7 @@ const TabPane = memo(function TabPane({
 				serverPort={serverPort}
 				serverError={serverError}
 			/>
+            </PageChrome>
 			{palace.toast && (
 				<div
 					role="status"
@@ -497,13 +519,13 @@ const TabPane = memo(function TabPane({
 				onChat={onChat}
 				onTasks={onTasks}
 				renderWorkspace={({ groups, loadChat, startProjectChat, busy, canStartChat, chatComposer }) =>
-					view === "tasks" ? (
+					view === "tasks" ? (active ?
 						<TasksView
 							models={models}
 							projects={projects}
 							onOpenRun={loadChat}
 							chatBusy={busy}
-						/>
+						/> : null
 					) : view === "projects" ? (
 						<ProjectsView
 							projects={projects}

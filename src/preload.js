@@ -188,6 +188,7 @@ contextBridge.exposeInMainWorld('api', {
   getRecoveryChangedFiles: (sessionId, options = {}) => ipcRenderer.invoke('recovery:changed-files', { sessionId, includeCounts: options.includeCounts }),
   getWorkspaceRepository: projectId => ipcRenderer.invoke('workspace:repository-info', { projectId }),
   getWorkspaceGitStatus: projectId => ipcRenderer.invoke('workspace:git-status', { projectId }),
+  searchWorkspaceText: (projectId, query, matchCase) => ipcRenderer.invoke('workspace:search-text', { projectId, query, matchCase }),
   searchWorkspaceFiles: (projectId, query) => ipcRenderer.invoke('workspace:search-files', { projectId, query }),
   listWorkspaceDirectory: (projectId, relativePath = '.') => ipcRenderer.invoke('workspace:list-directory', { projectId, relativePath }),
   resolveWorkspacePreviewFile: (projectId, href) => ipcRenderer.invoke('workspace:resolve-preview-file', { projectId, href }),
@@ -284,9 +285,23 @@ contextBridge.exposeInMainWorld('memoryPalace', {
   getCheckpoint: (sessionId) => ipcRenderer.invoke('session:get-checkpoint', { sessionId }),
   getCheckpointHistory: (sessionId, limit, checkpointId) => ipcRenderer.invoke('session:get-checkpoint-history', { sessionId, limit, checkpointId }),
   getBriefs: (sessionId) => ipcRenderer.invoke('session:get-briefs', { sessionId }),
+  createViewerTab: input => ipcRenderer.invoke('viewer:create', input),
+  presentViewerTab: input => ipcRenderer.invoke('viewer:present', input),
+  viewerTabAction: input => ipcRenderer.invoke('viewer:action', input),
+  closeViewerTab: id => ipcRenderer.invoke('viewer:close', { id }),
+  onViewerChanged: callback => {
+    const listener = (_event, value) => callback(value);
+    ipcRenderer.on('viewer:changed', listener);
+    return () => ipcRenderer.removeListener('viewer:changed', listener);
+  },
+  onViewerEscape: callback => {
+    const listener = (_event, value) => callback(value);
+    ipcRenderer.on('viewer:escape', listener);
+    return () => ipcRenderer.removeListener('viewer:escape', listener);
+  },
   getCommandPreview: (sessionId, commandId) => ipcRenderer.invoke('session:preview-status', { sessionId, commandId }),
   createCommandPreview: (sessionId, commandId, guestPort) => ipcRenderer.invoke('session:create-preview', { sessionId, commandId, guestPort }),
-  openCommandPreview: (sessionId, commandId) => ipcRenderer.invoke('session:open-preview', { sessionId, commandId }),
+  openCommandPreview: (sessionId, commandId, destination) => ipcRenderer.invoke('session:open-preview', { sessionId, commandId, destination }),
   closeCommandPreview: (sessionId, commandId) => ipcRenderer.invoke('session:close-preview', { sessionId, commandId }),
   stopBackgroundCommand: (sessionId, commandId) => ipcRenderer.invoke('session:stop-background-command', { sessionId, commandId }),
   getBackgroundCommands: sessionId => ipcRenderer.invoke('session:get-background-commands', { sessionId }),
@@ -414,8 +429,13 @@ contextBridge.exposeInMainWorld("terminalAPI", {
 	onOutput: (callback) => {
 		const listener = (_event, payload) => callback(payload);
 		ipcRenderer.on("terminal:output", listener);
-		return () => ipcRenderer.removeListener("terminal:output", listener);
+		if (ipcRenderer.listenerCount("terminal:output") === 1) ipcRenderer.send("terminal:logs-subscribe");
+		return () => {
+			ipcRenderer.removeListener("terminal:output", listener);
+			if (ipcRenderer.listenerCount("terminal:output") === 0) ipcRenderer.send("terminal:logs-unsubscribe");
+		};
 	},
+	clearLogs: () => ipcRenderer.send("terminal:logs-clear"),
 	onStatus: (callback) => {
 		const listener = (_event, payload) => callback(payload);
 		ipcRenderer.on("terminal:status", listener);

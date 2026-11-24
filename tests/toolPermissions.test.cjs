@@ -30,10 +30,10 @@ test('read only denies mutations, commands and unknown tools regardless of argum
     await assert.rejects(guardTool({ name, permissionMode: 'read_only', args: { user_confirmed: true } }), { message: 'Execution blocked: Chat is in Read Only mode.' });
   }
   await guardTool({ name: 'read_project_file', permissionMode: 'read_only' });
-  for (const name of ['read_file', 'list_directory', 'search_code', 'take_screenshot'])
+  for (const name of ['read_file', 'list_directory', 'search_code'])
     await guardTool({ name, permissionMode: 'read_only' });
   await guardTool({ name: 'delegate_task', permissionMode: 'read_only' });
-  await guardTool({ name: 'read_project_file', native: false, permissionMode: 'read_only' });
+  await assert.rejects(guardTool({ name: 'read_project_file', native: false, permissionMode: 'read_only' }), /Read Only/);
 });
 test('workspace guards traversal, sibling-prefix paths, symlinks and dangling symlinks', async () => {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'permissions-'));
@@ -46,17 +46,10 @@ test('workspace guards traversal, sibling-prefix paths, symlinks and dangling sy
     assert.equal(await workspacePath(root, 'new/file.txt'), path.join(root, 'new/file.txt'));
     for (const value of ['../outside', '../project-other/file', 'escape/file', 'dangling/file']) await assert.rejects(workspacePath(root, value));
     await guardTool({ name: 'write_project_file', args: { relative_path: 'new/file' }, permissionMode: 'workspace_write', project: { root_path: root } });
-    await guardTool({ name: 'take_screenshot', permissionMode: 'workspace_write', project: { root_path: root } });
     // Casual chat has no workspace: reads still resolve (mode normalizes to
     // ask_approval) while workspace writes are denied outright.
-    const casualShot = await guardTool({ name: 'take_screenshot', permissionMode: 'workspace_write' });
-    assert.equal(casualShot.mode, 'ask_approval', 'workspace_write normalizes to ask_approval without a workspace');
     await assert.rejects(guardTool({ name: 'write_project_file', args: { relative_path: 'x.txt', content: 'x' }, permissionMode: 'workspace_write' }), { message: 'Execution blocked: File writes require a project workspace.' });
     await assert.rejects(guardTool({ name: 'write_file', args: { path: 'x.txt' }, permissionMode: 'ask_approval' }), /File writes require a project workspace/);
-    await fs.mkdir(path.join(root, '.llm_workspace'));
-    await fs.symlink(temp, path.join(root, '.llm_workspace', 'screenshots'));
-    await assert.rejects(guardTool({ name: 'take_screenshot', permissionMode: 'workspace_write', project: { root_path: root } }), /Symlink escapes/);
-    await fs.rm(path.join(root, '.llm_workspace', 'screenshots'));
     // Command text never broadens authority: all commands get the same sandbox.
     for (const command of ['npm publish', 'apt install foo', 'npm install -g foo', 'pip install -g foo']) {
       const granted = await guardTool({

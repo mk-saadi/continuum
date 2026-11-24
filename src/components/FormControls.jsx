@@ -169,6 +169,7 @@ export const SelectField = forwardRef(function SelectField(
 		dropdownFooter, // ReactNode OR Function({ close }) => ReactNode
 		tooltip,
 		triggerLabel, // Override text shown on the main button
+		iconOnly = false, // Opt-in compact trigger; caller supplies an accessible label
 		hideChevron = false,
 		...selectProps
 	},
@@ -229,7 +230,7 @@ export const SelectField = forwardRef(function SelectField(
 			required={required}
 			className={className}
 		>
-			<div className={`${fieldFrame} select-field-frame relative`}>
+			<div className={`flex min-h-8 items-center text-[var(--text-primary)] select-field-frame relative ${iconOnly ? "select-field-icon-only" : ""}`}>
 				<select
 					{...selectProps}
 					ref={ref}
@@ -264,23 +265,23 @@ export const SelectField = forwardRef(function SelectField(
 					<button
 						type="button"
 						id={id}
-						aria-label={selectProps["aria-label"]}
+						aria-label={iconOnly ? `${selectProps["aria-label"] || label || "Select"}: ${selectedOption?.label ?? placeholder}` : selectProps["aria-label"]}
 						ref={triggerRef}
 						disabled={disabled}
 						aria-haspopup="listbox"
 						aria-expanded={isOpen}
 						aria-describedby={hint ? `${id}-hint` : undefined}
 						onClick={() => (isOpen ? setIsOpen(false) : handleOpen())}
-						className="select-field-trigger flex min-w-0 cursor-pointer w-full appearance-none items-center justify-between bg-transparent px-2.5 py-1 text-xs text-[var(--text-primary)] outline-none focus-visible:outline-none disabled:cursor-not-allowed"
+						className="select-field-trigger material-control sk-button material-fill sk-fill flex min-h-8 min-w-0 cursor-pointer w-full appearance-none items-center justify-between px-2.5 py-1 text-xs text-[var(--text-primary)] disabled:cursor-not-allowed"
 					>
-						<div className="flex items-center gap-1.5 truncate pr-2">
+						<div className={`flex items-center gap-1.5 truncate ${iconOnly ? "" : "pr-2"}`}>
 							{icon && (
 								<span className="flex shrink-0 items-center text-[var(--text-muted)]">
 									{icon}
 								</span>
 							)}
 							<span
-								className={
+								className={iconOnly ? "sr-only" :
 									!selectedOption && !triggerLabel ? "text-[var(--text-primary)]" : "truncate"
 								}
 							>
@@ -501,7 +502,7 @@ export const SearchableSelect = forwardRef(function SearchableSelect(
 			required={required}
 			className={className}
 		>
-			<div className={`${fieldFrame} select-field-frame relative`}>
+			<div className={`flex min-h-8 items-center text-[var(--text-primary)] select-field-frame relative`}>
 				<select
 					{...selectProps}
 					ref={ref}
@@ -538,7 +539,7 @@ export const SearchableSelect = forwardRef(function SearchableSelect(
 					aria-expanded={isOpen}
 					aria-describedby={hint ? `${id}-hint` : undefined}
 					onClick={() => (isOpen ? setIsOpen(false) : setIsOpen(true))}
-					className="select-field-trigger flex min-w-0 cursor-pointer w-full appearance-none items-center justify-between bg-transparent px-2.5 py-1 text-xs text-[var(--text-primary)] outline-none focus-visible:outline-none disabled:cursor-not-allowed"
+					className="select-field-trigger material-control sk-button material-fill sk-fill flex min-h-8 min-w-0 cursor-pointer w-full appearance-none items-center justify-between px-2.5 py-1 text-xs text-[var(--text-primary)] disabled:cursor-not-allowed"
 				>
 					<div className="flex items-center gap-1.5 truncate pr-2">
 						{icon && (

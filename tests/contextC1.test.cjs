@@ -22,16 +22,16 @@ function runtime() {
 const incident = currentInputTokens => createRuntimeBudget({ configuredContextTokens: 70000,
   runtimeContextTokens: 35072, payload, currentInputTokens, measurementMethod: 'server-template-tokenizer' });
 
-test('exact incident: one contract drives header denominator, panel and 90% pressure', async () => {
+test('exact incident: one contract drives header denominator, panel and reserved compaction room', async () => {
   const b = incident(30528);
   assert.equal(b.usableInputTokens, 33920);
-  assert.equal(b.autoCompactionTriggerTokens, 30528);
+  assert.equal(b.autoCompactionTriggerTokens, 26880);
   assert.equal(b.reservedOutputTokens, 1024);
   assert.equal(b.reservedSafetyTokens, 128);
   assert.ok(atCompactionPressure(b));
   const { buildContextLabel, buildContextTooltip } = await import('../src/lib/contextDisplay.mjs');
   assert.equal(buildContextLabel({ total: 29100, limit: b.usableInputTokens }).label, 'Context: 29.1k / 33.9k');
-  assert.match(buildContextTooltip({ total: 29100, limit: b.usableInputTokens, budgetContract: b }), /30,528/);
+  assert.match(buildContextTooltip({ total: 29100, limit: b.usableInputTokens, budgetContract: b }), /26,880/);
 });
 for (const [slots, capacity] of [[1, 70144], [2, 35072], [3, 23424], [4, 17600]]) {
   test(`${slots} slots: effective capacity honors the user ceiling and reported runtime window`, () => {
@@ -40,13 +40,13 @@ for (const [slots, capacity] of [[1, 70144], [2, 35072], [3, 23424], [4, 17600]]
     assert.equal(b.usableInputTokens, Math.min(capacity, 70000) - 1152);
   });
 }
-for (const [tokens, pressure] of [[30527, false], [30528, true], [30529, true], [34000, true]]) {
+for (const [tokens, pressure] of [[26879, false], [26880, true], [26881, true], [34000, true]]) {
   test(`pressure at ${tokens} full-request tokens`, () => assert.equal(atCompactionPressure(incident(tokens)), pressure));
 }
-test('output, reasoning and safety share reservation policy; impossible reserves reject', () => {
+test('output headroom is independent of the reasoning ceiling; impossible output reserves reject', () => {
   const b = createRuntimeBudget({ runtimeContextTokens: 35072, payload: { max_tokens: 2048, reasoning_budget_tokens: 4096 } });
-  assert.equal(b.reservedOutputTokens, 4096);
-  assert.equal(b.usableInputTokens, 35072 - 4096 - 128);
+  assert.equal(b.reservedOutputTokens, 2048);
+  assert.equal(b.usableInputTokens, 35072 - 2048 - 128);
   assert.throws(() => createRuntimeBudget({ runtimeContextTokens: 1024, payload: { max_tokens: 1024 } }), /reservation/);
   assert.throws(() => createRuntimeBudget({ runtimeContextTokens: 35072, payload: { max_tokens: Infinity } }), /reservation/);
 });

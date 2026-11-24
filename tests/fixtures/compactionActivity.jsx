@@ -22,9 +22,11 @@ function App(){
 }
 function Chat({sessionId,casual}){
  const events=useCompactionActivity(api,sessionId,true);
+ const [live,setLive]=useState(false);window.setLiveCompactionMessage=setLive;
  const message={id:sessionId==='a'?1:2,role:'assistant',run_id:`run-${sessionId}`,content:'Final response',executionSteps:[
  {id:'read',type:'tool_call',toolName:'read_project_file',args:{relative_path:'before.js'},status:'complete',result:'read'},
  {id:'after',type:'tool_call',toolName:'read_project_file',args:{relative_path:'after.js'},status:'complete',result:'read'}]};
- return casual ? <ChatMessage message={message} mode="casual" compactionActivity={events} /> : <WorkspaceMessage message={message} compactionActivity={events} />;
+ const shown=live?{...message,id:'temporary-ui-id',persistedMessageId:message.id,run_id:message.run_id,streaming:true,content:'',executionSteps:[]}:message;
+ return casual ? <ChatMessage message={shown} mode="casual" compactionActivity={events} /> : <WorkspaceMessage message={shown} compactionActivity={events} />;
 }
 createRoot(document.getElementById('root')).render(<App/>);

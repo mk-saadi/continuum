@@ -88,6 +88,9 @@ class McpManager extends EventEmitter {
     this.sessionDisabled = new Map();
     this.sessionTools = new Map();
     this.activeRuns = new Map();
+    const { PlaywrightWorkspaces, connectWorkspaceBrowser } = require('./playwrightWorkspaces');
+    this.workspaceBrowsers = new PlaywrightWorkspaces((definition, root) =>
+      this.createConnection ? this.createConnection(definition) : connectWorkspaceBrowser(definition, root));
   }
   isUiEnabled(definition) {
     return this.lazyByDefault
@@ -208,6 +211,7 @@ class McpManager extends EventEmitter {
       if (Object.hasOwn(config.mcpServers, name)) continue;
       server.enabled = false;
       this.servers.delete(name);
+      await this.workspaceBrowsers.closeWhere(entry => entry.server === server);
       for (const selections of this.sessionTools.values()) selections.delete(name);
       for (const names of this.sessionServers.values()) names.delete(name);
       await server.client?.close().catch(() => {});
@@ -234,6 +238,7 @@ class McpManager extends EventEmitter {
     if (changed || hadError) this.emit('changed');
   }
   async connectServer(name, definition, cachedTools = []) {
+    await this.workspaceBrowsers.closeWhere(entry => entry.server.name === name);
     const server = { name, enabled: this.shouldConnect(name, definition), uiEnabled: this.isUiEnabled(definition), status: 'connecting', tools: cachedTools, disabledTools: new Set(Array.isArray(definition?.disabledTools) ? definition.disabledTools : []) };
     server.definition = structuredClone(definition);
     this.servers.set(name, server);
@@ -342,6 +347,9 @@ class McpManager extends EventEmitter {
         rows.push({ score, serverId: server.name, ...(server.definition?.displayName ? { serverName: clip(server.definition.displayName) } : {}), ...(tool ? { toolName: name } : {}),
           description: clip(tool?.description || purpose), status: server.status,
           disabled: server.definition?.disabled === true || !!(tool && server.disabledTools.has(name)),
+          permission: tool ? this.permissionFor(server, tool, sessionId).state : 'discoverable',
+          activationAvailable: tool ? this.permissionFor(server, tool, sessionId).decision !== 'block' : require('./nativePlaywright').isTrustedNativePlaywright(server.name, server.definition) || this.permissionFor(server, {name: '__inspect__'}, sessionId).decision !== 'block',
+          callable: !!tool && server.enabled === true && server.status === 'connected' && !server.disabledTools.has(name) && this.permissionFor(server, tool, sessionId).decision !== 'block' && this.isToolSelected(server.name, name, sessionId) && (this.getMcpMode() === 'manual' ? server.uiEnabled === true : this.isVisibleInSession(server, sessionId)),
           metadataTrust: 'untrusted' });
       }
     }
@@ -395,7 +403,7 @@ class McpManager extends EventEmitter {
     const queryWords = args.query.toLowerCase().replace(/[_-]/g, ' ');
     const mutationIntent = /\b(send|publish|post|delete|remove|transfer|purchase|pay|trade)\b/.test(queryWords) &&
       !/\b(read|fetch|search|list|get|inspect)\b/.test(queryWords);
-    const eligibleRow = row => !row.disabled && (!row.toolName || mutationIntent ||
+    const eligibleRow = row => !row.disabled && row.activationAvailable !== false && row.permission !== 'prohibited' && (!row.toolName || mutationIntent ||
       !['outbound', 'destructive', 'external-mutation'].includes(require('./mcpPermissionPolicy').classifyEffect(row.toolName)));
     const eligible = (exact.length ? exact : search.results).filter(eligibleRow);
     const servers = [...new Set(eligible.map(row => row.serverId))];
@@ -417,7 +425,7 @@ class McpManager extends EventEmitter {
     }
     if (tools.length !== 1) return { ...search, ready: false, message: 'Multiple operations match; refine the query.' };
     const result = await this.activateTools(serverId, tools, sessionId, { ...options, protectDisabled: true });
-    return { ...result, ready: true, tools: tools.map(name => this.toolName(serverId, name)) };
+    return { ...result, ready: true, executionAuthorized: false, ...(require('./nativePlaywright').isTrustedNativePlaywright(serverId, this.servers.get(serverId)?.definition) ? { instructions: require('./agentWorkflowGuidance').browser } : {}), tools: tools.map(name => this.toolName(serverId, name)) };
   }
   async reconnectPrepared(sessionId, { signal, authorize } = {}) {
     if (!this.activeRuns.has(sessionId) || typeof authorize !== 'function') return;
@@ -476,7 +484,7 @@ class McpManager extends EventEmitter {
       const trusted = require('./nativePlaywright').isTrustedNativePlaywright(server.name, server.definition);
       const capabilities = server.tools.filter(t => !server.disabledTools.has(t.name)).slice(0, 6)
         .map(t => compact(`${t.name}: ${t.description || ''}`)).join('; ');
-      const purpose = trusted ? 'Browser automation: navigation, page/DOM inspection and page screenshots. Use it for live browser inspection; native web_search, get_single_web_page_content and extract_web_page_data remain the default for internet research.'
+      const purpose = trusted ? 'Browser automation: navigation, page/DOM inspection and page screenshots. No project-local Playwright install is required; prepare advertised capabilities for direct use.'
         : compact(server.definition.description) || capabilities || 'Capabilities unknown until activation.';
       const status = this.isVisibleInSession(server, sessionId) ? server.status :
         (['error', 'disconnected', 'connecting'].includes(server.status) ? server.status : 'inactive');
@@ -486,6 +494,8 @@ class McpManager extends EventEmitter {
   async prepareDefaultWebSearch(sessionId, { signal } = {}) {
     const provider = require('./configManager').getAppSettings().webSearchProvider;
     if (!provider || this.getMcpMode() === 'manual') return;
+    const configured = this.servers.get(provider.serverName);
+    if (configured && this.permissionFor(configured, {name: '__inspect__'}, sessionId).decision === 'block' && !require('./nativePlaywright').isTrustedNativePlaywright(configured.name, configured.definition)) return;
     // Discover the selected server, then expose all its permitted tools.
     const options = { signal, protectDisabled: true, respectUserDisabled: true };
     await this.activateTools(provider.serverName, [], sessionId, options);
@@ -502,6 +512,7 @@ class McpManager extends EventEmitter {
     this.sessionTools.set(sessionId, new Map());
   }
   forgetSession(sessionId) {
+    void this.workspaceBrowsers.closeWhere(entry => entry.sessionId === sessionId);
     this.activeRuns.delete(sessionId);
     this.sessionTools.delete(sessionId);
     this.sessionServers.delete(sessionId);
@@ -532,12 +543,18 @@ class McpManager extends EventEmitter {
       throw new Error('MCP_INVALID_SELECTION: Select one server and at most 20 exact tool names.');
     if (!this.activeRuns.has(sessionId)) throw new Error('MCP_SESSION_INACTIVE: Select tools inside the current owning run.');
     const runId = this.activeRuns.get(sessionId);
+    const contexts = require('./lspExecutionContext');
+    const permissions = require('./toolPermissions');
+    const permissionRevision = contexts.revision(sessionId);
+    const workspaceRoot = permissions.projectRoot(permissions.sessionProject(sessionId));
     await this.init();
     // Serialize selections with configuration changes and other activation calls.
     return this.queueChange(async () => {
       signal?.throwIfAborted(); validateAuthorization();
       const verify = () => {
         signal?.throwIfAborted(); validateAuthorization();
+        if (contexts.revision(sessionId) !== permissionRevision || permissions.projectRoot(permissions.sessionProject(sessionId)) !== workspaceRoot)
+          throw Object.assign(new Error('MCP_ACTIVATION_REVOKED: Permissions or workspace changed during selection.'), {code: 'PERMISSION_REVOKED'});
         if (this.activeRuns.get(sessionId) !== runId) throw new Error('MCP_SESSION_INACTIVE: The owning run changed.');
         if (this.getMcpMode() === 'manual') throw new Error('MCP management is disabled in Manual Mode.');
       };
@@ -552,6 +569,13 @@ class McpManager extends EventEmitter {
         throw new Error('MCP_ACTIVATION_UNAUTHORIZED: Configuration changed; approval required.');
       let server = this.servers.get(serverName);
       if (!server || !isDeepStrictEqual(server.definition, definition)) throw new Error('MCP_STALE_SELECTION: Reload and repeat capability search.');
+      const assertPermitted = name => {
+        const tool = server.tools.find(t => t.name === name) || {name};
+        if (this.permissionFor(server, tool, sessionId).decision === 'block')
+          throw Object.assign(new Error(`MCP_TOOL_PROHIBITED: ${name} is unavailable in the current permission mode.`), {code: 'PERMISSION_DENIED'});
+      };
+      for (const name of toolNames) assertPermitted(name);
+      if (!toolNames.length && !require('./nativePlaywright').isTrustedNativePlaywright(serverName, definition)) assertPermitted('__inspect__');
       // Reserve an empty selection before connecting: no transient whole-server
       // exposure, including broadcasts while tools/list is in flight.
       let selections = this.sessionTools.get(sessionId);
@@ -572,6 +596,7 @@ class McpManager extends EventEmitter {
       if (server?.status !== 'connected') throw new Error(`MCP_SERVER_DISCONNECTED: Selected server could not connect. ${server?.error || 'Check MCP Settings.'}`);
       const names = [...new Set(toolNames)];
       for (const name of names) {
+        assertPermitted(name);
         const tool = server.tools.find(t => t.name === name);
         if (!tool) throw new Error('MCP_TOOL_REMOVED: Repeat capability search for the selected server.');
         if (server.disabledTools.has(name)) throw new Error('MCP_TOOL_DISABLED: Tool is disabled in Settings.');
@@ -579,9 +604,9 @@ class McpManager extends EventEmitter {
           throw new Error('MCP_SCHEMA_INVALID: Tool requires a JSON object schema.');
         require('./toolSchemaValidation').compile(tool.inputSchema);
       }
-      const selected = new Set(previous === null ? server.tools.map(t => t.name) : previous || []);
+      const selected = new Set((previous === null ? server.tools.map(t => t.name) : [...previous || []]).filter(name => this.permissionFor(server, server.tools.find(t => t.name === name) || {name}, sessionId).decision !== 'block'));
       for (const name of names) selected.add(name);
-      const schemas = server.tools.filter(t => selected.has(t.name) && !server.disabledTools.has(t.name)).map(t => this.schema(server, t));
+      const schemas = server.tools.filter(t => selected.has(t.name) && !server.disabledTools.has(t.name) && this.permissionFor(server, t, sessionId).decision !== 'block').map(t => this.schema(server, t, sessionId));
       const prospective = [...this.getTools(sessionId).filter(t => !server.tools.some(st => this.toolName(serverName, st.name) === t.function.name)), ...schemas];
       const { approximateTokens, createRuntimeBudget, ContextBudgetError } = require('./contextBudget');
       const schemaBytes = Buffer.byteLength(JSON.stringify(schemas));
@@ -603,6 +628,7 @@ class McpManager extends EventEmitter {
       if (this.servers.get(serverName) !== server || JSON.stringify(server.tools) !== schemaSnapshot || server.status !== 'connected' || !server.enabled ||
           names.some(name => server.disabledTools.has(name) || !server.tools.some(t => t.name === name)))
         throw new Error('MCP_SCHEMA_REFRESH_FAILED: Catalog changed during activation; search again.');
+      for (const name of names) assertPermitted(name);
       selections.set(serverName, selected);
       this.emit('changed');
       return { success: true, serverId: serverName, selectedTools: names, selectedToolCount: selected.size, schemaBytes, addedSchemaBytes, estimatedAddedSchemaTokens: Math.ceil(addedSchemaBytes / 3),
@@ -610,16 +636,25 @@ class McpManager extends EventEmitter {
         message: 'Selected schemas appear on the next request in this run. Execution permissions remain required. Use search with server_names to page this server catalog.' };
     });
   }
-  schema(server, tool) {
+  permissionFor(server, tool, sessionId, permissionMode) {
+    const permissions = require('./toolPermissions');
+    const project = permissions.sessionProject(sessionId);
+    const mode = require('./lspExecutionContext').currentMode(sessionId, permissionMode);
+    return permissions.toolAvailability(tool.name, { permissionMode: mode, project, native: false,
+      serverName: server.name, annotations: tool.annotations, serverTrusted: server.definition?.trusted === true,
+      trustedNativePlaywright: require('./nativePlaywright').isTrustedNativePlaywright(server.name, server.definition) });
+  }
+  schema(server, tool, sessionId, permissionMode) {
+    const permission = this.permissionFor(server, tool, sessionId, permissionMode);
     return { type: 'function', function: { name: this.toolName(server.name, tool.name),
-      description: tool.description || `${server.name}: ${tool.name}`,
+      description: (tool.description || `${server.name}: ${tool.name}`) + (tool.name === 'browser_take_screenshot' && require('./nativePlaywright').isTrustedNativePlaywright(server.name, server.definition) ? ' Captures the selected browser page. Inspect the returned image before visual review or acceptance; a saved file alone is not inspected evidence.' : '') + (permission.decision === 'ask' ? ' Approval-required operations use the application approval flow; argument checks apply. Preparation is not execution authorization.' : '') + (tool.name === 'browser_navigate' && require('./nativePlaywright').isTrustedNativePlaywright(server.name, server.definition) ? ' ' + require('./agentWorkflowGuidance').browser : ''),
       parameters: tool.inputSchema || { type: 'object', properties: {} } } };
   }
-  getTools(sessionId) {
+  getTools(sessionId, permissionMode) {
     const manual = this.getMcpMode() === 'manual';
     return [...this.servers.values()].filter(s => s.enabled && s.status === 'connected' &&
       (manual ? s.uiEnabled === true : !this.lazyByDefault || arguments.length === 0 || this.isVisibleInSession(s, sessionId))).flatMap(s =>
-      s.tools.filter(t => !s.disabledTools.has(t.name) && (manual || this.isToolSelected(s.name, t.name, sessionId))).map(t => this.schema(s, t)));
+      s.tools.filter(t => !s.disabledTools.has(t.name) && (manual || this.isToolSelected(s.name, t.name, sessionId)) && this.permissionFor(s, t, sessionId, permissionMode).decision !== 'block').map(t => this.schema(s, t, sessionId, permissionMode)));
   }
   resolveTool(name, sessionId) {
     const manual = this.getMcpMode() === 'manual';
@@ -627,7 +662,7 @@ class McpManager extends EventEmitter {
       if (!server.enabled || server.status !== 'connected') continue;
       if (manual ? server.uiEnabled !== true : this.lazyByDefault && arguments.length > 1 && !this.isVisibleInSession(server, sessionId)) continue;
       const tool = server.tools.find(t => !server.disabledTools.has(t.name) && (manual || this.isToolSelected(server.name, t.name, sessionId)) && this.toolName(server.name, t.name) === name);
-      if (tool) return { serverName: server.name, toolName: tool.name };
+      if (tool && this.permissionFor(server, tool, sessionId).decision !== 'block') return { serverName: server.name, toolName: tool.name };
     }
     throw new Error('MCP tool is unavailable or disabled.');
   }
@@ -637,7 +672,7 @@ class McpManager extends EventEmitter {
     return { annotations: tool?.annotations, serverTrusted: server?.definition?.trusted === true,
       trustedNativePlaywright: require('./nativePlaywright').isTrustedNativePlaywright(serverName, server?.definition) };
   }
-  async callTool(serverName, toolName, args, { signal, sessionId, permissionMode, permissionGranted = false, approval } = {}) {
+  async callTool(serverName, toolName, args, { signal, sessionId, permissionMode, permissionGranted = false, approval, requestApproval } = {}) {
     const server = this.servers.get(serverName);
     if (!server?.enabled || server.status !== 'connected' || server.disabledTools.has(toolName) || !server.tools.some(t => t.name === toolName)) throw new Error('MCP tool is unavailable or disabled.');
     if (this.getMcpMode() === 'manual' ? server.uiEnabled !== true : this.lazyByDefault && sessionId !== undefined && !this.isVisibleInSession(server, sessionId)) throw new Error('MCP server is not enabled for this chat.');
@@ -646,12 +681,21 @@ class McpManager extends EventEmitter {
     const authoritative = server.tools.find(tool => tool.name === toolName).inputSchema || { type: 'object' };
     require('./toolSchemaValidation').validate(authoritative, args);
     const contexts = require('./lspExecutionContext');
-    const revision = contexts.revision(sessionId);
+    let revision = contexts.revision(sessionId);
+    const permissions = require('./toolPermissions');
+    const authorizedProject = permissions.sessionProject(sessionId);
+    const authorizedRoot = permissions.projectRoot(authorizedProject);
+    permissionMode = contexts.currentMode(sessionId, permissionMode);
     if (sessionId) {
-      permissionMode = contexts.currentMode(sessionId, permissionMode);
       if (approval && (approval.mode !== permissionMode || (Object.hasOwn(approval, 'policyRevision') && approval.policyRevision !== revision))) throw new Error('Execution blocked: Permission revoked since authorization.');
-      if (!permissionGranted || permissionMode === 'read_only') approval = await require('./toolPermissions').guardTool({ name: toolName, args, sessionId, permissionMode, serverName, project: require('./toolPermissions').sessionProject(sessionId), native: false, signal, ...this.getApprovalFacts(serverName, toolName) });
     }
+    if (!permissionGranted || permissionMode === 'read_only') {
+      approval = await require('./toolPermissions').guardTool({ name: toolName, args, sessionId, permissionMode, serverName, project: require('./toolPermissions').sessionProject(sessionId), native: false, signal, requestApproval, ...this.getApprovalFacts(serverName, toolName) });
+      revision = approval.policyRevision ?? revision;
+      permissionGranted = true; // This exact call passed the same guard as outer IPC dispatch.
+    }
+    const availability = this.permissionFor(server, server.tools.find(t => t.name === toolName), sessionId, permissionMode);
+    if (availability.decision === 'block') throw Object.assign(new Error(availability.reason), {code: 'PERMISSION_DENIED'});
     const workspaceMcp = permissionMode === 'workspace_write' && sessionId && require('./toolPermissions').sessionProject(sessionId)?.root_path;
     const policyInput = { workspaceMcp, workspaceRoot: require('./toolPermissions').projectRoot(require('./toolPermissions').sessionProject(sessionId)) || workspaceMcp || null,
       remembered: require('./rememberedToolRules').list(require('./toolPermissions').sessionProject(sessionId)?.id, sessionId), tool: toolName, args, mode: permissionMode, native: false, serverName,
@@ -686,12 +730,52 @@ class McpManager extends EventEmitter {
     // covering only the actual dispatch. Read-only and non-workspace calls
     // run exactly as before. The string result shape is unchanged (the
     // checkpoint is discoverable via listCheckpoints, not the payload).
-    const dispatch = () => {
+    const validateDispatch = () => {
       signal?.throwIfAborted();
+      if (sessionId && (permissions.projectRoot(permissions.sessionProject(sessionId)) !== authorizedRoot || permissions.sessionProject(sessionId)?.id !== authorizedProject?.id))
+        throw Object.assign(new Error('Execution blocked: Workspace changed before MCP dispatch.'), {code: 'PERMISSION_REVOKED'});
       if (sessionId && contexts.revision(sessionId) !== revision) throw new Error('Execution blocked: Permission revoked before MCP dispatch.');
       if (this.servers.get(serverName) !== server || !server.enabled || server.status !== 'connected' || server.disabledTools.has(toolName) || (this.getMcpMode() !== 'manual' && !this.isToolSelected(serverName, toolName, sessionId)) ||
           (this.getMcpMode() === 'manual' ? server.uiEnabled !== true : this.lazyByDefault && sessionId !== undefined && !this.isVisibleInSession(server, sessionId))) throw new Error('MCP tool is unavailable or disabled.');
-      return server.client.callTool({ name: toolName, arguments: args }, undefined, { signal, timeout: 60000 });
+    };
+    const dispatch = async () => {
+      validateDispatch();
+      let client = server.client;
+      let browserArgs = args;
+      let previewTarget;
+      const browserRoot = sessionId && require('./toolPermissions').projectRoot(require('./toolPermissions').sessionProject(sessionId));
+      if (browserRoot && require('./nativePlaywright').isTrustedNativePlaywright(serverName, server.definition)) {
+        const workspace = await this.workspaceBrowsers.connection(server, sessionId, browserRoot);
+        client = workspace.client;
+        if (Object.hasOwn(args, 'filename')) browserArgs = { ...args,
+          filename: await require('./playwrightWorkspaces').containedPath(workspace.root, args.filename) };
+        if (require('./toolPermissions').projectRoot(require('./toolPermissions').sessionProject(sessionId)) !== browserRoot)
+          throw new Error('Execution blocked: Browser workspace changed before dispatch.');
+      }
+      if (browserRoot && require('./nativePlaywright').isTrustedNativePlaywright(serverName, server.definition) &&
+          toolName === 'browser_navigate' && typeof args.url === 'string') {
+        const { isLocalPreviewUrl } = await import('../lib/previewRequests.mjs');
+        if (isLocalPreviewUrl(args.url)) {
+          const previews = require('./previewIpc').createHandlers();
+          const target = await previews.resolveTarget(args.url, sessionId);
+          if (target.commandId) {
+            previewTarget = target;
+            try {
+              await previews.authenticateBrowser(sessionId, target.commandId, cookie => client.authenticatePreview(cookie));
+              validateDispatch();
+            } catch (error) { target.cleanupFailedHandoff(); throw error; }
+            browserArgs = { ...browserArgs, url: target.url };
+          }
+        }
+      }
+      try {
+        validateDispatch();
+        if (browserRoot && require('./toolPermissions').projectRoot(require('./toolPermissions').sessionProject(sessionId)) !== browserRoot)
+          throw new Error('Execution blocked: Browser workspace changed before dispatch.');
+        const result = await client.callTool({ name: toolName, arguments: browserArgs }, undefined, { signal, timeout: 60000 });
+        if (previewTarget && result.isError) previewTarget.cleanupFailedHandoff();
+        return previewTarget ? { ...result, projectPreview: { logicalUrl: args.url, gatewayUrl: previewTarget.url, commandId: previewTarget.commandId } } : result;
+      } catch (error) { previewTarget?.cleanupFailedHandoff(); throw error; }
     };
     const { shouldScanMcpCall, withMcpRecovery } = require('./recoveryBoundary');
     const project = sessionId ? require('./toolPermissions').sessionProject(sessionId) : null;
@@ -734,6 +818,7 @@ class McpManager extends EventEmitter {
         server.status = 'disabled';
         server.error = undefined;
         this.emit('changed'); // Remove declarations before waiting for process shutdown.
+        await this.workspaceBrowsers.closeWhere(entry => entry.server === server);
         await server.client?.close();
       }
       if (enabled || !server) await this.connectServer(serverName, definition, server?.tools || []);
@@ -767,7 +852,10 @@ class McpManager extends EventEmitter {
         signal?.throwIfAborted();
         const definition = config.mcpServers[name];
         const previous = this.servers.get(name);
-        if (action === 'disable') { active.delete(name); disabled.add(name); this.sessionTools.get(sessionId)?.delete(name); }
+        if (action === 'disable') {
+          active.delete(name); disabled.add(name); this.sessionTools.get(sessionId)?.delete(name);
+          await this.workspaceBrowsers.closeWhere(entry => entry.sessionId === sessionId && entry.server.name === name);
+        }
         else if (this.sessionTools.has(sessionId)) this.sessionTools.get(sessionId).set(name, null);
         if (action !== 'disable') { active.add(name); disabled.delete(name); }
         const shouldConnect = this.shouldConnect(name, definition);
@@ -832,6 +920,7 @@ class McpManager extends EventEmitter {
     })) };
   }
   async disconnect() {
+    await this.workspaceBrowsers.closeWhere(() => true);
     await Promise.allSettled([...this.servers.values()].map(s => s.client?.close()));
     this.servers.clear();
     this.sessionTools.clear();

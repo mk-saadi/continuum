@@ -1,35 +1,37 @@
-import Tooltip from "../Tooltip.jsx";
 import React from 'react';
 import ReactMarkdown from 'react-markdown';
-import { activityLabel, activityReason, measurementLabel } from '../../lib/compactionActivity.mjs';
-export default function CompactionActivity({ event }) {
+import { activityLabel, activityReason } from '../../lib/compactionActivity.mjs';
+export default function CompactionActivity({ event, compact = false }) {
   const m = event.metadata ?? {}, usage = m.compactionUsage;
+  const draft = event.status !== 'completed' ? m.summaryDraft : null;
   const complete = event.status === 'completed';
   const terminal = ['completed', 'failed', 'deferred', 'cancelled', 'continued'].includes(event.status);
-  const counts = complete && Number.isFinite(m.beforeTokens) && Number.isFinite(m.afterTokens);
-  const comparable = !!m.measurementMethod && m.measurementMethod === (m.afterMeasurementMethod ?? m.measurementMethod);
-  return <section className="my-3 min-w-0 border-y border-[var(--subtle-border)] py-3 text-xs text-[var(--text-secondary)]" data-compaction-id={event.id} aria-label="Conversation compaction">
-    <div className="flex items-center gap-3 text-[var(--text-muted)]"><span className="h-px flex-1 bg-[var(--subtle-border)]"/><span>Compaction started</span><span className="h-px flex-1 bg-[var(--subtle-border)]"/></div>
+  if (compact) {
+    const label = complete ? 'Conversation summarized' : terminal
+      ? event.status === 'deferred' ? 'Summary postponed' : event.status === 'cancelled' ? 'Summary interrupted' : 'Could not summarize conversation'
+      : 'Summarizing conversation…';
+    return <details className="my-2 min-w-0 text-[var(--text-muted)]" data-compact-compaction>
+      <summary className="text-xs cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--accent)]"><span role="status" aria-live="polite">{label}</span></summary>
+      <CompactionActivity event={event} />
+    </details>;
+  }
+  const outputTokens = usage?.summaryOutputTokens ?? (m.compactionSummary ? Math.ceil(m.compactionSummary.length / 4) : null);
+  const estimatedOutput = usage?.summaryOutputTokens == null || usage?.summaryOutputMethod !== 'server-template-tokenizer';
+  const generatedTokens = usage?.outputTokens;
+  const generatedKnown = Number.isFinite(generatedTokens) && (generatedTokens > 0 || complete || usage?.requests?.some(request => Number.isFinite(request.outputTokens)));
+  const generatedEstimated = usage?.outputMethod !== 'provider-usage';
+  const durationMs = m.durationMs ?? (terminal && event.updated_at ? Date.parse(event.updated_at) - Date.parse(event.started_at) : null);
+  return <section className="my-4 min-w-0 border-b border-[var(--subtle-border)] py-3 text-[var(--text-secondary)]" data-compaction-id={event.id} aria-label="Conversation compaction">
+    <div className="flex items-center gap-3 text-xs text-[var(--text-muted)]"><span className="h-px flex-1 bg-[var(--subtle-border)]"/><span>Compaction started</span><span className="h-px flex-1 bg-[var(--subtle-border)]"/></div>
     <div className="my-3 min-w-0" aria-label="Compaction summary">
-      {m.compactionSummary ? <div className="prose prose-sm max-w-none break-words text-[var(--text-secondary)]"><ReactMarkdown skipHtml>{m.compactionSummary}</ReactMarkdown></div>
+      {(m.compactionSummary || draft) ? <>{terminal && !complete && <p className="text-xs text-[var(--text-muted)]">Summary draft (not saved)</p>}<div className="assistant-markdown max-w-none break-words text-[var(--text-primary)] select-text"><ReactMarkdown skipHtml>{m.compactionSummary || draft}</ReactMarkdown></div></>
         : <p>{complete ? 'Summary unavailable for this older compaction.' : terminal ? 'No replacement summary was saved.' : activityLabel(event)}</p>}
     </div>
-    <div role="status" aria-live="polite" className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-[var(--subtle-border)] pt-2">
-      <span className={event.status === 'failed' ? 'text-[var(--error)]' : 'text-[var(--text-primary)]'}>{complete ? 'Compaction ended' : terminal ? activityLabel(event) : 'Compacting conversation…'}</span>
-      {complete && usage && <Tooltip content="Total across compaction summary generations; system instructions excluded"><span className="tabular-nums">Input: {usage.inputTokens.toLocaleString()} tokens{usage.inputMethod !== 'server-template-tokenizer' ? ' (estimated)' : ''} · Output: {usage.outputTokens.toLocaleString()} tokens{usage.outputMethod !== 'provider-usage' ? ' (estimated)' : ''} · excludes system tokens</span></Tooltip>}
-      {complete && !usage && <span>Input/output counts unavailable for this older compaction.</span>}
+    <div role="status" aria-live="polite" className="flex flex-wrap items-center text-xs gap-x-4 gap-y-1 pt-4">
+      <span className={event.status === 'failed' ? 'text-[var(--error)]' : 'text-[var(--text-primary)]'}>{complete ? 'Compaction ended' : terminal ? activityLabel(event) : activityLabel(event)}</span>
+      {usage && <span className="tabular-nums">Input: {usage.inputTokens.toLocaleString()} tokens{usage.inputMethod !== 'server-template-tokenizer' ? ' (estimated)' : ''} · Output: {outputTokens == null ? terminal ? 'no completed summary' : 'pending' : `${estimatedOutput ? '≈' : ''}${outputTokens.toLocaleString()} tokens`}{generatedKnown ? ` · Generated: ${generatedEstimated ? '≈' : ''}${generatedTokens.toLocaleString()} tokens (including thinking)` : terminal ? ' · Generated usage unavailable' : ''}</span>}
+      {durationMs != null && Number.isFinite(durationMs) && <span className="tabular-nums">Time: {(Math.max(0, durationMs) / 1000).toFixed(1)}s</span>}
     </div>
-    {m.conversationTokens != null && <p className="mt-2 tabular-nums">Summary + recent conversation: {m.conversationTokens.toLocaleString()} tokens · excludes system context and tools</p>}
-    {event.code && <p className="mt-2">{activityReason(event.code)}</p>}
-    <details className="mt-2 text-[var(--text-muted)]">
-      <summary className="cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--accent)]">Compaction details</summary>
-      {counts && <p>{measurementLabel(m.measurementMethod)}: {m.beforeTokens.toLocaleString()} → {m.afterMeasurementMethod && measurementLabel(m.afterMeasurementMethod) !== measurementLabel(m.measurementMethod) ? `${measurementLabel(m.afterMeasurementMethod)}: ` : ''}{m.afterTokens.toLocaleString()} tokens{comparable && m.beforeTokens > 0 && ` · ${Math.abs((m.beforeTokens - m.afterTokens) / m.beforeTokens * 100).toFixed(1)}% ${m.afterTokens > m.beforeTokens ? 'more' : 'less'}`} (complete request, including system context)</p>}
-      {counts && !comparable && <p>Counting method changed; percentage reduction unavailable.</p>}
-      {m.summaryTokens != null && <p>Compaction summary: {m.summaryTokens.toLocaleString()} tokens · {measurementLabel(m.summaryTokenMethod)}</p>}
-      {m.continued && <p>Agent continued working</p>}
-      <p>Complete request measurement: {m.measurementMethod ?? 'Unavailable'}{m.afterMeasurementMethod && ` → ${m.afterMeasurementMethod}`}</p>
-      {m.generationStages != null && <p>Generation stages: {m.generationStages}</p>}
-      <time dateTime={event.started_at}>{event.started_at}</time>
-    </details>
+    {event.code && <p className="mt-2 text-xs">{activityReason(event.code)}</p>}
   </section>;
 }

@@ -46,16 +46,16 @@ app.whenReady().then(async () => {
    }
    window.render({id:1,role:'assistant',content:'',streaming:true});await tick();
    window.push('Checking the download…');await tick();
-   check(activity()&&!activity().open,'Live text creates collapsed Activity before any tool');
-   check(!outside().includes('Checking the download'),'Live progress must not render as final');
+   check(outside().includes('Checking the download'),'Current response streams outside Activity');
+   check(!activity(),'Text alone must not create an activity disclosure');
    check(copy().disabled,'No copyable final response while working');
-   activity().querySelector('summary').click();await tick();
-   check(activity().textContent.includes('Checking the download'),'Live buffer renders inside Activity');
    const progress='Checking the download…';
    const steps=[{id:'text',type:'text',content:progress,startOffset:0,endOffset:progress.length},{id:'tool',type:'tool_call',toolName:'shell',status:'running',args:{command:'download'}}];
    window.push(progress+'Downloading now…');window.render({id:1,role:'assistant',content:'',streaming:true,executionSteps:steps});await tick();
-   check(activity().textContent.includes(progress)&&activity().textContent.includes('Downloading now…'),'Sealed and live progress stay inside activity');
-   check(!outside().includes('Downloading now'),'No progress leaks outside');
+   check(activity()&&!activity().open,'Intermediate tool activity starts collapsed');
+   activity().querySelector('summary').click();await tick();
+   check(activity().textContent.includes(progress)&&!activity().textContent.includes('Downloading now…'),'Sealed progress stays in Activity without duplicating the response');
+   check(outside().includes('Downloading now')&&!outside().includes(progress),'Current response streams outside while sealed progress remains hidden');
    const allProgress=progress+'Downloading now…';
    const finalSteps=[...steps,{id:'text2',type:'text',content:'Downloading now…',startOffset:progress.length,endOffset:allProgress.length}];
    window.render({id:1,role:'assistant',content:allProgress+'Download complete.',executionSteps:finalSteps});await tick();
@@ -66,6 +66,6 @@ app.whenReady().then(async () => {
    activity().querySelector('summary').click();await tick();check(activity().textContent.includes('Unfinished text'),'Interrupted tail is retained inside Activity');
    window.render({id:4,role:'user',content:'Original user prompt'});await tick();copy().click();await tick();check(window.copied==='Original user prompt','User copy is unchanged');
   })()`);
-  console.log('Live progress containment, final-only rendering/copy, variants, interruption, and user copy passed.');
+  console.log('Streaming response placement, activity containment, variants, interruption, and user copy passed.');
  } finally {browser.destroy();await fs.rm(dir,{recursive:true,force:true});}
 }).then(()=>app.quit()).catch(error=>{console.error(error);app.exit(1)});

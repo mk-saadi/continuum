@@ -1,4 +1,5 @@
 import React from "react";
+import PreviewHost from "./components/chat/PreviewHost.jsx";
 import { applyTheme } from "./lib/themes.mjs";
 import { initializeAppearance } from "./lib/appearance.mjs";
 import ReactDOM from "react-dom/client";
@@ -24,6 +25,7 @@ ReactDOM.createRoot(document.getElementById("root")).render(
 	<React.StrictMode>
 		<ToastProvider>
 			<React.Suspense fallback={null}><Root /></React.Suspense>
+			{!desktopMascot && <PreviewHost />}
 		</ToastProvider>
 	</React.StrictMode>,
 );

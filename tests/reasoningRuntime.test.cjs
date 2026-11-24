@@ -195,3 +195,13 @@ test('engine target helpers keep local and cloud identities distinct', () => {
   assert.deepEqual(described.warnings, ['kept']);
   assert.equal(JSON.stringify(described).includes('apiKey'), false);
 });
+
+test('compaction disables local reasoning independently of the normal 32K ceiling', async () => {
+  reset({ settings: { '/models/qwen.gguf': { thinkingBudget: 32000 } } });
+  const resolution = await runtime.resolveCompactionReasoning({ modelId: '/models/qwen.gguf', localModel: localCapableModel, contextSize: 75321 });
+  assert.deepEqual(runtime.requestFieldsForEngine({}, resolution), { reasoning_effort: 'none', reasoning_budget_tokens: 0 });
+  assert.deepEqual(settingsCalls, [], 'summary does not inherit chat tuning');
+  const mandatory = await runtime.resolveCompactionReasoning({ modelId: '/models/qwen.gguf',
+    localModel: { ...localCapableModel, supportsDisableReasoning: false }, contextSize: 75321 });
+  assert.deepEqual(runtime.requestFieldsForEngine({}, mandatory), { reasoning_budget_tokens: 256 });
+});

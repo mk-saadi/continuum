@@ -6,18 +6,20 @@ const { spawn } = require('node:child_process');
 const { Duplex } = require('node:stream');
 const { randomUUID } = require('node:crypto');
 const policy = require('./workspaceNetworkPolicy');
+const diagnostics = require('./commandDiagnostics');
 const error = (code, detail = code) => Object.assign(new Error(detail), { code });
 
 // Bridge construction is explicit and trusted; no executable/path options are
 // read from model arguments or saved settings. Default release stays gated.
-function pythonBackend(resources) {
+function pythonBackend(resources, { spawnWorker = spawn } = {}) {
   return async (identity, networkPolicy) => {
     const { sessionId, workspace } = identity;
     const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'continuum-network-worker-'));
     const cleanupScratch = () => fs.rmSync(scratch, { recursive: true, force: true });
-    const worker = spawn('/usr/bin/systemd-run', ['--user', '--scope', '--quiet',
+    const worker = spawnWorker('/usr/bin/systemd-run', ['--user', '--scope', '--quiet',
       '-p', 'MemoryMax=1G', '-p', 'MemorySwapMax=0',
       '-p', 'TasksMax=128', '-p', 'CPUQuota=200%',
+      ...(resources.resourceLock ? ['/usr/bin/flock', '--shared', '--nonblock', resources.resourceLock] : []),
       resources.python, '-I', resources.worker || path.join(__dirname, 'networkExecutionWorker.py')], {
       // __dirname is inside app.asar in packaged Electron; the OS cannot use
       // that virtual directory as a child cwd. All worker inputs are absolute.
@@ -28,19 +30,29 @@ function pythonBackend(resources) {
     let buffer = '', readyResolve, readyReject, closed = false;
     const ready = new Promise((resolve, reject) => { readyResolve = resolve; readyReject = reject; });
     const send = data => { if (closed) throw error('NETWORK_OWNER_CLOSED'); worker.stdin.write(JSON.stringify(data) + '\n'); };
-    const fail = code => {
+    const fail = (code, cause, stage = 'worker_transport') => {
+      if (closed) return;
       closed = true;
       cleanupScratch();
-      const failure = error(code);
-      readyReject(failure);
-      for (const operation of pending.values()) operation.reject(failure);
+      const failure = cause || error(code);
+      failure.code ??= code;
+      readyReject(diagnostics.attach(failure, { stage, executionStarted: false }));
+      for (const operation of pending.values()) {
+        const own = new Error(failure.message, { cause: failure }); own.code = failure.code;
+        // A lost connection before the running acknowledgement cannot prove
+        // whether the worker launched the process.
+        const facts = { ...failure.commandFailure, stage, executionStarted: operation.started ? true : null };
+        own.commandFailure = facts;
+        operation.reject(own);
+      }
       pending.clear();
       for (const bridge of bridges.values()) bridge.destroy(failure);
       bridges.clear();
     };
-    worker.on('error', e => fail(e.code || 'NETWORK_BACKEND_UNAVAILABLE'));
-    worker.on('exit', () => fail('NETWORK_HELPER_EXITED'));
-    worker.stdin.on('error', () => fail('NETWORK_CONTROL_LOST'));
+    worker.on('error', e => fail(e.code || 'NETWORK_BACKEND_UNAVAILABLE', e, 'worker_startup'));
+    worker.on('exit', (code, signal) => fail('NETWORK_HELPER_EXITED',
+      error('NETWORK_HELPER_EXITED', `Sandbox worker exited (exit code ${code ?? 'unknown'}, signal ${signal ?? 'none'}).`)));
+    worker.stdin.on('error', e => fail('NETWORK_CONTROL_LOST', Object.assign(new Error('Sandbox worker control pipe failed.', { cause: e }), { code: 'NETWORK_CONTROL_LOST' })));
     worker.stderr.on('data', () => {}); // Never log ambient/helper credentials.
     worker.stdout.setEncoding('utf8');
     worker.stdout.on('data', chunk => {
@@ -51,7 +63,7 @@ function pythonBackend(resources) {
         try {
           const event = JSON.parse(line);
           if (event.event === 'ready') { readyResolve(event); continue; }
-          if (event.event === 'fatal') { fail(event.code); continue; }
+          if (event.event === 'fatal') { const failure = diagnostics.eventError(event); fail(failure.code, failure, failure.commandFailure.stage); continue; }
           if (event.event.startsWith('bridge_')) {
             const bridge = bridges.get(event.id);
             if (!bridge) continue;
@@ -63,16 +75,25 @@ function pythonBackend(resources) {
           }
           const operation = pending.get(event.id);
           if (!operation) continue;
-          if (event.event === 'data' || event.event === 'running') operation.onEvent(event);
-          else { pending.delete(event.id); event.event === 'failed' ? operation.reject(error(event.code)) : operation.resolve(event); }
-        } catch { fail('NETWORK_PROTOCOL_INVALID'); worker.kill('SIGTERM'); }
+          if (event.event === 'data' || event.event === 'running') {
+            if (event.event === 'running') operation.started = true;
+            operation.onEvent(event);
+          }
+          else { pending.delete(event.id); event.event === 'failed' ? operation.reject(diagnostics.eventError(event)) : operation.resolve(event); }
+        } catch (cause) {
+          // JSON parser messages can quote private protocol bytes. Preserve the
+          // exception type without echoing the malformed payload.
+          const safeCause = cause instanceof SyntaxError ? Object.assign(new Error('Invalid JSON in sandbox worker response.'), {name: 'SyntaxError'}) : cause;
+          fail('NETWORK_PROTOCOL_INVALID', Object.assign(new Error('Sandbox worker response could not be processed.', {cause: safeCause}), {code: 'NETWORK_PROTOCOL_INVALID'}));
+          worker.kill('SIGTERM');
+        }
       }
       if (buffer.length > 65536) { fail('NETWORK_PROTOCOL_LIMIT'); worker.kill('SIGTERM'); }
     });
     send({ op: 'start', session: sessionId, workspace, helper: resources.helper, scratch,
       network_policy: networkPolicy === 'trusted_development' ? 'trusted_development' : 'standard_outbound' });
     let timer;
-    const metadata = await Promise.race([ready, new Promise((_, reject) => { timer = setTimeout(() => { worker.kill('SIGTERM'); reject(error('NETWORK_STARTUP_TIMEOUT')); }, 10000); })]).finally(() => clearTimeout(timer));
+    const metadata = await Promise.race([ready, new Promise((_, reject) => { timer = setTimeout(() => { worker.kill('SIGTERM'); reject(diagnostics.attach(error('NETWORK_STARTUP_TIMEOUT'), { stage: 'worker_startup', executionStarted: false })); }, 10000); })]).finally(() => clearTimeout(timer));
     return {
       resolver: metadata.resolver,
       alive: () => !closed,
@@ -120,8 +141,8 @@ function pythonBackend(resources) {
         const id = randomUUID();
         return new Promise((resolve, reject) => {
           const abort = () => { try { send({ op: 'cancel', id }); } catch {} };
-          pending.set(id, { resolve, reject, onEvent });
-          if (signal?.aborted) { pending.delete(id); reject(error('NETWORK_COMMAND_ABORTED')); return; }
+          pending.set(id, { resolve, reject, onEvent, started: false });
+          if (signal?.aborted) { pending.delete(id); reject(diagnostics.attach(error('NETWORK_COMMAND_ABORTED'), {stage: 'command_dispatch', executionStarted: false})); return; }
           signal?.addEventListener('abort', abort, { once: true });
           const record = pending.get(id);
           record.resolve = value => { signal?.removeEventListener('abort', abort); resolve(value); };
@@ -151,7 +172,7 @@ function createService({ authorize, backend, readiness = policy.readiness, valid
     for (const entry of entries) { entry.revoked = true; owners.delete(entry.key); }
     await Promise.allSettled(entries.map(async e => { await (await e.promise).close(); }));
   }
-  async function execute({ context, workspace, cwd, command, filesystem, signal, timeoutMs, timeoutReason = 'timed_out', validateAuthorization, onState }) {
+  async function executeImpl({ context, workspace, cwd, command, filesystem, signal, timeoutMs, timeoutReason = 'timed_out', validateAuthorization, onState }) {
     if (closing) throw error('NETWORK_SHUTTING_DOWN');
     const available = readiness();
     if (!available.available) throw error(available.code || 'WORKSPACE_NETWORK_NOT_READY', available.blockers?.join(' ') || available.code);
@@ -177,7 +198,9 @@ function createService({ authorize, backend, readiness = policy.readiness, valid
     }
     if (entry.refs >= 4) throw error('NETWORK_COMMAND_LIMIT');
     entry.refs++;
-    let interval, operationAlive = true;
+    let interval, operationAlive = true, operationFailure, operationResult, stage = 'worker_startup', executionStarted = false, revocationError;
+    const out = require('./foregroundCommand').capture(), err = require('./foregroundCommand').capture();
+    const readOutput = () => ({ stdout: out.text(), stderr: err.text(), output_truncated: out.truncated || err.truncated });
     const controller = new AbortController();
     const abort = () => controller.abort(signal?.reason);
     signal?.addEventListener('abort', abort, { once: true });
@@ -191,16 +214,17 @@ function createService({ authorize, backend, readiness = policy.readiness, valid
         if (entry.revoked || !owner.alive() || current.revision !== identity.revision || current.workspace !== identity.workspace)
           throw error('NETWORK_AUTHORIZATION_REVOKED');
       };
+      stage = 'command_authorization';
       validate();
+      stage = 'launch_preparation';
       const permit = require('./networkLaunchProtocol').issue({ context, workspace: identity.workspace, cwd, command, resolver: owner.resolver, validate });
       const launch = require('./sandboxFilesystem').networkShellInvocation(filesystem, { workspace: identity.workspace, cwd, command, permit });
-      interval = setInterval(() => { try { validate(); } catch { controller.abort(); void invalidateSession(identity.sessionId); } }, 50);
-      const out = require('./foregroundCommand').capture(), err = require('./foregroundCommand').capture();
-      const readOutput = () => ({ stdout: out.text(), stderr: err.text(), output_truncated: out.truncated || err.truncated });
+      interval = setInterval(() => { try { validate(); } catch (error) { revocationError = error; controller.abort(error); void invalidateSession(identity.sessionId); } }, 50);
       onState?.({ readOutput });
       const started = Date.now();
+      stage = 'command_dispatch'; executionStarted = null;
       const result = await owner.execute(launch, { signal: controller.signal, timeoutMs,
-        onEvent: event => { if (event.event === 'running') onState?.({ status: 'running', previewAuthority: Object.freeze({
+        onEvent: event => { if (event.event === 'running') { executionStarted = true; stage = 'command_supervision'; onState?.({ status: 'running', executionStarted: true, previewAuthority: Object.freeze({
           validate() { if (!operationAlive || controller.signal.aborted) throw error('PREVIEW_COMMAND_ENDED'); validate(); },
           async connect(port) {
             this.validate();
@@ -209,19 +233,35 @@ function createService({ authorize, backend, readiness = policy.readiness, valid
             try { this.validate(); } catch (e) { stream.destroy(); throw e; }
             return stream;
           },
-        }) });
+        }) }); }
           else (event.stream === 'stderr' ? err : out).add(event.text); } });
-      return { ...result, ...readOutput(), status: controller.signal.aborted ? 'cancelled' : result.status === 'timed_out' ? timeoutReason : result.status,
+      if (revocationError) throw revocationError;
+      return operationResult = { ...result, executionStarted: executionStarted === true ? true : null, ...readOutput(), status: controller.signal.aborted ? (controller.signal.reason?.code === 'SUBAGENT_DEADLINE_EXCEEDED' ? 'agent_deadline_exceeded' : 'cancelled') : result.status === 'timed_out' ? timeoutReason : result.status,
         duration_ms: Date.now() - started, timeout_ms: timeoutMs, requested_timeout_ms: timeoutMs };
+    } catch (error) {
+      const failure = revocationError || error;
+      operationFailure = failure;
+      throw diagnostics.attach(failure, { stage: revocationError ? 'command_authorization' : stage, executionStarted, ...readOutput(), signal: controller.signal });
     } finally {
       operationAlive = false;
       clearInterval(interval);
       signal?.removeEventListener('abort', abort);
       if (--entry.refs === 0) {
         if (owners.get(key) === entry) owners.delete(key);
-        await entry.promise.then(o => o.close(), () => {});
+        try { await entry.promise.then(o => o.close(), () => {}); }
+        catch (cleanupError) {
+          if (operationFailure) {
+            const causes = diagnostics.fromError(cleanupError).causes;
+            operationFailure.commandFailure.causes = [...operationFailure.commandFailure.causes, ...causes].slice(0, 4);
+          } else if (operationResult) operationResult.cleanupWarning = diagnostics.text(`Worker cleanup failed: ${cleanupError.message}`);
+          else throw diagnostics.attach(cleanupError, {stage: 'worker_cleanup', executionStarted, ...readOutput(), signal: controller.signal});
+        }
       }
     }
+  }
+  async function execute(options) {
+    try { return await executeImpl(options); }
+    catch (error) { throw diagnostics.attach(error, { stage: 'network_preparation', executionStarted: false, signal: options.signal }); }
   }
   const invalidateAll = () => Promise.all([...new Set([...owners.values()].map(e => e.sessionId))].map(invalidateSession));
   return { execute, invalidateSession, invalidateAll, async shutdown() { closing = true; await invalidateAll(); }, active: () => owners.size };

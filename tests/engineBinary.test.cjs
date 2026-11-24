@@ -5,6 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const {
   resolveEngineCommand,
+  engineCommandArgs,
   describeEngineSpawnError,
   ENGINE_BINARY_ENV,
 } = require('../src/main/engineManager');
@@ -19,8 +20,8 @@ function executable(t) {
 }
 
 test('the managed loader resolves the bare binary when no override is set', () => {
-  assert.equal(resolveEngineCommand({ PATH: '/usr/bin' }), 'llama-server');
-  assert.equal(resolveEngineCommand({ [ENGINE_BINARY_ENV]: '   ' }), 'llama-server');
+  assert.equal(resolveEngineCommand({ PATH: '/usr/bin' }, { fsImpl: { statSync() { throw new Error('missing'); } } }), 'llama-server');
+  assert.equal(resolveEngineCommand({ [ENGINE_BINARY_ENV]: '   ' }, { fsImpl: { statSync() { throw new Error('missing'); } } }), 'llama-server');
 });
 
 test('an explicit executable path overrides the PATH lookup', (t) => {
@@ -66,4 +67,28 @@ test('an explicit path ENOENT names the stale symlink or moved build', () => {
 test('errors that are not executable-resolution failures keep their own message', () => {
   const error = Object.assign(new Error('Previous local engine did not stop.'), { code: 'ETIMEDOUT' });
   assert.equal(describeEngineSpawnError(error, 'llama-server'), 'Previous local engine did not stop.');
+});
+
+ test('discovery finds the per-user CLI outside desktop PATH before a legacy server', (t) => {
+  const legacy = executable(t);
+  const home = path.dirname(legacy);
+  const bin = path.join(home, '.local', 'bin');
+  fs.mkdirSync(bin, { recursive: true });
+  const cli = path.join(bin, 'llama');
+  fs.copyFileSync(legacy, cli);
+  fs.chmodSync(cli, 0o755);
+  const env = { HOME: home, PATH: home };
+  assert.equal(resolveEngineCommand(env), cli);
+  assert.equal(resolveEngineCommand({ ...env, [ENGINE_BINARY_ENV]: legacy }), legacy);
+  fs.unlinkSync(cli);
+  fs.symlinkSync(path.join(home, 'missing'), cli);
+  assert.equal(resolveEngineCommand(env), legacy);
+});
+
+test('unified CLI gets serve before model arguments while legacy keeps its arguments', () => {
+  const args = ['-m', '/models/model with spaces.gguf'];
+  assert.deepEqual(engineCommandArgs('/home/user/.local/bin/llama', args), ['serve', ...args]);
+  assert.deepEqual(engineCommandArgs('/bin/llama.exe', args), ['serve', ...args]);
+  assert.deepEqual(engineCommandArgs('/bin/llama-server', args), args);
+  assert.deepEqual(args, ['-m', '/models/model with spaces.gguf']);
 });

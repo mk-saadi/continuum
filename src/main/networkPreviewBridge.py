@@ -35,10 +35,13 @@ def owns_connection(root, local_port, remote_port):
     # A port rebound by a different command cannot inherit this authority.
     inodes = set()
     for name in ('tcp', 'tcp6'):
-        address = '0100007F' if name == 'tcp' else '0000000000000000FFFF00000100007F'
+        addresses = {'0100007F'} if name == 'tcp' else {
+            '0000000000000000FFFF00000100007F',  # IPv4 mapped into IPv6
+            '00000000000000000000000001000000',  # ::1 in Linux procfs
+        }
         for line in pathlib.Path('/proc/net/' + name).read_text().splitlines()[1:]:
             fields = line.split()
-            if (fields[1].split(':')[0] == address and fields[2].split(':')[0] == address
+            if (fields[1].split(':')[0] in addresses and fields[2].split(':')[0] == fields[1].split(':')[0]
                     and fields[3] == '01' and int(fields[1].split(':')[1], 16) == remote_port
                     and int(fields[2].split(':')[1], 16) == local_port):
                 inodes.add('socket:[' + fields[9] + ']')
@@ -55,6 +58,27 @@ def owns_connection(root, local_port, remote_port):
     return False
 
 
+def connect_owned_loopback(root, port, ownership_timeout=2):
+    # Vite and other Node servers may bind localhost to IPv6 only. Verify the
+    # established server socket for each family before exposing any bytes.
+    failure = ConnectionError('guest loopback endpoint unavailable')
+    for host in ('127.0.0.1', '::1'):
+        sock = None
+        try:
+            sock = socket.create_connection((host, port), timeout=2)
+            deadline = time.monotonic() + ownership_timeout
+            while not owns_connection(root, sock.getsockname()[1], port):
+                if time.monotonic() >= deadline:
+                    raise PermissionError('guest connection not owned by command')
+                time.sleep(.02)
+            return sock
+        except OSError as error:
+            failure = error
+            if sock is not None:
+                sock.close()
+    raise failure
+
+
 def main():
     root, port = map(int, sys.argv[1:])
     for fd in list(pathlib.Path('/proc/self/fd').iterdir()):
@@ -63,12 +87,7 @@ def main():
                 os.close(int(fd.name))
             except OSError:
                 pass
-    sock = socket.create_connection(('127.0.0.1', port), timeout=2)
-    deadline = time.monotonic() + 2
-    while not owns_connection(root, sock.getsockname()[1], port):
-        if time.monotonic() >= deadline:
-            raise PermissionError('guest connection not owned by command')
-        time.sleep(.02)
+    sock = connect_owned_loopback(root, port)
     os.write(1, b'1')
     sock.settimeout(None)
     # Kernel pipes provide bounded backpressure; controller EOF closes upstream.

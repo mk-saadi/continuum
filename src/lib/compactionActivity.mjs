@@ -1,3 +1,14 @@
+import { activeReplyVariant } from './messageIdentity.mjs';
+
+export function activityForReply(events, message) {
+  const variant = activeReplyVariant(message);
+  // An explicit null identifies a fresh draft awaiting its own run ID.
+  const runId = Object.hasOwn(variant, 'run_id') ? variant.run_id : message.run_id;
+  if (runId) return events.filter(event => event.run_id === runId);
+  if (Object.hasOwn(variant, 'run_id')) return [];
+  return events.filter(event => event.message_id === (message.persistedMessageId ?? message.id));
+}
+
 // Renderer projection only: ordered revisions from the trusted main process.
 export function mergeActivity(previous, incoming, sessionId) {
   const map = new Map(previous.filter(e => e.session_id === sessionId).map(e => [e.id, e]));
@@ -20,6 +31,11 @@ export function activitySegments(steps, events) {
   return groups;
 }
 export function activityLabel(event) {
+  if (event.status === 'compacting' && event.metadata?.phase === 'preparing') return 'Preparing summary input…';
+  if (event.status === 'generating') {
+    const phase = ({ processing: 'Model processing summary input…', thinking: 'Model thinking about the summary…', writing: 'Writing compaction summary…' })[event.metadata?.phase];
+    if (phase) return phase;
+  }
   return ({ compacting: 'Compacting conversation…', started: 'Context compaction started', generating: 'Summarizing earlier conversation…', validating: 'Checking summary fit…',
     'checking-fit': 'Checking resumed request…', committing: 'Saving compact context…', completed: 'Context compacted',
     continued: 'Compaction failed; request safely continued', deferred: 'Context compaction postponed', failed: 'Context compaction failed', cancelled: 'Context compaction interrupted' })[event.status] || 'Context compaction';
@@ -28,6 +44,7 @@ export function measurementLabel(method) {
   return /approx|estimat|bytes/i.test(method ?? '') ? 'Estimated' : /tokeniz|exact/i.test(method ?? '') ? 'Tokenizer measured' : 'Runtime measured';
 }
 export function activityReason(code) {
+  if (code === 'incomplete-summary') return 'The model returned an empty, truncated or incomplete summary. No replacement was saved; original history was preserved.';
   if (code === 'protected-context-too-large') return 'The current system instructions, tool schemas and protected input exceed the available request budget. Original history was preserved.';
   if (code === 'source-changed') return 'Conversation or request configuration changed during compaction. The outdated replacement was not saved.';
   if (code === 'recent-unit-exceeds-conversation-budget') return 'The newest complete message/tool round is too large for the under-5,000-token conversation limit. Original history was preserved.';

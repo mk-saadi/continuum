@@ -39,7 +39,10 @@ function readStoredState() {
   } catch {
     return null; // Storage can be unavailable (disabled, quota, private mode).
   }
-  return raw ? parseTabState(raw) : null;
+  const parsed = raw ? parseTabState(raw) : null;
+  // Tasks now has a permanent destination; restore its former tabs as chats.
+  if (parsed) parsed.tabs = parsed.tabs.map(tab => tab.view === 'tasks' ? { ...tab, view: 'chat' } : tab);
+  return parsed;
 }
 
 export function TabProvider({ children }) {
@@ -48,6 +51,8 @@ export function TabProvider({ children }) {
   const [state, setState] = useState(() => readStoredState() ?? singleTab(newDefaultTab()));
   // Latest committed state, kept current for the unload backstop and for the
   // close handlers, which need the live tab list before the next render.
+  const [utilityPage, setUtilityPage] = useState(null);
+  const openUtility = useCallback(page => setUtilityPage(page), []);
   const [restored, setRestored] = useState(false);
   const stateRef = useRef(state);
   // The unload backstop must see the latest rendered selection, including
@@ -86,11 +91,13 @@ export function TabProvider({ children }) {
     return () => { offStatus?.(); offApproval?.(); offLimit?.(); offLoop?.(); };
   }, [commit]);
   const openTab = useCallback((modelId = '', projectId = null) => {
+    setUtilityPage(null);
     const tab = newTab(modelId, projectId);
     commit(current => ({ tabs: [...current.tabs, tab], activeTabId: tab.id }));
     return tab.id;
   }, [commit]);
   const openSessionTab = useCallback((session, permissionMode, options = { newTab: true }) => {
+    setUtilityPage(null);
     const candidate = { ...newTab(session.model_id || '', session.project_id ?? null), sessionId: session.id,
       title: session.title || 'Untitled chat', saved: true, ...(permissionMode ? { permissionMode } : {}) };
     commit(current => navigateSessionTabState(current, candidate, options));
@@ -106,13 +113,13 @@ export function TabProvider({ children }) {
     for (const tab of stateRef.current.tabs) void window.chatAPI?.cancelSession?.(tab.sessionId)?.catch(console.error);
     commit(closeAllTabsState(newDefaultTab));
   }, [commit]);
-  const cycleTab = useCallback(direction => commit(current => cycleActiveTabState(current, direction)), [commit]);
+  const cycleTab = useCallback(direction => { setUtilityPage(null); commit(current => cycleActiveTabState(current, direction)); }, [commit]);
   // Re-selecting the already-active tab is a no-op: returning the same state
   // avoids re-rendering every subscriber and rewriting disk for nothing.
-  const activateTab = useCallback(id => commit(current =>
+  const activateTab = useCallback(id => { setUtilityPage(null); commit(current =>
     current.activeTabId === id || !current.tabs.some(tab => tab.id === id)
       ? current
-      : { ...current, activeTabId: id }), [commit]);
+      : { ...current, activeTabId: id }); }, [commit]);
   const moveTab = useCallback((fromIndex, toIndex) =>
     commit(current => moveTabState(current, fromIndex, toIndex)), [commit]);
   // Called once the tab's chat is known to exist in the database, so a restart
@@ -210,8 +217,8 @@ export function TabProvider({ children }) {
   }, []);
 
   const value = useMemo(() => ({ ...state, activeTab: state.tabs.find(tab => tab.id === state.activeTabId),
-    updateTab, openTab, openSessionTab, closeTab, closeAllTabs, cycleTab, activateTab, moveTab, markTabSaved }),
-    [state, updateTab, openTab, openSessionTab, closeTab, closeAllTabs, cycleTab, activateTab, moveTab, markTabSaved]);
+    utilityPage, openUtility, updateTab, openTab, openSessionTab, closeTab, closeAllTabs, cycleTab, activateTab, moveTab, markTabSaved }),
+    [state, utilityPage, openUtility, updateTab, openTab, openSessionTab, closeTab, closeAllTabs, cycleTab, activateTab, moveTab, markTabSaved]);
   return <TabContext.Provider value={value}>{restored ? children : null}</TabContext.Provider>;
 }
 
@@ -220,3 +227,4 @@ export function useTabs() {
   if (!value) throw new Error('TabProvider is required.');
   return value;
 }
+export function useUtilityNavigation() { return useContext(TabContext)?.openUtility; }

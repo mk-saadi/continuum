@@ -112,9 +112,9 @@ test('large native file pages keep a trusted revision through the real output ca
       const body = JSON.parse(options.body);
       if (++turns === 1) return Response.json({ choices: [{ message: { tool_calls: [{ id: 'r3-large', type: 'function', function: { name: 'read_project_file', arguments: '{"relative_path":"large-page.txt"}' } }] }, finish_reason: 'tool_calls' }] });
       const text = body.messages.at(-1).content, page = JSON.parse(text);
-      assert.equal(page.content_hash, raw.content_hash); assert.equal(page.context_excerpt, true); assert.equal(page.content_truncated, true);
-      assert.match(page.source_evidence, /r3-large/); assert.ok(page.content.length < raw.content.length);
-      assert.equal(truncateToolOutput(text), text);
+      assert.equal(page.content_hash, raw.content_hash); assert.equal(page.content_truncated, false);
+      assert.equal(page.content, raw.content); assert.equal(page.actual_end_line, 1);
+      assert.equal(truncateToolOutput(text, { nativeTool: 'read_project_file' }), text);
       return Response.json({ choices: [{ message: { content: 'Complete [TASK COMPLETE]' }, finish_reason: 'stop' }] });
     },
   });

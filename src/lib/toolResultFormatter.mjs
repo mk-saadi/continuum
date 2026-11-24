@@ -1,3 +1,4 @@
+import fileReadPage from './fileReadPage.cjs';
 import secretRedaction from './secretRedaction.cjs';
 // Runtime-only provenance; never accepted from JSON or model arguments.
 export const NATIVE_RESULT = Symbol('native-result');
@@ -73,6 +74,8 @@ function formatUnredactedToolResult(output, toolName = '') {
     content: images.size ? [...(Array.isArray(output) && output.every(part => ['text', 'image_url'].includes(part?.type)) && safe.some(part => part?.type === 'text')
       ? safe.filter(part => part?.type === 'text' || part === INVALID_IMAGE_NOTICE).map(part => typeof part === 'string' ? { type: 'text', text: part } : part) : [{ type: 'text', text: `${acknowledgment}\n${text}` }]), ...images.values()] : text,
     mediaDetected: true,
+    // Separate visual payload: never include encoded pixels in the text log.
+    toolImages: [...images.keys()],
     displayResult: safe,
   };
 }
@@ -120,24 +123,15 @@ export function formatToolResult(output, toolName = '', options = {}) {
 // The engine's generic text cap can cut JSON mid-string. Keep a trusted file
 // page as valid JSON so the next wire sanitization can still recognize its
 // revision field. Source text stays redacted and explicitly an excerpt.
-export function boundNativeFilePage(content, guard, notice = '') {
-  let page;
-  try { page = JSON.parse(content); } catch { return null; }
-  if (!page || typeof page.content !== 'string' || !/^sha256:[a-f0-9]{64}$/.test(page.content_hash ?? '')) return null;
-  const source = page.content;
-  const wrap = count => {
-    let text = source.slice(0, count);
-    if (/[\uD800-\uDBFF]$/.test(text)) text = text.slice(0, -1);
-    return JSON.stringify({ ...page, content: text, content_truncated: true, context_excerpt: true,
-      ...(notice ? { source_evidence: notice.trim() } : {}) });
-  };
-  if (guard(wrap(0)) !== wrap(0)) return null;
-  let low = 0, high = source.length;
-  while (low < high) {
-    const middle = Math.ceil((low + high) / 2), value = wrap(middle);
-    if (guard(value) === value) low = middle; else high = middle - 1;
-  }
-  return wrap(low);
+export function boundNativeFilePage(content, guard, notice = '', { source, project = value => value } = {}) {
+  // Slice source coordinates before redaction, which may change string length.
+  // The candidate is then formatted/redacted before checking its model size.
+  const original = source === undefined ? content : typeof source === 'string' ? source : JSON.stringify(source);
+  const bounded = fileReadPage.boundFilePage(original, value => {
+    const projected = project(value);
+    return guard(projected) === projected;
+  }, notice);
+  return bounded === null ? null : project(bounded);
 }
 
 export function hasToolImages(messages) {

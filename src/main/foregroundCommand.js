@@ -26,7 +26,7 @@ function runForeground(file, argv, { cwd, env, signal, timeoutMs, requestedTimeo
   const startedAt = new Date().toISOString();
   return new Promise(resolve => {
     const stdout = capture(), stderr = capture();
-    let child, timer, forceTimer, finishTimer, revocationTimer, status, code = null, exitSignal = null, spawnError = null, settled = false;
+    let child, timer, forceTimer, finishTimer, revocationTimer, status, code = null, exitSignal = null, spawnError = null, settled = false, executionStarted = false, failure = null;
     const kill = force => {
       if (!child?.pid) return;
       if (process.platform === 'win32') {
@@ -46,8 +46,9 @@ function runForeground(file, argv, { cwd, env, signal, timeoutMs, requestedTimeo
       signal?.removeEventListener('abort', abort);
       active.delete(stop);
       child?.stdout?.destroy(); child?.stderr?.destroy();
-      resolve({ stdout: stdout.text(), stderr: stderr.text(), exitCode: code,
-        status: status ?? (spawnError ? 'spawn_failed' : code === 0 ? 'completed' : 'nonzero_exit'),
+      const diagnostic = failure ? require('./commandDiagnostics').fromError(failure, {stage: executionStarted ? 'command_supervision' : 'process_launch', executionStarted, stdout: stdout.text(), stderr: stderr.text(), signal}) : {};
+      resolve({ ...diagnostic, executionStarted, stdout: diagnostic.stdout ?? stdout.text(), stderr: diagnostic.stderr ?? stderr.text(), exitCode: code,
+        status: status ?? diagnostic.status ?? (spawnError ? 'spawn_failed' : code === 0 ? 'completed' : 'nonzero_exit'),
         signal: exitSignal, started_at: startedAt, finished_at: new Date().toISOString(), duration_ms: Math.round(performance.now() - started),
         timeout_ms: timeoutMs, requested_timeout_ms: requestedTimeoutMs,
         output_truncated: stdout.truncated || stderr.truncated,
@@ -72,17 +73,17 @@ function runForeground(file, argv, { cwd, env, signal, timeoutMs, requestedTimeo
     if (signal?.aborted) { abort(); finish(); return; }
     try {
       child = spawn(file, argv, { cwd, env, detached: process.platform !== 'win32', windowsHide: true, windowsVerbatimArguments, stdio: ['ignore', 'pipe', 'pipe'] });
-    } catch (error) { spawnError = error.code ?? 'SPAWN_FAILED'; finish(); return; }
+    } catch (error) { failure = error; spawnError = error.code ?? 'SPAWN_FAILED'; finish(); return; }
     active.add(stop);
-    const report = () => { try { onState?.({ status: 'running', process_id: child.pid, timeout_ms: timeoutMs, process_started_at: new Date().toISOString(), stdout: stdout.text(), stderr: stderr.text(), output_truncated: stdout.truncated || stderr.truncated }); } catch {} };
+    const report = () => { executionStarted = true; try { onState?.({ status: 'running', executionStarted: true, process_id: child.pid, timeout_ms: timeoutMs, process_started_at: new Date().toISOString(), stdout: stdout.text(), stderr: stderr.text(), output_truncated: stdout.truncated || stderr.truncated }); } catch {} };
     child.once('spawn', report);
     onState?.({ readOutput: () => ({ stdout: stdout.text(), stderr: stderr.text(), output_truncated: stdout.truncated || stderr.truncated }) });
     child.stdout.setEncoding('utf8'); child.stderr.setEncoding('utf8');
     child.stdout.on('data', chunk => { stdout.add(chunk); });
     child.stderr.on('data', chunk => { stderr.add(chunk); });
-    child.stdout.on('error', error => { stderr.add(`Output capture failed: ${error.message}`); stop('output_capture_failed'); });
-    child.stderr.on('error', error => { stderr.add(`Output capture failed: ${error.message}`); stop('output_capture_failed'); });
-    child.on('error', error => { spawnError = error.code ?? 'SPAWN_FAILED'; stderr.add(error.message); finish(); });
+    child.stdout.on('error', error => { failure = error; stderr.add(`Output capture failed: ${error.message}`); stop('output_capture_failed'); });
+    child.stderr.on('error', error => { failure = error; stderr.add(`Output capture failed: ${error.message}`); stop('output_capture_failed'); });
+    child.on('error', error => { failure = error; spawnError = error.code ?? 'SPAWN_FAILED'; stderr.add(error.message); finish(); });
     child.on('exit', (exitCode, sig) => {
       code = exitCode; exitSignal = sig;
       // Even a successful foreground shell must not leave background children.
@@ -109,7 +110,7 @@ function runForeground(file, argv, { cwd, env, signal, timeoutMs, requestedTimeo
     });
     if (timeoutMs != null) timer = setTimeout(() => stop(timeoutReason), timeoutMs);
     if (validateAuthorization) revocationTimer = setInterval(() => {
-      try { validateAuthorization(); } catch { stop('cancelled'); }
+      try { validateAuthorization(); } catch (error) { failure = error; stop('cancelled'); }
     }, 50);
     signal?.addEventListener('abort', abort, { once: true });
     if (signal?.aborted) abort();

@@ -23,10 +23,11 @@ function assemble({ helper, output, fixture = false, localDevelopment = false, r
   const destination = path.resolve(output);
   const parent = path.dirname(destination);
   const temporary = fs.realpathSync(os.tmpdir());
-  if (fs.realpathSync(parent) !== parent || (localDevelopment
-      ? destination !== path.resolve(__dirname, '../.continuum-local/resources')
-      : !parent.startsWith(temporary + path.sep)))
-    throw Error('Non-release fixtures must be assembled in an existing nonsymlink directory beneath ' + temporary);
+  const fixturePath = fixture && parent.startsWith(temporary + path.sep);
+  const localPath = parent === path.resolve(__dirname, '../.continuum-local') &&
+    (path.basename(destination) === 'resources' || /^resources-staging-[a-zA-Z0-9-]+$/.test(path.basename(destination)));
+  if (fs.realpathSync(parent) !== parent || !(localDevelopment ? localPath || fixturePath : fixturePath))
+    throw Error('Expected a nonsymlink local resource destination/staging path or a disposable fixture beneath ' + temporary);
   if (fs.existsSync(destination)) throw Error('Refusing to overwrite an existing output.');
   const binary = regular(helper);
   if (hash(binary) !== helperPin) throw Error('Independent helper pin mismatch.');

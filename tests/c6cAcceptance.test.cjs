@@ -59,7 +59,7 @@ test('C6-C real coding operations preserve failing and passing evidence across t
         const result = await service.compactAtBoundary({ ...boundary, sessionId: id, modelId: 'fixture-model', owner,
           messageId: persistence.messageId, isCurrent: () => true, force, measure,
           generate: async request => {
-            const start = performance.now(), input = JSON.parse(request.messages[1].content);
+            const start = performance.now(), input = request.messages[0].content.startsWith(core.PROMPT) ? JSON.parse(request.messages[1].content) : { conversation: request.messages };
             const summary = '# Compaction summary\nObjective: fix monotonic TaskFlow IDs without publishing.\nC6C_CRITICAL: queue.cjs requires monotonic IDs after deletion; never use array length.\nEarlier test coding-2 failed; retrieve the stored output before reconstructing details. The narrow fix uses nextId++. Later verification coding-5 is stored separately. Never replay completed edits or tests.\nNext: review verification evidence before concluding.';
             report.generations.push({ inputEstimate: budget.approximateTokens(request), reservedOutput: request.max_tokens,
               controlledDraftConstructionMs: performance.now() - start, sourceUnits: input.conversation.length });

@@ -1,11 +1,12 @@
 import Tooltip from "../Tooltip.jsx";
 import SavedToolRule from '../SavedToolRule';
+import ToolImagePreview from './ToolImagePreview.jsx';
 import React, { useState } from "react";
 import { useRowUiState } from "../../hooks/useRowUiState.js";
 import { FiCheck, FiChevronRight, FiClock, FiCopy, FiTool, FiX } from "react-icons/fi";
 import { PiWarning } from "react-icons/pi";
 import { RiRobot2Line } from "react-icons/ri";
-import { TOOL_DISPLAY_LIMIT } from "../../lib/toolDisplay.mjs";
+import { TOOL_DISPLAY_LIMIT, fileReadDisplay, fileReadResult } from "../../lib/toolDisplay.mjs";
 import {
 	classifyStep,
 	commandOutcome,
@@ -275,7 +276,7 @@ function isImageOnlyResult(step) {
 
 // Text a collapsed row shows on the right. Grounded in recorded args/result.
 function rowMeta(step, kind, classification, outcome, testSummary, editStats) {
-	if (outcome && typeof outcome.exitCode === "number" && outcome.exitCode !== 0) {
+	if (classification.key !== 'cancelled' && outcome && typeof outcome.exitCode === "number" && outcome.exitCode !== 0) {
 		return { text: `exit ${outcome.exitCode}`, tone: "text-[var(--error)]" };
 	}
 	if (testSummary && (testSummary.passed != null || testSummary.failed != null)) {
@@ -298,25 +299,14 @@ function rowMeta(step, kind, classification, outcome, testSummary, editStats) {
 		classification.key === "success" &&
 		!isImageOnlyResult(step)
 	) {
-		const result = step.result && typeof step.result === "object" ? step.result : null;
-		if (
-			result &&
-			Number.isSafeInteger(result.actual_start_line) &&
-			Number.isSafeInteger(result.actual_end_line)
-		) {
-			return {
-				text:
-					Number.isSafeInteger(result.total_lines)
-						? `${result.actual_start_line}–${result.actual_end_line} of ${result.total_lines}`
-						: `${result.actual_start_line}–${result.actual_end_line}`,
-				tone: "text-[var(--text-muted)]",
-			};
-		}
-		const lines = resultLineCount(
-			step.result && typeof step.result === "object" && typeof step.result.content === "string"
-				? step.result.content
-				: step.result,
-		);
+        const fileRead = fileReadDisplay(step);
+        if (fileRead) return {
+            text: fileRead.label + (fileRead.shortened ? ' · shortened' : ''),
+            tone: "text-[var(--text-muted)]",
+        };
+        const legacyRead = fileReadResult(step);
+        const lines = resultLineCount(legacyRead?.content ??
+            (step.result && typeof step.result === 'object' ? step.result.content : step.result));
 		if (typeof lines === "number")
 			return { text: `${lines.toLocaleString()} lines`, tone: "text-[var(--text-muted)]" };
 	}
@@ -366,7 +356,8 @@ export default function ToolEventCard({ step, compact = false, defaultExpanded =
 	const imageOnly = isImageOnlyResult(step);
 	const isSubagent = ["delegate_task", "spawn_sub_agent", "extract_web_page_data"].includes(step.toolName);
 	const meta = rowMeta(step, kind, classification, outcome, showTest ? testSummary : null, editStats);
-	const err = errorText(step);
+	// Older saved cards may retain a failure banner for a requested stop.
+	const err = cancelled && classification.label === 'Stopped' ? '' : errorText(step);
 	// The banner one-liner is a classified summary ("A tool call failed.");
 	// the detail is the recorded error underneath. Copy carries both so a
 	// pasted report stands alone.
@@ -478,6 +469,7 @@ export default function ToolEventCard({ step, compact = false, defaultExpanded =
 					</Tooltip>
 				)}
 			</button>
+			<ToolImagePreview images={step.toolImages} />
 			{expanded && (
 				<div
 					className={
@@ -710,7 +702,8 @@ function CommandOutcome({ outcome, testSummary }) {
 // of the wrapper object. Line counts are labelled as lines, not matches.
 // Git results carry the same shape ({ output }) and render the same way.
 function ReadOutput({ step }) {
-	const result = step?.result;
+	const fileRead = fileReadDisplay(step);
+	const result = fileRead?.result ?? fileReadResult(step) ?? step?.result;
 	const content =
 		result && typeof result === "object" && !Array.isArray(result) && typeof result.content === "string"
 			? result.content
@@ -718,12 +711,8 @@ function ReadOutput({ step }) {
 				? result.output
 				: result;
 	const lines = resultLineCount(content);
-	const range = result && typeof result === "object" &&
-		Number.isSafeInteger(result.actual_start_line) && Number.isSafeInteger(result.actual_end_line)
-		? `lines ${result.actual_start_line.toLocaleString()}–${result.actual_end_line.toLocaleString()}` +
-			(Number.isSafeInteger(result.total_lines) ? ` of ${result.total_lines.toLocaleString()}` : "")
-		: null;
-	const truncated = result && typeof result === "object" && result.truncated === true;
+    const range = fileRead?.label;
+    const truncated = fileRead?.shortened || (result && typeof result === 'object' && result.truncated === true);
 	return (
 		<section
 			aria-label="Tool output"
@@ -732,7 +721,7 @@ function ReadOutput({ step }) {
 			<h4 className="flex items-center justify-between gap-2 font-medium text-[var(--text-secondary)]">
 				<span>
 					Output{range ? ` · ${range}` : typeof lines === "number" && ` · ${lines.toLocaleString()} lines`}
-					{truncated ? " · truncated" : ""}
+					{truncated ? " · shortened" : ""}
 				</span>
 				{typeof content === "string" && content && (
 					<CopyButton
@@ -741,6 +730,8 @@ function ReadOutput({ step }) {
 					/>
 				)}
 			</h4>
+            {fileRead?.continuation && <p className="text-[11px] text-[var(--text-muted)]">{fileRead.continuation}</p>}
+            {result?.display_preview && <p className="text-[11px] text-[var(--text-muted)]">Preview shortened for display; full result saved in session.</p>}
 			<pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words ui-radius-control bg-[var(--code-bg)] p-3 font-mono text-[11px] text-[var(--code-text)] shadow-[0_2px_4px_var(--window-shadow)]">
 				{formatBody(content ?? step.error)}
 			</pre>

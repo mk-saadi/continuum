@@ -1,5 +1,7 @@
 import React, { forwardRef, memo, useCallback, useImperativeHandle, useLayoutEffect, useRef } from "react";
 import { GrAttachment } from "react-icons/gr";
+import { LuArrowUp } from "react-icons/lu";
+import "./modernComposer.css";
 import { IoSend } from "react-icons/io5";
 import { FaStop, FaShieldAlt, FaPencilAlt, FaQuestionCircle } from "react-icons/fa";
 import { PiShieldWarningBold } from "react-icons/pi";
@@ -16,6 +18,7 @@ import Tooltip from "./Tooltip";
 const ChatInputBar = memo(
 	forwardRef(function ChatInputBar(
 		{
+			modernComposer = false,
 			sessionId,
 			settingsSessionId = sessionId,
 			onSubmit,
@@ -158,11 +161,11 @@ const ChatInputBar = memo(
 							if (!event.repeat) submit();
 						}
 					}}
-					placeholder={streaming ? "Steer the running agent..." : "Type a message..."}
+					placeholder={modernComposer ? (streaming ? "Add a follow-up or change direction…" : "Message…") : (streaming ? "Steer the running agent..." : "Type a message...")}
 					rows={1}
 				/>
 
-				<div className="flex items-center justify-between gap-2 px-1 py-1">
+				<div className={`flex items-center justify-between gap-2 px-1 py-1 ${modernComposer ? "modern-composer-toolbar" : ""}`}>
 					{/* Left: Attachment & Permission Controls */}
 					<div className="flex items-center gap-1.5">
 						<Tooltip content={attachmentTooltip}>
@@ -171,9 +174,9 @@ const ChatInputBar = memo(
 								aria-label="Attach files"
 								disabled={streaming || loading || attachDisabled}
 								onClick={onAttach}
-								className="material-orb sk-icon-button material-fill sk-fill size-8 shrink-0 cursor-pointer"
+								className={modernComposer ? "material-control sk-button material-fill sk-fill flex size-8 shrink-0 cursor-pointer items-center justify-center" : "material-orb sk-icon-button material-fill sk-fill size-8 shrink-0 cursor-pointer"}
 							>
-								<GrAttachment className="size-3.5" />
+								<GrAttachment className="size-3.5 text-[var(--text-muted)]" />
 							</button>
 						</Tooltip>
 
@@ -182,12 +185,11 @@ const ChatInputBar = memo(
 							onChange={onPermissionModeChange}
 							disabled={streaming || loading}
 							modes={permissionModes}
+							compact={modernComposer}
 						/>
-					</div>
-
-					{/* Right: Consolidated Settings Popover & Send Button */}
-					<div className="flex items-center gap-1.5">
+						{modernComposer && (
 						<AgentSettingsPopover
+							compact={modernComposer}
 							sessionId={settingsSessionId}
 							modelId={modelId}
 							disabled={!modelId || streaming || loading}
@@ -197,6 +199,24 @@ const ChatInputBar = memo(
 							midRunQuestionsLocked={midRunQuestionsLocked}
 							activeChatProvider={activeChatProvider}
 						/>
+						)}
+					</div>
+
+
+					<div className="flex items-center gap-1.5">
+						{!modernComposer && (
+						<AgentSettingsPopover
+							compact={modernComposer}
+							sessionId={settingsSessionId}
+							modelId={modelId}
+							disabled={!modelId || streaming || loading}
+							allowMidRunQuestions={allowMidRunQuestions}
+							onMidRunQuestionsChange={onMidRunQuestionsChange}
+							midRunQuestionsBusy={midRunQuestionsBusy}
+							midRunQuestionsLocked={midRunQuestionsLocked}
+							activeChatProvider={activeChatProvider}
+						/>
+						)}
 
 						{streaming ? (
 							<>
@@ -214,7 +234,7 @@ const ChatInputBar = memo(
 										disabled={!canSteer}
 										className="material-primary sk-button sk-primary flex size-8 shrink-0 cursor-pointer items-center justify-center"
 									>
-										<IoSend className="size-3" />
+										{modernComposer ? <LuArrowUp className="size-5" /> : <IoSend className="size-3" /> }
 									</button>
 								</Tooltip>
 								<Tooltip content="Stop">
@@ -237,7 +257,7 @@ const ChatInputBar = memo(
 									disabled={!ready}
 									className="material-primary sk-button sk-primary flex size-8 shrink-0 cursor-pointer items-center justify-center"
 								>
-									<IoSend className="size-3" />
+									{modernComposer ? <LuArrowUp className="size-5" /> : <IoSend className="size-3" /> }
 								</button>
 							</Tooltip>
 						)}
@@ -261,6 +281,7 @@ function PermissionSelector({
 	onChange,
 	disabled,
 	modes = PERMISSION_MODES,
+	compact = false,
 }) {
 	const getIcon = (val) => {
 		switch (val) {
@@ -278,10 +299,12 @@ function PermissionSelector({
 	};
 
 	return (
-		<div className="mr-auto w-full max-w-[200px]">
+		<div className={compact ? "composer-permission" : "mr-auto w-full max-w-[200px]"}>
 			<SelectField
 				aria-label="Tool permission mode"
-				tooltip="Permission mode authorizes actions; execution environment determines where commands run."
+				tooltip={compact ? `Permissions: ${PERMISSION_MODE_LABELS[value]}` : "Permission mode authorizes actions; execution environment determines where commands run."}
+				iconOnly={compact}
+				hideChevron={compact}
 				value={value}
 				onChange={(event) => onChange?.(event.target.value)}
 				disabled={disabled}

@@ -1,0 +1,26 @@
+import React from 'react';
+import { validateImageDataUrl } from '../../lib/imageValidation.mjs';
+import { MediaGalleryProvider, useRegisterMedia } from './MediaGallery.jsx';
+
+function Image({ src }) {
+  const registration = useRegisterMedia({ src, video: false, title: 'Image viewed by agent' });
+  const image = <img src={src} alt="Image viewed by agent" loading="lazy"
+    className="max-h-64 max-w-full ui-radius-control object-contain" />;
+  return registration ? <button type="button" className="markdown-media-button"
+    aria-label="Open image viewed by agent" onClick={() => registration.gallery.open(registration.id)}>
+    {image}
+  </button> : image;
+}
+
+// Kept outside the collapsed text details so the same pixels supplied to the
+// model remain visible to the user, including after loading a saved chat.
+export default function ToolImagePreview({ images }) {
+  const sources = React.useMemo(() => [...new Set((Array.isArray(images) ? images : [])
+    .map(src => validateImageDataUrl(src)).filter(Boolean))], [images]);
+  if (!sources.length) return null;
+  return <MediaGalleryProvider>
+    <div aria-label="Images viewed by agent" className="flex flex-wrap gap-2 px-3 pb-3">
+      {sources.map(src => <Image key={src} src={src} />)}
+    </div>
+  </MediaGalleryProvider>;
+}

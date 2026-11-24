@@ -102,19 +102,31 @@ function summarizeChanged(changed, limit = 50) {
 // tool error) still attempts the post-scan — effects may have landed —
 // before the error propagates with a recovery note attached.
 function withExternalRecovery(...args) {
-  return require('./recoveryMaintenanceGate').run(() => runExternalRecovery(...args));
+  const timing = args[0]?.timing;
+  const queued = timing?.now();
+  return require('./recoveryMaintenanceGate').run(() => {
+    if (timing) timing.add('queue_wait_ms', timing.now() - queued);
+    return runExternalRecovery(...args);
+  });
 }
-async function runExternalRecovery({ root, chatSessionId = null, toolName, opKind, opMeta = {} }, mutate) {
+async function runExternalRecovery({ root, chatSessionId = null, toolName, opKind, opMeta = {}, timing = null }, mutate) {
   if (!root) return mutate();
   let pre;
+  const preBegan = timing?.now();
   try {
     const scan = await recoveryStore.scanWorkspaceState(root);
     pre = await recoveryStore.commitScanResult({
       root, chatSessionId, toolName, kind: opKind, op: { kind: opKind, ...opMeta }, scan,
     });
   } catch (error) {
-    throw new Error(`Recovery capture failed; refusing ${toolName} to protect existing content: ${error.message}`);
+    const failure = new Error(`Recovery capture failed; refusing ${toolName} to protect existing content: ${error.message}`, { cause: error });
+    if (['execute_command', 'run_tests'].includes(toolName)) {
+      failure.code = error.code || 'RECOVERY_CAPTURE_FAILED';
+      throw require('./commandDiagnostics').attach(failure, {stage: 'recovery_preparation', executionStarted: false});
+    }
+    throw failure;
   }
+  finally { if (timing) timing.add('recovery_pre_capture_ms', timing.now() - preBegan); }
   let result;
   let opError = null;
   try {
@@ -122,6 +134,7 @@ async function runExternalRecovery({ root, chatSessionId = null, toolName, opKin
   } catch (error) {
     opError = error;
   }
+  const postBegan = timing?.now();
   let post = null;
   let postFailed = null;
   try {
@@ -160,15 +173,22 @@ async function runExternalRecovery({ root, chatSessionId = null, toolName, opKin
     // The operation already ran. A bookkeeping failure must not turn its
     // successful result into a shell failure that encourages duplicate effects.
     const warning = `Recovery finalization failed after the operation ran: ${error.message}. Do not rerun the operation just to repair recovery metadata.`;
-    if (opError) opError.message += ` [${warning}]`;
+    if (opError) {
+      opError.recoveryDetails = { recoveryWarning: warning, recoveryPostFailed: true };
+      if (!['execute_command', 'run_tests'].includes(toolName)) opError.message += ` [${warning}]`;
+    }
     else if (result && typeof result === 'object' && !Array.isArray(result)) result = {
       ...result, recoveryCheckpointId: pre.checkpointId, recoveryComplete: false,
       recoveryPostFailed: true, recoveryWarning: warning,
     };
     else throw Object.assign(new Error(warning), { code: 'recovery-finalization-failed', operationExecuted: true, operationResult: result });
   }
+  finally { if (timing) timing.add('recovery_finalization_ms', timing.now() - postBegan); }
   if (opError) {
-    opError.message = `${opError.message} [Recovery checkpoint #${pre.checkpointId} captured pre-operation state; its continued availability depends on recovery retention.]`;
+    opError.recoveryDetails = { ...opError.recoveryDetails, recoveryCheckpointId: pre.checkpointId, recoveryComplete: false };
+    // Keep legacy exception annotations for non-command callers; command results
+    // carry recovery metadata separately from the primary failure.
+    if (!['execute_command', 'run_tests'].includes(toolName)) opError.message = `${opError.message} [Recovery checkpoint #${pre.checkpointId} captured pre-operation state; its continued availability depends on recovery retention.]`;
     throw opError;
   }
   return result;

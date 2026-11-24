@@ -28,11 +28,11 @@ app.whenReady().then(async () => {
   assert.equal(await win.webContents.executeJavaScript(`(async()=>{
    const wait=(ms=60)=>new Promise(r=>setTimeout(r,ms));
    const check=(v,m)=>{if(!v)throw Error(m)};
-   check(!document.querySelector('input[type=search]'),'search hidden by default');
+   check(!document.querySelector('input[aria-label^="Search workspace"]'),'search hidden by default');
    const toggle=document.querySelector('[aria-label="Toggle file search"]');
    check(toggle.previousElementSibling?.getAttribute('aria-label')==='Refresh files' || toggle.compareDocumentPosition(document.querySelector('[aria-label="Refresh files"]')) & Node.DOCUMENT_POSITION_PRECEDING,'toggle follows refresh');
    toggle.click(); await wait();
-   const input=document.querySelector('input[type=search]'); check(document.activeElement===input,'opening focuses search');
+   const input=document.querySelector('input[aria-label^="Search workspace"]'); check(document.activeElement===input,'opening focuses search');
    check(window.searchRequests.length===0,'empty search does not scan');
    const type=text=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,text); input.dispatchEvent(new Event('input',{bubbles:true}));};
    type('app'); type('app.jsx'); await wait(300); check(window.searchRequests.length===0,'search waits before running'); await wait(260); check(window.searchRequests.length===1,'search runs after 500 ms');
@@ -43,9 +43,9 @@ app.whenReady().then(async () => {
    document.querySelector('[aria-label="docs/README.md"]').click(); await wait(); check(window.openedFile==='docs/README.md','result opens correct file');
    type(''); await wait(); check(document.querySelector('[aria-label="Workspace files"]'),'clearing restores tree');
    input.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); await wait();
-   check(!document.querySelector('input[type=search]')&&document.activeElement===toggle,'escape closes and returns focus');
-   toggle.click(); await wait(); check(document.querySelector('input[type=search]').value==='','reopened search starts empty');
-   toggle.click(); await wait(); check(!document.querySelector('input[type=search]'),'toggle closes');
+   check(!document.querySelector('input[aria-label^="Search workspace"]')&&document.activeElement===toggle,'escape closes and returns focus');
+   toggle.click(); await wait(); check(document.querySelector('input[aria-label^="Search workspace"]').value==='','reopened search starts empty');
+   toggle.click(); await wait(); check(!document.querySelector('input[aria-label^="Search workspace"]'),'toggle closes');
    return true;
   })()`),true);
   await win.webContents.executeJavaScript(`document.querySelector('[aria-label="Toggle file search"]').click()`);

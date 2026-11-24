@@ -24,6 +24,8 @@
 //   labelled as such. Permission denials are inferred from the same error
 //   text (`Execution blocked…`, `approval denied`, …).
 
+import { isIntentionalCommandStop } from './backgroundCommandLifecycle.mjs';
+
 export const RUNNING_STATUSES = Object.freeze(['preparing', 'pending', 'running']);
 
 const CANCELLED_RE = /(?:tool execution cancelled|execution interrupted|question cancelled|aborted|interrupt)/i;
@@ -61,6 +63,12 @@ function capDetail(text) {
 export function failureDetail(step) {
   if (!step || typeof step !== 'object') return '';
   const banner = errorText(step).trim();
+  const resultFacts = step.result;
+  if (resultFacts?.stage) {
+    const facts = [resultFacts.error || resultFacts.message || resultFacts.reason, `Stage: ${resultFacts.stage}; execution started: ${resultFacts.executionStarted === null ? 'unknown' : resultFacts.executionStarted}`,
+      ...(resultFacts.causes || []).map(cause => `${cause.type || 'Cause'}: ${cause.message || ''}`), resultFacts.suggested_action, resultFacts.stderr].filter(Boolean).join('\n');
+    return capDetail(facts);
+  }
   const outcome = commandOutcome(step);
   if (outcome) {
     // stdout already has its own Output section with a copy button; only
@@ -88,11 +96,13 @@ export function failureDetail(step) {
 export function isCancelledStep(step) {
   if (!step || step.type !== 'tool_call') return false;
   if (step.status === 'cancelled') return true;
+  if (step.result?.stage) return step.result.status === 'cancelled';
   return CANCELLED_RE.test(errorText(step));
 }
 
 export function isBlockedStep(step) {
   if (!step || step.type !== 'tool_call') return false;
+  if (step.result?.stage) return step.result.status === 'permission_denied';
   if (step?.error?.code === 'APPROVAL_DENIED' || step?.error?.code === 'PERMISSION_DENIED') return true;
   // Successful tool output is data: memory/file searches can quote old
   // permission errors without the current operation being blocked. Legacy
@@ -103,6 +113,7 @@ export function isBlockedStep(step) {
 
 export function isFailedStep(step) {
   if (!step || step.type !== 'tool_call') return false;
+  if (isIntentionalCommandStop(step.result)) return false;
   if (isCancelledStep(step) || isBlockedStep(step)) return true;
   if (step.status === 'error') return true;
   const result = step.result;
@@ -119,6 +130,8 @@ export function classifyStep(step) {
   if (step.type === 'thought') return { key: 'thought', label: 'Thought', tone: 'muted' };
   if (step.status === 'deferred') return { key: 'deferred', label: 'Deferred · not executed', tone: 'muted' };
   if (step.status === 'rejected') return { key: 'rejected', label: 'Rejected · not executed', tone: 'muted' };
+  if (isIntentionalCommandStop(step.result))
+    return { key: 'cancelled', label: 'Stopped', tone: 'cancelled' };
   if (isRunningStatus(step.status)) {
     return {
       key: 'running',
@@ -126,6 +139,7 @@ export function classifyStep(step) {
       tone: 'running',
     };
   }
+  if (['PERMISSION_REVOKED', 'NETWORK_AUTHORIZATION_REVOKED', 'NETWORK_POLICY_REVOKED'].includes(step.result?.code)) return { key: 'blocked', label: 'Authority revoked', tone: 'blocked' };
   if (step.status === 'cancelled' || isCancelledStep(step))
     return { key: 'cancelled', label: 'Cancelled', tone: 'cancelled' };
   if (isBlockedStep(step)) return { key: 'blocked', label: 'Needs approval', tone: 'blocked' };

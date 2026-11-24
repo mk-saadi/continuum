@@ -393,3 +393,30 @@ if (process.env.B2F_PARENT_CHILD === '1') {
     }
   });
 }
+
+test('IPv6-only project server is reachable through the real Workspace Write preview bridge', { skip: !process.env.B2F_HELPER, timeout: 30000 }, async () => {
+  const service = network.createService({authorize:network.trustedIdentity,readiness:()=>({available:true}),
+    backend:trackedPythonBackend({python:'/usr/bin/python3',helper:process.env.B2F_HELPER})});
+  network.service=service;
+  fs.writeFileSync(path.join(temp,'directories.json'),JSON.stringify({workspaceNetwork:{version:2,policy:'trusted_development'},workspaceNetworkReceipt:require('./helpers/networkSafeStorage.cjs').encryptString(JSON.stringify({version:2,policy:'trusted_development'})).toString('base64'),appDataDirectory:path.join(temp,'data')}));
+  fs.writeFileSync(path.join(workspace,'ipv6-preview.py'), "import http.server,socket\nclass Server(http.server.HTTPServer):\n address_family=socket.AF_INET6\nserver=Server(('::1',43128),http.server.SimpleHTTPRequestHandler)\nprint('IPV6_READY',flush=True)\nserver.serve_forever()\n");
+  const f=fixture(),opened=[];
+  const gateway=previews({readiness:()=>({available:true}),openExternal:url=>opened.push(url)});
+  let command;
+  try {
+    command=await f.command({command:'python3 -u ./ipv6-preview.py',background:true,survive_run_completion:true,wait_for_completion:false});
+    for(let i=0;i<300;i++){
+      const status=background.status(command.command_id,f.backgroundContext);
+      if(status.stdout?.includes('IPV6_READY'))break;
+      if(!['starting','running'].includes(status.status))assert.fail(JSON.stringify(status));
+      await delay(20);
+    }
+    const preview=await gateway.create(f.context,{background_command_id:command.command_id,guest_port:43128});
+    const auth=await authorize(gateway,f.context,command.command_id,preview.url,opened);
+    assert.equal((await request(preview.url,{headers:{Cookie:auth.cookie}})).status,200);
+  } finally {
+    await gateway.shutdown();
+    if(command?.command_id)await background.stopForSession(command.command_id,f.backgroundContext.sessionId,workspace);
+    await service.shutdown();
+  }
+});

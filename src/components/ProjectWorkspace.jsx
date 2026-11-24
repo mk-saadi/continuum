@@ -1,3 +1,4 @@
+import { focusComposerOnClick } from "../lib/composerFocus.mjs";
 import Tooltip from "./Tooltip.jsx";
 import React, { useEffect, useRef, useState } from "react";
 import { useModalActions } from "../context/UIStateContext.jsx";
@@ -205,7 +206,8 @@ export default function ProjectWorkspace({
 											Start a new chat
 										</h2>
 										<div
-											className="material-well sk-well material-fill sk-fill project-composer"
+											onClick={focusComposerOnClick}
+											className="material-chat-composer modern-composer sk-composer material-well sk-well material-fill sk-fill project-composer"
 											onDragOver={(event) => event.preventDefault()}
 											onDrop={(event) => {
 												event.preventDefault();
@@ -218,6 +220,7 @@ export default function ProjectWorkspace({
 											{chatComposer.attachments}
 											<ChatInput
 												{...chatComposer}
+												modernComposer
 												ref={composerRef}
 												sessionId={`project-${projectId}`}
 												settingsSessionId={null}

@@ -9,7 +9,7 @@ const payloads = ['networkExecutionWorker.py', 'networkPreviewBridge.py',
 const pin = 'dceac41dfbec04cfbcc68af73cae2353f1509adc45fe1a2441360f466110b980';
 function audit(resources, { localDevelopment = false } = {}) {
   const root = path.join(path.resolve(resources), 'workspace-network');
-  const blockers = [], checks = [];
+  const blockers = [], checks = [], stalePayloads = [];
   function read(relative) {
     const absolute = path.join(root, relative);
     if (fs.realpathSync(absolute) !== absolute || !fs.lstatSync(absolute).isFile()) throw Error('not a regular nonsymlink application resource');
@@ -31,7 +31,7 @@ function audit(resources, { localDevelopment = false } = {}) {
         if (bytes.length < 64 || bytes.subarray(0, 4).toString('hex') !== '7f454c46' || bytes[4] !== 2 || bytes[5] !== 1 || bytes.readUInt16LE(18) !== 62) throw Error('not an x86-64 ELF');
         fs.accessSync(path.join(root, relative), fs.constants.X_OK);
       } else if (!bytes.equals(fs.readFileSync(path.join(__dirname, '../src/main', relative)))) {
-        throw Error('packaged payload differs from current source');
+        stalePayloads.push(relative);
       }
       checks.push({ file: relative, sha256: digest, ok: true });
     } catch (error) { checks.push({ file: relative, ok: false }); blockers.push(relative + ': ' + error.message); }
@@ -47,10 +47,12 @@ function audit(resources, { localDevelopment = false } = {}) {
       throw Error('source/relink archive digest mismatch');
     reviewMaterialsIntegrity = true;
   } catch (error) { blockers.push('Incomplete or modified release review material: ' + error.message); }
+  blockers.push(...stalePayloads.map(file => file + ': packaged payload differs from current source'));
   const integrityBlockers = [...blockers];
   blockers.push(...provenance.releaseBlockers);
   blockers.push('Public release source-distribution and maintenance approval is pending; historical packaged engineering acceptance does not authorize production activation.');
-  return { root, payloadIntegrity: checks.every(check => check.ok) && manifestValid,
+  return { root, payloadIntegrity: checks.every(check => check.ok) && manifestValid && !stalePayloads.length,
+    storedIntegrity: checks.every(check => check.ok) && manifestValid, stalePayloads,
     reviewMaterialsIntegrity, productionQualified: false, checks, integrityBlockers, blockers };
 }
 if (require.main === module) {

@@ -19,28 +19,31 @@ app.whenReady().then(async () => {
     const result = await window.webContents.executeJavaScript(`(async () => {
       const wait = () => new Promise(resolve => setTimeout(resolve, 100));
       const check = (ok, message) => { if (!ok) throw new Error(message); };
-      let fail = false, release;
+      let fail = false, release, completed = 2; window.compressionListeners = new Set();
       window.memoryPalace = {
         getSessionSummary: async id => { if (fail) throw new Error('write unavailable'); if (id === 'slow') return new Promise(resolve => { release = resolve; });
-          return { text: id === 'empty' ? null : '## Objective\\nFinish the task <img src=x onerror=alert(1)>', status: id === 'empty' ? 'deferred' : 'completed' }; },
+          return { text: id === 'empty' ? null : '## Objective\\nFinish the task <img src=x onerror=alert(1)>', status: id === 'empty' ? 'deferred' : 'completed', compactionCount: id === 'empty' ? 0 : completed }; },
         getContextUsage: async () => ({ totalTokens: 500 }),
-        onCompressionComplete: () => () => {},
+        onCompressionComplete: callback => { window.compressionListeners.add(callback); return () => window.compressionListeners.delete(callback); },
       };
       const text = () => document.getElementById('root').textContent;
       window.renderPanel('saved'); await wait(); await wait();
-      check(text().includes('Compaction summary') && text().includes('Finish the task'), 'saved summary renders');
+      check(!text().includes('Compaction summary') && !text().includes('Finish the task'), 'duplicate summary removed');
+      check(text().includes('Completed compactions: 2'), 'saved count renders');
+      completed = 3; for (const callback of window.compressionListeners) callback({sessionId:'saved', compressed:true}); await wait(); await wait();
+      check(text().includes('Completed compactions: 3'), 'count updates on completion');
       check(!document.querySelector('#root img'), 'summary is escaped');
       for (const old of ['Original task brief','Rolling summary','Archived messages','Current checkpoint']) check(!text().includes(old), 'retired panel absent: ' + old);
       window.renderPanel('empty'); await wait(); await wait();
-      check(text().includes('No compaction summary yet') && text().includes('Deferred'), 'empty and deferred state');
+      check(text().includes('Completed compactions: 0') && !text().includes('Deferred'), 'zero count without summary status');
       window.renderPanel('slow'); await wait();
       window.renderPanel('saved'); await wait(); await wait();
-      release({ text: 'UNRELATED_OLD_SUMMARY' }); await wait();
-      check(!text().includes('UNRELATED_OLD_SUMMARY'), 'stale session fetch cannot publish');
-      fail = true; document.querySelector('#root button').click(); await wait();
+      release({ text: 'UNRELATED_OLD_SUMMARY', compactionCount: 99 }); await wait();
+      check(!text().includes('UNRELATED_OLD_SUMMARY') && !text().includes('Completed compactions: 99'), 'stale session fetch cannot publish');
+      fail = true; for (const callback of window.compressionListeners) callback({sessionId:'saved', compressed:true}); await wait();
       check(text().includes('write unavailable') && document.querySelector('[role="alert"]'), 'failure is visible');
-      return { summary: true, escaped: true, retiredPanelsAbsent: true, deferred: true, isolated: true, failure: true };
+      return { summaryRemoved: true, count: true, liveUpdate: true, isolated: true, failure: true };
     })()`);
-    assert.ok(result.isolated && result.summary && result.failure); console.log(JSON.stringify(result));
+    assert.ok(result.isolated && result.summaryRemoved && result.count && result.liveUpdate && result.failure); console.log(JSON.stringify(result));
   } finally { window.destroy(); await fs.rm(directory, { recursive: true, force: true }); app.quit(); }
 }).catch(error => { console.error(error); app.exit(1); });

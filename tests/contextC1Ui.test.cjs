@@ -38,7 +38,7 @@ test('real Context panel render uses incident usable denominator and honest diag
       measurement: { sessionId: 's', modelId: 'm', tokens: 29100, budgetContract,
         method: 'approximate-full-request', confidence: 'estimated', imageCount: 1, imageAllowanceTokens: 4096 } }));
     assert.match(text, /29,100/); assert.match(text, /33,920/);
-    assert.match(text, /29,001/);
+    assert.match(text, /18,118/);
     assert.match(text, /35,072/);
     assert.match(text, /4,096 estimated/);
     assert.match(text, /estimated/);

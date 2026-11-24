@@ -20,6 +20,7 @@ export const TERMINAL_LOG_FLUSH_INTERVAL_MS = 50;
 
 export function createTerminalLogStore({
 	source,
+	consumerDriven = false,
 	schedule = (callback, delay) => setTimeout(callback, delay),
 	cancel = (handle) => clearTimeout(handle),
 	interval = TERMINAL_LOG_FLUSH_INTERVAL_MS,
@@ -40,8 +41,10 @@ export function createTerminalLogStore({
 
 	function subscribe(listener) {
 		listeners.add(listener);
+		if (consumerDriven) start();
 		return () => {
 			listeners.delete(listener);
+			if (consumerDriven && !listeners.size) dispose();
 		};
 	}
 
@@ -63,8 +66,16 @@ export function createTerminalLogStore({
 	}
 
 	function append(entry) {
+		if (Array.isArray(entry?.entries)) {
+			if (flushHandle !== null) cancel(flushHandle);
+			flushHandle = null;
+			pending = [];
+			lines = entry.entries.slice(-limit);
+			notify();
+			return;
+		}
 		if (!entry || typeof entry.data !== "string") return;
-		pending.push(entry);
+		pending.push({ ...entry, timestamp: entry.timestamp ?? Date.now() });
 		scheduleFlush();
 	}
 
@@ -73,6 +84,7 @@ export function createTerminalLogStore({
 	}
 
 	function clear() {
+		source?.clearLogs?.();
 		if (flushHandle !== null) {
 			cancel(flushHandle);
 			flushHandle = null;
@@ -100,8 +112,7 @@ export function createTerminalLogStore({
 	}
 
 	// Test/teardown hook. Components only ever unsubscribe their own listener;
-	// the source stays attached for the app's lifetime so output collected
-	// while the log panel is closed is still shown when it reopens.
+	// consumer-driven stores release the source and cached rows when hidden.
 	function dispose() {
 		if (flushHandle !== null) {
 			cancel(flushHandle);
@@ -112,25 +123,21 @@ export function createTerminalLogStore({
 		stops = [];
 		started = false;
 		listeners.clear();
+		if (consumerDriven) lines = [];
 	}
 
-	start();
+	if (!consumerDriven) start();
 
 	return { subscribe, getSnapshot, append, flush, clear, start, dispose };
 }
 
-// App-wide singleton. It attaches to the preload bridge as soon as the module
-// loads, matching the previous lifetime: useTerminalLog was mounted in
-// AppContent for the whole session, so logs kept collecting even while the
-// settings panel was closed.
-//
-// The instance is cached on the global so a dev HMR re-evaluation reuses it
-// instead of attaching a second source handler (which would duplicate lines).
+// App-wide singleton, connected only while a log panel has subscribers.
+// The main process supplies a bounded snapshot on each new subscription.
 const SINGLETON_KEY = Symbol.for("continuum.terminalLogStore");
 function getAppStore() {
 	if (typeof window === "undefined") return createTerminalLogStore();
 	if (!window[SINGLETON_KEY]) {
-		window[SINGLETON_KEY] = createTerminalLogStore({ source: window.terminalAPI });
+		window[SINGLETON_KEY] = createTerminalLogStore({ source: window.terminalAPI, consumerDriven: true });
 	}
 	return window[SINGLETON_KEY];
 }

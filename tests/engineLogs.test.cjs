@@ -1,0 +1,30 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { EventEmitter } = require('node:events');
+const { createEngineLogs } = require('../src/main/engineLogs');
+test('hidden output stays in main; reopening replays bounded ordered history without duplicate subscriptions', () => {
+  const logs = createEngineLogs({ limit: 2 });
+  const sender = new EventEmitter();
+  const received = [];
+  sender.isDestroyed = () => false;
+  sender.send = (_channel, value) => received.push(value);
+  logs.append({ data: 'a' }); logs.append({ data: 'b' }); logs.append({ data: 'c' });
+  assert.equal(received.length, 0);
+  logs.subscribe(sender);
+  assert.deepEqual(received.pop().entries.map(e => e.data), ['b', 'c']);
+  logs.append({ data: 'd' });
+  assert.equal(received.pop().data, 'd');
+  logs.unsubscribe(sender);
+  logs.append({ data: 'e' });
+  assert.equal(received.length, 0);
+  for (let i = 0; i < 20; i++) { logs.subscribe(sender); logs.unsubscribe(sender); }
+  assert.equal(sender.listenerCount('destroyed'), 1);
+  received.length = 0;
+  logs.subscribe(sender);
+  assert.deepEqual(received.pop().entries.map(e => e.data), ['d', 'e']);
+  logs.clear();
+  assert.deepEqual(received.pop(), { entries: [] });
+  sender.emit('destroyed');
+  logs.append({ data: 'f' });
+  assert.equal(received.length, 0);
+});

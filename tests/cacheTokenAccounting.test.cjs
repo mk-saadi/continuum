@@ -137,16 +137,17 @@ test('fully measured phases sum cache read/write; fully unknown phases stay unkn
   assert.equal(none.cacheCreationTokens, null);
 });
 
-test('incomplete phases keep final-request stats instead of fabricating a turn sum', () => {
+test('incomplete phases preserve known subtotals with partial coverage', () => {
   const tool = stats({ prompt_tokens: 100, completion_tokens: 5, prompt_tokens_details: { cached_tokens: 40 } });
   const missing = stats({});
   const final = stats({ prompt_tokens: 150, completion_tokens: 10, prompt_tokens_details: { cached_tokens: 80 } });
   const merged = mergePhaseStats([tool, missing, final], 0);
-  assert.equal(merged.scope, 'final');
-  assert.equal(merged.usageSemantics, 'final-request');
-  assert.equal(merged.promptTokens, 150, 'the final request is not presented as a three-phase sum');
-  assert.equal(merged.cachedTokens, 80, 'cache values describe the final request only');
-  assert.equal(merged.cacheReadCoverage, 'measured');
+  assert.equal(merged.scope, 'all');
+  assert.equal(merged.usageSemantics, 'per-request');
+  assert.equal(merged.usageCoverage, 'partially_measured');
+  assert.equal(merged.promptTokens, 250);
+  assert.equal(merged.cachedTokens, 120);
+  assert.equal(merged.cacheReadCoverage, 'partially_measured');
   assert.equal(merged.promptRequests, 3);
   assert.equal(merged.promptCoverage, 'partial');
 });

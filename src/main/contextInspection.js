@@ -412,9 +412,11 @@ function getBriefsForDisplay(sessionId) {
 // --- Rolling summary ---
 
 function getSummaryForDisplay(sessionId) {
-  if (!findSessionForDisplay(sessionId)) return { text: null };
+  if (!findSessionForDisplay(sessionId)) return { text: null, compactionCount: 0 };
   const text = require('./mainChatCompaction').stateFor(sessionId)?.summary;
-  return { text: text ?? null, status: require('./workspaceCompactionActivity').list(sessionId).at(-1)?.status ?? (text ? 'completed' : null) };
+  const activity = require('./workspaceCompactionActivity').list(sessionId);
+  return { text: text ?? null, status: activity.at(-1)?.status ?? (text ? 'completed' : null),
+    compactionCount: activity.filter(event => event.status === 'completed').length };
 }
 
 // --- Archived conversation history ---

@@ -2,14 +2,14 @@ import React, { useEffect, useRef, useState } from "react";
 import { useTabs } from "../context/TabContext.jsx";
 import { getTabShortcut } from "../lib/tabShortcuts.mjs";
 import { PiWarning } from "react-icons/pi";
-import { LuX } from "react-icons/lu";
+import { LuCalendar, LuServer, LuX } from "react-icons/lu";
 import { getTabTypeIcon } from "../lib/tabIcons.mjs";
 import Tooltip from "./Tooltip.jsx";
 import "../styles/agent-activity.css";
 import { getTabTitle } from "../lib/tabTitle.mjs";
 
 export default function TabBar({ projects = [] }) {
-	const { tabs, activeTabId, activateTab, closeTab, closeAllTabs, cycleTab, openTab, activeTab, moveTab } =
+	const { tabs, activeTabId, activateTab, closeTab, closeAllTabs, cycleTab, openTab, activeTab, moveTab, utilityPage, openUtility } =
 		useTabs();
 	const tabButtons = useRef(new Map());
 	const tabBar = useRef(null);
@@ -63,21 +63,27 @@ export default function TabBar({ projects = [] }) {
 
 			event.preventDefault();
 			if (event.repeat) return;
-			if ((shortcut === "previous" || shortcut === "next") && tabs.length < 2) return;
+			if ((shortcut === "previous" || shortcut === "next") && tabs.length < 2 && !utilityPage) return;
 			focusShortcutTab.current = true;
 			if (shortcut === "new") openTab(activeTab?.modelId || "");
-			else if (shortcut === "close") closeTab(activeTabId);
-			else if (shortcut === "close-all") closeAllTabs();
+			else if (shortcut === "close") { if (!utilityPage) closeTab(activeTabId); }
+			else if (shortcut === "close-all") { if (!utilityPage) closeAllTabs(); }
 			else cycleTab(shortcut === "previous" ? -1 : 1);
 		};
 		window.addEventListener("keydown", handleKeyDown);
 		return () => window.removeEventListener("keydown", handleKeyDown);
-	}, [activeTab?.modelId, activeTabId, tabs.length, openTab, closeTab, closeAllTabs, cycleTab]);
+	}, [activeTab?.modelId, activeTabId, tabs.length, openTab, closeTab, closeAllTabs, cycleTab, utilityPage]);
 	return (
+        <div className="material-tabbar sk-toolbar sk-texture-brushed flex h-8 shrink-0 min-w-0">
+          <div className="flex shrink-0 items-center gap-1 border-r border-[var(--border)] px-2" aria-label="App pages">
+            {[["tasks", "Tasks", LuCalendar], ["engine", "Engine", LuServer]].map(([id, label, Icon]) => (
+              <Tooltip key={id} content={label} placement="bottom"><button type="button" aria-label={label} aria-current={utilityPage === id ? "page" : undefined} onClick={() => openUtility(id)} className={`material-tab sk-tab flex h-7 w-9 items-center justify-center cursor-pointer ${utilityPage === id ? "text-[var(--accent)]" : ""}`} data-active={utilityPage === id}><Icon size={15} /></button></Tooltip>
+            ))}
+          </div>
 		<nav
 			ref={tabBar}
 			aria-label="Chat tabs"
-			className="material-tabbar sk-toolbar sk-texture-brushed flex h-8 shrink-0 items-end gap-1 overflow-x-auto px-2"
+			className="material-tabbar sk-toolbar sk-texture-brushed flex h-8 min-w-0 flex-1 items-end gap-1 overflow-x-auto px-2"
 			onDragOver={(event) => {
 				if (dragIdRef.current == null) return;
 				event.preventDefault();
@@ -115,7 +121,7 @@ export default function TabBar({ projects = [] }) {
 				<div
 					data-tab-id={tab.id}
 					data-tab-index={index}
-					data-active={tab.id === activeTabId}
+					data-active={tab.id === activeTabId && !utilityPage}
 					data-dragging={dragId === tab.id}
 					draggable
                     onClick={() => activateTab(tab.id)}
@@ -147,7 +153,7 @@ export default function TabBar({ projects = [] }) {
 								if (element) tabButtons.current.set(tab.id, element);
 								else tabButtons.current.delete(tab.id);
 							}}
-							aria-current={tab.id === activeTabId ? "page" : undefined}
+							aria-current={tab.id === activeTabId && !utilityPage ? "page" : undefined}
 							className="material-tab-label flex min-w-0 flex-1 items-center gap-2 text-left cursor-pointer"
 						>
 							{(() => {
@@ -200,5 +206,6 @@ export default function TabBar({ projects = [] }) {
 				</button>
 			</Tooltip>
 		</nav>
+        </div>
 	);
 }

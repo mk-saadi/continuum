@@ -25,9 +25,14 @@ const { initDatabase, closeDatabase } = require('../src/main/db');
 const { getToolContext } = require('../src/main/promptBuilder');
 const { isToolVisible, effectiveMode } = require('../src/main/toolPermissions');
 
-const MCP_TOOL = { type: 'function', function: { name: 'mcp_fetch', description: 'MCP tool', parameters: { type: 'object', properties: {} } } };
-const names = (sessionId, permissionMode, mcpTools = []) =>
-  getToolContext(mcpTools, true, sessionId, permissionMode).tools.map(tool => tool.function.name);
+const registry = require('../src/main/mcpManager');
+const server = {name:'fixture-fetch',definition:{command:'fixture'},enabled:true,status:'connected',disabledTools:new Set(),tools:[{name:'fetch',description:'MCP tool',inputSchema:{type:'object',properties:{}}}]};
+registry.servers.set(server.name,server);
+const MCP_TOOL = registry.schema(server,server.tools[0]);
+const names = (sessionId, permissionMode, mcpTools = []) => {
+  if (mcpTools.length) registry.sessionServers.set(sessionId,new Set([server.name]));
+  return getToolContext(mcpTools, true, sessionId, permissionMode, null, {fullCatalog:true}).tools.map(tool => tool.function.name);
+};
 
 const response = content => Response.json({ choices: [{ message: { role: 'assistant', content }, finish_reason: 'stop' }] });
 
@@ -50,7 +55,7 @@ const response = content => Response.json({ choices: [{ message: { role: 'assist
       assert.ok(!casualWrite.includes(hidden), `${hidden} must be hidden in casual chat`);
       assert.ok(!casualAsk.includes(hidden), `${hidden} must be hidden in casual ask_approval`);
     }
-    for (const shown of ['execute_command', 'save_memory', 'search_memory', 'get_recent_chat_history', 'mcp_fetch']) {
+    for (const shown of ['execute_command', 'save_memory', 'search_memory', 'get_recent_chat_history', MCP_TOOL.function.name]) {
       assert.ok(casualAsk.includes(shown), `${shown} stays available in casual chat`);
     }
 
@@ -64,7 +69,7 @@ const response = content => Response.json({ choices: [{ message: { role: 'assist
 
     // 4. Read only hides commands, writes, memory writes and MCP tools.
     const readOnly = names('pol-work', 'read_only', [MCP_TOOL]);
-    for (const hidden of ['execute_command', 'write_project_file', 'str_replace_editor', 'edit_project_files', 'apply_patch', 'move_project_file', 'save_memory', 'mcp_fetch']) {
+    for (const hidden of ['execute_command', 'write_project_file', 'str_replace_editor', 'edit_project_files', 'apply_patch', 'move_project_file', 'save_memory', MCP_TOOL.function.name]) {
       assert.ok(!readOnly.includes(hidden), `${hidden} must be hidden in read_only`);
     }
     for (const shown of ['read_project_file', 'search_project_content', 'spawn_sub_agent', 'search_memory', 'get_recent_chat_history']) {
@@ -79,7 +84,7 @@ const response = content => Response.json({ choices: [{ message: { role: 'assist
 
     // 6. Workspace modes keep working tools and MCP tools visible.
     const workspaceWrite = names('pol-work', 'workspace_write', [MCP_TOOL]);
-    for (const shown of ['execute_command', 'write_project_file', 'str_replace_editor', 'edit_project_files', 'apply_patch', 'move_project_file', 'save_memory', 'spawn_sub_agent', 'mcp_fetch']) {
+    for (const shown of ['execute_command', 'write_project_file', 'str_replace_editor', 'edit_project_files', 'apply_patch', 'move_project_file', 'save_memory', 'spawn_sub_agent', MCP_TOOL.function.name]) {
       assert.ok(workspaceWrite.includes(shown), `${shown} available in workspace_write`);
     }
 

@@ -16,11 +16,11 @@ function consume(permit, scope) {
   const facts = permit && permits.get(permit);
   permits.delete(permit);
   if (!facts || facts.expires < Date.now() || ['workspace', 'cwd', 'command'].some(k => facts[k] !== scope[k]))
-    throw new Error('Execution blocked: Invalid network launch authority.');
+    throw Object.assign(new Error('Execution blocked: Invalid network launch authority.'), {code: 'NETWORK_LAUNCH_AUTHORITY_INVALID'});
   facts.validate();
   const current = require('./networkExecution').trustedIdentity(facts.context, facts.workspace);
   if (current.revision !== facts.identity.revision || current.sessionId !== facts.identity.sessionId)
-    throw new Error('Execution blocked: Network launch authority was revoked.');
+    throw Object.assign(new Error('Execution blocked: Network launch authority was revoked.'), {code: 'NETWORK_AUTHORIZATION_REVOKED'});
   return facts;
 }
 module.exports = { issue, consume, BOOTSTRAP, PREFIX };

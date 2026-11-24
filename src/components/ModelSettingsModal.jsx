@@ -86,6 +86,7 @@ export default function ModelSettingsModal({ model, onClose, onLoaded }) {
 						chatTemplate: "auto",
 						kvCacheOffload: "gpu",
 						promptCacheMiB: 0,
+						contextCheckpoints: 0,
 						loadMode: "auto",
 						moeExpertCount: null,
 						mmprojOffload: true,
@@ -496,6 +497,16 @@ export default function ModelSettingsModal({ model, onClose, onLoaded }) {
 										required
 										value={config.promptCacheMiB}
 										onChange={(event) => update("promptCacheMiB", event.target.value === "" ? "" : Number(event.target.value))}
+									/>
+									<NumberField
+										label="Context checkpoints"
+										hint="Maximum checkpoints per slot (0–32). 0 disables checkpoints (default). Each checkpoint uses system RAM; this is separate from the host prompt cache. Reload the model to apply."
+										min={0}
+										max={32}
+										step={1}
+										required
+										value={config.contextCheckpoints}
+										onChange={(event) => update("contextCheckpoints", event.target.value === "" ? "" : Number(event.target.value))}
 									/>
 									<SelectField
 										label="Flash attention"

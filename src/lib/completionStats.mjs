@@ -243,20 +243,19 @@ export function turnPromptTelemetry(phases) {
 export function mergePhaseStats(phases, startTime) {
   const final = phases.at(-1);
   const telemetry = turnPromptTelemetry(phases);
-  // Do not let an unreported tool phase erase the final answer's valid stats,
-  // or label incomplete counts as totals for the entire turn. In this mode the
-  // cached/cache-write values describe the final request only, never a sum.
+  // Preserve known per-request usage as a subtotal when a request fails.
   // Cumulative provider snapshots describe a running request, not independent
   // phases; summing them would double count. Treat the last snapshot as the
   // final value and never mix it with incremental per-request phases.
   const cumulative = phases.some(phase => phase.usageSemantics === 'cumulative');
-  if (phases.length > 1 && (cumulative || phases.some(phase => phase.promptTokens === null || phase.completionTokens === null || phase.totalTokens === null))) {
+  if (phases.length > 1 && cumulative) {
     return { ...final, ...telemetry, scope: 'final', usageSemantics: cumulative ? 'cumulative' : 'final-request',
       cacheReadCoverage: final.cacheReadCoverage ?? telemetry.cacheReadCoverage,
       cacheWriteCoverage: final.cacheWriteCoverage ?? telemetry.cacheWriteCoverage };
   }
   const sum = key => phases.every(phase => phase[key] !== null) ? count(phases.reduce((total, phase) => total + phase[key], 0)) : null;
-  const promptTokens = sum('promptTokens'), completionTokens = sum('completionTokens'), totalTokens = sum('totalTokens');
+  const promptTokens = sumKnown(phases, 'promptTokens'), completionTokens = sumKnown(phases, 'completionTokens'), totalTokens = sumKnown(phases, 'totalTokens');
+  const usageCoverage = coverageOf(phases, 'totalTokens');
   // Cache counters are optional per provider. Every known phase value is
   // summed; failing to report on one phase never makes the last phase stand in
   // for the whole turn. Missing portions are represented by coverage labels.
@@ -278,20 +277,23 @@ export function mergePhaseStats(phases, startTime) {
   const providerCostCoverage = coverageOf(phases, 'providerCost');
   const endTime = final.endTime;
   const time = Math.max(0, (endTime - startTime) / 1000);
-  const generationTime = phases.every(phase => phase.generationTime != null)
-    ? phases.reduce((total, phase) => total + phase.generationTime, 0) : null;
-  const tokensPerSecond = generationTime > 0 && completionTokens !== null ? completionTokens / generationTime :
-    phases.length === 1 ? final.tokensPerSecond : time > 0 && completionTokens !== null ? completionTokens / time : null;
-  return { startTime, endTime, time, promptTokens, completionTokens, totalTokens, tokensPerSecond, ...telemetry, scope: 'all',
+  // Pair output and duration from the same measured requests. A crashed
+  // request without usage must not erase earlier speed or skew its average.
+  const timed = phases.filter(phase => number(phase.generationTime) !== null && count(phase.completionTokens) !== null);
+  const generationTime = timed.length ? timed.reduce((total, phase) => total + phase.generationTime, 0) : null;
+  const timedOutput = timed.reduce((total, phase) => total + phase.completionTokens, 0);
+  const tokensPerSecond = generationTime > 0 ? timedOutput / generationTime :
+    phases.length === 1 ? final.tokensPerSecond : usageCoverage === MEASURED && time > 0 && completionTokens !== null ? completionTokens / time : null;
+  return { startTime, endTime, time, promptTokens, completionTokens, totalTokens, tokensPerSecond, ...telemetry, usageCoverage, scope: 'all',
     cachedTokens, cacheCreationTokens, reasoningTokens, visibleCompletionTokens,
     grossInputTokens: promptTokens, uncachedInputTokens,
     cacheReadTokens: cachedTokens, cacheWriteTokens: cacheCreationTokens,
     outputTokens: completionTokens,
     inputSource: sourceOf(phases, 'inputSource'), outputSource: sourceOf(phases, 'outputSource'),
     cacheReadSource: sourceOf(phases, 'cacheReadSource'), cacheWriteSource: sourceOf(phases, 'cacheWriteSource'),
-    inputCoverage: promptTokens === null ? UNAVAILABLE : MEASURED,
-    outputCoverage: completionTokens === null ? UNAVAILABLE : MEASURED,
-    totalCoverage: totalTokens === null ? UNAVAILABLE : MEASURED,
+    inputCoverage: coverageOf(phases, 'promptTokens'),
+    outputCoverage: coverageOf(phases, 'completionTokens'),
+    totalCoverage: usageCoverage,
     uncachedInputCoverage,
     providerCost, providerCostCoverage,
     cacheReadCoverage, cacheWriteCoverage,
@@ -309,4 +311,14 @@ export function cacheHitRatio({ grossInputTokens, cachedTokens, cacheReadCoverag
   if (gross === null || cached === null || gross <= 0) return null;
   if (cacheReadCoverage && cacheReadCoverage !== MEASURED) return null;
   return cached / gross * 100;
+}
+
+// Recover local historical interrupted summaries from retained per-request
+// server evidence, without rewriting messages or guessing missing usage.
+export function recoverInterruptedStats(stats) {
+  if (stats?.scope !== 'final' || stats.totalTokens != null || !Array.isArray(stats.raw) ||
+      !stats.raw.some(raw => raw?.timings?.predicted_ms != null)) return stats;
+  const phases = stats.raw.map(raw => phaseStats({ ...raw, startTime: 0, endTime: 0 }));
+  const recovered = mergePhaseStats(phases, 0);
+  return { ...stats, ...recovered, startTime: stats.startTime, endTime: stats.endTime, time: stats.time, cost: stats.cost, raw: stats.raw };
 }

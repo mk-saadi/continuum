@@ -27,6 +27,7 @@ const {
 	createStartupHandler,
 	createIdleService,
 	resolveEngineCommand,
+	engineCommandArgs,
 	describeEngineSpawnError,
 	ENGINE_BINARY,
 } = require("./src/main/engineManager");
@@ -252,6 +253,7 @@ function createWindow() {
         saveSettings: require('./src/main/configManager').saveAppSettings,
     });
 	configureExternalLinks(mainWindow);
+	require("./src/main/localViewer").attach(mainWindow);
 	const sendFullscreenState = () => {
 		mainWindow.webContents.send("window:fullscreen-changed", mainWindow.isFullScreen());
 	};
@@ -567,7 +569,7 @@ async function launchProcess(command, model = null, config = null) {
 		const runtimeIdentity = require('node:crypto').randomUUID();
 		const args = buildLlamaServerArgs(model, appliedConfig, port);
 		engineCommand = resolveEngineCommand();
-		const proc = spawn(engineCommand, args, {
+		const proc = spawn(engineCommand, engineCommandArgs(engineCommand, args), {
 			shell: false,
 			detached: true,
 			stdio: ["ignore", "pipe", "pipe"],
@@ -679,7 +681,7 @@ async function launchProcess(command, model = null, config = null) {
 			const text = data.toString();
 			startup.onOutput(text, "stdout");
 			if (mainWindow && !mainWindow.isDestroyed()) {
-				mainWindow.webContents.send("terminal:output", { stream: "stdout", data: text });
+				engineLogs.append({ stream: "stdout", data: text });
 			}
 		});
 
@@ -687,7 +689,7 @@ async function launchProcess(command, model = null, config = null) {
 			const text = data.toString();
 			startup.onOutput(text, "stderr");
 			if (mainWindow && !mainWindow.isDestroyed()) {
-				mainWindow.webContents.send("terminal:output", { stream: "stderr", data: text });
+				engineLogs.append({ stream: "stderr", data: text });
 			}
 		});
 
@@ -699,7 +701,7 @@ async function launchProcess(command, model = null, config = null) {
 			lifecycle.record("server-unavailable", { component: "model-loader", reason: "spawn-error" });
 			console.error("[engine] failed to spawn", engineCommand ?? "engine binary", err);
 			if (mainWindow && !mainWindow.isDestroyed()) {
-				mainWindow.webContents.send("terminal:output", {
+				engineLogs.append({
 					stream: "stderr",
 					data: `\n[spawn error] ${err.message}\n`,
 				});
@@ -738,7 +740,7 @@ async function launchProcess(command, model = null, config = null) {
 			if (entry.killTimeout) { clearTimeout(entry.killTimeout); entry.killTimeout = null; }
 			const msg = `\n[process exited] code=${code} signal=${signal}\n`;
 			if (mainWindow && !mainWindow.isDestroyed()) {
-				mainWindow.webContents.send("terminal:output", { stream: "stdout", data: msg });
+				engineLogs.append({ stream: "stdout", data: msg });
 				if (idleUnloaded)
 					mainWindow.webContents.send("engine:status-changed", { status: "idle_unloaded", modelPath });
 				broadcastEngineStatus();
@@ -782,7 +784,7 @@ async function launchProcess(command, model = null, config = null) {
 			engineCommand && typeof err?.syscall === "string" && err.syscall.startsWith("spawn");
 		const message = spawnFailed ? describeEngineSpawnError(err, engineCommand) : err.message;
 		if (spawnFailed && mainWindow && !mainWindow.isDestroyed()) {
-			mainWindow.webContents.send("terminal:output", {
+			engineLogs.append({
 				stream: "stderr",
 				data: `\n[engine error] ${message}\n`,
 			});
@@ -987,6 +989,20 @@ ipcMain.handle("engine:unload", (_event, payload = {}) => {
 	return stopEngine(modelId);
 });
 
+// Buffer output in the main process; only visible log consumers receive IPC.
+const engineLogs = require('./src/main/engineLogs').createEngineLogs();
+const isMainLogConsumer = event => mainWindow && !mainWindow.isDestroyed()
+	&& event.sender === mainWindow.webContents && event.senderFrame === event.sender.mainFrame;
+ipcMain.on("terminal:logs-subscribe", (event) => {
+	if (isMainLogConsumer(event)) engineLogs.subscribe(event.sender);
+});
+ipcMain.on("terminal:logs-unsubscribe", (event) => {
+	if (isMainLogConsumer(event)) engineLogs.unsubscribe(event.sender);
+});
+ipcMain.on("terminal:logs-clear", (event) => {
+	if (isMainLogConsumer(event)) engineLogs.clear();
+});
+
 ipcMain.handle("terminal:status", async () => {
 	return {
 		running: engines.size > 0,
@@ -1106,9 +1122,9 @@ if (hasSingleInstanceLock)
             if (!entry?.childProcess) throw new Error('Start the local model before compacting context.');
             const response = await localEngineFetch(`http://127.0.0.1:${entry.port}/v1/chat/completions`, {
                 method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: generation.signal,
-                contextWindowLimit: entry.activeModelConfig?.contextLength, body: JSON.stringify({ ...request, stream: false }) });
+                contextWindowLimit: entry.activeModelConfig?.contextLength, body: JSON.stringify({ ...request, stream: true, stream_options: { include_usage: true } }) });
             if (!response.ok) throw Object.assign(new Error('Summary generation failed'), { code: 'provider-error' });
-            return require('./src/main/subagents/providers/streamCompletion').readCompletion(response);
+            return require('./src/main/subagents/providers/streamCompletion').readCompletion(response, generation.onProgress);
         },
 	});
 	createWindow();

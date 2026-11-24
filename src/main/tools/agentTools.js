@@ -13,13 +13,9 @@ const recoveryStore = require("../recoveryStore");
 const IGNORED = new Set(["node_modules", ".git", "dist", "build"]);
 const string = (description) => ({ type: "string", description });
 
-// Phase 2.5A: bounded page reads for the existing native file reader. These
-// limits are deliberately conservative: a page is useful for inspecting one
-// function, while the existing 20,000-character output bound remains the hard
-// ceiling (a single source line can be arbitrarily large).
-const READ_DEFAULT_PAGE_LINES = 200;
-const READ_MAX_PAGE_LINES = 400;
-const READ_MAX_OUTPUT_CHARS = 20000;
+// Shared bounds for workspace text reads and their downstream wire guard.
+const { DEFAULT_LINES: READ_DEFAULT_PAGE_LINES, MAX_LINES: READ_MAX_PAGE_LINES,
+  MAX_TEXT_CHARS: READ_MAX_OUTPUT_CHARS } = require('../../lib/fileReadPage.cjs');
 // Far beyond any supported source file, but keeps arithmetic safe and rejects
 // absurd inputs explicitly instead of entering an unbounded scan.
 const READ_MAX_LINE_NUMBER = 1000000000;
@@ -138,11 +134,11 @@ const agentTools = [
 	),
 	define(
 		"execute_command",
-		"Run an authorized shell command (no timeout by default; optional timeout_ms 1000-86400000, maximum 24 hours). In a main workspace run, omitted background waits up to 10 seconds then returns a managed command ID for the SAME running process. background:true returns promptly; background:false explicitly waits synchronously. Continue independent work after receiving a command ID; do not poll, sleep in shell, or restart the command. If only command results remain, respond with a brief progress update: the runtime sleeps without model requests and automatically resumes on success, failure or timeout. background_lifetime_ms sets a lifetime up to 24 hours. Cancellation stops run-scoped commands. survive_run_completion:true explicitly keeps a background command managed after normal response completion, subject to current permissions and sandboxing. Persistence does not disable automatic continuation. For development servers that should stay running without holding the task open, explicitly set wait_for_completion:false. Finite jobs must keep wait_for_completion:true (the default). Startup output is not completion. Workspace Write runs eligible local commands inside the isolated bwrap workspace profile. Package installation and publication require approval; other contained commands run without syntax or argument-path review when the sandbox is available. Ask for Approval reviews every invocation. Full Access permits uncontained execution. Git metadata is read-only in the shell sandbox; git mutations must use the git_* tools. Output preserves the beginning and error tail.",
+		require("../agentWorkflowGuidance").command + " Run an authorized shell command (no timeout by default; optional timeout_ms 1000-86400000, maximum 24 hours). In a main workspace run, omitted background waits up to 10 seconds then returns a managed command ID for the SAME running process. background:true returns promptly; background:false awaits cancellable foreground completion. Keep short commands foreground; use background for servers/watchers and long finite work when independent work is useful. A build needed as the next dependency may stay foreground. Do not invent unrelated work or immediately poll a new handle; check status only for a specific dependency or missing completion notification. Do not sleep in shell or restart the command. If only command results remain, respond with a brief progress update: the runtime sleeps without model requests and automatically resumes on success, failure or timeout. background_lifetime_ms sets a lifetime up to 24 hours. Cancellation stops run-scoped commands. survive_run_completion:true explicitly keeps a background command managed after normal response completion, subject to current permissions and sandboxing. Persistence does not disable automatic continuation. For development servers that should stay running without holding the task open, explicitly set wait_for_completion:false. Finite jobs must keep wait_for_completion:true (the default). Startup output is not completion. Workspace Write runs eligible local commands inside the isolated bwrap workspace profile. Package installation and publication require approval; other contained commands run without syntax or argument-path review when the sandbox is available. Ask for Approval reviews every invocation. Full Access permits uncontained execution. Git metadata is read-only in the shell sandbox; git mutations must use the git_* tools. Output preserves the beginning and error tail.",
 		{
 			command: string("Shell command"),
             required_capability: { type: "string", enum: ["x11_display"], description: "Declare a concrete X11 display requirement; unsupported profiles reject before launch." },
-            background: { type: "boolean", description: "true: return a managed command ID promptly; false: wait synchronously; omitted: automatically yield after 10 seconds in main workspace runs." },
+            background: { type: "boolean", description: "true: return a managed command ID promptly; false: await cancellable foreground completion; omitted: automatically yield after 10 seconds in main workspace runs." },
             survive_run_completion: { type: "boolean", description: "Requires background:true. Explicitly survive normal response completion; default false. Explicit time limits and cancellation still apply." },
             wait_for_completion: { type: "boolean", description: "Default true: sleep and automatically continue when this command finishes, including persistent commands. Set false only for an intentionally detached service such as a development server; requires background:true and survive_run_completion:true. Never disable for scans, builds, tests, or other jobs whose results the task needs." },
             background_lifetime_ms: { type: "integer", minimum: 1000, maximum: 86400000, description: "Explicit background lifetime; mutually exclusive with timeout_ms. No timeout when omitted; run cancellation remains authoritative; normal completion preserves only explicitly persistent commands." },
@@ -300,14 +296,9 @@ const agentTools = [
 		["query"],
 	),
 	define(
-		"take_screenshot",
-		"Capture a display as a PNG image for vision, including in Read Only mode. In a project, also saves it under .llm_workspace/screenshots and returns file_path. Defaults to the primary screen, with an app-window fallback.",
-		{ display_id: string("Optional display ID") },
-	),
-	define(
 		"read_project_file",
 		[
-			"Read a file: always include exactly one of relative_path or attachment_id, even on paginated/hashed reads. Read text pages (200 lines; max 400/20,000 chars), images or PDF text. Lines are inclusive, 1-based; continue via next_start_line.",
+			"Read a file: always include exactly one of relative_path or attachment_id, even on paginated/hashed reads. Workspace text: 600 lines default, max 1,200 lines/60,000 chars. Lines inclusive, 1-based; follow next_start_line. For oversized lines use start_line=end_line, char_start:0, then next_char_start. Attachments: 200 lines default, max 400/20,000 chars; images/PDF supported.",
 			'Always include exactly one source identifier. Workspace example: {"relative_path":"future-plans.md","start_line":1,"end_line":120}. Line ranges and content hashes never replace relative_path.',
 			"Use attachment_id instead of relative_path for session-owned user attachments in any mode; read-only. Media needs compatible models.",
 			"For ordinary file reads, omit optional hash arguments. Never provide both hash parameters. When a revision check is required, use one exact hash from a prior trusted tool result; never invent a hash. After a stale-hash error, refresh the file without a hash before retrying.",
@@ -665,43 +656,6 @@ async function readablePath(root, relative) {
 	}
 }
 
-let screenshotTimestamp = 0;
-let screenshotWrites = Promise.resolve();
-async function saveScreenshot(root, png) {
-	const save = screenshotWrites.then(async () => {
-		const directory = await scopedPath(root, ".llm_workspace/screenshots");
-		await fs.mkdir(directory, { recursive: true });
-		const ignorePath = await scopedPath(root, ".gitignore");
-		try {
-			const ignore = await fs.readFile(ignorePath, "utf8");
-			if (!ignore.split(/\r?\n/).some((line) => /^\/?\.llm_workspace\/$/.test(line.trim()))) {
-				const newline = ignore.includes("\r\n") ? "\r\n" : "\n";
-				// r+ avoids creating .gitignore when one does not exist.
-				const file = await fs.open(ignorePath, "r+");
-				try {
-					await file.write(
-						`${ignore && !ignore.endsWith("\n") ? newline : ""}.llm_workspace/${newline}`,
-						Buffer.byteLength(ignore),
-					);
-				} finally {
-					await file.close();
-				}
-			}
-		} catch (error) {
-			if (error.code !== "ENOENT") throw error;
-		}
-		screenshotTimestamp = Math.max(Date.now(), screenshotTimestamp + 1);
-		const filePath = await scopedPath(
-			root,
-			`.llm_workspace/screenshots/screenshot_${screenshotTimestamp}.png`,
-		);
-		await fs.writeFile(filePath, png, { flag: "wx" });
-		return filePath;
-	});
-	screenshotWrites = save.catch(() => {});
-	return save;
-}
-
 function truncateOutput(stdout, stderr = "") {
 	if (stdout.length + stderr.length <= 2500) return { stdout, stderr };
 	const lines = [
@@ -725,12 +679,13 @@ function truncateOutput(stdout, stderr = "") {
 		]),
 	);
 }
-async function executeCommand(args, cwd, signal, workspaceRoot, timeoutMs = require('../commandLifetimes').DEFAULT_MS, validateAuthorization = () => {}, deadline = null, onState = null, networkSessionId = null) {
+async function executeCommand(args, cwd, signal, workspaceRoot, timeoutMs = require('../commandLifetimes').DEFAULT_MS, validateAuthorization = () => {}, deadline = null, onState = null, networkSessionId = null, timing = null) {
+ const preparationBegan = timing?.now();
  requireText(args.command, "command");
  const { runForeground } = require('../foregroundCommand');
  let file, argv, env, gitMetadata, runtimePath, networkFilesystem;
  if (workspaceRoot) {
-  if (process.platform !== 'linux') return { success: false, status: 'spawn_failed', spawnError: 'SANDBOX_UNAVAILABLE', exitCode: null, stdout: '', stderr: 'Workspace shell sandbox is unavailable on this platform. Use Ask for Approval or Full Access.' };
+  if (process.platform !== 'linux') return { ...require('../commandDiagnostics').fromError(Object.assign(new Error('Workspace shell sandbox is unavailable on this platform.'), {code: 'SANDBOX_UNAVAILABLE'}), {stage: 'sandbox_preparation', executionStarted: false}), spawnError: 'SANDBOX_UNAVAILABLE' };
   const sandboxHome = await scopedPath(workspaceRoot, '.llm_workspace/sandbox/home');
   const sandboxTmp = await scopedPath(workspaceRoot, '.llm_workspace/sandbox/tmp');
   await fs.mkdir(sandboxHome, { recursive: true });
@@ -739,7 +694,7 @@ async function executeCommand(args, cwd, signal, workspaceRoot, timeoutMs = requ
   const filesystem = require('../sandboxFilesystem').resolveFilesystem({ workspace: workspaceRoot, home: sandboxHome, tmp: sandboxTmp, protectGitMetadata: true });
   gitMetadata = filesystem.gitMetadata;
   runtimePath = filesystem.env.PATH;
-  if (require('../workspaceNetworkPolicy').normalize(require('../configStore').getConfig().workspaceNetwork).policy === 'trusted_development') networkFilesystem = filesystem;
+  if (require('../workspaceNetworkPolicy').normalize(require('../configStore').getConfig().workspaceNetwork).policy !== 'isolated') networkFilesystem = filesystem;
   argv = ['--die-with-parent', '--new-session', '--unshare-user', '--unshare-pid', '--unshare-ipc', '--unshare-uts', '--unshare-net', '--cap-drop', 'ALL',
    ...filesystem.mounts, '--setenv', 'PATH', filesystem.env.PATH,
    '--chdir', cwd, '/bin/sh', '-c', args.command];
@@ -757,9 +712,13 @@ async function executeCommand(args, cwd, signal, workspaceRoot, timeoutMs = requ
  const effectiveTimeout = Number.isFinite(boundedTimeout) ? Math.max(1, Math.ceil(boundedTimeout)) : null;
  const networkContext = networkFilesystem && networkSessionId && require('../lspExecutionContext').persistentRevision(networkSessionId) != null
   ? require('../lspExecutionContext').forTool(networkSessionId) : null;
+ if (timing) timing.add('preparation_ms', timing.now() - preparationBegan);
+ const executionBegan = timing?.now();
  const result = networkFilesystem ? await require('../networkExecution').service.execute({ context: networkContext, workspace: workspaceRoot, cwd, command: args.command,
   filesystem: networkFilesystem, signal, timeoutMs: effectiveTimeout, timeoutReason: remaining <= lifetime ? 'agent_deadline_exceeded' : 'timed_out', validateAuthorization, onState }) : await runForeground(file, argv, { cwd, env, signal, timeoutMs: effectiveTimeout, validateAuthorization,
   windowsVerbatimArguments: process.platform === "win32", requestedTimeoutMs: args.timeout_ms ?? timeoutMs, onState, timeoutReason: remaining <= lifetime ? 'agent_deadline_exceeded' : 'timed_out' });
+ if (timing) { timing.add('execution_envelope_ms', timing.now() - executionBegan); if (Number.isFinite(result.duration_ms)) timing.add('subprocess_ms', result.duration_ms); }
+ const assemblyBegan = timing?.now();
  if (workspaceRoot && result.exitCode !== 0) {
   const metadata = require('../gitMetadata');
   for (const stream of ['stderr', 'stdout']) {
@@ -783,7 +742,15 @@ async function executeCommand(args, cwd, signal, workspaceRoot, timeoutMs = requ
  if (workspaceRoot && result.exitCode !== 0 && /(?:nvm\.sh|NVM_DIR)/.test(args.command) && /(?:not found|No such file|cannot open)/i.test(result.stderr || '')) {
   result.environmentHint = 'HOME is isolated in the sandbox. Host NVM initialization is unavailable; use node/npm directly if available through PATH. Do not repeat sourcing the missing startup script.';
  }
+ if (result.status === 'nonzero_exit') Object.assign(result, { code: result.code || 'COMMAND_NONZERO_EXIT', stage: 'process_exit', message: `Process exited with status ${result.exitCode ?? 'unknown'}${result.signal ? ` (${result.signal})` : ''}.`,
+  suggested_action: 'The process exited unsuccessfully; inspect its exitCode and bounded stdout/stderr and correct the command or dependency before retrying. This alone is not a network or permission failure. Use managed background commands for development servers.' });
+ if (['timed_out', 'agent_deadline_exceeded'].includes(result.status)) Object.assign(result, { stage: 'command_supervision', message: 'Command exceeded its time budget.', code: result.status === 'agent_deadline_exceeded' ? 'SUBAGENT_DEADLINE_EXCEEDED' : 'COMMAND_TIMED_OUT',
+  suggested_action: 'The command exceeded its time budget. Inspect partial output before changing the workload or an appropriate timeout; use managed background commands for development servers.' });
+ if (result.status === 'cancelled') {
+  result.code ??= 'COMMAND_CANCELLED'; result.stage ??= 'command_supervision'; result.message ??= 'Command cancelled.';
+ }
  const displayed = truncateOutput(result.stdout, result.stderr);
+ if (timing) timing.add('result_assembly_ms', timing.now() - assemblyBegan);
  return { ...result, ...displayed, testEvidence, commandEnvironment, success: result.status === "completed", output_truncated: result.output_truncated || displayed.stdout !== result.stdout || displayed.stderr !== result.stderr };
 }
 
@@ -841,8 +808,8 @@ function verificationFailureExcerpt(stdout, stderr) {
 
 function verificationStatus(result, signal, args = {}) {
 	if (result?.status === "agent_deadline_exceeded") return "agent_deadline_exceeded";
-	if (result?.cancelled || signal?.aborted) return "cancelled";
-	if (result?.timedOut) return "timed_out";
+	if (result?.status === "cancelled" || result?.cancelled || signal?.aborted) return "cancelled";
+	if (result?.status === "timed_out" || result?.timedOut) return "timed_out";
 	if (result?.spawnError || result?.status === "output_capture_failed") return "error";
  if (/\/bin\/sh:.*(?:Syntax error|cannot open .*nvm\.sh)|^bwrap:|^node: (?:bad option|--[^\n]*not allowed)|npm error Missing script:/im.test(result?.stderr || '')) return "error";
 	if (typeof result?.exitCode !== "number") return "error";
@@ -895,7 +862,7 @@ function structureVerification(args, result, signal, timeoutMs, cwdLabel) {
 		// Completed probes are usable tool results even when verification is
         // inconclusive. Assertion failures remain explicit unsuccessful checks.
 		success: ["passed", "inconclusive"].includes(status),
-        executionStatus: result?.spawnError === "EACCES" || result?.spawnError === "EPERM" ? "permission_denied" : result?.spawnError ? "launch_failure" : status === "cancelled" ? "cancelled" : status === "timed_out" || status === "agent_deadline_exceeded" ? "timeout" : typeof result?.exitCode === "number" ? "completed" : "launch_failure",
+        executionStatus: result?.executionStatus ?? (result?.spawnError === "EACCES" || result?.spawnError === "EPERM" ? "permission_denied" : result?.spawnError ? "launch_failure" : status === "cancelled" ? "cancelled" : status === "timed_out" || status === "agent_deadline_exceeded" ? "timeout" : typeof result?.exitCode === "number" ? "completed" : "launch_failure"),
 		status,
 		command: args.command,
 		cwd: cwdLabel,
@@ -908,7 +875,7 @@ function structureVerification(args, result, signal, timeoutMs, cwdLabel) {
 	};
 	// Carry the shell recovery boundary's evidence through, so a verification
 	// that touched the workspace is still restorable from the returned result.
-	for (const key of ["environmentHint", "commandEnvironment", "started_at", "finished_at", "duration_ms", "timeout_ms", "requested_timeout_ms", "output_truncated", "signal", "recoveryCheckpointId", "recoveryChangedTotal", "recoveryChanged", "recoveryComplete", "recoveryPostFailed", "recoveryWarning"]) {
+	for (const key of ["code", "error", "stage", "executionStarted", "causes", "suggested_action", "lifecycle_timing", "environmentHint", "commandEnvironment", "started_at", "finished_at", "duration_ms", "timeout_ms", "requested_timeout_ms", "output_truncated", "signal", "recoveryCheckpointId", "recoveryChangedTotal", "recoveryChanged", "recoveryComplete", "recoveryPostFailed", "recoveryWarning"]) {
 		if (result && result[key] !== undefined) structured[key] = result[key];
 	}
 	if (status === "passed") {
@@ -929,16 +896,21 @@ function structureVerification(args, result, signal, timeoutMs, cwdLabel) {
 // the cwd under the same containment rules, run the command (sandboxed unless
 // the user granted an uncontained run), and wrap it in the shell recovery
 // boundary when the session has a project root.
-async function runScopedCommand(name, args, { root, signal, uncontained, sessionId, recoveryRoot, timeoutMs, validateAuthorization = () => {}, onState = null, requiredExecutionProfile = null, capabilityRunId = null }) {
+async function runScopedCommand(name, args, { root, signal, uncontained, sessionId, recoveryRoot, timeoutMs, validateAuthorization = () => {}, onState = null, requiredExecutionProfile = null, capabilityRunId = null, timing = null }) {
+    const preparationBegan = timing?.now();
+    const backendFailure = !uncontained && require('../executionCapabilities').commandBackend(require('../lspExecutionContext').currentMode(sessionId), root);
+    if (backendFailure) { validateAuthorization(); return { result: backendFailure, cwd: root }; }
 	const capabilityFailure = require('../executionCapabilities').preflight(args, !uncontained, capabilityRunId, require('../lspExecutionContext').revision(sessionId));
- if (capabilityFailure) { validateAuthorization(); return { result: capabilityFailure, cwd: root }; }
+ if (capabilityFailure) { validateAuthorization(); return { result: { ...capabilityFailure, stage: 'capability_preflight', executionStarted: false }, cwd: root }; }
 	const cwd = uncontained
 		? path.resolve(root, args.cwd ?? ".")
 		: await scopedPath(root, args.cwd ?? ".", true);
  const deadlines = require('../subagents/executionDeadline');
  const deadline = deadlines.getExecutionDeadline(sessionId);
  const commandSignal = deadlines.combineSignals(signal, deadline?.signal);
+ if (timing) timing.add('preparation_ms', timing.now() - preparationBegan);
  const runCommand = async () => {
+  const validationBegan = timing?.now();
   validateAuthorization();
   if (requiredExecutionProfile) {
    if (requiredExecutionProfile !== 'bwrap_workspace' || uncontained || !root) throw new Error('Execution blocked: bwrap-bound command cannot run on the host.');
@@ -950,7 +922,8 @@ async function runScopedCommand(name, args, { root, signal, uncontained, session
   }
   const remaining = deadline?.remainingMs() ?? Infinity;
   if (remaining <= 0) deadline.fire();
-  return executeCommand(args, cwd, commandSignal, uncontained ? undefined : root, timeoutMs, validateAuthorization, deadline, onState, sessionId);
+  if (timing) timing.add('preparation_ms', timing.now() - validationBegan);
+  return executeCommand(args, cwd, commandSignal, uncontained ? undefined : root, timeoutMs, validateAuthorization, deadline, onState, sessionId, timing);
  };
 	const projectRoot = recoveryRoot ? path.resolve(recoveryRoot) : null;
 	const result = projectRoot
@@ -959,18 +932,20 @@ async function runScopedCommand(name, args, { root, signal, uncontained, session
 					root: projectRoot,
 					chatSessionId: sessionId ?? null,
 					toolName: name,
+                    timing,
 					opMeta: { command: typeof args.command === "string" ? args.command.slice(0, 500) : "" },
 				},
 				runCommand,
 			)
 		: await runCommand();
 	require('../executionCapabilities').remember(args, result, !uncontained, capabilityRunId, require('../lspExecutionContext').revision(sessionId));
-	return { result, cwd };
+	return { result: timing ? { ...result, lifecycle_timing: timing.snapshot() } : result, cwd };
 }
 
-async function runVerification(args, { root, signal, uncontained, sessionId, recoveryRoot, validateAuthorization, requiredExecutionProfile = null, capabilityRunId = null }) {
+async function runVerification(args, { root, signal, uncontained, sessionId, recoveryRoot, validateAuthorization, requiredExecutionProfile = null, capabilityRunId = null, timing = null }) {
 	const timeoutMs = verificationTimeoutMs(args);
 	const { result, cwd } = await runScopedCommand("run_tests", args, {
+        timing,
 		root,
 		signal,
 		uncontained,
@@ -986,36 +961,6 @@ async function runVerification(args, { root, signal, uncontained, sessionId, rec
  return structureVerification(args, result, signal, timeoutMs, cwdLabel);
 }
 
-async function screenshot({ display_id }, sessionId) {
-	const { desktopCapturer, screen, BrowserWindow } = require("electron");
-	if (display_id !== undefined) requireText(display_id, "display_id");
-	const display =
-		display_id === undefined
-			? screen.getPrimaryDisplay()
-			: screen.getAllDisplays().find((item) => String(item.id) === display_id);
-	if (!display) throw new Error("Display not found.");
-	const sources = await desktopCapturer.getSources({
-		types: ["screen", "window"],
-		thumbnailSize: {
-			width: Math.round(display.size.width * display.scaleFactor),
-			height: Math.round(display.size.height * display.scaleFactor),
-		},
-	});
-	const appIds = new Set(BrowserWindow.getAllWindows().map((window) => window.getMediaSourceId()));
-	const source =
-		sources.find((item) => item.id.startsWith("screen:") && item.display_id === String(display.id)) ||
-		(display_id === undefined && sources.find((item) => appIds.has(item.id)));
-	if (!source || source.thumbnail.isEmpty())
-		throw new Error("Screenshot unavailable. Check screen capture permissions.");
-	const png = source.thumbnail.toPNG();
-	const root = hasProjectWorkspace(sessionId) ? await fs.realpath(sessionRoot(sessionId)) : null;
-	const filePath = root ? await saveScreenshot(root, png) : null;
-	return {
-		...(filePath ? { file_path: filePath } : {}),
-		type: "image_url",
-		image_url: { url: `data:image/png;base64,${png.toString("base64")}` },
-	};
-}
 async function searchContent(root, args, signal) {
 	requireText(args.query, "query");
 	let regex;
@@ -2761,6 +2706,7 @@ async function executeApplyPatch(root, { patch }, uncontained, recoveryCtx = {})
 }
 
 async function executeAgentTool({ id = null, name, arguments: rawArguments, sessionId, signal, engine, permissionMode, permissionGranted = false, rootPath, approval, onChildSession = null, budgetScope, executionContext = null, backgroundContext = null, validateMcpActivation = null, validateToolAuthorization = null }) {
+    const commandTiming = ['execute_command', 'run_tests'].includes(name) ? require('../commandTiming').create() : null;
     let editArgs;
     let releaseWorkspaceWrite;
     try {
@@ -2807,6 +2753,9 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
         const { guardTool, effectiveMode, sessionProject } = require('../toolPermissions');
         const project = sessionProject(sessionId);
         permissionMode = require('../lspExecutionContext').currentMode(sessionId, effectiveMode(permissionMode, project));
+        const availability = require('../toolPermissions').toolAvailability(name, {permissionMode, project, args});
+        if (availability.state === 'unavailable') return require('../executionCapabilities').commandBackend(permissionMode, project?.root_path);
+        if (availability.decision === 'block') throw Object.assign(new Error(availability.reason), {code: 'PERMISSION_DENIED'});
         if (permissionMode === 'workspace_write' && project?.root_path) {
             const gitWrite = ['git_stage', 'git_unstage', 'git_commit', 'git_create_branch', 'git_switch', 'git_sync'].includes(name) ||
                 (name === 'git_stash' && ['push', 'pop'].includes(args.action));
@@ -2896,7 +2845,6 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
                 return require('../workspaceEvidence').retrieve(sessionId, args);
             return getRecentChatHistory(args, sessionId);
         }
-		if (name === "take_screenshot") return await screenshot(args, sessionId);
 		if (name === "web_search" && require('../configManager').getAppSettings().webSearchProvider)
             throw new Error('The user selected an MCP web search provider. Use its advertised search tool in the parent chat; native DuckDuckGo is disabled until Settings > MCP > Default web search is changed.');
 		if (name === "web_search") return await require("./webDiscovery").searchWeb({ query: args.query, max_results: args.max_results, signal });
@@ -2957,6 +2905,7 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
                 if (args.background !== true || Object.hasOwn(args, 'timeout_ms') || !Number.isInteger(args.background_lifetime_ms) || args.background_lifetime_ms < 1000 || args.background_lifetime_ms > require('../commandLifetimes').MAX_MS) throw new Error('background_lifetime_ms requires background:true, no timeout_ms, and an integer in 1000-86400000.');
                 timeoutMs = args.background_lifetime_ms;
             }
+            commandTiming.add('preparation_ms', commandTiming.now() - commandTiming.started);
             const autoYield = args.background === undefined && !!project?.root_path && !!backgroundContext;
             if (args.background === true || autoYield) {
                 if (!project?.root_path || !backgroundContext) throw new Error('Background commands require an active main workspace run.');
@@ -2966,7 +2915,7 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
                 const validateBackground = persistent ? () => {
                     if (contexts.persistentRevision(sessionId) !== policyRevision || contexts.currentMode(sessionId) !== permissionMode ||
                         require('../toolPermissions').sessionProject(sessionId)?.root_path !== project.root_path ||
-                        require('node:fs').realpathSync(project.root_path) !== root) throw new Error('Command permission revoked.');
+                        require('node:fs').realpathSync(project.root_path) !== root) throw Object.assign(new Error('Command permission revoked.'), {code: 'PERMISSION_REVOKED'});
                 } : validateAuthorization;
                 validateAuthorization();
                 const manager = require('../backgroundCommands');
@@ -2975,7 +2924,7 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
                         ...(guardDecision.executionProfile ? { executionProfile: guardDecision.executionProfile } : {}),
                         operationFingerprint: require('../advertisedTools').fingerprint([name, args]) } }, args.command, timeoutMs,
                     (commandSignal, onState, liveValidate) => runScopedCommand('execute_command', args, { root, signal: commandSignal, uncontained, sessionId,
-                        recoveryRoot: project.root_path, timeoutMs, validateAuthorization: liveValidate, onState, requiredExecutionProfile, capabilityRunId: backgroundContext?.runId }).then(value => value.result), validateBackground, persistent, args.wait_for_completion !== false);
+                        recoveryRoot: project.root_path, timeoutMs, validateAuthorization: liveValidate, onState, requiredExecutionProfile, capabilityRunId: backgroundContext?.runId, timing: commandTiming }).then(value => value.result), validateBackground, persistent, args.wait_for_completion !== false, commandTiming);
                 return autoYield ? await manager.foregroundResult(started.command_id, { runId: backgroundContext.runId, sessionId, workspace: root }, require('../commandLifetimes').YIELD_MS) : started;
             }
 			// Every command has a consumed, scoped grant. Workspace consent
@@ -2993,16 +2942,19 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
 				validateAuthorization,
 				requiredExecutionProfile,
                 capabilityRunId: backgroundContext?.runId ?? executionContext?.runId,
+                timing: commandTiming,
 				timeoutMs,
 			});
 			return result;
 		}
 		if (name === "run_tests") {
+            commandTiming.add('preparation_ms', commandTiming.now() - commandTiming.started);
 			// Same execution path as execute_command; the raw result is then
 			// classified into a structured pass/fail verdict. Permission,
 			// sandbox, workspace, timeout, cancellation, and recovery behavior
 			// are inherited unchanged.
 			return await runVerification(args, {
+                timing: commandTiming,
 				root,
 				signal,
 				uncontained,
@@ -3098,6 +3050,10 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
 					relative_path: display,
 					content_hash: scan.contentHash,
 					size_bytes: scan.sizeBytes,
+					requested_start_line: range.startLine,
+					requested_end_line: range.requestedEndLine,
+					max_page_lines: READ_MAX_PAGE_LINES,
+					max_output_chars: READ_MAX_OUTPUT_CHARS,
 				};
 				if (expectedHash && expectedHash !== scan.contentHash) {
 					return versionMismatchResult(
@@ -3113,7 +3069,7 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
 				}
 				if (scan.totalLines === 0 && !requestedRange) return {
 					...base, ...(requestedHash === scan.contentHash ? {} : { content: "" }),
-					start_line: 0, end_line: 0, total_lines: 0,
+					start_line: 0, end_line: 0, actual_start_line: 0, actual_end_line: 0, total_lines: 0,
 					has_more: false, next_start_line: null, content_truncated: false, line_numbers: [],
 					...(requestedHash ? { not_modified: requestedHash === scan.contentHash } : {}),
 				};
@@ -3132,7 +3088,7 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
 					};
 				}
 				if (requestedHash && requestedHash === scan.contentHash) {
-					const effectiveEnd = Math.min(range.requestedEndLine, scan.totalLines);
+					const effectiveEnd = Math.min(range.endLine, scan.totalLines);
 					const hasMore = effectiveEnd < scan.totalLines;
 					return {
 						...base,
@@ -3171,6 +3127,11 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
 					if (scan.oversized.chars !== undefined) oversized.line_chars = scan.oversized.chars;
 					return oversized;
 				}
+                if (scan.charStart !== undefined && scan.charStart >= scan.totalChars) return {
+                    ...base, success: false, code: 'CHAR_RANGE_OUT_OF_BOUNDS',
+                    total_lines: scan.totalLines, total_chars: scan.totalChars,
+                    error: 'char_start is at or beyond the end of this line; follow next_start_line from the previous page.',
+                };
 				const actualEnd = range.startLine + scan.collectedLines - 1;
 				const hasMore = actualEnd < scan.totalLines;
 				const result = {
@@ -3184,10 +3145,13 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
 					has_more: hasMore,
 					next_start_line: hasMore ? actualEnd + 1 : null,
 					content: scan.content,
+					line_limit_applied: range.pageCapped && range.endLine < Math.min(range.requestedEndLine, scan.totalLines),
+					character_limit_applied: scan.stopReason === 'output_limit' || scan.nextCharStart != null,
 					line_numbers: Array.from({ length: scan.collectedLines }, (_, i) => range.startLine + i),
 					content_truncated: scan.stopReason === "output_limit" || actualEnd < Math.min(range.requestedEndLine, scan.totalLines),
 					...(scan.charStart !== undefined ? {
 						char_start: scan.charStart, next_char_start: scan.nextCharStart, total_chars: scan.totalChars,
+						...(scan.nextCharStart !== null ? { truncated: true, truncation_reason: 'output_limit' } : {}),
 						partial_line: scan.charStart > 0 || scan.nextCharStart !== null,
 						content_truncated: scan.nextCharStart !== null,
 						has_more: scan.nextCharStart !== null || hasMore,
@@ -3343,7 +3307,13 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
 			root, rel: args.relative_path, chatSessionId: sessionId ?? null, uncontained,
 		});
 	} catch (error) {
-		const result = { success: false, error: error.message };
+		const result = { success: false, error: error.message, ...(commandTiming ? { lifecycle_timing: commandTiming.snapshot() } : {}) };
+        if (['execute_command', 'run_tests'].includes(name)) {
+          const failure = require('../commandDiagnostics').fromError(error, { stage: error.sandboxPreparation?.stage || 'command_preparation',
+            executionStarted: error.sandboxPreparation?.executionStarted ?? false, signal });
+          Object.assign(result, failure);
+          if (!Object.hasOwn(failure, 'error')) delete result.error;
+        }
         if (name.startsWith('git_')) {
             Object.assign(result, error.gitDetails || { operation: name, operation_executed: false, side_effects: false, recoveryCheckpointId: null,
                 suggested_action: 'Inspect the diagnostic; request approval through the existing system if required. Do not repeat unchanged requests.' });
@@ -3351,7 +3321,7 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
             if (error.name === 'AbortError' || error.code === 'ABORT_ERR') result.code = 'GIT_OPERATION_CANCELLED';
         }
         if (error.sandboxPreparation) {
-            Object.assign(result, error.sandboxPreparation, { executionStatus: 'launch_failure' });
+            Object.assign(result, error.sandboxPreparation, { code: error.code || error.sandboxPreparation.code, executionStatus: 'launch_failure' });
             if (name === 'run_tests') Object.assign(result, { verificationState: 'execution_error', verificationStatus: 'inconclusive' });
         }
         if (name === 'read_project_file' && /^FILE_NOT_FOUND:/.test(error.message)) result.code = 'FILE_NOT_FOUND';
@@ -3364,8 +3334,8 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
             else if (error?.name === 'AbortError' || error?.code === 'ABORT_ERR') result.status = 'cancelled';
         }
 		if (["execute_command", "run_tests"].includes(name) && result.status) {
-            result.executionStatus = result.status;
-            if (name === 'run_tests') { result.verificationState = 'inconclusive'; result.verificationStatus = 'inconclusive'; }
+            result.executionStatus ??= result.status;
+            if (name === 'run_tests') { result.verificationState ??= ['launch_failure', 'runtime_error'].includes(result.executionStatus) ? 'execution_error' : 'inconclusive'; result.verificationStatus = 'inconclusive'; }
         }
 		if (["STALE_FILE", "PERMISSION_DENIED", "PERMISSION_REVOKED", "APPROVAL_DENIED",
 			"INVALID_LINE_RANGE", "LINE_RANGE_OUT_OF_BOUNDS", "LINE_RANGE_UNSUPPORTED",
@@ -3406,7 +3376,6 @@ module.exports = {
 	truncateOutput,
 	scopedPath,
 	isPathAllowed,
-	screenshot,
 	atomicWriteFile,
 	// Verification primitive: raw command runner plus the pure classifier used
 	// by run_tests, exported so focused tests can assert outcome distinctions

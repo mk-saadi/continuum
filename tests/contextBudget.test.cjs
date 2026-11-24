@@ -156,3 +156,27 @@ test('a real source change is preserved instead of mislabeled as context overflo
   await assert.rejects(send(b, payload, { contextRecovery: async () => { throw changed; } }), error => error === changed);
   assert.equal(b.calls.length, 1);
 });
+
+test('32K thinking ceiling does not reserve 32K of a 75K context', async () => {
+  const { createRuntimeBudget } = require('../src/main/contextBudget');
+  const budget = createRuntimeBudget({ runtimeContextTokens: 75321, payload: { max_tokens: -1, reasoning_budget_tokens: 32000 }, measurementMethod: 'server-template-tokenizer' });
+  assert.equal(budget.reservedOutputTokens, 1024);
+  assert.equal(budget.usableInputTokens, 74169);
+  assert.equal(budget.autoCompactionTriggerTokens, 66752);
+  const b = backend({ context: 75321, tokens: 72000 });
+  const request = { ...payload, max_tokens: -1, reasoning_budget_tokens: 32000 };
+  await send(b, request, { contextWindowLimit: 75321 });
+  assert.equal(b.calls[0].max_tokens, 3193);
+  assert.equal(b.calls[0].reasoning_budget_tokens, 2169);
+  assert.equal(request.reasoning_budget_tokens, 32000, 'saved ceiling unchanged');
+  assert.equal(request.max_tokens, -1);
+});
+test('generation fitting keeps the requested thinking ceiling when space permits and never exceeds output cap', () => {
+  const { fitGenerationToContext } = require('../src/main/contextBudget');
+  const measured = { limit: 75321, tokens: 1000, method: 'server-template-tokenizer' };
+  assert.equal(fitGenerationToContext({ max_tokens: -1, reasoning_budget_tokens: 32000 }, measured).reasoning_budget_tokens, 32000);
+  const capped = fitGenerationToContext({ max_tokens: 4096, reasoning_budget_tokens: 32000 }, measured);
+  assert.equal(capped.max_tokens, 4096);
+  assert.equal(capped.reasoning_budget_tokens, 3072);
+  assert.equal(fitGenerationToContext({ reasoning_budget_tokens: 0 }, measured).reasoning_budget_tokens, 0);
+});

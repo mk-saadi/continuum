@@ -59,6 +59,23 @@ test('policy migration and activation stay fail closed, with no dependency/works
   assert.equal(originalService.active(), 0);
 });
 
+test('Standard outbound dispatch uses the managed network backend without elevated consent', async () => {
+  assert.equal(config.getConfig().workspaceNetwork.policy, 'standard_outbound');
+  const f = fixture(); let received;
+  network.service = { ...originalService, execute: async args => {
+    received = args;
+    return {exitCode:0,status:'completed',executionStarted:true,stdout:'managed-standard',stderr:''};
+  }};
+  try {
+    const result = await f.command({command:'true',background:false});
+    assert.equal(result.success,true,JSON.stringify(result));
+    assert.equal(result.stdout,'managed-standard');
+    assert.equal(received.context.permissionMode,'workspace_write');
+    assert.equal(received.workspace,workspace);
+    assert.ok(received.filesystem);
+  } finally { network.service = originalService; }
+});
+
 test('network verifier rejects forged, replayed, mutated and late-socket plans', async () => {
   const resolver = path.join(temp, 'resolv.conf'); fs.writeFileSync(resolver, 'nameserver 10.0.2.3\noptions timeout:1 attempts:1\n');
   const f = fixture();
@@ -98,12 +115,12 @@ test('readiness and backend failures cannot fall back to host execution; invalid
   let invalidated = false, closed = false;
   const resolver = path.join(temp, 'resolv.conf');
   const service = network.createService({ readiness: () => ({ available: true }),
-    authorize: (context, root) => { if (invalidated) throw new Error('simulated host/authority epoch changed'); return network.trustedIdentity(context, root); },
+    authorize: (context, root) => { if (invalidated) throw Object.assign(new Error('simulated host/authority epoch changed'), {code: 'NETWORK_AUTHORIZATION_REVOKED'}); return network.trustedIdentity(context, root); },
     backend: async () => ({ resolver, alive: () => true, close: async () => { closed = true; },
       execute: (_launch, { signal }) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('invalidated')), { once: true })) }) });
   const pending = service.execute({ context: f.context, workspace, cwd: workspace, command: 'true', filesystem: plan(), timeoutMs: 1000, validateAuthorization() {} });
   await delay(10); invalidated = true;
-  await assert.rejects(pending, /invalidated/);
+  await assert.rejects(pending, error => error.code === 'NETWORK_AUTHORIZATION_REVOKED' && /epoch changed/.test(error.message));
   assert.equal(closed, true); assert.equal(service.active(), 0);
   await service.shutdown();
 });
@@ -202,4 +219,28 @@ test('real production dispatcher and B1 use the verified rootless transport with
     await service.shutdown(); network.service = originalService;
     fs.writeFileSync(path.join(temp, 'directories.json'), '{}');
   }
+});
+
+test('service failure preserves worker stage, captured streams and execution state', async () => {
+  const f = fixture();
+  const resolver = path.join(temp, 'diagnostic-resolv.conf'); fs.writeFileSync(resolver, 'nameserver 10.0.2.3\noptions timeout:1 attempts:1\n');
+  const diagnostics = require('../src/main/commandDiagnostics');
+  const service = network.createService({authorize: network.trustedIdentity, readiness: () => ({available: true}),
+    backend: async () => ({resolver, alive: () => true, close: async () => {},
+      execute: async (_launch, {onEvent}) => {
+        onEvent({event: 'running'});
+        onEvent({event: 'data', stream: 'stdout', text: 'startup progress'});
+        onEvent({event: 'data', stream: 'stderr', text: 'api_key=private-value\nlast stderr'});
+        throw diagnostics.eventError({code: 'NETWORK_COMMAND_FAILED', message: 'supervision exception', stage: 'command_supervision', executionStarted: true,
+          causes: [{type: 'TypeError', message: 'bad supervisor state'}]});
+      }})});
+  try {
+    await assert.rejects(service.execute({context: f.context, workspace, cwd: workspace, command: 'true', filesystem: plan(), timeoutMs: 1000, validateAuthorization() {}}), error => {
+      const result = diagnostics.fromError(error);
+      assert.equal(result.stage, 'command_supervision', JSON.stringify(result)); assert.equal(result.executionStarted, true);
+      assert.equal(result.stdout, 'startup progress'); assert.match(result.stderr, /last stderr/);
+      assert.ok(!result.stderr.includes('private-value')); assert.equal(result.causes[0].type, 'TypeError');
+      return true;
+    });
+  } finally { await service.shutdown(); }
 });

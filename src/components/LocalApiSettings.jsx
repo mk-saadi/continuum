@@ -10,7 +10,7 @@ import {
 	SettingsStatus,
 } from "./settings/SettingsSection";
 
-export default function LocalApiSettings() {
+export default function LocalApiSettings({ embedded = false } = {}) {
 	const material = useContext(SettingsMaterialContext);
 	const [settings, setSettings] = useState(null);
 	const [draft, setDraft] = useState("8080");
@@ -58,9 +58,10 @@ export default function LocalApiSettings() {
 	const endpoint = port ? `http://127.0.0.1:${port}/v1` : null;
 	return (
 		<SettingsCard
+            embedded={embedded}
 			icon={LuServer}
 			title="Local API server"
-			description="An OpenAI-compatible endpoint for local apps and scripts."
+			description={embedded ? undefined : "OpenAI-compatible access for local apps."}
 		>
 			<form
 				className="space-y-3"
@@ -74,7 +75,7 @@ export default function LocalApiSettings() {
 							apiServerPort: draft.trim() === "" ? null : Number(draft),
 						});
 						setSettings(saved);
-						setNotice("Saved. The port applies the next time you load the engine.");
+						setNotice("Saved. Applies on next engine load.");
 					} catch (err) {
 						setError(err.message);
 					} finally {
@@ -83,7 +84,7 @@ export default function LocalApiSettings() {
 				}}
 			>
 				<TextField
-					label="Local API Server Port"
+					label="Port"
 					type="number"
 					min="1"
 					max="65535"
@@ -91,7 +92,7 @@ export default function LocalApiSettings() {
 					value={draft}
 					disabled={busy || !settings}
 					placeholder="Automatic"
-					hint="Default: 8080. Leave blank to choose an available port automatically."
+					hint="Default: 8080. Blank = automatic."
 					onChange={(event) => {
 						setDraft(event.target.value);
 						setNotice("");
@@ -105,9 +106,9 @@ export default function LocalApiSettings() {
 					{busy ? "Saving…" : "Save port"}
 				</SettingsButton>
 			</form>
-			<div className={`${material ? "material-inset sk-well" : "ui-radius-surface border border-[var(--border)] bg-[var(--bg-secondary)]"} mt-3 space-y-2 p-3`}>
+			<div className={`${embedded ? "engine-api-endpoint" : material ? "material-inset sk-well" : "ui-radius-surface border border-[var(--border)] bg-[var(--bg-secondary)]"} mt-3 space-y-2 p-3`}>
 				<SettingsStatus active={Boolean(activePort)}>
-					{activePort ? "Current engine endpoint" : "Configured endpoint (engine stopped)"}
+					{activePort ? "Engine endpoint" : "Engine stopped · configured URL"}
 				</SettingsStatus>
 				<code className="block select-text break-all font-mono text-[11px] text-[var(--text-secondary)]">
 					{endpoint || "Start the engine to get its automatic port."}
@@ -124,7 +125,7 @@ export default function LocalApiSettings() {
 						}
 					}}
 				>
-					Copy OpenAI Base URL
+					Copy URL
 				</SettingsButton>
 			</div>
 			<SettingsMessage tone="success">{notice}</SettingsMessage>

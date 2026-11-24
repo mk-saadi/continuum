@@ -1,3 +1,5 @@
+import "./workspaceTextSearch.css";
+import { TextField } from "./FormControls.jsx";
 import WorkspaceFileEditor from "./WorkspaceFileEditor.jsx";
 import Tooltip from "./Tooltip.jsx";
 import WorkspaceChanges, { WORKSPACE_CHANGES } from "./WorkspaceChanges.jsx";
@@ -178,16 +180,19 @@ function Directory({ projectId, path = ".", depth = 0, selectedPath, onSelect, r
 
 function FileSearch({ projectId, selectedPath, onSelect, refresh, onClose, active, onQueryActive }) {
 	const [query, setQuery] = useState("");
+	const searchInput = useRef(null);
 	const [result, setResult] = useState(null);
-	const needle = query.trim();
-	const requestKey = JSON.stringify([projectId, needle, refresh]);
+	const [mode, setMode] = useState("files");
+	const [matchCase, setMatchCase] = useState(false);
+	const needle = mode === "text" ? query : query.trim();
+	const requestKey = JSON.stringify([projectId, needle, refresh, mode, matchCase]);
 	const state = result?.key === requestKey ? result : { loading: true };
 	useEffect(() => {
 		if (!needle || !active) return;
 		let cancelled = false;
 		const timer = setTimeout(async () => {
 			try {
-				const data = await window.api.searchWorkspaceFiles(projectId, needle);
+				const data = await (mode === "text" ? window.api.searchWorkspaceText(projectId, needle, matchCase) : window.api.searchWorkspaceFiles(projectId, needle));
 				if (!cancelled) setResult({ key: requestKey, ...data });
 			} catch (error) {
 				if (!cancelled) setResult({ key: requestKey, error: error.message });
@@ -197,20 +202,27 @@ function FileSearch({ projectId, selectedPath, onSelect, refresh, onClose, activ
 			cancelled = true;
 			clearTimeout(timer);
 		};
-	}, [projectId, needle, refresh, active]);
+	}, [projectId, needle, refresh, active, mode, matchCase]);
 	return (
 		<>
 			<div className="border-b border-[var(--border)] px-3 py-2">
-				<input
+                <div className="mb-2 flex items-center gap-1" role="group" aria-label="Search mode">
+                    {[["files", "Files"], ["text", "Text"]].map(([value, label]) => <button key={value} type="button" aria-pressed={mode === value} className="material-control sk-button material-fill sk-fill ui-radius-control px-2 py-1 text-xs" onClick={() => setMode(value)}>{label}</button>)}
+                    {mode === "text" && <button type="button" aria-label="Match case" title="Match case" aria-pressed={matchCase} className="material-control sk-button material-fill sk-fill ui-radius-control ml-auto px-2 py-1 text-xs" onClick={() => setMatchCase(value => !value)}>Aa</button>}
+                </div>
+				<TextField
 					autoFocus
-					type="search"
-					aria-label="Search workspace files"
-					placeholder="Search files by name or path…"
+					type="text"
+                    ref={searchInput}
+                    className="workspace-search-field"
+                    trailingAdornment={query ? <button type="button" aria-label="Clear workspace search" className="mr-2 flex shrink-0 items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)]" onClick={() => { setQuery(""); onQueryActive(false); searchInput.current?.focus(); }}><FiX aria-hidden="true" /></button> : null}
+					aria-label={mode === "text" ? "Search workspace text" : "Search workspace files"}
+					placeholder={mode === "text" ? "Search text in workspace…" : "Search files by name or path…"}
 					maxLength={256}
 					value={query}
 					onChange={(event) => {
 						setQuery(event.target.value);
-						onQueryActive(!!event.target.value.trim());
+						onQueryActive(!!event.target.value);
 					}}
 					onKeyDown={(event) => {
 						if (event.key === "Escape") {
@@ -218,24 +230,38 @@ function FileSearch({ projectId, selectedPath, onSelect, refresh, onClose, activ
 							onClose();
 						}
 					}}
-					className="w-full ui-radius-control border border-[var(--control-border)] bg-[var(--input)] px-2 py-1.5 text-xs text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
+					inputClassName="text-xs"
 				/>
 			</div>
 			{needle && (
 				<div
 					className="min-h-0 flex-1 overflow-auto py-1"
-					aria-label="File search results"
+					aria-label={mode === "text" ? "Text search results" : "File search results"}
 				>
 					{state.loading || state.error ? (
 						<p
 							role={state.error ? "alert" : "status"}
 							className="px-3 py-2 text-xs text-[var(--text-muted)]"
 						>
-							{state.error || "Searching files…"}
+							{state.error || "Searching…"}
 						</p>
 					) : (
 						<>
-							{state.items.map((item) => (
+							{mode === "text" && <p role="status" className="px-3 py-1 text-xs text-[var(--text-muted)]">
+                                {state.items.reduce((total, item) => total + item.matches.length, 0)} {state.items.reduce((total, item) => total + item.matches.length, 0) === 1 ? "match" : "matches"} in {state.items.length} {state.items.length === 1 ? "file" : "files"}{state.truncated ? " · Limit reached" : ""}
+                            </p>}
+                            {mode === "text" ? state.items.map(item => (
+                                <details key={item.path} open className="workspace-text-group text-xs">
+                                    <summary className="workspace-text-file">
+                                        <FiChevronRight aria-hidden="true" className="workspace-text-chevron" />
+                                        <span className="min-w-0 break-all">{item.path}</span>
+                                        <span className="shrink-0 text-[var(--text-muted)]">({item.matches.length})</span>
+                                    </summary>
+                                    {item.matches.map(match => <button type="button" key={`${match.line}:${match.column}`} aria-label={`${item.path}:${match.line}:${match.column}`} className="workspace-text-match block w-full truncate text-left font-mono hover:bg-[var(--surface-hover)]" onClick={() => onSelect(item.path, { ...match, query, matchCase })}>
+                                        <span className="mr-2 text-[var(--text-muted)]">{match.line}</span>{match.text.slice(0, match.start)}<mark>{match.text.slice(match.start, match.start + match.length)}</mark>{match.text.slice(match.start + match.length)}
+                                    </button>)}
+                                </details>
+                            )) : state.items.map((item) => (
 								<button
 									key={item.path}
 									type="button"
@@ -253,19 +279,22 @@ function FileSearch({ projectId, selectedPath, onSelect, refresh, onClose, activ
 									</span>
 								</button>
 							))}
-							<p
+							<div className="workspace-search-footer">
+                            {(mode !== "text" || state.truncated) && <p
 								role="status"
 								className="px-3 py-2 text-xs text-[var(--text-muted)]"
 							>
 								{state.truncated
-									? "Search limit reached. Refine your search."
+									? (mode === "text" ? "Showing the first 500 matches. Refine your search to see more." : "Search limit reached. Refine your search.")
 									: state.items.length
 										? `${state.items.length} files found`
-										: "No matching files."}
-							</p>
+										: "No matches."}
+							</p>}
 							<p className="px-3 pb-2 text-[10px] text-[var(--text-muted)]">
-								Dependencies and build folders are excluded.
+								Dependencies, build folders and symlinks are excluded.
+                                {mode === "text" && <> UTF-8 text files up to 8 MB are searched. {state.skipped || 0} files or folders skipped.</>}
 							</p>
+                            </div>
 						</>
 					)}
 				</div>
@@ -349,44 +378,50 @@ export const WorkspaceFiles = React.memo(function WorkspaceFiles({
 			<div className="flex items-center gap-2 border-b border-[var(--border)] px-3 py-2 text-xs font-medium">
 				<FiFolder className="shrink-0" />
 				<span className="min-w-0 flex-1 truncate">{projectName || "Workspace"}</span>
-				{hasRepository && (
-					<Tooltip content="Review all uncommitted changes">
+				<div
+					role="group"
+					aria-label="File actions"
+					className="material-button-group"
+				>
+					{hasRepository && (
+						<Tooltip content="Review all uncommitted changes">
+							<button
+								type="button"
+								onClick={() => onSelect(WORKSPACE_CHANGES)}
+								className="material-control sk-button material-fill sk-fill flex size-7 shrink-0 cursor-pointer items-center justify-center ui-radius-control"
+								aria-label="Review all uncommitted changes"
+							>
+								<FiGitBranch aria-hidden="true" />
+							</button>
+						</Tooltip>
+					)}
+					<Tooltip content="Refresh files">
 						<button
 							type="button"
-							onClick={() => onSelect(WORKSPACE_CHANGES)}
+							aria-label="Refresh files"
+							onClick={() => setRefresh((value) => value + 1)}
 							className="material-control sk-button material-fill sk-fill flex size-7 shrink-0 cursor-pointer items-center justify-center ui-radius-control"
-							aria-label="Review all uncommitted changes"
 						>
-							<FiGitBranch aria-hidden="true" />
+							<FiRefreshCw />
 						</button>
 					</Tooltip>
-				)}
-				<Tooltip content="Refresh files">
-					<button
-						type="button"
-						aria-label="Refresh files"
-						onClick={() => setRefresh((value) => value + 1)}
-						className="material-control sk-button material-fill sk-fill flex size-7 shrink-0 cursor-pointer items-center justify-center ui-radius-control"
-					>
-						<FiRefreshCw />
-					</button>
-				</Tooltip>
-				<Tooltip content="Search files">
-					<button
-						ref={searchToggle}
-						type="button"
-						aria-label="Toggle file search"
-						aria-expanded={searchOpen}
-						aria-pressed={searchOpen}
-						onClick={() => {
-							setSearchOpen((value) => !value);
-							setSearching(false);
-						}}
-						className="material-control sk-button material-fill sk-fill flex size-7 shrink-0 cursor-pointer items-center justify-center ui-radius-control"
-					>
-						<FiSearch />
-					</button>
-				</Tooltip>
+					<Tooltip content="Search files">
+						<button
+							ref={searchToggle}
+							type="button"
+							aria-label="Toggle file search"
+							aria-expanded={searchOpen}
+							aria-pressed={searchOpen}
+							onClick={() => {
+								setSearchOpen((value) => !value);
+								setSearching(false);
+							}}
+							className="material-control sk-button material-fill sk-fill flex size-7 shrink-0 cursor-pointer items-center justify-center ui-radius-control"
+						>
+							<FiSearch />
+						</button>
+					</Tooltip>
+				</div>
 			</div>
 			{searchOpen && (
 				<FileSearch
@@ -475,6 +510,7 @@ export const WorkspaceFilePreview = React.memo(function WorkspaceFilePreview({
 	path,
 	onClose,
 	onSelectFile,
+	searchLocation,
 	onAddToChat,
 }) {
 	const drafts = useRef({});
@@ -485,6 +521,7 @@ export const WorkspaceFilePreview = React.memo(function WorkspaceFilePreview({
 	// with the previous file's content, which would cache a draft under that path.
 	const state = loadedFile?.key === requestKey ? loadedFile.result : { loading: true };
 	const [showDiff, setShowDiff] = useState(false);
+	useEffect(() => { if (searchLocation) setShowDiff(false); }, [searchLocation]);
 	const allChanges = path === WORKSPACE_CHANGES;
 	const [wrap, setWrap] = useState(false);
 	const [repository, setRepository] = useState(null);
@@ -559,7 +596,7 @@ export const WorkspaceFilePreview = React.memo(function WorkspaceFilePreview({
 			aria-label="File preview"
 			className="flex h-full min-h-0 min-w-0 flex-col bg-[var(--surface)] text-[var(--text-primary)]"
 		>
-			<header className="flex shrink-0 items-center gap-2 border-b border-[var(--border)] px-3 py-2.5 text-xs">
+			<header className="flex shrink-0 items-center gap-2 border-b border-[var(--border)] px-3 py-[6px] text-xs mt-[0.5px]">
 				<FiFile className="shrink-0" />
 				<Tooltip content={path === WORKSPACE_CHANGES ? "Uncommitted changes" : path}>
 					<span className="min-w-0 flex-1 truncate">
@@ -570,7 +607,7 @@ export const WorkspaceFilePreview = React.memo(function WorkspaceFilePreview({
 					<div
 						role="group"
 						aria-label="Preview mode"
-						className="flex shrink-0 items-center gap-1"
+						className="material-button-group"
 					>
 						{[
 							["File", false],
@@ -588,39 +625,45 @@ export const WorkspaceFilePreview = React.memo(function WorkspaceFilePreview({
 						))}
 					</div>
 				)}
-				<Tooltip content={wrap ? "Disable line wrap" : "Enable line wrap"}>
+				<div
+					role="group"
+					aria-label="Preview actions"
+					className="material-button-group"
+				>
+					<Tooltip content={wrap ? "Disable line wrap" : "Enable line wrap"}>
+						<button
+							type="button"
+							disabled={
+								!allChanges &&
+								!showDiff &&
+								(state.kind || state.binary || state.loading || !!state.error)
+							}
+							aria-label="Toggle line wrap"
+							aria-pressed={wrap}
+							onClick={() => setWrap((value) => !value)}
+							className="material-control sk-button material-fill sk-fill flex size-7 shrink-0 cursor-pointer items-center justify-center ui-radius-control"
+						>
+							<FiCornerDownLeft />
+						</button>
+					</Tooltip>
 					<button
 						type="button"
-						disabled={
-							!allChanges &&
-							!showDiff &&
-							(state.kind || state.binary || state.loading || !!state.error)
-						}
-						aria-label="Toggle line wrap"
-						aria-pressed={wrap}
-						onClick={() => setWrap((value) => !value)}
+						aria-label="Refresh preview"
+						onClick={() => {
+							const key = JSON.stringify([projectId, path]);
+							if (
+								drafts.current[key]?.dirty &&
+								!window.confirm("Discard unsaved edits and reload this file?")
+							)
+								return;
+							delete drafts.current[key];
+							setRefresh((value) => value + 1);
+						}}
 						className="material-control sk-button material-fill sk-fill flex size-7 shrink-0 cursor-pointer items-center justify-center ui-radius-control"
 					>
-						<FiCornerDownLeft />
+						<FiRefreshCw />
 					</button>
-				</Tooltip>
-				<button
-					type="button"
-					aria-label="Refresh preview"
-					onClick={() => {
-						const key = JSON.stringify([projectId, path]);
-						if (
-							drafts.current[key]?.dirty &&
-							!window.confirm("Discard unsaved edits and reload this file?")
-						)
-							return;
-						delete drafts.current[key];
-						setRefresh((value) => value + 1);
-					}}
-					className="material-control sk-button material-fill sk-fill flex size-7 shrink-0 cursor-pointer items-center justify-center ui-radius-control"
-				>
-					<FiRefreshCw />
-				</button>
+				</div>
 				<button
 					type="button"
 					aria-label="Close file preview"
@@ -682,6 +725,7 @@ export const WorkspaceFilePreview = React.memo(function WorkspaceFilePreview({
 						key={`${projectId}:${path}:${refresh}`}
 						projectId={projectId}
 						path={path}
+						searchLocation={searchLocation}
 						content={state.content || ""}
 						truncated={state.truncated}
 						wrap={wrap}
