@@ -54,15 +54,15 @@ async function main() {
 
   await test('canonical tab state feeds the gate; agent paths untouched', () => {
     assert.ok(app.includes('isActive: active'), 'TabPane passes its canonical active flag, no new registry');
-    assert.ok(app.includes('active={tab.id === activeTabId}'), 'active still derives from the tab store');
+    assert.ok(app.includes('active={tab.id === activeTabId && !utilityPage}'), 'active derives from the tab store and visible surface');
     // The gate must not reach execution, persistence, or subscriptions: every
     // event-driven and agent path in the hook stays ungated.
     for (const token of ['prepareChatMessages', 'saveMessage', 'useCompressionEvents', 'onChanged', 'measureContext']) {
       assert.ok(palace.includes(token), `${token} path retained`);
     }
     const chat = fs.readFileSync(path.join(__dirname, '..', 'src', 'components', 'main-app', 'ChatInterface.jsx'), 'utf8');
-    const tabActiveUses = (chat.match(/tabActive/g) || []).length;
-    assert.equal(tabActiveUses, 3, `tabActive stays confined to composer focus (default, guard, deps), found ${tabActiveUses}`);
+    assert.ok(chat.includes('useCompactionActivity(palace.api, palace.sessionId, true, tabActive && view === "chat")'),
+      'Live activity remains subscribed while snapshot polling follows visible chat');
   });
 
   console.log('Palace polling: gating, equality, and wiring pins passed.');

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { mergeActivity } from '../lib/compactionActivity.mjs';
-export function useCompactionActivity(api, sessionId, enabled) {
+export function useCompactionActivity(api, sessionId, enabled, pollEnabled = enabled) {
   const [state, setState] = useState({ sessionId: null, events: [] });
   useEffect(() => {
     if (!enabled || !sessionId || !api?.listCompactionActivity) return;
@@ -20,14 +20,18 @@ export function useCompactionActivity(api, sessionId, enabled) {
     try { unsubscribe = api.onCompactionActivity?.(sessionId, event => { liveVersion++; accept([event]); }); } catch { /* Polling remains available. */ }
     let pending = false;
     const refresh = async () => {
-      if (pending) return; pending = true;
+      if (!alive || pending) return; pending = true;
       const version = liveVersion;
       try { const events = await api.listCompactionActivity(sessionId); accept(events, version === liveVersion); } catch { /* Retry on reconnect. */ }
       finally { pending = false; }
     };
     void refresh();
-    const timer = setInterval(refresh, 2500);
+    // Keep live events in background tabs, but only reconcile snapshots for
+    // the visible chat. Activation immediately catches up missed events.
+    const timer = pollEnabled ? setInterval(() => {
+      if (!document.hidden) void refresh();
+    }, 2500) : null;
     return () => { alive = false; clearInterval(timer); unsubscribe?.(); };
-  }, [api, sessionId, enabled]);
+  }, [api, sessionId, enabled, pollEnabled]);
   return enabled && state.sessionId === sessionId ? state.events : [];
 }

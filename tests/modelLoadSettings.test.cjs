@@ -46,8 +46,8 @@ try {
   assert.deepEqual(buildLlamaServerArgs(model, { seed: 42 }, 12345), [
     '-m', model.modelPath, '--jinja', '-c', '8192', '-ngl', 'auto', '-t', '4', '-b', '2048',
     '-ub', '512', '-np', '1', '-fa', 'auto', '--cache-type-k', 'f16', '--cache-type-v', 'f16',
-    '--cache-ram', '0', '--ctx-checkpoints', '0', '--reasoning-format', 'auto', '-s', '42', '--port', '12345']);
-  assert.equal(defaults.promptCacheMiB, 0);
+    '--cache-ram', '2048', '--ctx-checkpoints', '32', '--reasoning-format', 'auto', '-s', '42', '--port', '12345']);
+  assert.equal(defaults.promptCacheMiB, 2048);
   for (const promptCacheMiB of [0, 2048, 8192, 2147483647]) {
     assert.equal(flagValue(buildLlamaServerArgs(model, { promptCacheMiB }, 8080), '--cache-ram'), String(promptCacheMiB));
     saveLoadConfig('host-cache', { promptCacheMiB });
@@ -58,8 +58,8 @@ try {
     assert.throws(() => normalizeLoadConfig({ promptCacheMiB }), /Host prompt cache/);
   }
   forgetLoadConfig('host-cache');
-  assert.equal(getLoadConfig('host-cache').config.promptCacheMiB, 0);
-  assert.equal(defaults.contextCheckpoints, 0);
+  assert.equal(getLoadConfig('host-cache').config.promptCacheMiB, 2048);
+  assert.equal(defaults.contextCheckpoints, 32);
   for (const contextCheckpoints of [0, 1, 16, 32]) {
     assert.equal(flagValue(buildLlamaServerArgs(model, { contextCheckpoints }, 8080), '--ctx-checkpoints'), String(contextCheckpoints));
     saveLoadConfig('checkpoints', { contextCheckpoints });
@@ -70,7 +70,7 @@ try {
     assert.throws(() => normalizeLoadConfig({ contextCheckpoints }), /Context checkpoints/);
   }
   forgetLoadConfig('checkpoints');
-  assert.equal(getLoadConfig('checkpoints').config.contextCheckpoints, 0);
+  assert.equal(getLoadConfig('checkpoints').config.contextCheckpoints, 32);
   // Architecture metadata alone never adds an override.
   assert.equal(buildLlamaServerArgs(model, {}, 8080).includes('--override-kv'), false);
 
@@ -106,7 +106,7 @@ try {
   assert.equal(legacy.config.loadMode, 'auto');
   assert.equal(legacy.config.kvCacheOffload, 'gpu');
   assert.equal(legacy.config.moeExpertCount, null);
-  assert.equal(legacy.config.promptCacheMiB, 0);
+  assert.equal(legacy.config.promptCacheMiB, 2048);
   forgetLoadConfig('legacy-model');
 
   // 3./4. KV cache offload: GPU default omits the flag, CPU emits the supported disable flag.

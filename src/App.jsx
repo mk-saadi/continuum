@@ -109,7 +109,7 @@ export function SettingsModalSlot({ active, palace, avatars, models, engineRunni
 }
 
 function AppContent() {
-	const { tabs, activeTab, activeTabId, updateTab, markTabSaved, openSessionTab, utilityPage } = useTabs();
+	const { tabs, activeTab, activeTabId, updateTab, markTabSaved, openSessionTab, utilityPage, utilityTarget } = useTabs();
 	// Stable action object: opening the project modal from the sidebar must not
 	// subscribe AppContent (or TabPane) to modal visibility changes.
 	const modalActions = useModalActions();
@@ -348,7 +348,7 @@ function AppContent() {
               <EnginePage engines={engines} serverError={serverError} active={utilityPage === "engine"} />
             </div>}
             {utilityPage === "tasks" && <div className="flex min-h-0 flex-1 flex-col overflow-auto">
-              <TasksView models={chatModels} projects={projects} onOpenRun={async id => {
+              <TasksView initialRun={utilityTarget} models={chatModels} projects={projects} onOpenRun={async id => {
                 const session = await window.memoryPalace.loadDisplaySession(id);
                 if (session) openSessionTab(session, defaultPermissionMode(projects.find(project => project.id === session.project_id)), { newTab: true });
               }} />
@@ -371,7 +371,8 @@ function AppContent() {
 			/>
 			{tabs.map((tab) => (
 				<TabPane
-					key={`${tab.id}:${tab.sessionId}`}
+					// Session changes must preserve the pane's pending send and attachments.
+					key={tab.id}
 					tab={tab}
 					active={tab.id === activeTabId && !utilityPage}
                     utilityPage={tab.id === activeTabId ? utilityPage : null}
@@ -456,7 +457,7 @@ const TabPane = memo(function TabPane({
 	const view = tab.view || "chat";
 	const onChat = () => update({ view: "chat" });
 	const { openUtility } = useTabs();
-	const onTasks = () => openUtility("tasks");
+	const onTasks = (run) => openUtility("tasks", run?.taskId ? run : null);
 	const onProject = (id) => update({ projectId: id, view: "project" });
 	// Chat vs Workspace Chat for the Header, keyed on tab.projectId.
 	const workspaceHeader = workspaceHeaderFor(tab, projects, update);
@@ -471,6 +472,7 @@ const TabPane = memo(function TabPane({
 			<Header
                 pageTitle={utilityPage === "tasks" ? "Tasks" : utilityPage === "engine" ? "Local engine" : "Chat"}
 				contextStatus={contextStatus}
+				loadProgress={tabEngine?.loadProgress ?? 0}
 				loadWarning={loadWarning}
 				isCloud={isCloud}
 				modelName={

@@ -56,7 +56,7 @@ app.whenReady().then(async () => {
       let activity=document.querySelector('[aria-label="Reply activity"]');
       check(activity&&!activity.open,'Activity must start collapsed');
       check(!document.querySelector('[aria-label="Activity details"]'),'Collapsed logs must not mount');
-      check(activity.textContent.includes('2 actions')&&activity.textContent.includes('1 unsuccessful'),'Summary counts');
+      check(activity.textContent.includes('2 actions')&&activity.textContent.includes('1 failed'),'Summary counts');
       check(document.body.textContent.includes('Here is your answer.')&&document.body.textContent.includes('Which option?'),'Answer and question remain visible');
       activity.querySelector('summary').click(); await tick();
       check(document.querySelector('[aria-label="Activity details"]'),'Disclosure opens');

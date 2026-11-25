@@ -612,7 +612,7 @@ export function draftFromTask(task, { now = Date.now() } = {}) {
 		permissionMode: task?.permissionMode ?? 'read_only',
 		maxRunMinutes: task?.budget?.maxWallClockMs
 			? String(Math.round(task.budget.maxWallClockMs / 60_000))
-			: '',
+			: '0',
 		enabled: task ? Boolean(task.enabled) : true,
 		scheduleTouched: false,
 	};
@@ -716,9 +716,9 @@ export function buildTaskPayload(draft, { existing = null, now = Date.now() } = 
 
 	let budget = null;
 	if (String(draft.maxRunMinutes ?? '').trim()) {
-		const minutes = integerField(draft.maxRunMinutes, { min: 1, max: 360 });
+		const minutes = integerField(draft.maxRunMinutes, { min: 0, max: 360 });
 		if (minutes.error) errors.maxRunMinutes = minutes.error;
-		else budget = { maxWallClockMs: minutes.value * 60_000 };
+		else if (minutes.value > 0) budget = { maxWallClockMs: minutes.value * 60_000 };
 	}
 
 	const previous = draftFromTask(existing ?? {}, { now: now - 1 });

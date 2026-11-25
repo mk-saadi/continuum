@@ -10,6 +10,5 @@
 .engine-log-row[data-level="error"] .engine-log-level,
 .engine-log-row[data-level="fatal"] .engine-log-level { color: inherit; }
 .model-load-track { height: 3px; overflow: hidden; border-radius: 999px; background: color-mix(in srgb, var(--accent) 16%, transparent); }
-.model-load-track > span { display: block; height: 100%; width: 35%; background: var(--accent); animation: model-load-sweep 1.4s ease-in-out infinite; }
-@keyframes model-load-sweep { from { transform: translateX(-100%); } to { transform: translateX(390%); } }
-@media (prefers-reduced-motion: reduce) { .model-load-track > span { animation: none; width: 100%; opacity: .65; } }
+.model-load-track > span { display: block; height: 100%; background: var(--accent); transition: width 180ms ease-out; }
+@media (prefers-reduced-motion: reduce) { .model-load-track > span { transition: none; } }

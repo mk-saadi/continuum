@@ -239,8 +239,8 @@ test('validation rejects missing or malformed fields instead of guessing', () =>
 		/valid date/i,
 	);
 	assert.match(
-		buildTaskPayload({ ...base, maxRunMinutes: '0' }, { now: NOW }).errors.maxRunMinutes,
-		/1 to 360/,
+		buildTaskPayload({ ...base, maxRunMinutes: '-1' }, { now: NOW }).errors.maxRunMinutes,
+		/whole number/,
 	);
 	assert.match(
 		buildTaskPayload({ ...base, permissionMode: 'root' }, { now: NOW }).errors.permissionMode,
@@ -442,4 +442,15 @@ test('dependency drafts round-trip, require a predecessor and stay waiting witho
   assert.equal(buildTaskPayload({ ...draft, predecessorId: '' }, { now: NOW }).ok, false);
   assert.equal(taskState(task).label, 'Waiting for predecessor');
   assert.equal(nextRunSummary(task, NOW).text, 'After predecessor finishes');
+});
+
+ test('runtime defaults to unlimited and configured values are minutes', () => {
+ const base = { ...draftFromTask(null, { now: NOW }), name: 'x', prompt: 'y', modelId: localModel.id };
+ assert.equal(base.maxRunMinutes, '0');
+ for (const value of ['0', '']) {
+   const result = buildTaskPayload({ ...base, maxRunMinutes: value }, { now: NOW });
+   assert.equal(result.ok, true);
+   assert.equal(result.payload.budget, null);
+ }
+ assert.equal(buildTaskPayload({ ...base, maxRunMinutes: '45' }, { now: NOW }).payload.budget.maxWallClockMs, 45 * 60_000);
 });

@@ -861,3 +861,47 @@ test('an unload error leaves preparation pending and never triggers a dependent'
   assert.match(store.getRunRecord(run.id).failureReason, /Cannot unload yet/);
   assert.equal(store.listRunRecords({ taskId: child.id }).total, 0);
 });
+
+for (const budget of [undefined, { maxWallClockMs: 0 }]) {
+  test(`unlimited runtime (${budget ? 'explicit zero' : 'default'}) creates no deadline and supports cancellation`, async () => {
+    const task = makeTask({ budget });
+    const timers = [];
+    let started;
+    const ready = new Promise(resolve => { started = resolve; });
+    const { scheduler } = makeScheduler({
+      maxWallClockMs: undefined,
+      setTimeoutImpl: (callback, ms) => { timers.push(ms); return setTimeout(callback, ms); },
+      runAgentTurn: async (_request, { signal }) => {
+        started();
+        await new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true }));
+      },
+    });
+    const run = scheduler.runNow(task.id);
+    await ready;
+    assert.deepEqual(timers, []);
+    assert.equal(store.getRunRecord(run.id).status, 'running');
+    scheduler.cancelRun({ runId: run.id });
+    await scheduler.waitForIdle();
+    assert.equal(store.getRunRecord(run.id).status, 'cancelled');
+  });
+}
+
+test('positive runtime aborts and fails a run at its configured deadline', async () => {
+  const task = makeTask({ budget: { maxWallClockMs: 60_000 } });
+  let expire;
+  const { scheduler } = makeScheduler({
+    setTimeoutImpl: (callback, ms) => { assert.equal(ms, 60_000); expire = callback; return null; },
+    runAgentTurn: async (_request, { signal }) => {
+      const aborted = new Promise(resolve => signal.addEventListener('abort', resolve, { once: true }));
+      expire();
+      await aborted;
+      assert.equal(signal.aborted, true);
+      return { text: 'partial' };
+    },
+  });
+  const run = scheduler.runNow(task.id);
+  await scheduler.waitForIdle();
+  assert.equal(store.getRunRecord(run.id).status, 'failed');
+  assert.match(store.getRunRecord(run.id).failureReason, /60 second budget/);
+  assert.throws(() => makeTask({ budget: { maxWallClockMs: -1 } }), /maxWallClockMs/);
+});

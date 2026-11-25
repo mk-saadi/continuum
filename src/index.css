@@ -25,7 +25,7 @@ pre {
 @source "./";
 
 /* Named dark palettes also activate Tailwind dark: utilities. */
-@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *, [data-theme="lilac-dark"], [data-theme="lilac-dark"] *, [data-theme="matcha-dark"], [data-theme="matcha-dark"] *, [data-theme="ember-dark"], [data-theme="ember-dark"] *, [data-theme="tokyo-dark"], [data-theme="tokyo-dark"] *, [data-theme="gruvbox-dark"], [data-theme="gruvbox-dark"] *, [data-theme="solarized-dark"], [data-theme="solarized-dark"] *, [data-theme="mochi-dark"], [data-theme="mochi-dark"] *, [data-theme="midnight-find"], [data-theme="midnight-find"] *, [data-theme="papaya-dark"], [data-theme="papaya-dark"] *, [data-theme="onyx-dark"], [data-theme="onyx-dark"] *)) {
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *, [data-theme="lilac-dark"], [data-theme="lilac-dark"] *, [data-theme="matcha-dark"], [data-theme="matcha-dark"] *, [data-theme="ember-dark"], [data-theme="ember-dark"] *, [data-theme="tokyo-dark"], [data-theme="tokyo-dark"] *, [data-theme="gruvbox-dark"], [data-theme="gruvbox-dark"] *, [data-theme="solarized-dark"], [data-theme="solarized-dark"] *, [data-theme="mochi-dark"], [data-theme="mochi-dark"] *, [data-theme="midnight-find"], [data-theme="midnight-find"] *, [data-theme="papaya-dark"], [data-theme="papaya-dark"] *, [data-theme="onyx-dark"], [data-theme="onyx-dark"] *, [data-theme="nord-dark"], [data-theme="nord-dark"] *, [data-theme="catppuccin-mocha"], [data-theme="catppuccin-mocha"] *)) {
 }
 
 /* Original Dark Palette: Solarized Cyan/Teal (Refined with distinct elevations) */
@@ -82,6 +82,225 @@ pre {
 	--code-string: #0a6b2d;
 	--code-literal: #a3207a;
 	--code-function: #6639ba;
+}
+
+/* Nord: https://www.nordtheme.com/docs/colors-and-palettes/
+   Catppuccin: https://catppuccin.com/palette/
+   Light status colors are darkened where needed for readable UI text. */
+[data-theme="nord"] {
+	--bg-primary: #eceff4;
+	--bg-secondary: #e5e9f0;
+	--bg-tertiary: #e5e9f0;
+	--bg-input: #e5e9f0;
+	--text-primary: #2e3440;
+	--text-secondary: #3b4252;
+	--text-muted: #4c566a;
+	--accent: #5e81ac;
+	--accent-hover: #46688f;
+	--border: #9aa8bc;
+	--subtle-border: #d8dee9;
+	--control-border: #9aa8bc;
+	--error: #a33844;
+	--success: #506c37;
+	--warning: #89601c;
+	--shadow: rgba(46, 52, 64, 0.14);
+	--surface: #e5e9f0;
+	--surface-raised: #f4f6f9;
+	--input: #e5e9f0;
+	--surface-hover: #d8dee9;
+	--terminal: #d8dee9;
+	--scrollbar-track: #e5e9f0;
+	--scrollbar-thumb: #b8c2d1;
+	--terminal-text: #2e3440;
+	--user-bubble: color-mix(in srgb, #5e81ac 16%, #eceff4);
+	--error-soft: #a33844;
+	--error-strong: #a33844;
+	--danger-hover: color-mix(in srgb, #a33844 85%, black);
+	--accent-bright: #46688f;
+	--edit-border: #5e81ac;
+	--edit-bg: #5e81ac22;
+	--attachment-border: #9aa8bc;
+	--window-shadow: #2e344033;
+	--on-accent: #ffffff;
+	--active-chat: color-mix(in srgb, #5e81ac 22%, #eceff4);
+	--link: #5e81ac;
+	--inline-code-bg: #e5e9f0;
+	--inline-code-text: #2e3440;
+	--tool-border: #5e81ac88;
+	--table-header-bg: #e5e9f0;
+	--code-bg: #e5e9f0;
+	--code-border: #9aa8bc;
+	--code-button-hover: #e5e9f0;
+	--code-text: #2e3440;
+	--code-muted: #4c566a;
+	--code-comment: #4c566a;
+	--code-key: #377781;
+	--code-keyword: #805780;
+	--code-string: #506c37;
+	--code-literal: #89601c;
+	--code-function: #5e81ac;
+}
+
+[data-theme="nord-dark"] {
+	--bg-primary: #2e3440;
+	--bg-secondary: #292e39;
+	--bg-tertiary: #3b4252;
+	--bg-input: #292e39;
+	--text-primary: #eceff4;
+	--text-secondary: #d8dee9;
+	--text-muted: #a5b1c5;
+	--accent: #88c0d0;
+	--accent-hover: #8fbcbb;
+	--border: #566176;
+	--subtle-border: #434c5e;
+	--control-border: #616e88;
+	--error: #bf616a;
+	--success: #a3be8c;
+	--warning: #ebcb8b;
+	--shadow: rgba(0, 0, 0, 0.45);
+	--surface: #292e39;
+	--surface-raised: #3b4252;
+	--input: #292e39;
+	--surface-hover: #434c5e;
+	--terminal: #242933;
+	--scrollbar-track: #292e39;
+	--scrollbar-thumb: #616e88;
+	--terminal-text: #eceff4;
+	--user-bubble: color-mix(in srgb, #88c0d0 16%, #2e3440);
+	--error-soft: #bf616a;
+	--error-strong: #bf616a;
+	--danger-hover: color-mix(in srgb, #bf616a 85%, white);
+	--accent-bright: #8fbcbb;
+	--edit-border: #88c0d0;
+	--edit-bg: #88c0d022;
+	--attachment-border: #616e88;
+	--window-shadow: #00000088;
+	--on-accent: #242933;
+	--active-chat: color-mix(in srgb, #88c0d0 22%, #2e3440);
+	--link: #88c0d0;
+	--inline-code-bg: #3b4252;
+	--inline-code-text: #eceff4;
+	--tool-border: #88c0d088;
+	--table-header-bg: #292e39;
+	--code-bg: #292e39;
+	--code-border: #566176;
+	--code-button-hover: #3b4252;
+	--code-text: #eceff4;
+	--code-muted: #a5b1c5;
+	--code-comment: #a5b1c5;
+	--code-key: #8fbcbb;
+	--code-keyword: #b48ead;
+	--code-string: #a3be8c;
+	--code-literal: #ebcb8b;
+	--code-function: #81a1c1;
+}
+
+[data-theme="catppuccin-latte"] {
+	--bg-primary: #eff1f5;
+	--bg-secondary: #e6e9ef;
+	--bg-tertiary: #ccd0da;
+	--bg-input: #e6e9ef;
+	--text-primary: #4c4f69;
+	--text-secondary: #5c5f77;
+	--text-muted: #6c6f85;
+	--accent: #8839ef;
+	--accent-hover: #7025cc;
+	--border: #8c8fa1;
+	--subtle-border: #dce0e8;
+	--control-border: #8c8fa1;
+	--error: #d20f39;
+	--success: #347d22;
+	--warning: #946800;
+	--shadow: rgba(46, 52, 64, 0.14);
+	--surface: #e6e9ef;
+	--surface-raised: #f7f8fc;
+	--input: #e6e9ef;
+	--surface-hover: #dce0e8;
+	--terminal: #dce0e8;
+	--scrollbar-track: #e6e9ef;
+	--scrollbar-thumb: #9ca0b0;
+	--terminal-text: #4c4f69;
+	--user-bubble: color-mix(in srgb, #8839ef 16%, #eff1f5);
+	--error-soft: #d20f39;
+	--error-strong: #d20f39;
+	--danger-hover: color-mix(in srgb, #d20f39 85%, black);
+	--accent-bright: #7025cc;
+	--edit-border: #8839ef;
+	--edit-bg: #8839ef22;
+	--attachment-border: #8c8fa1;
+	--window-shadow: #2e344033;
+	--on-accent: #ffffff;
+	--active-chat: color-mix(in srgb, #8839ef 22%, #eff1f5);
+	--link: #8839ef;
+	--inline-code-bg: #ccd0da;
+	--inline-code-text: #4c4f69;
+	--tool-border: #8839ef88;
+	--table-header-bg: #e6e9ef;
+	--code-bg: #e6e9ef;
+	--code-border: #8c8fa1;
+	--code-button-hover: #ccd0da;
+	--code-text: #4c4f69;
+	--code-muted: #6c6f85;
+	--code-comment: #6c6f85;
+	--code-key: #147d8e;
+	--code-keyword: #8839ef;
+	--code-string: #347d22;
+	--code-literal: #946800;
+	--code-function: #1e66f5;
+}
+
+[data-theme="catppuccin-mocha"] {
+	--bg-primary: #1e1e2e;
+	--bg-secondary: #181825;
+	--bg-tertiary: #313244;
+	--bg-input: #181825;
+	--text-primary: #cdd6f4;
+	--text-secondary: #bac2de;
+	--text-muted: #a6adc8;
+	--accent: #cba6f7;
+	--accent-hover: #b4befe;
+	--border: #585b70;
+	--subtle-border: #45475a;
+	--control-border: #6c7086;
+	--error: #f38ba8;
+	--success: #a6e3a1;
+	--warning: #f9e2af;
+	--shadow: rgba(0, 0, 0, 0.45);
+	--surface: #181825;
+	--surface-raised: #313244;
+	--input: #181825;
+	--surface-hover: #45475a;
+	--terminal: #11111b;
+	--scrollbar-track: #181825;
+	--scrollbar-thumb: #6c7086;
+	--terminal-text: #cdd6f4;
+	--user-bubble: color-mix(in srgb, #cba6f7 16%, #1e1e2e);
+	--error-soft: #f38ba8;
+	--error-strong: #f38ba8;
+	--danger-hover: color-mix(in srgb, #f38ba8 85%, white);
+	--accent-bright: #b4befe;
+	--edit-border: #cba6f7;
+	--edit-bg: #cba6f722;
+	--attachment-border: #6c7086;
+	--window-shadow: #00000088;
+	--on-accent: #11111b;
+	--active-chat: color-mix(in srgb, #cba6f7 22%, #1e1e2e);
+	--link: #cba6f7;
+	--inline-code-bg: #313244;
+	--inline-code-text: #cdd6f4;
+	--tool-border: #cba6f788;
+	--table-header-bg: #181825;
+	--code-bg: #181825;
+	--code-border: #585b70;
+	--code-button-hover: #313244;
+	--code-text: #cdd6f4;
+	--code-muted: #a6adc8;
+	--code-comment: #a6adc8;
+	--code-key: #94e2d5;
+	--code-keyword: #cba6f7;
+	--code-string: #a6e3a1;
+	--code-literal: #f9e2af;
+	--code-function: #89b4fa;
 }
 
 /* Default: Dark */
@@ -2005,7 +2224,8 @@ pre {
 :root:where([data-theme="dark"], [data-theme="lilac-dark"], [data-theme="matcha-dark"],
 	[data-theme="ember-dark"], [data-theme="tokyo-dark"], [data-theme="gruvbox-dark"],
 	[data-theme="solarized-dark"], [data-theme="mochi-dark"], [data-theme="midnight-find"],
-	[data-theme="papaya-dark"], [data-theme="onyx-dark"]) {
+	[data-theme="papaya-dark"], [data-theme="onyx-dark"],
+	[data-theme="nord-dark"], [data-theme="catppuccin-mocha"]) {
 	--material-chrome-opacity: 76%;
 	--material-reflection-strength: 18%;
 	--material-control-highlight: 18%;

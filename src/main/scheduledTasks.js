@@ -47,7 +47,7 @@ const DEFAULT_STARTUP_CAP = 5;
 const DEFAULT_MODEL_LEASE_WAIT_MS = 10 * 60_000;
 const DEFAULT_MODEL_READY_WAIT_MS = 10 * 60_000;
 const DEFAULT_MODEL_READY_POLL_MS = 250;
-const DEFAULT_MAX_WALL_CLOCK_MS = 30 * 60_000;
+const DEFAULT_MAX_WALL_CLOCK_MS = 0;
 const MAX_RUN_REASON = 1000;
 
 const TASK_FIELDS = Object.freeze([
@@ -147,7 +147,7 @@ function normalizeBudget(value) {
   const budget = {};
   const maxTurns = optionalInteger(value.maxTurns ?? value.max_turns, 'maxTurns', { min: 1, max: 10_000 });
   const maxToolCalls = optionalInteger(value.maxToolCalls ?? value.max_tool_calls, 'maxToolCalls', { min: 1, max: 100_000 });
-  const maxWallClockMs = optionalInteger(value.maxWallClockMs ?? value.max_wall_clock_ms, 'maxWallClockMs', { min: 1_000, max: 6 * 60 * 60_000 });
+  const maxWallClockMs = optionalInteger(value.maxWallClockMs ?? value.max_wall_clock_ms, 'maxWallClockMs', { min: 0, max: 6 * 60 * 60_000 });
   if (maxTurns !== null) budget.maxTurns = maxTurns;
   if (maxToolCalls !== null) budget.maxToolCalls = maxToolCalls;
   if (maxWallClockMs !== null) budget.maxWallClockMs = maxWallClockMs;
@@ -549,7 +549,7 @@ function createScheduler({
   if (!Number.isSafeInteger(modelRetryAttempts) || modelRetryAttempts < 1) throw new TypeError('modelRetryAttempts must be at least 1.');
   if (!Number.isSafeInteger(modelReadyWaitMs) || modelReadyWaitMs < 1_000) throw new TypeError('modelReadyWaitMs must be at least 1000ms.');
   if (!Number.isSafeInteger(modelReadyPollMs) || modelReadyPollMs < 1) throw new TypeError('modelReadyPollMs must be a positive integer.');
-  if (!Number.isSafeInteger(maxWallClockMs) || maxWallClockMs < 1_000) throw new TypeError('maxWallClockMs must be at least 1000ms.');
+  if (!Number.isSafeInteger(maxWallClockMs) || maxWallClockMs < 0) throw new TypeError('maxWallClockMs must be a non-negative integer (0 means no time limit).');
   if (unloadIdleForScheduledTask !== true && unloadIdleForScheduledTask !== 'vram-pressure' && unloadIdleForScheduledTask !== false) {
     throw new TypeError('unloadIdleForScheduledTask must be true, "vram-pressure", or false.');
   }
@@ -1377,10 +1377,12 @@ function createScheduler({
       }
       emitRunUpdated(getRunRecord(run.id));
 
-      timeout = setTimeoutImpl(() => {
-        active.timedOut = true;
-        controller.abort(abortReason('scheduled-task-timeout'));
-      }, timeoutMs);
+      if (timeoutMs > 0) {
+        timeout = setTimeoutImpl(() => {
+          active.timedOut = true;
+          controller.abort(abortReason('scheduled-task-timeout'));
+        }, timeoutMs);
+      }
       const request = {
         requestId: run.id,
         modelId: prepared.chatModelId,

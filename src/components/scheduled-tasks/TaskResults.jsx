@@ -15,11 +15,16 @@ function dayLabel(timestamp, now) {
 }
 
 export default function TaskResults({ tasks, selectedId, onSelectTask, status, onStatusChange,
-	history, pageSize, onPageChange, onRetry, onOpenRun, chatBusy, now }) {
+	initialRunId, history, pageSize, onPageChange, onRetry, onOpenRun, chatBusy, now }) {
 	const scrollRef = useRef(null);
 	const page = Math.floor((history.offset ?? 0) / pageSize) + 1;
 	const pageCount = Math.max(1, Math.ceil(history.total / pageSize));
 	useEffect(() => { scrollRef.current?.scrollTo(0, 0); }, [history.offset, selectedId, status]);
+	useEffect(() => {
+		if (!initialRunId) return;
+		const row = [...(scrollRef.current?.querySelectorAll('[data-run-id]') ?? [])].find(node => node.dataset.runId === String(initialRunId));
+		row?.scrollIntoView({ block: 'nearest' });
+	}, [initialRunId, history.runs]);
 	const taskById = new Map(tasks.map(task => [task.id, task]));
 	const groups = new Map();
 	for (const run of history.runs) {
@@ -62,8 +67,8 @@ export default function TaskResults({ tasks, selectedId, onSelectTask, status, o
 							{run.status !== "completed" && <span className="tasks-muted tasks-block">{runExplanation(run)}</span>}
 							{!canOpen && <span className="tasks-muted">No saved chat</span>}
 						</>;
-						return canOpen ? <button type="button" key={run.id} className="tasks-result-row" disabled={chatBusy} onClick={() => onOpenRun(run.sessionId)} aria-label={`Open chat for ${task?.name ?? "Deleted task"}, ${formatDateTime(run.scheduledFor)}`}>{content}</button>
-							: <div key={run.id} className="tasks-result-row">{content}</div>;
+						return canOpen ? <button type="button" key={run.id} data-run-id={run.id} data-highlighted={run.id === initialRunId || undefined} className="tasks-result-row" disabled={chatBusy} onClick={() => onOpenRun(run.sessionId)} aria-label={`Open chat for ${task?.name ?? "Deleted task"}, ${formatDateTime(run.scheduledFor)}`}>{content}</button>
+							: <div key={run.id} data-run-id={run.id} data-highlighted={run.id === initialRunId || undefined} className="tasks-result-row">{content}</div>;
 					})}
 				</section>)}
 			</div>

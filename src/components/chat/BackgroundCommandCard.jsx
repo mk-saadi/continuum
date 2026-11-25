@@ -165,7 +165,7 @@ export default function BackgroundCommandCard({ sessionId }) {
             </div>
             {r.error && <p className="bc-error">{r.error}</p>}
             {r.stage && <p className="bc-command-id">{r.code} · {r.stage} · Execution started: {r.executionStarted === null ? 'unknown' : String(r.executionStarted)}</p>}
-            {r.causes?.map((cause, index) => <p className="bc-error" key={index}>{cause.type}: {cause.message}</p>)}
+            {r.causes?.filter(cause => !r.error || cause.message?.trim() !== r.error.trim()).map((cause, index) => <p className="bc-error" key={index}>{cause.type}: {cause.message}</p>)}
             {r.suggested_action && <p className="bc-no-output">{r.suggested_action}</p>}
             {r.persistence_error && <p className="bc-error">{r.persistence_error}</p>}
             <div className="bc-output-heading">Output{r.output_truncated && <span>Latest excerpt</span>}</div>

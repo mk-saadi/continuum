@@ -16,6 +16,7 @@ import {
 	SelectField,
 } from "./FormControls";
 import Tooltip from "./Tooltip";
+import defaultLoadConfig from "../lib/defaultModelLoadConfig.json";
 import { estimateMemoryUsage } from "../lib/memoryEstimate.mjs";
 
 // Compact MiB/GiB readout for the live memory estimate. `null` means a required
@@ -80,17 +81,7 @@ export default function ModelSettingsModal({ model, onClose, onLoaded }) {
 			.then(({ config: savedConfig, remembered, projectorPath: savedProjector }) => {
 				if (active) {
 					setConfig({
-						cacheTypeK: "f16",
-						cacheTypeV: "f16",
-						mlock: false,
-						chatTemplate: "auto",
-						kvCacheOffload: "gpu",
-						promptCacheMiB: 0,
-						contextCheckpoints: 0,
-						loadMode: "auto",
-						moeExpertCount: null,
-						mmprojOffload: true,
-						mtp: true,
+						...defaultLoadConfig,
 						...savedConfig,
 						reasoningFormat: remembered
 							? (savedConfig.reasoningFormat ?? "auto")
@@ -123,6 +114,15 @@ export default function ModelSettingsModal({ model, onClose, onLoaded }) {
 		// Any edit invalidates a prior VRAM preflight warning.
 		setVramWarning(null);
 		setConfig((previous) => ({ ...previous, [key]: value }));
+	};
+
+	const resetDefaults = () => {
+		setConfig({ ...defaultLoadConfig, reasoningFormat: model.reasoningFormat ?? "auto" });
+		setProjectorPath(model.mmprojPath || "");
+		setConfirmTextOnly(false);
+		setProjectorNotice("");
+		setVramWarning(null);
+		setError("");
 	};
 
 	// The mlock checkbox mirrors the Load Mode selection so the two controls can
@@ -490,7 +490,7 @@ export default function ModelSettingsModal({ model, onClose, onLoaded }) {
 									</SelectField>
 									<NumberField
 										label="Host prompt cache (MiB)"
-										hint="System RAM budget for prompt snapshots. 0 disables snapshots (default); enter a positive value such as 2048 to reuse prompts across requests. Active KV reuse and context checkpoint settings are unchanged. Retained snapshots are excluded from the RAM estimate."
+										hint="System RAM budget for prompt snapshots. Default: 2048 MiB. 0 disables snapshots; positive values allow stored prompts to be reused across requests. Active KV reuse and context checkpoint settings are unchanged. Retained snapshots are excluded from the RAM estimate."
 										min={0}
 										max={2147483647}
 										step={1}
@@ -500,7 +500,7 @@ export default function ModelSettingsModal({ model, onClose, onLoaded }) {
 									/>
 									<NumberField
 										label="Context checkpoints"
-										hint="Maximum checkpoints per slot (0–32). 0 disables checkpoints (default). Each checkpoint uses system RAM; this is separate from the host prompt cache. Reload the model to apply."
+										hint="Maximum checkpoints per slot (0–32). Default: 32. 0 disables checkpoints. Each checkpoint uses system RAM; this is separate from the host prompt cache. Reload the model to apply."
 										min={0}
 										max={32}
 										step={1}
@@ -698,16 +698,27 @@ export default function ModelSettingsModal({ model, onClose, onLoaded }) {
 					</div>
 					<button
 						type="button"
+						style={{ height: 40, minHeight: 40, boxSizing: "border-box" }}
+						disabled={busy || !config}
+						onClick={resetDefaults}
+						className={`${secondaryButton} h-10 py-0`}
+					>
+						Reset to defaults
+					</button>
+					<button
+						type="button"
+						style={{ height: 40, minHeight: 40, boxSizing: "border-box" }}
 						disabled={busy}
 						onClick={onClose}
-						className={secondaryButton}
+						className={`${secondaryButton} h-10 py-0`}
 					>
 						Cancel
 					</button>
 					<button
 						type="submit"
+						style={{ height: 40, minHeight: 40, boxSizing: "border-box" }}
 						disabled={busy || !config}
-						className="material-primary sk-button sk-primary inline-flex cursor-pointer items-center gap-2 px-3 py-2 text-xs font-semibold"
+						className="material-primary sk-button sk-primary inline-flex h-10 cursor-pointer items-center justify-center gap-2 px-3 py-0 text-xs font-semibold"
 					>
 						{busy ? (
 							<LuSparkles

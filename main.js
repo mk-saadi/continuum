@@ -334,6 +334,7 @@ function serializeEngine(entry) {
 		isLoaded:
 			!!entry.childProcess && ["warming", "ready", "warmup-failed"].includes(entry.contextStatus),
 		contextStatus: entry.contextStatus,
+		loadProgress: entry.loadProgress ?? 0,
 		warmupError: entry.warmupError,
 		port: entry.port,
 		pid: entry.childPid ?? null,
@@ -585,6 +586,7 @@ async function launchProcess(command, model = null, config = null) {
 			childProcess: proc,
 			childPid: proc.pid,
 			contextStatus: "loading",
+			loadProgress: 0,
 			warmupError: null,
 			capabilities: null,
 			offloadDiagnostics: null,
@@ -657,6 +659,11 @@ async function launchProcess(command, model = null, config = null) {
 				return require("./src/main/promptBuilder").getToolContext(mcp.getTools(null)).tools;
 			},
 			onDiagnostics: appliedConfig ? reportOffload : undefined,
+			onProgress: (progress) => {
+				if (engines.get(modelPath) !== entry || entry.childProcess !== proc) return;
+				entry.loadProgress = progress;
+				broadcastEngineStatus();
+			},
 			onStatus: async (contextStatus, error = null) => {
 				if (engines.get(modelPath) !== entry || entry.childProcess !== proc) return;
 				if (contextStatus === 'ready' || contextStatus === 'warmup-failed') {

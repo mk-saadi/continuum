@@ -147,6 +147,7 @@ export default function CloudProviderSettings() {
 			await window.api.saveCloudProviderDefaults({ [field]: value });
 			setDefaults(next);
 			setMessage("Default media model saved.");
+			window.dispatchEvent(new Event("cloud-providers-changed"));
 		} catch (err) {
 			setError(err.message);
 		}

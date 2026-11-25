@@ -24,7 +24,7 @@ export default function CompactionActivity({ event, compact = false }) {
   return <section className="my-4 min-w-0 border-b border-[var(--subtle-border)] py-3 text-[var(--text-secondary)]" data-compaction-id={event.id} aria-label="Conversation compaction">
     <div className="flex items-center gap-3 text-xs text-[var(--text-muted)]"><span className="h-px flex-1 bg-[var(--subtle-border)]"/><span>Compaction started</span><span className="h-px flex-1 bg-[var(--subtle-border)]"/></div>
     <div className="my-3 min-w-0" aria-label="Compaction summary">
-      {(m.compactionSummary || draft) ? <>{terminal && !complete && <p className="text-xs text-[var(--text-muted)]">Summary draft (not saved)</p>}<div className="assistant-markdown max-w-none break-words text-[var(--text-primary)] select-text"><ReactMarkdown skipHtml>{m.compactionSummary || draft}</ReactMarkdown></div></>
+      {(m.compactionSummary || draft) ? <>{terminal && !complete && <p className="text-xs text-[var(--text-muted)]">Summary draft (not saved)</p>}<div className="assistant-markdown max-w-none break-words text-[var(--text-primary)] select-text" style={{ zoom: 0.95 }}><ReactMarkdown skipHtml>{m.compactionSummary || draft}</ReactMarkdown></div></>
         : <p>{complete ? 'Summary unavailable for this older compaction.' : terminal ? 'No replacement summary was saved.' : activityLabel(event)}</p>}
     </div>
     <div role="status" aria-live="polite" className="flex flex-wrap items-center text-xs gap-x-4 gap-y-1 pt-4">

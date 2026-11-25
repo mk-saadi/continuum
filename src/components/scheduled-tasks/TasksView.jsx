@@ -119,15 +119,15 @@ function DeleteDialog({ task, runs, busy, error, onCancel, onConfirm }) {
 	);
 }
 
-export default function TasksView({ models = [], projects = [], onOpenRun, chatBusy = false }) {
+export default function TasksView({ models = [], projects = [], onOpenRun, chatBusy = false, initialRun = null }) {
 	const api = typeof window !== "undefined" ? window.api?.scheduledTasks ?? null : null;
 	const [data, setData] = useState({ tasks: [], runs: [] });
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState("");
 	const notify = useAppToast();
-	const [selectedId, setSelectedId] = useState(null);
+	const [selectedId, setSelectedId] = useState(initialRun?.taskId ?? null);
 	const [resultStatus, setResultStatus] = useState("all");
-	const [mobileView, setMobileView] = useState("tasks");
+	const [mobileView, setMobileView] = useState(initialRun ? "results" : "tasks");
 	const [history, setHistory] = useState({ runs: [], total: 0, offset: 0, loading: false, error: "" });
 	const [editor, setEditor] = useState(null);
 	const [confirmDelete, setConfirmDelete] = useState(null);
@@ -143,6 +143,12 @@ export default function TasksView({ models = [], projects = [], onOpenRun, chatB
 	dataRef.current = data;
 	const selectedRef = useRef(selectedId);
 	selectedRef.current = selectedId;
+	useEffect(() => {
+		if (!initialRun) return;
+		setSelectedId(initialRun.taskId);
+		setResultStatus("all");
+		setMobileView("results");
+	}, [initialRun]);
 	const historyTimer = useRef(null);
 	const historyRequest = useRef(0);
 	const historyOffsetRef = useRef(0);
@@ -535,7 +541,7 @@ export default function TasksView({ models = [], projects = [], onOpenRun, chatB
 						)}
 					</section>
 
-					<TaskResults tasks={data.tasks} selectedId={selectedId} onSelectTask={setSelectedId}
+					<TaskResults initialRunId={initialRun?.id} tasks={data.tasks} selectedId={selectedId} onSelectTask={setSelectedId}
 						status={resultStatus} onStatusChange={setResultStatus} history={history}
 						pageSize={PAGE_SIZE} onPageChange={page => loadHistory(selectedId, (page - 1) * PAGE_SIZE)}
 						onRetry={() => loadHistory(selectedId)} onOpenRun={onOpenRun} chatBusy={chatBusy} now={now} />

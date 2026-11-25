@@ -1,0 +1,21 @@
+{
+  "contextLength": 8192,
+  "gpuOffload": "auto",
+  "threads": 4,
+  "evalBatch": 2048,
+  "physicalBatch": 512,
+  "parallel": 1,
+  "mlock": false,
+  "flashAttention": "auto",
+  "cacheTypeK": "f16",
+  "cacheTypeV": "f16",
+  "chatTemplate": "auto",
+  "reasoningFormat": "auto",
+  "kvCacheOffload": "gpu",
+  "promptCacheMiB": 2048,
+  "contextCheckpoints": 32,
+  "loadMode": "auto",
+  "moeExpertCount": null,
+  "mmprojOffload": true,
+  "mtp": true
+}

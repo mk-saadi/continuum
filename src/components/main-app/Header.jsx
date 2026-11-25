@@ -5,6 +5,7 @@ import { LuFolder, LuHouse } from "react-icons/lu";
 
 import { compactTokenCount } from "../../lib/contextDisplay.mjs";
 import { useLeftSidebar, useModalActions, useRightSidebar } from "../../context/UIStateContext.jsx";
+import { headerModelName } from "../../lib/headerModelName.mjs";
 import ModelLoadProgress from "../ModelLoadProgress.jsx";
 import Tooltip from "../Tooltip";
 
@@ -19,6 +20,7 @@ export default function Header({
 	engineRunning,
 	contextStatus,
 	loadWarning = null,
+	loadProgress = 0,
 	onOpenModels: onOpenModelsProp,
 	onUnloadModel,
 	palace,
@@ -137,7 +139,7 @@ export default function Header({
 					<span
 						className={`size-2 shrink-0 ui-radius-round ${engineRunning ? "bg-[var(--accent)]" : "bg-[var(--text-muted)]"}`}
 					/>
-					<span className="truncate">{modelName || "Select Model"}</span>
+					<span className="truncate">{headerModelName(modelId, modelName)}</span>
 					{!isCloud && !engineRunning && !loading && modelName && (
 						<span className="shrink-0 text-[10px] text-[var(--text-muted)]">Not loaded</span>
 					)}
@@ -169,7 +171,7 @@ export default function Header({
 							</span>
 						</Tooltip>
 					)}
-					{loading && <ModelLoadProgress label={contextStatus === "warming" ? "Warming up model" : "Loading model"} className="absolute bottom-0 left-0 right-0" />}
+					{loading && <ModelLoadProgress progress={loadProgress} label={contextStatus === "warming" ? "Warming up model" : "Loading model"} className="absolute bottom-0 left-0 right-0" />}
 					<span
 						aria-hidden="true"
 					>

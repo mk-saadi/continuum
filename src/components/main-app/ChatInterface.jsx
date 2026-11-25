@@ -1,3 +1,6 @@
+import "./casualEmptyState.css";
+import CasualSuggestions from "./CasualSuggestions.jsx";
+import { rememberViewedChat, rememberWorkedWorkspace } from "../../lib/casualSuggestions.mjs";
 import { focusComposerOnClick } from "../../lib/composerFocus.mjs";
 import { useToastMessage } from "../../hooks/useAppToast.jsx";
 import Tooltip from "../Tooltip.jsx";
@@ -233,6 +236,7 @@ export function ChatInterface({
 	// conversation switch the session id changes a commit before the new
 	// history resolves, so reveal/navigation must wait for this to catch up.
 	const loadedSessionRef = useRef(null);
+	const [resolvedHistorySessionId, setResolvedHistorySessionId] = useState(null);
 	// In-chat find (Ctrl+F): browser-style floating bar scoped to the transcript.
 	// Matching runs over the CANONICAL messages (not the rendered window) so
 	// older, paginated-out messages stay searchable; the rendered window only
@@ -598,12 +602,14 @@ export function ChatInterface({
 					reconcileMessageSnapshot(previous, session ? displayMessages(session) : []),
 				);
 				loadedSessionRef.current = sessionId;
+				setResolvedHistorySessionId(sessionId);
 			})
 			.catch((error) => {
 				// The session can disappear between restore and this read.
 				if (current) {
 					setMessages([]);
 					loadedSessionRef.current = sessionId;
+					setResolvedHistorySessionId(sessionId);
 				}
 			})
 			.finally(() => {
@@ -641,6 +647,18 @@ export function ChatInterface({
 	// chats, the tab's project binding for fresh drafts — never the sidebar's
 	// own visibility or tab state.
 	const isWorkspaceChat = getSidebarMode(chatProjectId) === "workspace";
+	// Saved panes initially have no messages while their history is in flight.
+	// Decide this synchronously; the loading effect runs after the first paint.
+	const historyPending = tabSaved && messages.length === 0 && resolvedHistorySessionId !== palace.sessionId;
+	const casualEmpty = !isWorkspaceChat && messages.length === 0 && !historyPending;
+	useEffect(() => {
+		if (!tabActive) return;
+		const id = view === "project" ? activeProjectId : view === "chat" && messages.length > 0 ? chatProjectId : null;
+		if (projects.some(project => project.id === id)) rememberWorkedWorkspace(id);
+	}, [tabActive, view, activeProjectId, chatProjectId, messages.length > 0, projects]);
+	useEffect(() => {
+		if (tabActive && view === "chat" && messages.length > 0) rememberViewedChat(palace.sessionId);
+	}, [tabActive, view, palace.sessionId, messages.length > 0]);
 	const [selectedWorkspaceFile, setSelectedWorkspaceFile] = useState(null);
 	const [workspaceSearchLocation, setWorkspaceSearchLocation] = useState(null);
 	const selectWorkspaceFile = useCallback((path, location) => {
@@ -659,7 +677,7 @@ export function ChatInterface({
 	);
 	const closeWorkspaceFile = useCallback(() => setSelectedWorkspaceFile(null), []);
 	useEffect(() => setSelectedWorkspaceFile(null), [chatProjectId]);
-	const compactionActivity = useCompactionActivity(palace.api, palace.sessionId, true);
+	const compactionActivity = useCompactionActivity(palace.api, palace.sessionId, true, tabActive && view === "chat");
 	// Skill proposals awaiting review above the composer. Resolved decisions
 	// persist per step id in localStorage; the transcript shows the outcome.
 	// Decision changes have their own version counter so derivation only re-runs
@@ -713,6 +731,9 @@ export function ChatInterface({
 	useEffect(() => {
 		refreshHistory().catch((err) => setHistoryError(err.message));
 	}, [refreshHistory]);
+	useEffect(() => {
+		if (casualEmpty && tabActive && view === "chat") refreshHistory().catch(() => {});
+	}, [casualEmpty, tabActive, view, refreshHistory]);
 	// Scheduled runs create chats in the background, outside this pane. Refresh
 	// when opening a project so its recent chats include those new sessions.
 	useEffect(() => {
@@ -1324,8 +1345,10 @@ export function ChatInterface({
 		transcript.followLatest();
 		virtual.resetToEnd();
 	}, [transcript.followLatest, virtual.resetToEnd]);
+	const chatVisibleRef = useRef(false);
+	chatVisibleRef.current = tabActive && view === "chat";
 	const onStreamFrame = useCallback(() => {
-		if (!isUserScrolledUp.current && messagesRef.current)
+		if (chatVisibleRef.current && !document.hidden && !isUserScrolledUp.current && messagesRef.current)
 			messagesRef.current.scrollTo({ top: messagesRef.current.scrollHeight, behavior: "auto" });
 	}, []);
 	const abortRef = useRef(null);
@@ -1344,6 +1367,9 @@ export function ChatInterface({
 	const pendingTitleGen = useRef(null);
 
 	const handleScroll = (event) => {
+		// Hiding a pane can emit synthetic geometry scrolls. Preserve the
+		// reader's follow position until this chat becomes visible again.
+		if (!tabActive || view !== "chat") return;
 		// Ignore scroll events bubbling from code blocks inside a message.
 		if (event.target !== event.currentTarget) return;
 		const node = event.currentTarget;
@@ -1380,10 +1406,10 @@ export function ChatInterface({
 	// Re-runs when the mounted tail grows or rows change height so the newest
 	// message stays pinned while following.
 	useLayoutEffect(() => {
-		if (!isUserScrolledUp.current && messagesRef.current) {
+		if (tabActive && view === "chat" && !isUserScrolledUp.current && messagesRef.current) {
 			messagesRef.current.scrollTo({ top: messagesRef.current.scrollHeight, behavior: "auto" });
 		}
-	}, [messages, virtual.last, virtual.heightsVersion]);
+	}, [messages, virtual.last, virtual.heightsVersion, tabActive, view]);
 	// After leaving a search-navigation window, land on the newest messages.
 	useLayoutEffect(() => {
 		if (!pendingJumpBottomRef.current) return;
@@ -2248,7 +2274,8 @@ export function ChatInterface({
 				>
 					<div
 						style={view === "chat" ? undefined : { display: "none" }}
-						className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden transition-all duration-300 ease-in-out motion-reduce:transition-none"
+						data-casual-empty={casualEmpty || undefined}
+						className="chat-conversation-body relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden transition-all duration-300 ease-in-out motion-reduce:transition-none"
 					>
 						{/* bg-[var(--bg-secondary)]!  */}
 						<AttachmentIssues
@@ -2269,8 +2296,9 @@ export function ChatInterface({
 						)}
 
 						<div
-							className="min-h-0 flex-1 overflow-y-auto overscroll-contain scroll-auto px-4 py-6 max-[450px]:px-3 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-[var(--scrollbar-track)] [&::-webkit-scrollbar-thumb]:ui-radius-small [&::-webkit-scrollbar-thumb]:bg-[var(--scrollbar-thumb)]"
+							className="chat-transcript-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain scroll-auto px-4 py-6 max-[450px]:px-3 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-[var(--scrollbar-track)] [&::-webkit-scrollbar-thumb]:ui-radius-small [&::-webkit-scrollbar-thumb]:bg-[var(--scrollbar-thumb)]"
 							ref={messagesRef}
+							aria-busy={historyPending || undefined}
 							onScroll={handleScroll}
 						>
 							<div
@@ -2285,7 +2313,7 @@ export function ChatInterface({
 									isWorkspaceChat ? "max-w-[900px] pb-10" : "max-w-[800px]"
 								}`}
 							>
-								{messages.length === 0 ? (
+								{messages.length === 0 ? (historyPending || casualEmpty ? null : (
 									<div className="flex flex-1 flex-col items-center justify-center gap-3 max-[450px]:gap-1 max-[450px]:text-center text-[var(--text-muted)]">
 										<span className="text-[50px] opacity-40 max-[450px]:text-xl">
 											<BsRobot />
@@ -2296,7 +2324,7 @@ export function ChatInterface({
 												: "Waiting for engine to report an active port..."}
 										</span>
 									</div>
-								) : isWorkspaceChat ? (
+								)) : isWorkspaceChat ? (
 									<>
 										{virtual.topSpacer > 0 && (
 											<div
@@ -2605,6 +2633,13 @@ export function ChatInterface({
 							onDecision={() => bumpSkillDecisions((version) => version + 1)}
 							projectId={chatProjectId}
 						/>
+						{casualEmpty && (
+							<div className="casual-empty-greeting">
+								<BsRobot aria-hidden="true" className="casual-empty-icon" />
+								<h1>What’s on your mind?</h1>
+								<p>Ask a question, explore an idea, or attach something.</p>
+							</div>
+						)}
 						{selectedFiles.length > 0 && (
 							<div
 								aria-label="Selected attachments"
@@ -2902,6 +2937,20 @@ export function ChatInterface({
 								activeChatProvider={activeChatProvider}
 							/>
 						</div>
+						{casualEmpty && <CasualSuggestions
+							active={tabActive && view === "chat"}
+							sessionId={palace.sessionId}
+							groups={groups}
+							projects={projects}
+							onWorkspace={onProject}
+							onContinue={loadChat}
+							onTask={onTasks}
+							disabled={loading || streaming || agentLoading}
+							onStage={(prompt) => {
+								composerRef.current?.setDraft(prompt);
+								composerRef.current?.focusInput();
+							}}
+						/>}
 					</div>
 				</WorkspaceSplit>
 				<RightSidebarState

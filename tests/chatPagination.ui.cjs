@@ -48,10 +48,11 @@ app.whenReady().then(async () => {
       plugins: [stubDesktopChat],
     });
     const assets = path.join(__dirname, '../dist/assets');
-    const css = (await fs.readdir(assets)).find((name) => name.endsWith('.css'));
+    const styles = (await fs.readdir(assets)).filter((name) => name.endsWith('.css'))
+      .map(name => `<link rel="stylesheet" href="${pathToFileURL(path.join(assets, name)).href}">`).join('');
     await fs.writeFile(
       path.join(directory, 'index.html'),
-      `<html><head><link rel="stylesheet" href="${pathToFileURL(path.join(assets, css)).href}"><style>html,body,#root{height:100%;margin:0}</style></head><body><div id="root"></div><script src="fixture.js"></script></body></html>`,
+      `<html><head>${styles}<style>html,body,#root{height:100%;margin:0}</style></head><body><div id="root"></div><script src="fixture.js"></script></body></html>`,
     );
     await window.loadFile(path.join(directory, 'index.html'));
     const result = await window.webContents.executeJavaScript(`(async () => {
@@ -204,7 +205,7 @@ app.whenReady().then(async () => {
       check(windowCount() === 5, 'short conversation must not paginate');
       check(mountedCount() <= 5, 'short conversation must not mount more rows than exist');
       window.renderScenario({ key: 'empty', sessionId: 'sess-empty', messages: [] });
-      await until(() => document.body.textContent.includes('chatting'), 'empty conversation did not render');
+      await until(() => document.querySelector('[data-casual-empty]') && document.body.textContent.includes('What’s on your mind?'), 'empty conversation did not render');
       check(rows().length === 0, 'empty conversation must render no message rows');
 
       // --- 5. New message during streaming; full context preserved ------------
@@ -241,6 +242,23 @@ app.whenReady().then(async () => {
       await tick(120);
       check(atBottom(), 'auto-scroll must keep the newest message visible while following');
       await until(() => window.sessionMessageCount('sess-follow') === 22, 'follow-up reply did not finish persisting');
+
+      // Switching away preserves generation without scrolling the hidden pane.
+      window.renderScenario({ key: 'background', sessionId: 'sess-background', messages: makeMessages(20) });
+      await until(() => windowCount() === 15 && windowLastId() === 20, 'background scenario did not initialize');
+      await sendMessage('continue in the background');
+      window.setChatActive(false);
+      await tick();
+      const backgroundNode = scroller();
+      const originalScrollTo = backgroundNode.scrollTo;
+      let backgroundScrolls = 0;
+      backgroundNode.scrollTo = function (...args) { backgroundScrolls++; return originalScrollTo.apply(this, args); };
+      await until(() => window.sessionMessageCount('sess-background') === 22, 'background reply did not finish persisting');
+      await tick(80);
+      check(backgroundScrolls === 0, 'inactive chat must not perform automatic scroll layout work');
+      window.setChatActive(true);
+      await until(() => atBottom(), 'reactivated chat must resume following the newest message');
+      backgroundNode.scrollTo = originalScrollTo;
 
       // --- 7. Reading history is not yanked to the bottom by new output -------
       window.renderScenario({ key: 'reading', sessionId: 'sess-reading', messages: makeMessages(100) });

@@ -317,6 +317,14 @@ app.whenReady().then(async () => {
       // ---- Create (with validation) ---------------------------------------
       button('Create task').click(); await wait();
       check(!!dialog(), 'create dialog opens');
+      const runtime = field('Maximum run time (minutes)');
+      check(runtime.value === '0' && runtime.min === '0', 'runtime defaults to zero and excludes negatives');
+      check(dialog().textContent.includes('Default: 0 (no time limit)'), 'runtime explains unlimited default and minutes');
+      setValue(runtime, '-5'); await wait();
+      check(runtime.value === '0', 'negative runtime input is rejected');
+      setValue(runtime, '45'); await wait();
+      check(runtime.value === '45', 'positive runtime is configurable');
+      setValue(runtime, '0'); await wait();
       setValue(field('Task name'), 'Nightly digest');
       setValue(field('Instructions'), 'Write a short digest of the day.');
       setValue(field('Timezone'), 'Not/AZone');

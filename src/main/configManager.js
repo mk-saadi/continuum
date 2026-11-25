@@ -2,27 +2,7 @@
 
 const { normalizeMascotSettings } = require('../lib/mascotSettings.cjs');
 
-const DEFAULT_LOAD_CONFIG = Object.freeze({
-	contextLength: 8192,
-	gpuOffload: "auto",
-	threads: 4,
-	evalBatch: 2048,
-	physicalBatch: 512,
-	parallel: 1,
-	mlock: false,
-	flashAttention: "auto",
-	cacheTypeK: "f16",
-	cacheTypeV: "f16",
-	chatTemplate: "auto",
-	reasoningFormat: "auto",
-	kvCacheOffload: "gpu",
-	promptCacheMiB: 0,
-	contextCheckpoints: 0,
-	loadMode: "auto",
-	moeExpertCount: null,
-	mmprojOffload: true,
-	mtp: true,
-});
+const DEFAULT_LOAD_CONFIG = Object.freeze(require('../lib/defaultModelLoadConfig.json'));
 const LOAD_MODES = ["auto", "none", "mmap", "mlock", "mmap+mlock", "dio"];
 const KV_CACHE_OFFLOAD = ["gpu", "cpu"];
 function normalizeLoadConfig(input = {}) {

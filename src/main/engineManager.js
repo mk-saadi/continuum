@@ -318,7 +318,7 @@ function buildLlamaServerEnv(source = process.env) {
 module.exports.buildLlamaServerEnv = buildLlamaServerEnv;
 
 // One warmup per process, across both output streams and split log chunks.
-function createStartupHandler({ port = 8080, getTools, onStatus, onDiagnostics, fetchImpl = localEngineFetch }) {
+function createStartupHandler({ port = 8080, getTools, onStatus, onDiagnostics, onProgress, fetchImpl = localEngineFetch }) {
 	const { BASE_SYSTEM_PROMPT_WITH_TOOLS } = require("./baseSystemPrompt");
 	const controller = new AbortController();
 	const buffers = { stdout: "", stderr: "" };
@@ -329,7 +329,14 @@ function createStartupHandler({ port = 8080, getTools, onStatus, onDiagnostics, 
 	let started = false;
 	let loaded = false;
 	let listening = false;
+	let progress = 0;
+	const progressLines = { stdout: '', stderr: '' };
+	function reportProgress(value) {
+		const next = Math.min(100, Math.max(progress, value));
+		if (next > progress) { progress = next; onProgress?.(next); }
+	}
 	async function warmup() {
+		reportProgress(100);
 		onStatus("warming");
 		try {
 			const tools = await getTools();
@@ -364,6 +371,19 @@ function createStartupHandler({ port = 8080, getTools, onStatus, onDiagnostics, 
 		onOutput(data, stream = "stdout") {
 			if (cancelled) return;
 			const text = data.toString();
+			if (!started) {
+				// llama.cpp's default tensor loader emits 100 dots, sometimes
+				// split between output chunks. Only count a dot-only line.
+				const previous = progressLines[stream];
+				const combined = previous + text;
+				const dots = line => /^\.+$/.test(line) ? line.length : 0;
+				const lines = combined.split(/[\r\n]/);
+				const complete = lines.slice(0, -1);
+				const tail = lines.at(-1);
+				const added = complete.reduce((sum, line) => sum + dots(line), 0) + dots(tail) - dots(previous);
+				if (added > 0) reportProgress(Math.min(99, progress + added));
+				progressLines[stream] = tail.slice(-16384);
+			}
 			// The offload summary is printed while tensors load, before the
 			// readiness markers, but it is scanned independently so a late log
 			// chunk is still captured. Reported at most once per process.

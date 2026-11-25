@@ -406,12 +406,15 @@ export default function TaskEditor({ task = null, tasks = [], models = [], proje
 							)}
 							<NumberField
 								label="Maximum run time (minutes)"
-								min={1}
+								min={0}
 								max={360}
-								placeholder="Use the app default"
+								placeholder="0 (no time limit)"
 								value={draft.maxRunMinutes}
-								hint={withError('maxRunMinutes', "Optional. A run that exceeds this budget is stopped and marked as failed.")}
-								onChange={(event) => update({ maxRunMinutes: event.target.value })}
+								hint={withError('maxRunMinutes', "Enter a value in minutes. Default: 0 (no time limit). With 0, the agent runs until it finishes or you stop it. A positive limit stops the run when reached.")}
+								onChange={(event) => {
+									const value = event.target.value;
+									if (value === "" || /^\d+$/.test(value)) update({ maxRunMinutes: value });
+								}}
 							/>
 							<CheckboxField
 								label="Task is enabled"

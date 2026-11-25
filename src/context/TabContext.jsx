@@ -52,7 +52,8 @@ export function TabProvider({ children }) {
   // Latest committed state, kept current for the unload backstop and for the
   // close handlers, which need the live tab list before the next render.
   const [utilityPage, setUtilityPage] = useState(null);
-  const openUtility = useCallback(page => setUtilityPage(page), []);
+  const [utilityTarget, setUtilityTarget] = useState(null);
+  const openUtility = useCallback((page, target = null) => { setUtilityTarget(target); setUtilityPage(page); }, []);
   const [restored, setRestored] = useState(false);
   const stateRef = useRef(state);
   // The unload backstop must see the latest rendered selection, including
@@ -217,8 +218,8 @@ export function TabProvider({ children }) {
   }, []);
 
   const value = useMemo(() => ({ ...state, activeTab: state.tabs.find(tab => tab.id === state.activeTabId),
-    utilityPage, openUtility, updateTab, openTab, openSessionTab, closeTab, closeAllTabs, cycleTab, activateTab, moveTab, markTabSaved }),
-    [state, utilityPage, openUtility, updateTab, openTab, openSessionTab, closeTab, closeAllTabs, cycleTab, activateTab, moveTab, markTabSaved]);
+    utilityPage, utilityTarget, openUtility, updateTab, openTab, openSessionTab, closeTab, closeAllTabs, cycleTab, activateTab, moveTab, markTabSaved }),
+    [state, utilityPage, utilityTarget, openUtility, updateTab, openTab, openSessionTab, closeTab, closeAllTabs, cycleTab, activateTab, moveTab, markTabSaved]);
   return <TabContext.Provider value={value}>{restored ? children : null}</TabContext.Provider>;
 }
 

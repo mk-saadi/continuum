@@ -23,6 +23,35 @@ export const themeGroups = [
 		heading: "More looks",
 		themes: [
 			{
+				id: "nord",
+				mode: "light",
+				label: "Nord Light",
+				description: "Snow white · slate · frost blue",
+				swatches: ["#eceff4", "#d8dee9", "#5e81ac"],
+			},
+			{
+				id: "nord-dark",
+				mode: "dark",
+				label: "Nord Dark",
+				description: "Polar night · snow text · frost blue",
+				swatches: ["#2e3440", "#3b4252", "#88c0d0"],
+			},
+			{
+				id: "catppuccin-latte",
+				mode: "light",
+				label: "Catppuccin Latte",
+				description: "Pastel cream · graphite · mauve",
+				swatches: ["#eff1f5", "#ccd0da", "#8839ef"],
+			},
+			{
+				id: "catppuccin-mocha",
+				mode: "dark",
+				label: "Catppuccin Mocha",
+				description: "Deep blue-gray · pastel text · mauve",
+				swatches: ["#1e1e2e", "#313244", "#cba6f7"],
+			},
+
+			{
 				id: "ember",
 				mode: "light",
 				label: "Ember Studio Light",

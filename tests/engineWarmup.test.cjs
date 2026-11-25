@@ -73,3 +73,23 @@ test('prefix alignment preserves dynamic context without duplicating the base', 
   assert.deepEqual(aligned.slice(1), messages);
   assert.deepEqual(prependBaseSystemPrompt(aligned), aligned);
 });
+
+test('tensor progress accumulates split dot output, ignores log ellipses and completes on load', async () => {
+  const values = [];
+  const handler = createStartupHandler({ getTools: async () => [], onStatus: () => {},
+    onProgress: value => values.push(value),
+    fetchImpl: async () => ({ ok: true, json: async () => ({ choices: [{ message: {} }] }) }) });
+  handler.onOutput('load_tensors: loading...\n', 'stderr');
+  handler.onOutput('...', 'stderr');
+  handler.onOutput('..', 'stderr');
+  handler.onOutput('\n', 'stderr');
+  assert.deepEqual(values, [3, 5]);
+  handler.onOutput('.'.repeat(95) + '\n', 'stderr');
+  assert.equal(values.at(-1), 99);
+  handler.onOutput('model loaded\nserver is listening\n', 'stdout');
+  await tick();
+  assert.equal(values.at(-1), 100);
+  handler.cancel();
+  handler.onOutput('....\n', 'stderr');
+  assert.equal(values.at(-1), 100);
+});

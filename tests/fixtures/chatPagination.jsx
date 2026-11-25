@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { ToastProvider } from 'react-toast-master';
 import { ChatInterface } from '../../src/components/main-app/ChatInterface';
 
 // Fresh session store per scenario. The store holds the CANONICAL messages the
@@ -43,6 +44,8 @@ function createApi() {
 }
 
 function Fixture({ initialSessionId, messages, tabSaved }) {
+  const [tabActive, setTabActive] = useState(true);
+  window.setChatActive = setTabActive;
   const [sessionId, setSessionId] = useState(initialSessionId);
   const [navigationTarget, setNavigationTarget] = useState(null);
   window.navigateToMessage = messageId => setNavigationTarget({ messageId, nonce: crypto.randomUUID() });
@@ -96,7 +99,7 @@ function Fixture({ initialSessionId, messages, tabSaved }) {
 
   return (
     <ChatInterface
-      tabActive
+      tabActive={tabActive}
       navigationTarget={navigationTarget}
       view="chat"
       projects={[]}
@@ -134,7 +137,7 @@ window.renderScenario = ({ key, sessionId, messages, tabSaved = true }) => {
   window.__api = createApi();
   store.set(sessionId, { id: sessionId, messages });
   window.__canonical = messages;
-  root.render(<Fixture key={key} initialSessionId={sessionId} messages={messages} tabSaved={tabSaved} />);
+  root.render(<ToastProvider><Fixture key={key} initialSessionId={sessionId} messages={messages} tabSaved={tabSaved} /></ToastProvider>);
 };
 
 window.seedSession = (id, messages) => {

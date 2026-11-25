@@ -77,6 +77,13 @@ app.whenReady().then(async () => {
       check(!document.querySelector('.bc-failed'),'stop not a failure');
       window.pushBackground({sessionId:'timing-fixture',record:{command_id:'timed',command_summary:'printf evidence',status:'nonzero_exit',exitCode:7,notification_state:'delivered'}}); await wait();
       check(document.querySelector('.bc-failed'),'genuine failure shown');
+      const failure='networkExecutionWorker.py: packaged payload differs from current source';
+      window.pushBackground({sessionId:'timing-fixture',record:{command_id:'timed',command_summary:'npm run dev',status:'spawn_failed',error:failure,causes:[{type:'Error',message:failure},{type:'Error',message:'Additional worker detail'}],notification_state:'delivered'}}); await wait();
+      const errors=[...document.querySelectorAll('.bc-error')].map(node=>node.textContent);
+      check(errors.filter(message=>message.includes(failure)).length===1,'main failure displayed once');
+      check(errors.includes('Error: Additional worker detail'),'distinct cause retained');
+      window.pushBackground({sessionId:'timing-fixture',record:{command_id:'timed',command_summary:'npm run dev',status:'failed',causes:[{type:'Error',message:'Cause without summary'}],notification_state:'delivered'}}); await wait();
+      check(document.querySelector('.bc-error')?.textContent==='Error: Cause without summary','cause retained without main error');
       window.pushBackground({sessionId:'timing-fixture',record:{command_id:'timed',command_summary:'printf evidence',status:'starting',started_at:new Date().toISOString(),notification_state:'pending'}}); await wait();
       check(document.body.textContent.includes('Starting'),'preparation distinguished');
       check(document.querySelector('.bc-time')?.title.includes('wall-clock estimate'),'active duration marked as estimate');

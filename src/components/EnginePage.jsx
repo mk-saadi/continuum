@@ -18,7 +18,7 @@ export default function EnginePage({ engines = [], serverError, active = true })
           <div className="material-orb sk-icon-button flex size-11 items-center justify-center"><LuServer size={21} /></div>
           <div><h1 className="text-xl font-semibold">Local engine</h1><p className="mt-1 text-xs text-[var(--text-secondary)]">API, logs, and runtime settings.</p></div>
         </header>
-        {loading.length > 0 && <div className="shrink-0 space-y-2" aria-live="polite">{loading.map(item => <div key={item.modelPath} className="space-y-1.5"><p className="truncate text-xs text-[var(--text-secondary)]">{item.contextStatus === "warming" ? "Warming up" : "Loading"} · {item.modelName || item.modelPath}</p><ModelLoadProgress label={item.contextStatus === "warming" ? "Warming up model" : "Loading model"} /></div>)}</div>}
+        {loading.length > 0 && <div className="shrink-0 space-y-2" aria-live="polite">{loading.map(item => <div key={item.modelPath} className="space-y-1.5"><p className="truncate text-xs text-[var(--text-secondary)]">{item.contextStatus === "warming" ? "Warming up" : "Loading"} · {item.modelName || item.modelPath}</p><ModelLoadProgress progress={item.loadProgress} label={item.contextStatus === "warming" ? "Warming up model" : "Loading model"} /></div>)}</div>}
         <SettingsMaterialContext.Provider value={true}>
           <div className="engine-page-grid">
             <SettingsCard className="engine-page-controls min-w-0">

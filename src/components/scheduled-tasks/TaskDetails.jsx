@@ -191,7 +191,7 @@ export default function TaskDetails({
 					<ConfigRow label="Max run time">
 						{task.budget?.maxWallClockMs
 							? `${Math.round(task.budget.maxWallClockMs / 60_000)} minutes`
-							: "App default"}
+							: "No time limit"}
 					</ConfigRow>
 					<ConfigRow label="Created">{formatDateTime(task.createdAt, { timezone: task.timezone })}</ConfigRow>
 					<ConfigRow label="Updated">{formatDateTime(task.updatedAt, { timezone: task.timezone })}</ConfigRow>

@@ -78,10 +78,8 @@ export default function CasualActivity({
 								· {tools.length} {tools.length === 1 ? "action" : "actions"}
 							</span>
 						)}
-						{failed > 0 && <span>· {failed} unsuccessful</span>}
-						<span className="text-[var(--text-secondary)]">
-							{expanded ? "Hide details" : "View details"}
-						</span>
+						{failed > 0 && <span>· {failed} failed</span>}
+
 						<FiChevronDown
 							aria-hidden="true"
 							className="shrink-0 -rotate-90 transition-transform group-open/casual-activity:rotate-0"
@@ -89,15 +87,9 @@ export default function CasualActivity({
 					</summary>
 					{expanded && (
 						<div
-							className="mt-2 max-h-[28rem] space-y-2 overflow-y-auto overscroll-contain border-l border-[var(--subtle-border)] pl-3 pr-1"
+							className="mt-2 space-y-1 border-l border-[var(--subtle-border)] pl-3 pr-1"
 							aria-label="Activity details"
 						>
-							{failed > 0 && (
-								<p className="py-1 leading-relaxed">
-									Some actions didn’t complete. Expand an action to inspect its error and
-									details.
-								</p>
-							)}
 							{activity.map((step, index) =>
 								step.type === "text" ? renderStep(step, index) : step.type === "thought" ? (
 									<ThoughtBlock

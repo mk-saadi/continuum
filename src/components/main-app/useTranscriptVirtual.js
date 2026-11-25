@@ -276,6 +276,11 @@ export function useTranscriptVirtual({
 				refCallbacksRef.current.delete(key);
 			}
 		}
+		// React detaches refs before layout effects. Their observed entries are
+		// already gone above, so prune callbacks independently of that map.
+		for (const key of refCallbacksRef.current.keys()) {
+			if (!active.has(key)) refCallbacksRef.current.delete(key);
+		}
 	});
 
 	// --- scroll --------------------------------------------------------------

@@ -1,3 +1,4 @@
+import { readableToolResult } from "../../lib/readableToolResult.mjs";
 import Tooltip from "../Tooltip.jsx";
 import SavedToolRule from '../SavedToolRule';
 import ToolImagePreview from './ToolImagePreview.jsx';
@@ -194,7 +195,7 @@ function CopyButton({ text, label = "Copy" }) {
 	return (
 		<button
 			type="button"
-			aria-label={`Copy ${label.toLowerCase()}`}
+			aria-label={/^copy\b/i.test(label) ? label : `Copy ${label.toLowerCase()}`}
 			onClick={async (event) => {
 				event.stopPropagation();
 				try {
@@ -357,11 +358,12 @@ export default function ToolEventCard({ step, compact = false, defaultExpanded =
 	const isSubagent = ["delegate_task", "spawn_sub_agent", "extract_web_page_data"].includes(step.toolName);
 	const meta = rowMeta(step, kind, classification, outcome, showTest ? testSummary : null, editStats);
 	// Older saved cards may retain a failure banner for a requested stop.
-	const err = cancelled && classification.label === 'Stopped' ? '' : errorText(step);
+	const readableError = failed || blocked || cancelled ? readableToolResult(step.result) : null;
+	const err = cancelled && classification.label === 'Stopped' ? '' : readableError || errorText(step);
 	// The banner one-liner is a classified summary ("A tool call failed.");
 	// the detail is the recorded error underneath. Copy carries both so a
 	// pasted report stands alone.
-	const detail = failed || blocked || cancelled ? failureDetail(step) : "";
+	const detail = readableError ? "" : failed || blocked || cancelled ? failureDetail(step) : "";
 	const copyErrorText = detail ? `${err}\n\n${detail}` : err;
 
 	const titleTone = failed
@@ -776,6 +778,16 @@ function WriteSummary({ step, editStats }) {
 
 function GenericResult({ step }) {
 	const result = Object.hasOwn(step, "result") ? step.result : step.error;
+	const readable = readableToolResult(result);
+	if (readable) {
+		const unsuccessful = ["failed", "blocked", "cancelled"].includes(classifyStep(step).key);
+		return <section aria-label="Tool result" className="space-y-2">
+			{!unsuccessful && <div className="max-h-80 overflow-auto whitespace-pre-wrap break-words text-xs leading-relaxed text-[var(--text-secondary)]">{readable}</div>}
+			<Detail summary="Raw result">
+				<pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words ui-radius-control bg-[var(--code-bg)] p-3 font-mono text-[11px] text-[var(--code-text)]">{formatBody(result)}</pre>
+			</Detail>
+		</section>;
+	}
 	if (
 		result &&
 		typeof result === "object" &&

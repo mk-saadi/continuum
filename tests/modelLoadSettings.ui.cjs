@@ -75,10 +75,23 @@ app.whenReady().then(async () => {
         check(!document.querySelector('[role=listbox]'), 'Escape closes dropdown');
       }
 
+      const footerButton = text => [...document.querySelectorAll('footer button')].find(button => button.textContent.trim() === text);
+      setNumber(numberField('Context length'), '4096');
+      setNumber(numberField('Host prompt cache (MiB)'), '0');
+      setNumber(numberField('Context checkpoints'), '0');
+      await tick();
+      footerButton('Reset to defaults').click(); await tick();
+      check(numberField('Context length').value === '8192', 'Reset restores context default');
+      check(Object.keys(window.savedConfig).length === 0, 'Reset does not persist before loading');
+      const loadHeight = document.querySelector('button[type=submit]').getBoundingClientRect().height;
+      for (const label of ['Cancel', 'Reset to defaults'])
+        check(Math.abs(footerButton(label).getBoundingClientRect().height - loadHeight) < 1, label + ' matches load button height');
+
       check(field('KV Cache Offload'), 'KV cache offload control exists');
       check(field('Load Mode'), 'Load mode control exists');
       check(numberField('MoE Expert Count'), 'MoE expert count control exists');
-      check(numberField('Host prompt cache (MiB)').value === '0', 'Host snapshots default to disabled');
+      check(numberField('Host prompt cache (MiB)').value === '2048', 'Host snapshots default to 2048 MiB');
+      check(numberField('Context checkpoints').value === '32', 'Context checkpoints default to 32');
       check(field('KV Cache Offload').value === 'gpu', 'KV offload defaults to GPU');
       check(field('Load Mode').value === 'auto', 'Load mode defaults to auto');
       check(numberField('MoE Expert Count').value === '', 'MoE expert count defaults to auto');

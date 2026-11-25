@@ -42,8 +42,8 @@ app.whenReady().then(async () => {
   const window = new BrowserWindow({
     width: 820,
     height: 760,
-    show: false,
-    webPreferences: { sandbox: true },
+    show: true,
+    webPreferences: { sandbox: true, backgroundThrottling: false },
   });
   try {
     await esbuild.build({
@@ -54,10 +54,11 @@ app.whenReady().then(async () => {
       plugins: [stubDesktopChat],
     });
     const assets = path.join(__dirname, '../dist/assets');
-    const css = (await fs.readdir(assets)).find((name) => name.endsWith('.css'));
+    const styles = (await fs.readdir(assets)).filter((name) => name.endsWith('.css'))
+      .map(name => `<link rel="stylesheet" href="${pathToFileURL(path.join(assets, name)).href}">`).join('');
     await fs.writeFile(
       path.join(directory, 'index.html'),
-      `<html><head><link rel="stylesheet" href="${pathToFileURL(path.join(assets, css)).href}"><style>html,body,#root{height:100%;margin:0}</style></head><body><div id="root"></div><script src="fixture.js"></script></body></html>`,
+      `<html><head>${styles}<style>html,body,#root{height:100%;margin:0}</style></head><body><div id="root"></div><script src="fixture.js"></script></body></html>`,
     );
     await window.loadFile(path.join(directory, 'index.html'));
     const result = await window.webContents.executeJavaScript(`(async () => {
@@ -213,15 +214,15 @@ app.whenReady().then(async () => {
       window.renderScenario({ key: 'uistate', sessionId: 'uistate', messages: makeMessages(200, { thinking: true }) });
       await until(() => windowCount() === 15, 'uistate: initial window did not render');
       await revealAll(200);
-      // Open the thinking section of a mid-history assistant message (even id).
+      // Open reply activity on a mid-history assistant message (even id).
       const targetId = 100;
       await revealIndex(targetId - 1, 'uistate');
       const row = document.querySelector('[data-message-id="' + targetId + '"]');
-      const summary = row.querySelector('details > summary');
-      check(summary, 'thinking summary must be present');
+      const summary = row.querySelector('details[aria-label="Reply activity"] > summary');
+      check(summary, 'activity summary must be present');
       check(!row.textContent.includes('THOUGHT-' + marker + '-' + targetId), 'thinking body should start collapsed');
       summary.click();
-      await until(() => document.querySelector('[data-message-id="' + targetId + '"]').textContent.includes('THOUGHT-' + marker + '-' + targetId), 'thinking section did not expand');
+      await until(() => document.querySelector('[data-message-id="' + targetId + '"] [aria-label="Activity details"]'), 'activity section did not expand');
       // Evict it: scroll to the tail so the row leaves the mounted range.
       const node = scroller();
       node.scrollTop = node.scrollHeight;
@@ -232,7 +233,7 @@ app.whenReady().then(async () => {
       await revealIndex(targetId - 1, 'uistate-return');
       const restored = document.querySelector('[data-message-id="' + targetId + '"]');
       check(restored, 'the row did not re-mount');
-      check(restored.textContent.includes('THOUGHT-' + marker + '-' + targetId), 'expanded state must survive the row leaving the mounted range');
+      check(restored.querySelector('[aria-label="Activity details"]'), 'expanded activity must survive the row leaving the mounted range');
       check(restored.querySelector('details[open]'), 'the restored row must reflect the expanded state on the details element');
       results.push({ name: 'row-ui-state-persist', restored: true });
       // Switching conversation clears the row UI state so a shared key cannot
@@ -244,12 +245,14 @@ app.whenReady().then(async () => {
       await revealIndex(targetId - 1, 'uistate-b');
       const otherRow = document.querySelector('[data-message-id="' + targetId + '"]');
       check(otherRow, 'shared id must be present in the second session');
+      check(!otherRow.querySelector('[aria-label="Activity details"]'), 'expanded activity must not leak across sessions');
       check(!otherRow.textContent.includes('THOUGHT-' + marker + '-' + targetId), 'row UI state must not leak across sessions');
       window.switchSession('uistate');
       await until(() => windowCount() === 15 && Number(list().getAttribute('data-window-last-id')) === 200, 'switching back did not reset the window');
       await revealAll(200);
       await revealIndex(targetId - 1, 'uistate-return2');
       const cleared = document.querySelector('[data-message-id="' + targetId + '"]');
+      check(cleared && !cleared.querySelector('[aria-label="Activity details"]'), 'activity expansion must reset after a session switch');
       check(cleared && !cleared.textContent.includes('THOUGHT-' + marker + '-' + targetId), 'expanded state must be cleared after a session switch');
       results.push({ name: 'row-ui-state-session-reset', cleared: true });
 
