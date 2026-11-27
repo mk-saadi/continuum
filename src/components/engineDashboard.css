@@ -1,0 +1,44 @@
+.engine-dashboard { flex-shrink: 0; margin: 0 14px; padding: 14px 18px 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text-primary); }
+.engine-dashboard-heading { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; font-size: 12px; font-weight: 600; }
+.engine-dashboard-session { color: var(--text-muted); font-size: 11px; font-weight: 400; }
+.engine-dashboard-instruments { display: grid; grid-template-columns: minmax(140px, 1fr) minmax(140px, 1fr) minmax(190px, 1.25fr) minmax(220px, 1.5fr); align-items: stretch; }
+.engine-instrument { min-width: 0; padding: 0 20px; }
+.engine-instrument + .engine-instrument { border-left: 1px solid var(--border); }
+.engine-dashboard h2, .engine-dashboard h3 { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: .025em; }
+.engine-dashboard p { margin: 5px 0 0; color: var(--text-muted); font-size: 10px; line-height: 1.5; }
+.engine-speedometer { text-align: center; }
+.engine-speedometer svg { width: 100%; max-width: 188px; display: block; margin: -1px auto -20px; overflow: visible; }
+.engine-dial-rim { fill: var(--surface); stroke: var(--border); stroke-width: 2; }
+.engine-dial-face { fill: var(--bg, var(--surface)); stroke: var(--border); }
+.engine-dial-track { fill: none; stroke: var(--accent); stroke-width: 2; opacity: .65; }
+.engine-tick { stroke: var(--text-muted); stroke-width: .8; }
+.engine-tick.major { stroke: var(--text-primary); stroke-width: 1.5; }
+.engine-speedometer svg text { fill: var(--text-secondary); font-size: 8px; text-anchor: middle; font-variant-numeric: tabular-nums; }
+.engine-speedometer svg .engine-dial-unit { font-size: 6px; letter-spacing: 1px; fill: var(--text-muted); }
+.engine-needle { transform-origin: 100px 100px; transition: transform .65s ease; fill: var(--accent); }
+.engine-dial-hub { fill: var(--text-primary); stroke: var(--surface); stroke-width: 2; }
+.engine-digital { width: fit-content; max-width: 100%; padding: 6px 10px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg, var(--surface)); font-family: 'JetBrains Mono Variable', monospace; font-size: clamp(16px, 1.6vw, 24px); line-height: 1.25; letter-spacing: .04em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.engine-speed-value { position: relative; margin: 0 auto; min-width: 90px; font-size: 20px; }
+.engine-counters, .engine-runtime { display: flex; flex-direction: column; justify-content: center; gap: 20px; }
+.engine-counter h3 { margin-bottom: 8px; }
+.engine-uptimes { max-height: 110px; overflow-y: auto; }
+.engine-uptimes .engine-counter + .engine-counter { margin-top: 12px; }
+.engine-memory-reading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 8px 0; font-size: 12px; font-variant-numeric: tabular-nums; }
+.engine-memory-reading small { font-size: 10px; color: var(--text-muted); font-weight: 400; }
+.engine-memory-segments { display: flex; gap: 3px; padding: 4px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg, var(--surface)); }
+.engine-memory-segments i { flex: 1; height: 13px; border-radius: 1px; background: var(--border); }
+.engine-memory-segments i[data-lit="true"] { background: var(--accent); }
+.engine-memory-device + .engine-memory-device { margin-top: 8px; }
+.engine-memory-unavailable { padding: 10px 0; }
+[data-appearance="skeu"] .engine-dashboard { background: linear-gradient(160deg, color-mix(in srgb, var(--surface) 94%, white), var(--surface)); box-shadow: inset 0 1px 0 #ffffff18, 0 2px 0 var(--sk-foot), 0 4px 10px #0003; }
+[data-appearance="skeu"] .engine-dial-rim { stroke-width: 5; filter: drop-shadow(0 2px 2px #0007); }
+[data-appearance="skeu"] .engine-dial-face { filter: drop-shadow(0 -1px 1px #ffffff20); }
+[data-appearance="skeu"] .engine-needle { filter: drop-shadow(1px 2px 1px #0008); }
+[data-appearance="skeu"] .engine-digital, [data-appearance="skeu"] .engine-memory-segments { box-shadow: inset 0 2px 4px #0006, 0 1px 0 #ffffff18; }
+[data-appearance="skeu"] .engine-memory-segments i[data-lit="true"] { box-shadow: inset 0 1px 0 #ffffff50; }
+[data-appearance="neumorphism"] .engine-dashboard { background: var(--neu-material, var(--surface)); box-shadow: 5px 5px 12px var(--neu-dark), -5px -5px 12px var(--neu-light); }
+[data-appearance="neumorphism"] .engine-digital, [data-appearance="neumorphism"] .engine-memory-segments { background: var(--neu-material, var(--surface)); box-shadow: inset 2px 2px 5px var(--neu-dark), inset -2px -2px 5px var(--neu-light); }
+@media (max-width: 1000px) { .engine-instrument { padding: 0 10px; } .engine-dashboard { padding-inline: 10px; } .engine-dashboard-instruments { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 22px; } .engine-instrument:nth-child(3) { border-left: 0; } }
+@media (max-width: 420px) { .engine-dashboard { margin-inline: 0; } .engine-digital { font-size: 16px; } .engine-instrument { padding-inline: 7px; } }
+@media (prefers-reduced-motion: reduce) { .engine-needle { transition: none; } }
+@media (forced-colors: active) { .engine-needle { fill: Highlight; } .engine-memory-segments i[data-lit="true"] { background: Highlight; } }

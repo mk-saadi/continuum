@@ -84,7 +84,7 @@ const response = content => Response.json({ choices: [{ message: { role: 'assist
 
     // 6. Workspace modes keep working tools and MCP tools visible.
     const workspaceWrite = names('pol-work', 'workspace_write', [MCP_TOOL]);
-    for (const shown of ['execute_command', 'write_project_file', 'str_replace_editor', 'edit_project_files', 'apply_patch', 'move_project_file', 'save_memory', 'spawn_sub_agent', MCP_TOOL.function.name]) {
+    for (const shown of ['execute_command', 'write_project_file', 'edit_project_files', 'apply_patch', 'move_project_file', 'save_memory', 'spawn_sub_agent', MCP_TOOL.function.name]) {
       assert.ok(workspaceWrite.includes(shown), `${shown} available in workspace_write`);
     }
 

@@ -95,11 +95,16 @@ test('lazy MCP activation is scoped to a chat and UI opt-in survives restart', a
     assert.deepEqual(manager.getTools('casual-a'), []);
     const enabled = await manager.manageServers('enable', ['first'], 'casual-a');
     assert.equal(enabled.success, true);
-    assert.match(enabled.servers[0].message, /tools are now available/);
+    assert.match(enabled.servers[0].message, /activate required tool_names/);
+    assert.equal(manager.getTools('casual-a').length, 0);
+    manager.beginRun('casual-a', 'a');
+    await manager.activateTools('first', ['echo'], 'casual-a');
     assert.equal(manager.getTools('casual-a').length, 1);
     assert.equal(manager.getTools('casual-b').length, 0);
     assert.equal(clients.length, 1);
     await manager.manageServers('enable', ['first'], 'casual-b');
+    manager.beginRun('casual-b', 'b');
+    await manager.activateTools('first', ['echo'], 'casual-b');
     assert.equal(clients.length, 1);
     await manager.manageServers('restart', ['first'], 'casual-a');
     assert.equal(clients.length, 2);
@@ -113,7 +118,7 @@ test('lazy MCP activation is scoped to a chat and UI opt-in survives restart', a
     await assert.rejects(manager.manageServers('enable', ['first', 'missing'], 'casual-a'), /Unknown MCP server/);
     assert.equal(manager.getTools('casual-a').length, 0);
     await manager.setServerEnabled('second', true);
-    assert.equal(manager.getTools('casual-a').length, 1);
+    assert.equal(manager.getTools('casual-a').length, 0, 'UI opt-in does not widen an active Auto run');
     assert.equal((await manager.getConfig()).mcpServers.second.uiEnabled, true);
     await manager.close();
     const restarted = new McpManager({ configPath, createConnection, lazyByDefault: true });
@@ -133,7 +138,7 @@ test('manual mode exposes only UI-enabled servers and blocks dynamic activation'
   const configPath = path.join(directory, 'mcp_config.json');
   let mode = 'auto';
   const manager = new McpManager({ configPath, lazyByDefault: true, getMcpMode: () => mode,
-    createConnection: async () => ({ setNotificationHandler() {}, listTools: async () => ({ tools: [{ name: 'echo' }] }),
+    createConnection: async () => ({ setNotificationHandler() {}, listTools: async () => ({ tools: [{ name: 'echo', inputSchema: { type: 'object', properties: {} } }] }),
       callTool: async () => ({ content: [] }), close: async () => {} }) });
   try {
     await fs.writeFile(configPath, JSON.stringify({ mcpServers: {
@@ -141,6 +146,10 @@ test('manual mode exposes only UI-enabled servers and blocks dynamic activation'
     } }));
     await manager.init();
     await manager.manageServers('enable', ['dynamic'], 'chat');
+    assert.equal(manager.getTools('chat').length, 0);
+    manager.beginRun('chat', 'owner');
+    await manager.activateTools('selected', ['echo'], 'chat');
+    await manager.activateTools('dynamic', ['echo'], 'chat');
     assert.equal(manager.getTools('chat').length, 2);
     mode = 'manual';
     assert.equal(manager.getTools('chat').length, 1);

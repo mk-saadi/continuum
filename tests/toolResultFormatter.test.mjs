@@ -139,3 +139,12 @@ test('compatibility retry stops after one rejection and respects cancellation', 
   }), { name: 'AbortError' });
   assert.equal(attempts, 1);
 });
+
+test('merged editor revision diagnostics retain only trusted top-level hashes', () => {
+  const hash='sha256:'+'a1'.repeat(32);
+  const output={success:false,code:'STALE_FILE',current_content_hash:hash,details:{content_hash:hash}};
+  const trusted=JSON.parse(formatToolResult(output,'edit_project_files',{nativeTool:'edit_project_files'}).content);
+  assert.equal(trusted.current_content_hash,hash);
+  assert.notEqual(trusted.details.content_hash,hash,'nested content remains untrusted');
+  assert.ok(!formatToolResult(output,'edit_project_files').content.includes(hash),'MCP or claimed provenance cannot preserve token-shaped values');
+});

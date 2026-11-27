@@ -422,7 +422,7 @@ test('no other session\'s plan is injected into context automatically', () => {
 
   // It is discoverable only when explicitly requested.
   const tools = getToolContext([], true, b, 'workspace_write').tools.map((entry) => entry.function.name);
-  assert.ok(tools.includes('get_project_plans'));
+  assert.ok(!tools.includes('get_project_plans'), 'cross-chat plan retrieval is deferred');
   const listed = plan.getProjectPlans(b, { action: 'list' });
   assert.match(JSON.stringify(listed), /INJECTMARKER_ALPHA/);
 });
@@ -468,7 +468,7 @@ test('read-only workspace permission is sufficient for same-project plan reads',
   assert.equal(isToolVisible('get_project_plans', { permissionMode: 'workspace_write', project }), true);
   assert.equal(isToolVisible('update_plan', { permissionMode: 'read_only', project }), false);
 
-  const readOnlyTools = getToolContext([], true, reader, 'read_only').tools.map((entry) => entry.function.name);
+  const readOnlyTools = getToolContext([], true, reader, 'read_only', null, { fullCatalog: true }).tools.map((entry) => entry.function.name);
   assert.ok(readOnlyTools.includes('get_project_plans'));
   assert.ok(!readOnlyTools.includes('update_plan'));
 

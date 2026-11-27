@@ -75,7 +75,7 @@ export default function Header({
 	};
 
 	return (
-		<header className="material-header sk-window-header sk-texture-grain relative flex h-9 shrink-0 items-center gap-3 px-3">
+		<header className="chat-header material-header relative flex h-9 shrink-0 items-center gap-3 px-3">
 			<button
 				type="button"
 				className={button}

@@ -295,3 +295,16 @@ test('launch args preserve the user K/V precision and offload settings verbatim'
   assert.equal(withAck[withAck.indexOf('-ngl') + 1], 'auto');
   assert.equal(withAck[withAck.indexOf('--cache-type-k') + 1], 'q8_0');
 });
+
+test('GPU query reports actual used memory separately from reserved capacity', async () => {
+  const memory = await queryGpuMemory({ execFileImpl: (command, args, options, cb) => {
+    assert.match(args[0], /memory\.used/);
+    cb(null, '0, NVIDIA GPU, 16311, 187, 15660\n');
+  } });
+  const device = memory.devices[0];
+  assert.equal(device.usedMiB, 15660);
+  assert.equal(device.totalMiB - device.freeMiB - device.usedMiB, 464);
+  assert.equal(Math.round(device.usedMiB / device.totalMiB * 100), 96);
+  assert.equal((device.usedMiB / 1000).toFixed(1), '15.7');
+  assert.equal(parseGpuQueryOutput('0, GPU, 16311, 187, [N/A]')[0].usedMiB, null);
+});

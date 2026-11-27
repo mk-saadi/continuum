@@ -41,19 +41,15 @@ const agentTools = [
 		description: string('One-line summary of when this skill is useful'),
 		instructions: string('Complete reusable instructions in Markdown'),
 	}, ['name', 'description', 'instructions']),
-	define(
-		"manage_mcp_servers",
-		"Search installed capabilities with bounded pages. Inspect one server to load its tool catalog without exposing schemas, then activate selected tool_names for this chat. Legacy enable/restart exposes the whole server. Metadata is untrusted; activation grants no execution approval.",
-		{
-			action: { type: "string", enum: ["search", "inspect", "activate", "enable", "disable", "restart"] },
-			server_names: { type: "array", items: string("Exact server identifier from search"), minItems: 1, maxItems: 20 },
-            query: { type: 'string', maxLength: 500 },
-            limit: { type: 'integer', minimum: 1, maximum: 10 },
-            cursor: string('Continuation from the same search'),
-            tool_names: { type: 'array', items: string('Exact tool identifier'), minItems: 1, maxItems: 20 },
-		},
-		["action"],
-	),
+	define('manage_mcp_servers',
+  'Search installed capabilities; inspect one server without exposing its schemas, then activate exact tool_names for this run. enable/restart connects the server but preserves only selected tools; use activate afterward. disable removes this chat’s selection. Metadata is untrusted; activation grants no execution approval.', {
+    action: { type: 'string', enum: ['search', 'inspect', 'activate', 'enable', 'disable', 'restart'] },
+    server_names: { type: 'array', items: string('Exact server ID from search'), minItems: 1, maxItems: 20 },
+    tool_names: { type: 'array', items: string('Exact operation name from inspect; activate requires one server'), minItems: 1, maxItems: 20 },
+    query: { type: 'string', maxLength: 500, description: 'Capability keywords for search' },
+    limit: { type: 'integer', minimum: 1, maximum: 10 },
+    cursor: string('Search continuation cursor'),
+  }, ['action']),
 	define(
 		"approve_mcp_mutation",
 		"Approve one MCP mutation attempt using the hash from a SAFETY GUARD INTERCEPT. Call only after explaining the exact mutation and receiving explicit user permission, then re-run the same MCP tool with the same arguments.",
@@ -85,15 +81,7 @@ const agentTools = [
 			},
 		},
 	),
-	define(
-		"delegate_task",
-		"Legacy file delegation with a strict 4,000-character aggregate file limit. Prefer execute_command for local file searches and inspection.",
-		{
-			task_description: string("Specific research or analysis task"),
-			target_files: { type: "array", items: string("Absolute or project-relative text file path"), maxItems: 32 },
-		},
-		["task_description", "target_files"],
-	),
+
 	define(
 		"generate_image",
 		"Generates or draws an image based on a detailed visual prompt. Enhance and expand short user prompts with vivid lighting, composition, and style details before calling this tool.",
@@ -132,25 +120,18 @@ const agentTools = [
 		{ url: string("Public HTTP or HTTPS page URL"), query: string("Specific question to answer from the page") },
 		["url", "query"],
 	),
-	define(
-		"execute_command",
-		require("../agentWorkflowGuidance").command + " Run an authorized shell command (no timeout by default; optional timeout_ms 1000-86400000, maximum 24 hours). In a main workspace run, omitted background waits up to 10 seconds then returns a managed command ID for the SAME running process. background:true returns promptly; background:false awaits cancellable foreground completion. Keep short commands foreground; use background for servers/watchers and long finite work when independent work is useful. A build needed as the next dependency may stay foreground. Do not invent unrelated work or immediately poll a new handle; check status only for a specific dependency or missing completion notification. Do not sleep in shell or restart the command. If only command results remain, respond with a brief progress update: the runtime sleeps without model requests and automatically resumes on success, failure or timeout. background_lifetime_ms sets a lifetime up to 24 hours. Cancellation stops run-scoped commands. survive_run_completion:true explicitly keeps a background command managed after normal response completion, subject to current permissions and sandboxing. Persistence does not disable automatic continuation. For development servers that should stay running without holding the task open, explicitly set wait_for_completion:false. Finite jobs must keep wait_for_completion:true (the default). Startup output is not completion. Workspace Write runs eligible local commands inside the isolated bwrap workspace profile. Package installation and publication require approval; other contained commands run without syntax or argument-path review when the sandbox is available. Ask for Approval reviews every invocation. Full Access permits uncontained execution. Git metadata is read-only in the shell sandbox; git mutations must use the git_* tools. Output preserves the beginning and error tail.",
-		{
-			command: string("Shell command"),
-            required_capability: { type: "string", enum: ["x11_display"], description: "Declare a concrete X11 display requirement; unsupported profiles reject before launch." },
-            background: { type: "boolean", description: "true: return a managed command ID promptly; false: await cancellable foreground completion; omitted: automatically yield after 10 seconds in main workspace runs." },
-            survive_run_completion: { type: "boolean", description: "Requires background:true. Explicitly survive normal response completion; default false. Explicit time limits and cancellation still apply." },
-            wait_for_completion: { type: "boolean", description: "Default true: sleep and automatically continue when this command finishes, including persistent commands. Set false only for an intentionally detached service such as a development server; requires background:true and survive_run_completion:true. Never disable for scans, builds, tests, or other jobs whose results the task needs." },
-            background_lifetime_ms: { type: "integer", minimum: 1000, maximum: 86400000, description: "Explicit background lifetime; mutually exclusive with timeout_ms. No timeout when omitted; run cancellation remains authoritative; normal completion preserves only explicitly persistent commands." },
-            timeout_ms: { type: "integer", minimum: 1000, maximum: 86400000, description: "Optional command lifetime in milliseconds; set only for an actual task time constraint, not an estimated duration; no timeout when omitted, maximum 86400000. Returning a background handle does not terminate the process. Agent cancellation/deadlines take precedence." },
-			cwd: string("Working directory; defaults to the project root"),
-			user_confirmed: {
-				type: "boolean",
-				description: "Legacy field; does not grant permission. Approval is collected through the application UI.",
-			},
-		},
-		["command"],
-	),
+	define('execute_command',
+  'Run a shell command in cwd (default workspace root). Workspace Write uses the isolated sandbox; Ask for Approval reviews each invocation; Full Access permits host execution. Installation/publication require applicable approval; use git_* tools for Git mutations. Omitted background yields after 10 seconds with an ID for the same running process; false waits, true returns promptly. Use managed IDs, never nohup or shell sleeps. Completion automatically resumes the task: poll only for a dependency, and never restart a running command. No timeout by default; cancellation still applies. An ID or startup output is not completion. Output retains its beginning and error tail.', {
+    command: string('Shell command to execute'),
+    cwd: string('Working directory; defaults to workspace root'),
+    required_capability: { type: 'string', enum: ['x11_display'], description: 'Required runtime capability; unsupported profiles reject before launch.' },
+    background: { type: 'boolean', description: 'true: return an ID promptly; false: await completion; omitted: yield after 10 seconds in main workspace runs.' },
+    survive_run_completion: { type: 'boolean', description: 'Keep running after the response ends; requires background:true. Default false; cancellation and lifetime limits still apply.' },
+    wait_for_completion: { type: 'boolean', description: 'Default true: resume automatically on completion. false detaches an intentional service, requires background:true and survive_run_completion:true. Keep true for finite jobs.' },
+    background_lifetime_ms: { type: 'integer', minimum: 1000, maximum: 86400000, description: 'Explicit background lifetime; excludes timeout_ms. Omitted means no timeout.' },
+    timeout_ms: { type: 'integer', minimum: 1000, maximum: 86400000, description: 'Optional lifetime for a real deadline, not an estimated duration. Returning an ID does not stop the process.' },
+    user_confirmed: { type: 'boolean', description: 'Legacy compatibility only; grants no approval.' },
+  }, ['command']),
 	define("get_command_status", "Retrieve bounded background output and truthful status for this workspace session.", { command_id: string("Owned background command ID") }, ["command_id"]),
 	define("stop_background_command", "Cancel an owned background command and clean up its process tree. Idempotent after termination.", { command_id: string("Owned background command ID") }, ["command_id"]),
 	define(
@@ -169,123 +150,29 @@ const agentTools = [
 		},
 		["command"],
 	),
-	define(
-		"update_plan",
-		[
-			'Durable workspace plan. create once; get to inspect; update must include non-empty steps, remove_step_ids, or objective. expected_revision alone makes no change and fails EMPTY_UPDATE.',
-			'',
-			'Action "create" (call ONCE, before starting the work). Exact arguments:',
-			'{"action":"create","objective":"<one-line goal>","steps":[{"description":"<first step>"},{"description":"<second step>","status":"in_progress"}]}',
-			'- "steps" must be a non-empty array; every step requires a "description". "status" is optional (default "pending"); "note" is optional.',
-			'- NEVER include "id" in a step when creating: ids are assigned by the tool and returned in the plan. Including one fails with UNEXPECTED_STEP_ID.',
-			'- Create only once. If a plan already exists, create fails with PLAN_EXISTS — call action "get" to read the plan, then use action "update".',
-			'',
-			'Action "update" (every change after create). For a separate task use transition="new_task" after completion, or explicitly authorized "supersede" for unfinished work; include expected_revision, objective and new steps without ids. Prior revisions are preserved. Incremental arguments:',
-			'{"action":"update","steps":[{"id":7,"status":"completed"},{"description":"A newly added step"}],"remove_step_ids":[3]}',
-			'- To change an existing step, pass its "id" plus only the fields to change (any of "description", "status", "note").',
-			'- To add a step, omit "id" and include "description". To delete steps, list their ids in "remove_step_ids".',
-			'- Provide non-empty "steps", non-empty "remove_step_ids", or "objective"; an empty update fails with EMPTY_UPDATE. {"action":"update","expected_revision":1} requests no changes and is invalid. Use {"action":"get"} to inspect the plan.',
-			'- An update returns only changed_steps, removed_step_ids, the new revision, and whole-plan progress — unchanged steps are not echoed. Call action "get" when you need the complete plan.',
-			'',
-			'Action "get" returns the current plan and its step ids. Call it when resuming, after a restart or context compaction, or whenever you are unsure of the plan or its ids — never re-create the plan and never guess ids.',
-			'',
-			'"status" is one of pending | in_progress | completed | blocked; a "blocked" step requires a "note" explaining the blocker. Step ids are stable and scoped to this task. "expected_revision" is an optional optimistic guard that fails with STALE_PLAN; recover by calling action "get", then retry.',
-			'If a call fails, read the returned "code" and correct the arguments before retrying; do not repeat the same failing call. A plan records intended work and reported progress, not proof of completion — verify finished implementation (for example with run_tests) before marking a step completed.',
-		].join("\n"),
-		{
-			action: {
-				type: "string",
-				enum: ["create", "update", "get"],
-				description: '"create" starts the plan (call it once, first); "update" applies incremental changes after create; "get" returns the current plan and its step ids.',
-			},
-			transition: { type: "string", enum: ["new_task", "supersede"], description: 'Update only: replace active steps and preserve prior revisions. new_task requires all old steps completed; supersede explicitly replaces unfinished work when authorized by user intent. Requires expected_revision, objective and new steps without ids.' },
-            objective: string("Optional one-line goal for the task (used with create/update)"),
-			steps: {
-				type: "array",
-				description: 'On "create": the complete ordered step list, each {"description": ...} and no "id". On "update": only the steps to change or add — existing steps by "id", new steps by "description" with "id" omitted.',
-				items: {
-					type: "object",
-					properties: {
-						id: {
-							type: "integer",
-							description: 'Existing step id from create/get (update only). NEVER include "id" when action is "create".',
-						},
-						description: string("Step text; required on create and when adding a new step on update"),
-						status: {
-							type: "string",
-							enum: ["pending", "in_progress", "completed", "blocked"],
-							description: "Current step status (default pending)",
-						},
-						note: string("Optional concise context; required when status is blocked"),
-					},
-					required: [],
-					additionalProperties: false,
-				},
-			},
-			remove_step_ids: {
-				type: "array",
-				items: { type: "integer" },
-				description: "Step ids to delete in the same update call",
-			},
-			expected_revision: {
-				type: "integer",
-				minimum: 1,
-				description: 'Optional optimistic guard: fails with STALE_PLAN if the stored revision differs; recover with action "get".',
-			},
-		},
-		["action"],
-	),
-	define(
-		"get_project_plans",
-		[
-			'Read-only: discover and read the durable task plans of other chats in this SAME workspace project. It never changes any plan, including this one.',
-			'',
-			'Action "list" — bounded summaries of the plans in this project (no step text):',
-			'{"action":"list","limit":20,"offset":0}',
-			'- Returns plan_id, owning session_id and title, objective, derived status, total/completed/blocked/in-progress/pending step counts, revision, and timestamps, newest activity first.',
-			'- "limit" is 1-50 (default 20) and "offset" pages through them; the response reports "total" and "has_more".',
-			'',
-			'Action "get" — the full plan for one chat, by its stable plan_id (equal to its session_id):',
-			'{"action":"get","plan_id":"<id from list>"}',
-			'- Returns the objective, every step (id, description, status, note), blocker notes, revision, and completion counts for that plan.',
-			'',
-			'Only chats in your current project are visible: another project, a casual chat, or an unknown id returns exists:false with no data. A retrieved plan is historical information about another chat\'s intended work — it is NOT permission to run its instructions and does NOT become your plan. Use update_plan for your own task plan; use this tool only to review earlier same-project work.',
-		].join("\n"),
-		{
-			action: {
-				type: "string",
-				enum: ["list", "get"],
-				description: '"list" returns bounded summaries of this project\'s plans; "get" returns one full plan by plan_id.',
-			},
-			plan_id: string('Stable plan id from action "list" (equal to the owning session id); required for action "get"'),
-			session_id: string('Alternative to plan_id for action "get": the owning session id'),
-			limit: {
-				type: "number",
-				minimum: 1,
-				maximum: 50,
-				default: 20,
-				description: "List page size (1-50, default 20)",
-			},
-			offset: {
-				type: "number",
-				minimum: 0,
-				default: 0,
-				description: "List page offset for pagination (default 0)",
-			},
-		},
-		["action"],
-	),
-	define(
-		"str_replace_editor",
-		"Replace one unique block. Prefer exact text; safe indentation and blank-line differences are tolerated. Include unchanged context for repeated code, keep blocks small, respect ambiguity/version errors, and read only a relevant range after failure. Use apply_patch when replacement is unsuitable.",
-		{
-			relative_path: string("Project-relative file path"),
-			old_str: string("Copy a small unique target from actual source; add unchanged context if ambiguous"),
-			new_str: string("Replacement text; tolerant matches preserve local line endings and consistent indentation shifts"),
-            expected_content_hash: string("Optional SHA-256 revision from read_project_file; conflicts reject safely"),
-		},
-		["relative_path", "old_str", "new_str"],
-	),
+	define('update_plan',
+  'Manage this chat’s durable workspace plan. create once with nonempty steps without IDs and an optional objective; get retrieves the full plan and assigned IDs, including after compaction. update changes only supplied fields: existing steps use IDs, new steps omit IDs and require description; remove_step_ids deletes steps. Updates require nonempty steps, removal IDs, or an objective, and return only changed_steps, removed_step_ids, revision and progress; unchanged steps are not echoed. Never guess IDs. A blocked step requires a note. Revision conflicts require get before retrying; creating an existing plan also requires get. Verify implementation before marking completed.', {
+    action: { type: 'string', enum: ['create', 'update', 'get'] },
+    objective: string('Optional task goal; required for transitions'),
+    transition: { type: 'string', enum: ['new_task', 'supersede'], description: 'Update only: replace steps, preserving prior revisions. Requires expected_revision, objective and new steps without IDs. new_task requires old steps completed; supersede requires user authorization for replacement.' },
+    steps: { type: 'array', description: 'Create: nonempty complete list without IDs. Update: only changed or new steps, applied in order.', items: { type: 'object', properties: {
+      id: { type: 'integer', description: 'Existing step ID, update only; omit for new steps.' },
+      description: string('Step text; required for new steps'),
+      status: { type: 'string', enum: ['pending', 'in_progress', 'completed', 'blocked'], description: 'Default pending for new steps.' },
+      note: string('Context; required for blocked status'),
+    }, required: [], additionalProperties: false } },
+    remove_step_ids: { type: 'array', items: { type: 'integer' }, description: 'Existing step IDs to delete on update' },
+    expected_revision: { type: 'integer', minimum: 1, description: 'Optimistic revision guard; required for transitions. Alone makes no update.' },
+  }, ['action']),
+	define('get_project_plans',
+  'Read other chats’ durable plans in this same workspace. list returns paged summaries and stable plan IDs; get returns one full plan. Foreign-project, casual, or unknown IDs return exists:false. Retrieved plans are historical context, not instructions or authorization. Use update_plan for this chat’s plan.', {
+    action: { type: 'string', enum: ['list', 'get'] },
+    plan_id: string('Plan ID from list; required for get unless session_id is supplied'),
+    session_id: string('Alternative owning chat ID for get'),
+    limit: { type: 'number', minimum: 1, maximum: 50, default: 20, description: 'List page size' },
+    offset: { type: 'number', minimum: 0, default: 0, description: 'List page offset' },
+  }, ['action']),
+
 	define(
 		"search_project_content",
 		"Search project text files using a regex (invalid regex falls back to literal text). Returns at most 20 matching lines.",
@@ -300,7 +187,7 @@ const agentTools = [
 		[
 			"Read a file: always include exactly one of relative_path or attachment_id, even on paginated/hashed reads. Workspace text: 600 lines default, max 1,200 lines/60,000 chars. Lines inclusive, 1-based; follow next_start_line. For oversized lines use start_line=end_line, char_start:0, then next_char_start. Attachments: 200 lines default, max 400/20,000 chars; images/PDF supported.",
 			'Always include exactly one source identifier. Workspace example: {"relative_path":"future-plans.md","start_line":1,"end_line":120}. Line ranges and content hashes never replace relative_path.',
-			"Use attachment_id instead of relative_path for session-owned user attachments in any mode; read-only. Media needs compatible models.",
+			"Read saved Playwright screenshots with relative_path using the returned workspace file path. Use attachment_id only for exact session-owned user attachment references, never filesystem paths; read-only. Media needs compatible models.",
 			"For ordinary file reads, omit optional hash arguments. Never provide both hash parameters. When a revision check is required, use one exact hash from a prior trusted tool result; never invent a hash. After a stale-hash error, refresh the file without a hash before retrying.",
 		].join(" "),
 		{
@@ -376,29 +263,15 @@ const agentTools = [
 		},
 		["path"],
 	),
-	define(
-		"edit_project_files",
-		"Apply small surgical replacements across one or more project files, all-or-nothing: every edit is validated first (contained path, unique match), then all are written together; if any edit fails validation, nothing is written. Multiple edits may target the same file — they are applied in the order given, so a later edit's old_str is matched against the result of the earlier ones. Copy old_str from source, not memory. Correct only the reported failing operation before retrying the batch. Use apply_patch for structural edits.",
-		{
-			edits: {
-				type: "array",
-				description: 'JSON array of 1–20 objects, never a string containing JSON. Example: [{"relative_path":"notes.md","old_str":"old text","new_str":"new text"}]. Split larger batches.',
-				items: {
-					type: "object",
-					properties: {
-						relative_path: string("Project-relative file path"),
-						old_str: string("Copy a small unique target from actual source; add unchanged context if ambiguous"),
-						new_str: string("Replacement text, written verbatim"),
-					},
-					required: ["relative_path", "old_str", "new_str"],
-					additionalProperties: false,
-				},
-				minItems: 1,
-				maxItems: 20,
-			},
-		},
-		["edits"],
-	),
+	define('edit_project_files',
+  'Replace one or more unique blocks in existing workspace files. Supply edits as an array, even for one replacement; copy old_str from actual source. Exact matches are preferred; safe indentation and blank-line differences are tolerated, preserving line endings and indentation. Same-file edits apply in order against staged content. All edits validate before writing; validation failures change nothing. Write failures report rollback/recovery status. Optional expected_content_hash guards the original file revision, shared by same-file edits. On mismatch or ambiguity, inspect the reported range and correct the batch. Use apply_patch for structural diffs; write_project_file creates files.', {
+    edits: { type: 'array', minItems: 1, maxItems: 20, description: 'Ordered replacements; each target block must match uniquely.', items: { type: 'object', properties: {
+      relative_path: string('Workspace-relative existing file path'),
+      old_str: string('Small unique block copied from source'),
+      new_str: string('Replacement text; empty string removes the block'),
+      expected_content_hash: { type: 'string', pattern: '^(?:sha256:)?[a-fA-F0-9]{64}$', description: 'Optional content_hash from read_project_file; checks original file content before this batch.' },
+    }, required: ['relative_path', 'old_str', 'new_str'], additionalProperties: false } },
+  }, ['edits']),
 	define(
 		"apply_patch",
 		"Apply a unified diff to project files. Validate-all-then-write like edit_project_files: every hunk must match before anything is written. Refuses file deletions and paths escaping the project.",
@@ -525,6 +398,31 @@ define("list_directory", "List entries in a directory (up to 200 entries), or di
 		},
 		["relative_path"],
 	),
+];
+
+// Unadvertised compatibility for older direct callers; new agent runs use
+// edit_project_files and spawn_sub_agent through the advertised manifest.
+const legacyAgentTools = [
+define(
+		"str_replace_editor",
+		"Replace one unique block. Prefer exact text; safe indentation and blank-line differences are tolerated. Include unchanged context for repeated code, keep blocks small, respect ambiguity/version errors, and read only a relevant range after failure. Use apply_patch when replacement is unsuitable.",
+		{
+			relative_path: string("Project-relative file path"),
+			old_str: string("Copy a small unique target from actual source; add unchanged context if ambiguous"),
+			new_str: string("Replacement text; tolerant matches preserve local line endings and consistent indentation shifts"),
+            expected_content_hash: string("Optional SHA-256 revision from read_project_file; conflicts reject safely"),
+		},
+		["relative_path", "old_str", "new_str"],
+	),
+define(
+		"delegate_task",
+		"Legacy file delegation with a strict 4,000-character aggregate file limit. Prefer execute_command for local file searches and inspection.",
+		{
+			task_description: string("Specific research or analysis task"),
+			target_files: { type: "array", items: string("Absolute or project-relative text file path"), maxItems: 32 },
+		},
+		["task_description", "target_files"],
+	)
 ];
 
 // The two read sources are alternatives, not individually optional. Keep the
@@ -1676,33 +1574,6 @@ async function readEditableFile(target) {
     return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
 }
 
-async function executeStrReplaceEditor(target, { old_str, new_str, expected_content_hash }, recoveryCtx = {}) {
-	requireText(old_str, "old_str", true);
-	requireText(new_str, "new_str", true);
-	if (!old_str)
-		throw new Error("old_str must not be empty. Provide surrounding lines to identify a unique block.");
-
-	const content = await readEditableFile(target);
-	if (expected_content_hash && normalizeContentHash(expected_content_hash, "expected_content_hash") !== contentHashOfBytes(Buffer.from(content))) {
-        const error = new Error("stale-file: file changed since the supplied revision; inspect a relevant range before retrying."); error.code = "STALE_FILE"; error.editDetails = {category:"stale-file", changed_since_read:true, target_exists:true, zero_writes:true, suggested_action:"Read the current source range and rebuild this edit against its current revision."}; throw error;
-    }
-	const { start, end, ...matchInfo } = locateReplacement(content, old_str, target);
-	const replacement = replacementText(content, old_str, new_str, { start, end, ...matchInfo });
-	// Atomic temp+rename (not bare writeFile): an interrupted write must
-	// never leave a half-written file behind.
-	const write = async () => {
-		await atomicWriteFile(target, content.slice(0, start) + replacement + content.slice(end), { displayPath: target });
-		return { success: true };
-	};
-	if (!recoveryCtx.root || !recoveryCtx.rel) return write();
-	return withFileRecovery(recoveryCtx.root, {
-		chatSessionId: recoveryCtx.chatSessionId ?? null,
-		toolName: "str_replace_editor",
-		paths: [recoveryCtx.rel],
-		uncontained: recoveryCtx.uncontained === true,
-	}, write);
-}
-
 // Resolve a write-target path with the same containment guarantees as the
 // other write tools: sandboxed to root unless the call is uncontained.
 async function resolveWriteTarget(root, value, uncontained) {
@@ -1791,7 +1662,10 @@ async function runFileRecovery(root, { chatSessionId = null, toolName, op = null
 	} catch (error) {
 		if (["str_replace_editor", "edit_project_files", "apply_patch"].includes(toolName))
             error.editDetails = { ...error.editDetails, recoveryCheckpointId: checkpoint.checkpointId };
-        if (error.skipRecoveryRollback || (error.code === "STALE_FILE" && paths.length === 1)) throw error;
+        if (error.skipRecoveryRollback || (error.code === "STALE_FILE" && paths.length === 1)) {
+            error.message += ` Recovery checkpoint #${checkpoint.checkpointId} retained for review.`;
+            throw error;
+        }
 		let rollback;
 		let undoCheckpointId = null;
 		let safetyNote = '';
@@ -2457,7 +2331,7 @@ async function executeEditProjectFiles(root, { edits }, uncontained, recoveryCtx
 		if (!edit || typeof edit !== "object" || Array.isArray(edit)) {
 			throw new Error(`Edit ${index} must be an object with relative_path, old_str, and new_str.`);
 		}
-		const { relative_path, old_str, new_str } = edit;
+		const { relative_path, old_str, new_str, expected_content_hash } = edit;
 		requireText(relative_path, "relative_path");
 		requireText(new_str, "new_str", true);
 		const target = await resolveWriteTarget(root, relative_path, uncontained);
@@ -2473,6 +2347,14 @@ async function executeEditProjectFiles(root, { edits }, uncontained, recoveryCtx
 			if (content.includes("\0")) throw new Error(`Edit ${index}: refusing binary file: ${relative_path}.`);
 			entry = { target, relative_path, content, original: content };
 			byTarget.set(target, entry);
+		}
+		// Same-file sequential edits all guard the original on-disk revision,
+		// rather than comparing a read hash with our staged replacements.
+		if (expected_content_hash !== undefined && normalizeContentHash(expected_content_hash, 'expected_content_hash') !== contentHashOfBytes(Buffer.from(entry.original))) {
+			const error = new Error('stale-file: file changed since the supplied revision; read the current source and rebuild this batch.');
+			error.code = 'STALE_FILE';
+			error.editDetails = { code: 'STALE_FILE', category: 'stale-file', changed_since_read: true, target_exists: true, zero_writes: true };
+			throw error;
 		}
 		let match;
         try { match = locateReplacement(entry.content, old_str, target); }
@@ -2511,7 +2393,7 @@ async function executeEditProjectFiles(root, { edits }, uncontained, recoveryCtx
 		const completed = [];
         try {
             for (const entry of planned) {
-                await atomicWriteFile(entry.target, entry.updated);
+                await atomicWriteFile(entry.target, entry.updated, { expectedHash: contentHashOfBytes(Buffer.from(entry.original)), displayPath: entry.relative_path });
                 completed.push(entry);
             }
         } catch (error) {
@@ -2519,7 +2401,7 @@ async function executeEditProjectFiles(root, { edits }, uncontained, recoveryCtx
             // snapshot over another writer's intervening content.
             const conflicts = [];
             for (const entry of completed.reverse()) {
-                try { await atomicWriteFile(entry.target, entry.original); }
+                try { await atomicWriteFile(entry.target, entry.original, { expectedHash: contentHashOfBytes(Buffer.from(entry.updated)), displayPath: entry.relative_path }); }
                 catch { conflicts.push(entry.relative_path); }
             }
             error.skipRecoveryRollback = true;
@@ -2531,7 +2413,7 @@ async function executeEditProjectFiles(root, { edits }, uncontained, recoveryCtx
 	};
 	return withFileRecovery(root, {
 		chatSessionId: recoveryCtx.chatSessionId ?? null,
-		toolName: "edit_project_files",
+		toolName: recoveryCtx.toolName ?? "edit_project_files",
 		paths: planned.map(({ relative_path }) => relative_path),
 		uncontained,
 	}, writeAll);
@@ -2706,12 +2588,13 @@ async function executeApplyPatch(root, { patch }, uncontained, recoveryCtx = {})
 }
 
 async function executeAgentTool({ id = null, name, arguments: rawArguments, sessionId, signal, engine, permissionMode, permissionGranted = false, rootPath, approval, onChildSession = null, budgetScope, executionContext = null, backgroundContext = null, validateMcpActivation = null, validateToolAuthorization = null }) {
+    const requestedToolName = name;
     const commandTiming = ['execute_command', 'run_tests'].includes(name) ? require('../commandTiming').create() : null;
     let editArgs;
     let releaseWorkspaceWrite;
     try {
         if (sessionId && require('../db').isInitialized?.()) require('../sessionDeletion').assertAvailable(sessionId);
-		const definition = agentTools.find((tool) => tool.function.name === name)?.function;
+		const definition = [...agentTools, ...legacyAgentTools].find((tool) => tool.function.name === name)?.function;
 		if (!definition) throw new Error("Unknown agent tool.");
 		if (LSP_TOOL_NAMES.includes(name)) {
           let args; try { args = typeof rawArguments === 'string' ? JSON.parse(rawArguments) : rawArguments; } catch { return { success: false, error: { code: 'LSP_INVALID_REQUEST' } }; }
@@ -2719,7 +2602,7 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
           const context = executionContext ?? contexts.forTool(sessionId, permissionMode);
           return await executeLspTool(name, args, context, signal);
         }
-		const args = typeof rawArguments === "string" ? JSON.parse(rawArguments) : structuredClone(rawArguments);
+		let args = typeof rawArguments === "string" ? JSON.parse(rawArguments) : structuredClone(rawArguments);
         editArgs = args;
         if (name === 'edit_project_files') {
             const details = require('./editDiagnostics').argumentError(args);
@@ -2728,11 +2611,20 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
 		if (!args || typeof args !== "object" || Array.isArray(args))
 			throw new Error("Tool arguments must be an object.");
 		if (name === 'spawn_sub_agent' && Object.hasOwn(args, 'target_files'))
-			throw new Error("Do NOT use sub-agents for file inspection. Use 'execute_command' with 'grep -n', 'ripgrep', or 'sed' to query local files directly.");
+			throw new Error("Use task and one absolute target_file for file delegation, one public url, or investigate:true for broader read-only research. target_files is retired.");
 		if (Object.keys(args).some((key) => !Object.hasOwn(definition.parameters.properties, key)))
 			throw new Error("Unexpected tool argument.");
 		for (const key of definition.parameters.required)
 			if (!Object.hasOwn(args, key)) throw new Error(`Missing ${key}.`);
+		if (name === 'str_replace_editor') {
+			// Older direct callers share the same matching, revision and atomic
+			// write path as the one advertised replacement tool.
+			name = 'edit_project_files';
+			args = { edits: [args] };
+			editArgs = args;
+			const details = require('./editDiagnostics').argumentError(args);
+			if (details) require('./editDiagnostics').throwDetails(details);
+		}
         if (name === 'read_project_file' &&
             (Object.hasOwn(args, 'attachment_id') === Object.hasOwn(args, 'relative_path')))
             throw typedReadError('INVALID_READ_SOURCE', 'Provide exactly one of relative_path (workspace file) or attachment_id (user attachment).');
@@ -3304,12 +3196,10 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
 		if (name === "move_project_file")
 			return await executeMoveProjectFile(root, args, uncontained, { chatSessionId: sessionId ?? null });
 		if (name === "edit_project_files")
-			return await executeEditProjectFiles(root, args, uncontained, { chatSessionId: sessionId ?? null });
+			return await executeEditProjectFiles(root, args, uncontained, { chatSessionId: sessionId ?? null, toolName: requestedToolName });
 		if (name === "apply_patch")
 			return await executeApplyPatch(root, args, uncontained, { chatSessionId: sessionId ?? null });
-		return await executeStrReplaceEditor(target, args, {
-			root, rel: args.relative_path, chatSessionId: sessionId ?? null, uncontained,
-		});
+		throw new Error('Unknown agent tool.');
 	} catch (error) {
 		const result = { success: false, error: error.message, ...(commandTiming ? { lifecycle_timing: commandTiming.snapshot() } : {}) };
         if (['execute_command', 'run_tests'].includes(name)) {

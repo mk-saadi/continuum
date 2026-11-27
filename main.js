@@ -412,6 +412,20 @@ function broadcastEngineStatus() {
 }
 
 ipcMain.handle("engine:get-status", () => getEngineStatus());
+// Read only on the visible dashboard; coalesce concurrent GPU queries.
+let dashboardGpuQuery = null;
+let dashboardGpuAt = 0;
+ipcMain.handle("engine:telemetry", async () => {
+  if (!dashboardGpuQuery || Date.now() - dashboardGpuAt > 2000) {
+    dashboardGpuAt = Date.now();
+    dashboardGpuQuery = require('./src/main/gpuMemory').queryGpuMemory();
+  }
+  const gpu = await dashboardGpuQuery;
+  return { gpu, engines: [...engines.values()].map(entry => ({
+    modelPath: entry.modelPath, pid: entry.childPid, loadedAt: entry.loadedAt ?? null,
+    ...entry.telemetry?.snapshot(),
+  })) };
+});
 
 // Check the configured loopback port, or allocate one in automatic mode.
 function getFreePort(requestedPort = null) {
@@ -597,6 +611,7 @@ async function launchProcess(command, model = null, config = null) {
 			startupHandler: null,
 			killTimeout: null,
 		};
+		entry.telemetry = require('./src/main/engineTelemetry').createEngineTelemetry();
 		engines.set(modelPath, entry);
 		activeModelPath = modelPath;
 		require('./src/main/promptMeasurement').clearCache();
@@ -673,6 +688,7 @@ async function launchProcess(command, model = null, config = null) {
 					if (engines.get(modelPath) !== entry || entry.childProcess !== proc) return;
 					entry.capabilities = capabilities;
 				}
+				if (contextStatus === 'warming' && !entry.loadedAt) entry.loadedAt = Date.now();
 				entry.contextStatus = contextStatus;
 				entry.warmupError = error;
 				if (contextStatus === "ready" || contextStatus === "warmup-failed")
@@ -686,6 +702,7 @@ async function launchProcess(command, model = null, config = null) {
 
 		proc.stdout.on("data", (data) => {
 			const text = data.toString();
+			entry.telemetry.append(text, "stdout");
 			startup.onOutput(text, "stdout");
 			if (mainWindow && !mainWindow.isDestroyed()) {
 				engineLogs.append({ stream: "stdout", data: text });
@@ -694,6 +711,7 @@ async function launchProcess(command, model = null, config = null) {
 
 		proc.stderr.on("data", (data) => {
 			const text = data.toString();
+			entry.telemetry.append(text, "stderr");
 			startup.onOutput(text, "stderr");
 			if (mainWindow && !mainWindow.isDestroyed()) {
 				engineLogs.append({ stream: "stderr", data: text });

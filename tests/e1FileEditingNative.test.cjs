@@ -20,3 +20,24 @@ test('invalid paths, symlink escape and binary input reject',async()=>{fs.writeF
 test('race during temporary write preserves concurrent edit without recovery rollback',async()=>{const file=path.join(root,'race.js');fs.writeFileSync(file,'before();');const promises=require('node:fs/promises'),write=promises.writeFile;let injected=false;promises.writeFile=async function(target,...args){const result=await write.call(this,target,...args);if(String(target).startsWith(file+'.tmp-')){fs.writeFileSync(file,'concurrent();');injected=true;}return result;};try{const r=await run('str_replace_editor',{relative_path:'race.js',old_str:'before();',new_str:'after();'});assert.equal(injected,true);assert.equal(r.code,'STALE_FILE');assert.equal(fs.readFileSync(file,'utf8'),'concurrent();');}finally{promises.writeFile=write;}});
 test('oversized replacement rejects without changing file',async()=>{const file=path.join(root,'size.js');fs.writeFileSync(file,'run();');const r=await run('str_replace_editor',{relative_path:'size.js',old_str:'run();',new_str:'x'.repeat(2097153)});assert.equal(r.success,false);assert.equal(fs.readFileSync(file,'utf8'),'run();');});
 test('batch race rolls back its own bytes and preserves concurrent bytes',async()=>{for(const name of ['a.js','b.js'])fs.writeFileSync(path.join(root,name),'before();');const file=path.join(root,'b.js'),promises=require('node:fs/promises'),write=promises.writeFile;promises.writeFile=async function(target,...args){const result=await write.call(this,target,...args);if(String(target).startsWith(file+'.tmp-'))fs.writeFileSync(file,'concurrent();');return result;};try{const r=await run('edit_project_files',{edits:['a.js','b.js'].map(relative_path=>({relative_path,old_str:'before();',new_str:'after();'}))});assert.equal(r.code,'STALE_FILE');assert.equal(fs.readFileSync(path.join(root,'a.js'),'utf8'),'before();');assert.equal(fs.readFileSync(file,'utf8'),'concurrent();');}finally{promises.writeFile=write;}});
+
+test('canonical replacement tool guards original revisions for sequential edits and rejects a stale batch without writes',async()=>{
+ const crypto=require('node:crypto');
+ const file=path.join(root,'revision-batch.js');fs.writeFileSync(file,'before();\n');
+ const hash='sha256:'+crypto.createHash('sha256').update('before();\n').digest('hex');
+ let result=await run('edit_project_files',{edits:[
+  {relative_path:'revision-batch.js',old_str:'before();',new_str:'middle();',expected_content_hash:hash},
+  {relative_path:'revision-batch.js',old_str:'middle();',new_str:'after();',expected_content_hash:hash},
+ ]});
+ assert.equal(result.success,true,JSON.stringify(result));assert.equal(fs.readFileSync(file,'utf8'),'after();\n');
+ fs.writeFileSync(path.join(root,'untouched.js'),'keep();');
+ result=await run('edit_project_files',{edits:[
+  {relative_path:'untouched.js',old_str:'keep();',new_str:'changed();'},
+  {relative_path:'revision-batch.js',old_str:'after();',new_str:'wrong();',expected_content_hash:hash},
+ ]});
+ assert.equal(result.success,false);assert.equal(result.changed_since_read,true);
+ assert.equal(result.zero_writes,true);assert.equal(fs.readFileSync(path.join(root,'untouched.js'),'utf8'),'keep();');
+ assert.equal(fs.readFileSync(file,'utf8'),'after();\n');
+ result=await run('edit_project_files',{edits:[{relative_path:'untouched.js',old_str:'keep();',new_str:'bad();',expected_content_hash:'invalid'}]});
+ assert.equal(result.code,'EDIT_ARGUMENT_INVALID');assert.equal(result.zero_writes,true);
+});

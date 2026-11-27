@@ -18,6 +18,7 @@ async function fixture(fail = false) {
       if (fail) throw new Error('fixture initialization failed');
       return { setNotificationHandler() {}, listTools: async () => ({ tools: [
         { name: 'browser_snapshot', description: 'Inspect page accessibility', inputSchema: { type: 'object', properties: {} } },
+        { name: 'browser_click', description: 'Click an element', inputSchema: { type: 'object', properties: {} } },
       ] }), callTool: async () => ({ content: [{ type: 'text', text: 'Local page inspected' }] }),
       async close() { this.onclose?.(); } };
     } });
@@ -45,6 +46,7 @@ for (const cloud of [false, true]) for (const streaming of [false, true]) test(`
   singleton.isTrustedActivation = (...args) => f.manager.isTrustedActivation(...args);
   try {
     const { runMemoryChat } = await import('../src/lib/memoryChat.mjs');
+    f.manager.beginRun('chat-a', 'owner');
     const catalog = f.manager.getDiscoveryCatalog('chat-a');
     assert.match(catalog, /navigation, page\/DOM inspection and page screenshots/);
     assert.match(catalog, /inactive/);
@@ -61,10 +63,10 @@ for (const cloud of [false, true]) for (const streaming of [false, true]) test(`
       getChatTools: async () => [schema('manage_mcp_servers'), ...f.manager.getTools('chat-a')],
       executeTool: async call => {
         if (call.name === 'manage_mcp_servers') {
-          const args = { action: 'enable', server_names: ['playwright-native'] };
+          const args = { action: 'activate', server_names: ['playwright-native'], tool_names: ['browser_snapshot'] };
           const grant = await guardTool({ name: call.name, args, permissionMode: 'workspace_write', project: { root_path: f.manager.servers.get('playwright-native').definition.cwd }, requestApproval: async () => { approvals++; return false; } });
           const start = performance.now();
-          const result = await f.manager.manageServers(args.action, args.server_names, 'chat-a', { trustedOnly: grant.trustedMcpActivation });
+          const result = await f.manager.activateTools(args.server_names[0], args.tool_names, 'chat-a', { trustedOnly: grant.trustedMcpActivation });
           activationMs = performance.now() - start;
           afterSchemaChars = JSON.stringify([schema('manage_mcp_servers'), ...f.manager.getTools('chat-a')]).length;
           return result;
@@ -188,4 +190,28 @@ test('exact bundled Playwright executes without approval in every mode and chat 
     await f.manager.setServerEnabled('playwright-native', false);
     await assert.rejects(f.manager.callTool('playwright-native', 'browser_snapshot', {}, { permissionMode: 'full_access' }), /disabled/);
   } finally { await f.close(); }
+});
+
+test('enable and restart never widen exact browser selections; Manual mode retains explicit server visibility',async()=>{
+ const f=await fixture();
+ try {
+  f.manager.beginRun('narrow','owner');
+  await f.manager.manageServers('enable',['playwright-native'],'narrow');
+  assert.deepEqual(f.manager.getTools('narrow'),[],'connection alone exposes no schemas');
+  await f.manager.activateTools('playwright-native',['browser_snapshot'],'narrow');
+  const selected=f.manager.getTools('narrow').map(t=>t.function.name);
+  assert.equal(selected.length,1);
+  await f.manager.manageServers('enable',['playwright-native'],'narrow');
+  assert.deepEqual(f.manager.getTools('narrow').map(t=>t.function.name),selected);
+  await f.manager.manageServers('restart',['playwright-native'],'narrow');
+  assert.deepEqual(f.manager.getTools('narrow').map(t=>t.function.name),selected);
+  assert.throws(()=>f.manager.resolveTool(f.manager.toolName('playwright-native','browser_click'),'narrow'),/unavailable|disabled/);
+  f.manager.servers.get('playwright-native').uiEnabled=true;
+  f.manager.getMcpMode=()=> 'manual';
+  assert.equal(f.manager.getTools('narrow').length,2,'Manual mode honors the user-enabled catalog');
+  f.manager.getMcpMode=()=> 'auto';
+  f.manager.endRun('narrow','owner');
+  f.manager.beginRun('narrow','next');
+  assert.deepEqual(f.manager.getTools('narrow'),[],'new run requires fresh selection');
+ } finally {await f.close()}
 });

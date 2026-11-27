@@ -25,7 +25,7 @@ pre {
 @source "./";
 
 /* Named dark palettes also activate Tailwind dark: utilities. */
-@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *, [data-theme="lilac-dark"], [data-theme="lilac-dark"] *, [data-theme="matcha-dark"], [data-theme="matcha-dark"] *, [data-theme="ember-dark"], [data-theme="ember-dark"] *, [data-theme="tokyo-dark"], [data-theme="tokyo-dark"] *, [data-theme="gruvbox-dark"], [data-theme="gruvbox-dark"] *, [data-theme="solarized-dark"], [data-theme="solarized-dark"] *, [data-theme="mochi-dark"], [data-theme="mochi-dark"] *, [data-theme="midnight-find"], [data-theme="midnight-find"] *, [data-theme="papaya-dark"], [data-theme="papaya-dark"] *, [data-theme="onyx-dark"], [data-theme="onyx-dark"] *, [data-theme="nord-dark"], [data-theme="nord-dark"] *, [data-theme="catppuccin-mocha"], [data-theme="catppuccin-mocha"] *)) {
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *, [data-theme="lilac-dark"], [data-theme="lilac-dark"] *, [data-theme="matcha-dark"], [data-theme="matcha-dark"] *, [data-theme="ember-dark"], [data-theme="ember-dark"] *, [data-theme="tokyo-dark"], [data-theme="tokyo-dark"] *, [data-theme="gruvbox-dark"], [data-theme="gruvbox-dark"] *, [data-theme="solarized-dark"], [data-theme="solarized-dark"] *, [data-theme="mochi-dark"], [data-theme="mochi-dark"] *, [data-theme="midnight-find"], [data-theme="midnight-find"] *, [data-theme="papaya-dark"], [data-theme="papaya-dark"] *, [data-theme="onyx-dark"], [data-theme="onyx-dark"] *, [data-theme="nord-dark"], [data-theme="nord-dark"] *, [data-theme="catppuccin-mocha"], [data-theme="catppuccin-mocha"] *, [data-theme="ayu-dark"], [data-theme="ayu-dark"] *)) {
 }
 
 /* Original Dark Palette: Solarized Cyan/Teal (Refined with distinct elevations) */
@@ -82,6 +82,121 @@ pre {
 	--code-string: #0a6b2d;
 	--code-literal: #a3207a;
 	--code-function: #6639ba;
+}
+
+/* Ayu adaptation: neutral app surfaces, amber controls, vivid code colors.
+   Palette: https://github.com/ayu-theme/ayu-colors */
+[data-theme="ayu-light"] {
+	--bg-primary: #fcfcfc;
+	--bg-secondary: #f8f9fa;
+	--bg-tertiary: #f0f1f3;
+	--bg-input: #f0f1f3;
+	--text-primary: #575b60;
+	--text-secondary: #646a73;
+	--text-muted: #717780;
+	--accent: #f29718;
+	--accent-hover: #dc8310;
+	--border: #b1b7bf;
+	--subtle-border: #e0e3e7;
+	--control-border: #969faa;
+	--error: #c13f4a;
+	--success: #557a00;
+	--warning: #956200;
+	--shadow: rgba(30, 39, 50, 0.12);
+	--surface: #f8f9fa;
+	--surface-raised: #ffffff;
+	--input: #f0f1f3;
+	--surface-hover: #e8ebee;
+	--terminal: #f3f4f6;
+	--scrollbar-track: #f8f9fa;
+	--scrollbar-thumb: #a0a8b2;
+	--terminal-text: #575b60;
+	--user-bubble: #f0f1f3;
+	--error-soft: #c13f4a;
+	--error-strong: #c13f4a;
+	--danger-hover: #aa3440;
+	--accent-bright: #a65c00;
+	--edit-border: #bd7000;
+	--edit-bg: #f2971822;
+	--attachment-border: #969faa;
+	--window-shadow: #1e273322;
+	--on-accent: #291b0a;
+	--active-chat: #e8ebee;
+	--link: #126f9b;
+	--inline-code-bg: #f0f1f3;
+	--inline-code-text: #9b5700;
+	--tool-border: #bd700066;
+	--table-header-bg: #f0f1f3;
+	--code-bg: #f8f9fa;
+	--code-border: #b1b7bf;
+	--code-button-hover: #e8ebee;
+	--code-text: #575b60;
+	--code-muted: #717780;
+	--code-comment: #717780;
+	--code-key: #147d98;
+	--code-keyword: #b95616;
+	--code-string: #557a00;
+	--code-literal: #8255aa;
+	--code-function: #956200;
+}
+
+[data-theme="ayu-dark"] {
+	--bg-primary: #0f141b;
+	--bg-secondary: #0f131a;
+	--bg-tertiary: #181c23;
+	--bg-input: #181c23;
+	--text-primary: #bfbdb6;
+	--text-secondary: #aaa9a3;
+	--text-muted: #858b94;
+	--accent: #e6b450;
+	--accent-hover: #f2c66d;
+	--border: #3d454f;
+	--subtle-border: #282e37;
+	--control-border: #505b69;
+	--error: #f07178;
+	--success: #aad94c;
+	--warning: #ffb454;
+	--shadow: rgba(0, 0, 0, 0.4);
+	--surface: #181c23;
+	--surface-raised: #23272d;
+	--input: #181c23;
+	--surface-hover: #2b3038;
+	--terminal: #0d1117;
+	--scrollbar-track: #0f131a;
+	--scrollbar-thumb: #505b69;
+	--terminal-text: #bfbdb6;
+	--user-bubble: #181c23;
+	--error-soft: #f07178;
+	--error-strong: #f07178;
+	--danger-hover: #d95757;
+	--accent-bright: #ffcc66;
+	--edit-border: #e6b450;
+	--edit-bg: #e6b45022;
+	--attachment-border: #505b69;
+	--window-shadow: #00000088;
+	--on-accent: #171b22;
+	--active-chat: #23272d;
+	--link: #59c2ff;
+	--inline-code-bg: #23272d;
+	--inline-code-text: #e6c08a;
+	--tool-border: #e6b45066;
+	--table-header-bg: #181c23;
+	--code-bg: #0f131a;
+	--code-border: #3d454f;
+	--code-button-hover: #23272d;
+	--code-text: #bfbdb6;
+	--code-muted: #858b94;
+	--code-comment: #858b94;
+	--code-key: #39bae6;
+	--code-keyword: #ff8f40;
+	--code-string: #aad94c;
+	--code-literal: #d2a6ff;
+	--code-function: #ffb454;
+}
+
+/* Keep Ayu's transcript canvas darker than its cards and composer. */
+[data-theme="ayu-dark"] .chat-conversation-body {
+	background-color: var(--bg-primary);
 }
 
 /* Nord: https://www.nordtheme.com/docs/colors-and-palettes/
@@ -2225,7 +2340,7 @@ pre {
 	[data-theme="ember-dark"], [data-theme="tokyo-dark"], [data-theme="gruvbox-dark"],
 	[data-theme="solarized-dark"], [data-theme="mochi-dark"], [data-theme="midnight-find"],
 	[data-theme="papaya-dark"], [data-theme="onyx-dark"],
-	[data-theme="nord-dark"], [data-theme="catppuccin-mocha"]) {
+	[data-theme="nord-dark"], [data-theme="catppuccin-mocha"], [data-theme="ayu-dark"]) {
 	--material-chrome-opacity: 76%;
 	--material-reflection-strength: 18%;
 	--material-control-highlight: 18%;

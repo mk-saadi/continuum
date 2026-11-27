@@ -97,7 +97,7 @@ export function formatToolResult(output, toolName = '', options = {}) {
   // Only the native dispatcher may assert provenance. Never trust a field
   // name inside file text, an MCP payload, or a nested serialized object.
   const trusted = options.nativeTool === toolName &&
-    ['read_project_file', 'write_project_file', 'str_replace_editor'].includes(toolName);
+    ['read_project_file', 'write_project_file', 'edit_project_files', 'str_replace_editor'].includes(toolName);
   let source = formatted.content;
   let hashes;
   if (trusted) {

@@ -747,7 +747,7 @@ test('backwards-compatible success/action/exists/error semantics are preserved',
   // create/get guidance the model relies on.
   const schema = require('../src/main/tools/agentTools').agentTools
     .find((entry) => entry.function.name === 'update_plan').function.description;
-  assert.match(schema, /returns only changed_steps/);
+  assert.match(schema, /return only changed_steps/);
   assert.match(schema, /unchanged steps are not echoed/);
 });
 

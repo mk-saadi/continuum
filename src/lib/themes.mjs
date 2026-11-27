@@ -23,18 +23,18 @@ export const themeGroups = [
 		heading: "More looks",
 		themes: [
 			{
-				id: "nord",
+				id: "ayu-light",
 				mode: "light",
-				label: "Nord Light",
-				description: "Snow white · slate · frost blue",
-				swatches: ["#eceff4", "#d8dee9", "#5e81ac"],
+				label: "Ayu Light",
+				description: "Soft white · graphite · amber",
+				swatches: ["#fcfcfc", "#f0f1f3", "#f29718"],
 			},
 			{
-				id: "nord-dark",
+				id: "ayu-dark",
 				mode: "dark",
-				label: "Nord Dark",
-				description: "Polar night · snow text · frost blue",
-				swatches: ["#2e3440", "#3b4252", "#88c0d0"],
+				label: "Ayu Dark",
+				description: "Blue-black · warm gray · amber",
+				swatches: ["#0f141b", "#23272d", "#e6b450"],
 			},
 			{
 				id: "catppuccin-latte",
@@ -134,6 +134,20 @@ export const themeGroups = [
 				label: "Mochi Dark",
 				description: "Warm cocoa · creamy pink · strawberry rose",
 				swatches: ["#191416", "#302329", "#F29BB5"],
+			},
+			{
+				id: "nord",
+				mode: "light",
+				label: "Nord Light",
+				description: "Snow white · slate · frost blue",
+				swatches: ["#eceff4", "#d8dee9", "#5e81ac"],
+			},
+			{
+				id: "nord-dark",
+				mode: "dark",
+				label: "Nord Dark",
+				description: "Polar night · snow text · frost blue",
+				swatches: ["#2e3440", "#3b4252", "#88c0d0"],
 			},
 			{
 				id: "onyx",

@@ -31,7 +31,7 @@ Choose soft raised and recessed Neumorphism, lightweight Flat surfaces, or textu
 
 ### 🎨 Make It Yours
 
-Explore a collection of light and dark themes, each with its own colors, surfaces, and personality.
+Explore **28 themes across 14 light/dark families**, including Ayu, Nord, and Catppuccin. Pair your palette with Neumorphism, Flat, or Skeu surfaces and a custom background image.
 
 ![Continuum — Six Theme Showcase](docs/images/theme-showcase-update.png)
 
@@ -138,7 +138,7 @@ See [cost accounting](docs/cloud-cost-estimation-report.md) and [spending dashbo
 
 ### Customization & Notifications
 
-Choose from **22 themes** across 11 light/dark families, custom backgrounds with surface translucency, and agent avatars/personas with their own prompts and model settings. Per-chat controls override model defaults for sampling, supported thinking settings, and memory/context behavior.
+Choose from **28 themes across 14 light/dark families**, three independent UI styles—Neumorphism, Flat, and Skeu—and custom background images with surface translucency. Customize agent avatars/personas with their own prompts and model settings. Per-chat controls override model defaults for sampling, supported thinking settings, and memory/context behavior.
 
 Configure desktop notifications for completion, errors, context overflow, and requests for input. Notification sounds have completion, interruption, and attention cues, volume controls, event toggles, and previews.
 

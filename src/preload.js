@@ -74,6 +74,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
 });
 
 contextBridge.exposeInMainWorld('api', {
+  getEngineTelemetry: () => ipcRenderer.invoke('engine:telemetry'),
   getCapabilityOverrides: () => ipcRenderer.invoke('models:capability-overrides'),
   saveCapabilityOverrides: (target, overrides) => ipcRenderer.invoke('models:save-capability-overrides', { target, overrides }),
   getModelCapabilities: modelId => ipcRenderer.invoke('engine:capabilities', { modelId }),

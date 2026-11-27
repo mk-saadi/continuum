@@ -31,7 +31,9 @@ export function navigateSessionTabState(state, candidate, { newTab = false } = {
   const canReplace = !newTab && ['chat', 'project'].includes(active?.view)
     && ['idle', 'error'].includes(active.status);
   if (canReplace) return {
-    tabs: state.tabs.map(tab => tab.id === active.id ? { ...candidate, id: active.id } : tab),
+    // Replacing a conversation needs fresh hook/composer state, while session
+    // changes initiated inside a pane must retain pending sends/attachments.
+    tabs: state.tabs.map(tab => tab.id === active.id ? { ...candidate, id: active.id, paneId: candidate.id } : tab),
     activeTabId: active.id,
   };
   return { tabs: [...state.tabs, candidate], activeTabId: candidate.id };

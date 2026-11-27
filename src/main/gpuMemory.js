@@ -31,7 +31,7 @@ const { kvElementBytes, estimateMemoryUsage } = require("../lib/memoryEstimate.m
 // will actually decide.
 const DEFAULT_SAFETY_MARGIN_MIB = 1024;
 
-// `nvidia-smi --query-gpu=index,name,memory.total,memory.free --format=csv,noheader,nounits`
+// `nvidia-smi --query-gpu=index,name,memory.total,memory.free,memory.used --format=csv,noheader,nounits`
 function parseGpuQueryOutput(text) {
 	const devices = [];
 	for (const line of String(text ?? "").split(/\r?\n/)) {
@@ -46,6 +46,8 @@ function parseGpuQueryOutput(text) {
 			name: parts[1] || "GPU",
 			totalMiB,
 			freeMiB,
+            // Do not infer used memory from total - free: that includes driver reservations.
+            ...(parts.length >= 5 ? { usedMiB: parts[4] !== '' && Number.isFinite(Number(parts[4])) && Number(parts[4]) >= 0 && Number(parts[4]) <= totalMiB ? Number(parts[4]) : null } : {}),
 		});
 	}
 	return devices;
@@ -61,7 +63,7 @@ async function queryGpuMemory({ execFileImpl } = {}) {
 		const stdout = await new Promise((resolve, reject) => {
 			exec(
 				"nvidia-smi",
-				["--query-gpu=index,name,memory.total,memory.free", "--format=csv,noheader,nounits"],
+				["--query-gpu=index,name,memory.total,memory.free,memory.used", "--format=csv,noheader,nounits"],
 				{ timeout: 4000, windowsHide: true, maxBuffer: MIB },
 				(error, output) => (error ? reject(error) : resolve(output)),
 			);

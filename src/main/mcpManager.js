@@ -856,7 +856,13 @@ class McpManager extends EventEmitter {
           active.delete(name); disabled.add(name); this.sessionTools.get(sessionId)?.delete(name);
           await this.workspaceBrowsers.closeWhere(entry => entry.sessionId === sessionId && entry.server.name === name);
         }
-        else if (this.sessionTools.has(sessionId)) this.sessionTools.get(sessionId).set(name, null);
+        else {
+          // Connecting a server must not advertise its entire catalog. Keep
+          // existing exact selections; reserve empty selection before startup.
+          let selections = this.sessionTools.get(sessionId);
+          if (!selections) { selections = new Map(); this.sessionTools.set(sessionId, selections); }
+          if (!selections.has(name) || selections.get(name) === null) selections.set(name, new Set());
+        }
         if (action !== 'disable') { active.add(name); disabled.delete(name); }
         const shouldConnect = this.shouldConnect(name, definition);
         if (action === 'restart' || (action === 'enable' && previous?.status !== 'connected') ||
@@ -871,7 +877,7 @@ class McpManager extends EventEmitter {
         const server = this.servers.get(name);
         const success = action === 'disable' || server?.status === 'connected';
         results.push({ name, action, success, message: success
-          ? `Server '${name}' ${action === 'enable' ? 'enabled' : action === 'restart' ? 'restarted' : 'disabled'} successfully.${action === 'disable' ? ' Its tools are no longer available in this chat.' : ' Its tools are now available for the next inference request in this same run; continue without restarting.'}`
+          ? `Server '${name}' ${action === 'enable' ? 'enabled' : action === 'restart' ? 'restarted' : 'disabled'} successfully.${action === 'disable' ? ' Its tools are no longer available in this chat.' : ' Existing exact tool selections are preserved. Inspect the catalog and activate required tool_names; connecting does not select additional tools.'}`
           : `Server '${name}' could not be ${action === 'restart' ? 'restarted' : 'enabled'}: ${server?.error || 'connection failed'}` });
       }
       if (!active.size) this.sessionServers.delete(sessionId);

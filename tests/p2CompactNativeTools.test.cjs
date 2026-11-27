@@ -141,17 +141,17 @@ test('activation is isolated between sessions, stale owners, termination and new
   assert.deepEqual(activation.snapshot(f.id).activatedToolGroups, []);
   assert.throws(() => manage(f, { action: 'activate', groups: ['editing'] }), /owning run/);
   activation.begin(f.id, 'new-run');
-  assert.ok(!names(f).includes('edit_project_files'));
+  assert.ok(!names(f).includes('move_project_file'));
   assert.equal(activation.profile(f.id), 'compact');
 });
-test('18-tool default preserves exact schemas and stable run profile, full fallback and Casual', () => {
-  // 15 profile defaults + the three always-advertised native web tools.
-  const f=fixture(); assert.equal(names(f).length,18);
+test('17-tool default preserves exact schemas and stable run profile, full fallback and Casual', () => {
+  // 14 profile defaults + the three always-advertised native web tools.
+  const f=fixture(); assert.equal(names(f).length,17);
   for (const t of tools(f)) {
     const original=available(f).find(v=>v.function.name===t.function.name); assert.deepEqual(t,original);
     schema.compile(t.function.parameters);
   }
-  process.env.CONTINUUM_NATIVE_TOOL_PROFILE='full'; assert.equal(names(f).length,18);
+  process.env.CONTINUUM_NATIVE_TOOL_PROFILE='full'; assert.equal(names(f).length,17);
   const full=fixture(); assert.ok(names(full).length>40); assert.ok(!names(full).includes('manage_native_tools'));
   process.env.CONTINUUM_NATIVE_TOOL_PROFILE='compact';
   assert.deepEqual(names(fixture(null)),['extract_web_page_data','find_and_prepare_mcp_tools','get_single_web_page_content','manage_native_tools','web_search']);
@@ -188,7 +188,7 @@ test('activated editing retains traversal/symlink boundaries and live permission
   }
   fs.writeFileSync(path.join(f.root, 'inside.txt'), 'Keep');
   await contexts.setMode(f.id, 'read_only');
-  assert.ok(!names(f).includes('edit_project_files'));
+  assert.ok(!names(f).includes('move_project_file'));
   assert.ok(activation.snapshot(f.id).activatedToolGroups.includes('editing'));
   const denied = await executeAgentTool({ name: 'edit_project_files', arguments: { edits: [{ relative_path: 'inside.txt', old_str: 'Keep', new_str: 'Changed' }] },
     sessionId: f.id, permissionMode: context.permissionMode, executionContext: context });
@@ -278,9 +278,9 @@ test('disabled external and native Playwright schemas never reach prepared reque
     assert.throws(() => manager.resolveTool('browser_navigate', f.id), /unavailable|disabled/);
   }
 });
-test('all 50 retained contracts have a direct or discoverable path; memory-off remains enforced', () => {
+test('all 48 retained contracts have a direct or discoverable path; memory-off remains enforced', () => {
   const f=fixture(); const all=[...agentTools.map(t=>t.function.name),...builder.memoryTools.map(t=>t.name),'ask_user'];
-  assert.equal(all.length,50);
+  assert.equal(all.length,48);
   for(const name of all) assert.ok(names(f).includes(name)||Object.values(activation.groups).some(group=>group.includes(name)),name);
   manage(f,{action:'activate',groups:['memory']});
   const off=builder.getToolContext([],false,f.id,f.mode,'fixture').tools.map(t=>t.function.name);
@@ -294,7 +294,7 @@ test('production loop pairs tool results and measures common coding and discover
     const f=fixture('full_access'); fs.writeFileSync(path.join(f.root,'A.jsx'),'export const title = "Old";\n');
     const operations=[
       ['search_project_content',{query:'Old'}], ['read_project_file',{relative_path:'A.jsx'}],
-      ['str_replace_editor',{relative_path:'A.jsx',old_str:'Old',new_str:'New'}],
+      ['edit_project_files',{edits:[{relative_path:'A.jsx',old_str:'Old',new_str:'New'}]}],
       ['write_project_file',{relative_path:'check.cjs',content:'require("node:assert/strict").match(require("node:fs").readFileSync("A.jsx","utf8"),/New/);'}],
       ['execute_command',{command:'node check.cjs'}],
     ];
@@ -325,4 +325,43 @@ test('production loop pairs tool results and measures common coding and discover
   process.env.CONTINUUM_NATIVE_TOOL_PROFILE='compact';
   assert.ok(rows[1].totalEstimatedInputTokens<rows[0].totalEstimatedInputTokens);
   if(process.env.P2_LOOP_EVIDENCE)fs.writeFileSync(process.env.P2_LOOP_EVIDENCE,JSON.stringify(rows,null,2));
+});
+
+test('exact activation exposes only selected tools and resets with run ownership', () => {
+  const f=fixture(), other=fixture();
+  assert.ok(!names(f).includes('get_project_plans'));
+  const listed=manage(f,{action:'list',query:'plans'});
+  assert.ok(listed.groups.some(g=>g.tools.includes('get_project_plans')));
+  manage(f,{action:'activate',tool_names:['get_project_plans','git_log']});
+  assert.ok(names(f).includes('get_project_plans'));
+  assert.ok(names(f).includes('git_log'));
+  assert.ok(!names(f).includes('git_show'));
+  assert.ok(!names(other).includes('git_log'));
+  manage(f,{action:'activate',tool_names:['git_log']});
+  assert.equal(activation.snapshot(f.id).dynamicToolActivationCount,2);
+  assert.throws(()=>manage(f,{action:'activate',tool_names:['git_show','not_a_tool']}),/No authorized/);
+  assert.ok(!names(f).includes('git_show'),'failed selection is atomic');
+  assert.throws(()=>activation.manage({action:'activate',tool_names:['git_show']},f.id,available(f),'stale'),/owning/);
+  activation.begin(f.id,'next');
+  assert.deepEqual(activation.snapshot(f.id).activatedToolNames,[]);
+  assert.ok(!names(f).includes('get_project_plans'));
+  const readOnly=fixture('read_only');
+  assert.throws(()=>manage(readOnly,{action:'activate',tool_names:['edit_project_files']}),/No authorized/);
+  manage(readOnly,{action:'activate',tool_names:['spawn_sub_agent']});
+  assert.ok(names(readOnly).includes('spawn_sub_agent'),'read-only delegation replaces the legacy fallback');
+  for(const context of [f,readOnly,other]) {
+    assert.ok(!available(context).some(t=>['str_replace_editor','delegate_task'].includes(t.function.name)));
+  }
+});
+
+test('concise default schemas retain essential contracts without tutorials', () => {
+  const f=fixture(), catalog=available(f);
+  const definition=name=>catalog.find(t=>t.function.name===name).function;
+  assert.ok(JSON.stringify(definition('execute_command')).length<3000);
+  assert.ok(JSON.stringify(definition('update_plan')).length<2600);
+  assert.ok(JSON.stringify(definition('get_project_plans')).length<1100);
+  assert.match(definition('execute_command').parameters.properties.wait_for_completion.description,/background:true.*survive_run_completion:true/);
+  assert.match(definition('execute_command').description,/Completion automatically resumes/);
+  assert.match(definition('edit_project_files').description,/Same-file edits apply in order/);
+  assert.match(definition('edit_project_files').parameters.properties.edits.items.properties.expected_content_hash.pattern,/sha256/);
 });

@@ -5,13 +5,13 @@
 const runs = new Map();
 const groups = Object.freeze({
   files: ['list_directory', 'search_project_content', 'read_project_file'],
-  editing: ['str_replace_editor', 'edit_project_files', 'write_project_file', 'apply_patch', 'move_project_file', 'delete_project_file'],
+  editing: ['edit_project_files', 'write_project_file', 'apply_patch', 'move_project_file', 'delete_project_file'],
   lsp: ['lsp_definition', 'lsp_references', 'lsp_document_symbols', 'lsp_workspace_symbols', 'lsp_hover', 'lsp_diagnostics'],
   commands: ['execute_command', 'run_tests', 'get_command_status', 'stop_background_command'],
   git_read: ['git_status', 'git_diff', 'git_log', 'git_show', 'git_branch', 'git_blame'],
   git_write: ['git_stage', 'git_unstage', 'git_commit', 'git_create_branch', 'git_switch', 'git_sync', 'git_stash'],
   tasks: ['update_plan', 'get_project_plans'],
-  subagents: ['spawn_sub_agent', 'delegate_task'],
+  subagents: ['spawn_sub_agent'],
   web: ['web_search', 'get_single_web_page_content', 'extract_web_page_data'],
   memory: ['search_memory', 'save_memory', 'get_recent_chat_history'],
   media: ['generate_image'],
@@ -20,11 +20,12 @@ const groups = Object.freeze({
 });
 const tool = { type: 'function', function: {
   name: 'manage_native_tools',
-  description: 'Discover authorized native tool groups (list), or activate selected groups. Schemas appear on the next request in this same run. Activation performs no operations and grants no permissions; approvals and workspace boundaries still apply.',
+  description: 'list searches authorized native capabilities by query. activate selects exact tool_names from that list, or whole groups when needed. Prefer exact tools. Schemas appear on the next request in this run; activation grants no execution permissions.',
   parameters: { type: 'object', properties: {
     action: { type: 'string', enum: ['list', 'activate'] },
     query: { type: 'string', maxLength: 200, description: 'Optional intent or capability search for list.' },
     groups: { type: 'array', items: { type: 'string', enum: Object.keys(groups) }, maxItems: Object.keys(groups).length },
+    tool_names: { type: 'array', items: { type: 'string', minLength: 1 }, minItems: 1, maxItems: 48, description: 'Exact native names from list; use instead of groups for narrow activation.' },
   }, required: ['action'], additionalProperties: false },
 } };
 function profile(sessionId) {
@@ -33,7 +34,7 @@ function profile(sessionId) {
 function begin(sessionId, runId) {
   if (sessionId) {
     const selected = require('./compactNativeTools').configuredProfile();
-    runs.set(sessionId, { runId, profile: selected, groups: new Set(), count: 0 });
+    runs.set(sessionId, { runId, profile: selected, groups: new Set(), tools: new Set(), count: 0 });
     if (selected === 'compact') console.info('[native-tools] Workspace profile: compact; run', runId);
   }
 }
@@ -42,7 +43,7 @@ function end(sessionId, runId) {
 }
 function snapshot(sessionId) {
   const state = runs.get(sessionId);
-  return { dynamicToolActivationCount: state?.count ?? 0, activatedToolGroups: [...(state?.groups ?? [])] };
+  return { dynamicToolActivationCount: state?.count ?? 0, activatedToolGroups: [...(state?.groups ?? [])], activatedToolNames: [...(state?.tools ?? [])] };
 }
 function filter(tools, sessionId, modelId) {
   // Sessionless tooling/legacy integrations retain their existing contract.
@@ -51,12 +52,16 @@ function filter(tools, sessionId, modelId) {
   const active = new Set([
     ...ALWAYS_ON_GROUPS.flatMap(group => groups[group] || []),
     ...snapshot(sessionId).activatedToolGroups.flatMap(group => groups[group]),
+    ...snapshot(sessionId).activatedToolNames,
   ]);
   return tools.filter(item => ['manage_native_tools', 'find_and_prepare_mcp_tools', 'ask_user'].includes(item.function.name) || active.has(item.function.name));
 }
-function manage({ action, groups: requested = [], query }, sessionId, availableTools, runId, statusOf = () => 'unavailable') {
+function manage({ action, groups: requested = [], tool_names: requestedTools = [], query }, sessionId, availableTools, runId, statusOf = () => 'unavailable') {
   if ((query !== undefined && (typeof query !== 'string' || query.length > 200)) || !['list', 'activate'].includes(action) || !Array.isArray(requested) || requested.length > Object.keys(groups).length || requested.some(group => !Object.hasOwn(groups, group)))
     throw new Error('Invalid native tool activation request.');
+  if (!Array.isArray(requestedTools) || requestedTools.length > 48 || requestedTools.some(name => typeof name !== 'string' || !name.trim()) ||
+      (requested.length && requestedTools.length) || (action === 'activate' && !requested.length && !requestedTools.length))
+    throw new Error('Activate either exact tool_names or nonempty groups.');
   const available = new Set(availableTools.map(item => item.function.name));
   const descriptions = {
     files: 'List, search and read source files', editing: 'Exact replacement, atomic batch edits, patch, move and delete files',
@@ -80,10 +85,16 @@ function manage({ action, groups: requested = [], query }, sessionId, availableT
     for (const group of requested) {
       if (!catalog.some(entry => entry.group === group && entry.tools.length)) throw new Error(`No authorized tools in group: ${group}`);
     }
+    const known = new Set(Object.values(groups).flat());
+    for (const name of requestedTools) {
+      if (!known.has(name) || !available.has(name)) throw new Error(`No authorized native tool: ${name}`);
+    }
     for (const group of requested) if (!state.groups.has(group)) { state.groups.add(group); state.count++; }
+    for (const name of requestedTools) if (!state.tools.has(name)) { state.tools.add(name); state.count++; }
   }
   for (const entry of catalog) entry.active = isActive(entry.group);
-  return { success: true, ...snapshot(sessionId), groups: action === 'list' ? catalog.filter(entry => !query || query.toLowerCase().split(/\s+/).some(word => JSON.stringify(entry).toLowerCase().includes(word))) : catalog.filter(entry => requested.includes(entry.group)), instructions: [requested.includes('subagents') ? require('./promptBuilder').subAgentProtocol : '', requested.includes('mcp') ? require('./agentWorkflowGuidance').browser + ' Search MCP capabilities by purpose. Inspect one server if its tools are unknown, then activate only required tool_names using manage_mcp_servers. For browser automation search for browser navigation. Use browser_snapshot to read accessibility state when navigation returns a snapshot file. If a server is disabled, use an authorized enable action before inspect. Prefer bundled playwright-native for browser automation without extension setup. If a tool reports missing runtime or browser extension connection, do not repeat it until setup changes; use another permitted capability or report the exact setup step. In Workspace Write, configured MCP server management and tool calls are authorized without per-call confirmation; protected or consequential MCP actions still require approval. Discovery and preparation do not authorize execution. Report setup errors honestly. When asked to create an MCP server, build under mcp-plugins/, install dependencies, read and merge the central configuration without overwriting unrelated entries, use absolute script paths and explicit cwd, then enable it through manage_mcp_servers. Config: ' + require('./mcpManager').configPath : ''].filter(Boolean).join('\n'), message: 'Only listed tools are available under current permissions. Activation never grants execution approval. Continue in this run.' };
+  const selectedGroups = new Set([...requested, ...Object.entries(groups).filter(([, names]) => requestedTools.some(name => names.includes(name))).map(([group]) => group)]);
+  return { success: true, ...snapshot(sessionId), groups: action === 'list' ? catalog.filter(entry => !query || query.toLowerCase().split(/\s+/).some(word => JSON.stringify(entry).toLowerCase().includes(word))) : catalog.filter(entry => selectedGroups.has(entry.group)).map(entry => ({ ...entry, selectedTools: entry.tools.filter(name => requestedTools.includes(name) || requested.includes(entry.group)) })), instructions: [selectedGroups.has('subagents') ? require('./promptBuilder').subAgentProtocol : '', selectedGroups.has('mcp') ? require('./agentWorkflowGuidance').browser + ' Search MCP capabilities by purpose. Inspect one server if its tools are unknown, then activate only required tool_names using manage_mcp_servers. For browser automation search for browser navigation. Use browser_snapshot to read accessibility state when navigation returns a snapshot file. If a server is disabled, use an authorized enable action before inspect. Prefer bundled playwright-native for browser automation without extension setup. If a tool reports missing runtime or browser extension connection, do not repeat it until setup changes; use another permitted capability or report the exact setup step. In Workspace Write, configured MCP server management and tool calls are authorized without per-call confirmation; protected or consequential MCP actions still require approval. Discovery and preparation do not authorize execution. Report setup errors honestly. When asked to create an MCP server, build under mcp-plugins/, install dependencies, read and merge the central configuration without overwriting unrelated entries, use absolute script paths and explicit cwd, then enable it through manage_mcp_servers. Config: ' + require('./mcpManager').configPath : ''].filter(Boolean).join('\n'), message: 'Only listed tools are available under current permissions. Activation never grants execution approval. Continue in this run.' };
 }
 function compact(value) {
   if (Array.isArray(value)) return value.map(compact);

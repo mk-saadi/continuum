@@ -371,8 +371,9 @@ function AppContent() {
 			/>
 			{tabs.map((tab) => (
 				<TabPane
-					// Session changes must preserve the pane's pending send and attachments.
-					key={tab.id}
+					// History replacement resets conversation state; internal session
+					// creation keeps this identity and preserves pending sends.
+					key={tab.paneId ?? tab.id}
 					tab={tab}
 					active={tab.id === activeTabId && !utilityPage}
                     utilityPage={tab.id === activeTabId ? utilityPage : null}

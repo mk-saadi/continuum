@@ -123,3 +123,31 @@ html:not([data-appearance="skeu"]) .appearance-radio:focus-visible {
 		content: none;
 	}
 }
+
+/* The chat header shares the transcript canvas and softly masks scrolling text. */
+html[data-theme] {
+	--chat-canvas: var(--neu-material, var(--surface));
+}
+html[data-theme="ayu-dark"] {
+	--chat-canvas: var(--bg-primary);
+}
+html[data-theme] .chat-conversation-body {
+	background-color: var(--chat-canvas);
+}
+html[data-theme] .chat-header.material-header {
+	z-index: 20;
+	border: 0;
+	background: var(--chat-canvas);
+	box-shadow: none;
+}
+html[data-theme] .chat-header::after {
+	content: "";
+	position: absolute;
+	inset: 100% 0 auto;
+	height: 28px;
+	pointer-events: none;
+	background: linear-gradient(to bottom, var(--chat-canvas), transparent);
+}
+@media (forced-colors: active) {
+	html[data-theme] .chat-header::after { display: none; }
+}

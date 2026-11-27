@@ -54,10 +54,11 @@ function argumentError(args) {
  for(let i=0;i<edits.length;i++){
   const e=edits[i];
   if(e && typeof e==='object' && !Array.isArray(e)) {
-   const extra=Object.keys(e).find(k=>!['relative_path','old_str','new_str'].includes(k));
+   const extra=Object.keys(e).find(k=>!['relative_path','old_str','new_str','expected_content_hash'].includes(k));
    if(extra)return {...base,code:'EDIT_ARGUMENT_INVALID',edit_index:i,edit_number:i+1,field:extra,suggested_action:`Remove unsupported field ${extra} from edit ${i+1} (one-based). No files modified.`};
+   if(Object.hasOwn(e,'expected_content_hash') && (typeof e.expected_content_hash!=='string' || !/^(?:sha256:)?[a-fA-F0-9]{64}$/.test(e.expected_content_hash)))return {...base,code:'EDIT_ARGUMENT_INVALID',edit_index:i,edit_number:i+1,field:'expected_content_hash',suggested_action:'Use the SHA-256 content_hash from read_project_file, or omit the revision guard. No files modified.'};
   }
-  for(const field of ['relative_path','old_str','new_str'])if(!e||typeof e!=='object'||Array.isArray(e)||typeof e[field]!=='string'||(field!=='new_str'&&!e[field].trim()))return {...base,code:'EDIT_ARGUMENT_INVALID',edit_index:i,edit_number:i+1,field,missing_field:!e||!Object.hasOwn(e,field)?field:undefined,required_fields:['relative_path','old_str','new_str'],suggested_action:`Correct ${field} in edit ${i+1} (one-based). No files modified.`};
+  for(const field of ['relative_path','old_str','new_str'])if(!e||typeof e!=='object'||Array.isArray(e)||typeof e[field]!=='string'||(field==='relative_path'&&!e[field].trim())||(field==='old_str'&&!e[field].length))return {...base,code:'EDIT_ARGUMENT_INVALID',edit_index:i,edit_number:i+1,field,missing_field:!e||!Object.hasOwn(e,field)?field:undefined,required_fields:['relative_path','old_str','new_str'],suggested_action:field==='old_str'?'Provide nonempty old_str copied from source; include surrounding lines for a unique match. No files modified.':`Correct ${field} in edit ${i+1} (one-based). No files modified.`};
  }
  return null;
 }

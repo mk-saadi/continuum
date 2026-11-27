@@ -12,9 +12,6 @@ app.whenReady().then(async () => {
       outfile: path.join(dir, 'fixture.js'), define: { 'process.env.NODE_ENV': '"test"' }, plugins: [{ name: 'delayed-history', setup(build) {
         build.onResolve({ filter: /desktopChat\.mjs$/ }, () => ({ path: path.resolve('tests/fixtures/desktopChatStub.mjs') }));
         build.onLoad({ filter: /chatPagination\.jsx$/ }, async ({ path: filename }) => ({ loader: 'jsx', contents: (await fs.readFile(filename, 'utf8'))
-          .replace("import React,", "import { ToastProvider } from 'react-toast-master';\nimport React,")
-          .replace('root.render(<Fixture', 'root.render(<ToastProvider><Fixture')
-          .replace('tabSaved={tabSaved} />);', 'tabSaved={tabSaved} /></ToastProvider>);')
           .replace('loadDisplaySession: async (id) => store.get(id),', 'loadDisplaySession: async (id) => { await window.waitForHistory(id); return store.get(id); },') }));
       } }] });
     await fs.writeFile(path.join(dir, 'index.html'), '<div id="root"></div><script src="fixture.js"></script>');
