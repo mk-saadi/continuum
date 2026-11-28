@@ -1,24 +1,25 @@
 /* Shared geometry contract. New appearances override these tokens on html.
    Keep circles structural; pills follow the selected style. Other corners use
-   one of three sizes. */
+   two sizes, with Round reserved for circles and pills. */
 :root {
-	--ui-radius-small: 4px;
+	--ui-radius-small: var(--ui-radius-control);
 	--ui-radius-control: 9px;
 	--ui-radius-surface: 14px;
 	--ui-radius-round: 9999px;
+	--ui-radius-none: 0;
 	--ui-radius-pill: var(--ui-radius-round);
 }
 
 /* Neumorphic geometry leaves structural circles and positioning untouched. */
 html[data-appearance="neumorphism"] {
-    --ui-radius-small: 8px;
+    --ui-radius-small: var(--ui-radius-control);
     --ui-radius-control: 16px;
     --ui-radius-surface: 20px;
-    --ui-radius-pill: 16px;
+    --ui-radius-pill: var(--ui-radius-round);
 }
 
 html[data-appearance="flat"] {
-	--ui-radius-small: 2px;
+	--ui-radius-small: var(--ui-radius-control);
 	--ui-radius-control: 4px;
 	--ui-radius-surface: 6px;
 }
@@ -26,10 +27,10 @@ html[data-appearance="flat"] {
 /* Skeu housing has tighter corners. Full circles remain structural for
    status dots and physical icon buttons, never for cards or form fields. */
 html[data-appearance="skeu"] {
-	--ui-radius-small: 2px;
+	--ui-radius-small: var(--ui-radius-control);
 	--ui-radius-control: 3px;
 	--ui-radius-surface: 6px;
-	--ui-radius-pill: var(--ui-radius-control);
+	--ui-radius-pill: var(--ui-radius-round);
 }
 
 /* Tailwind utilities support file:, responsive, and descendant variants too. */

@@ -15,11 +15,11 @@
 .continuum-preview-modal[open] { display: flex; flex-direction: column; }
 .continuum-preview-toolbar { display: flex; align-items: center; gap: 6px; padding: 8px 12px; flex-shrink: 0; font-size: 12px; }
 .continuum-preview-toolbar > span { flex: 1; }
-.continuum-preview-toolbar button { display: grid; place-items: center; width: 30px; height: 30px; border-radius: var(--ui-radius-control, 6px); cursor: pointer; }
+.continuum-preview-toolbar button { display: grid; place-items: center; width: 30px; height: 30px; border-radius: var(--ui-radius-control); cursor: pointer; }
 .continuum-preview-surface { flex: 1; min-height: 0; display: flex; background: white; }
 .continuum-preview-surface iframe { width: 100%; height: 100%; border: 0; flex: 1; background: white; }
 .continuum-preview-footer { flex-shrink: 0; padding: 5px 20px 5px 12px; font-size: 11px; color: var(--text-muted); }
-.continuum-preview-modal.is-full-view { width: 100vw !important; height: 100dvh !important; max-width: none; max-height: none; border: 0 !important; border-radius: 0 !important; resize: none; box-shadow: none !important; }
+.continuum-preview-modal.is-full-view { width: 100vw !important; height: 100dvh !important; max-width: none; max-height: none; border: 0 !important; border-radius: var(--ui-radius-none) !important; resize: none; box-shadow: none !important; }
 .continuum-preview-modal.is-full-view > :is(header, footer) { display: none; }
 
 .continuum-preview-resize { position: absolute; right: 0; bottom: 0; width: 20px; height: 20px; touch-action: none; cursor: nwse-resize; color: var(--text-muted); font-size: 12px; }

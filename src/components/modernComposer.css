@@ -21,7 +21,7 @@ html[data-style="skeu"] [data-chat-mode] .modern-composer.sk-composer {
  min-height: 38px;
  padding: 9px 0;
  border: none !important;
- border-radius: 0 !important;
+ border-radius: var(--ui-radius-none) !important;
  background: transparent !important;
  box-shadow: none !important;
  font-size: 14px;

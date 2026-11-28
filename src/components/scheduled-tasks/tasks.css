@@ -224,7 +224,7 @@
 	color: var(--text-primary);
 	text-align: left;
 	font-size: 11px;
-	border-radius: var(--ui-radius-small, 4px);
+	border-radius: var(--ui-radius-small);
 }
 .tasks-link:hover {
 	color: var(--accent);
@@ -326,7 +326,7 @@
 	font-size: 12px;
 	font-weight: 600;
 	color: var(--text-primary);
-	border-radius: var(--ui-radius-small, 4px);
+	border-radius: var(--ui-radius-small);
 	overflow-wrap: anywhere;
 }
 .tasks-name:hover,
@@ -399,7 +399,7 @@
 	gap: 5px;
 	padding: 2px 8px;
 	border: 1px solid var(--border);
-	border-radius: var(--ui-radius-pill, 999px);
+	border-radius: var(--ui-radius-pill);
 	font-size: 10px;
 	font-weight: 600;
 	white-space: nowrap;
@@ -409,7 +409,7 @@
 .tasks-chip-dot {
 	width: 6px;
 	height: 6px;
-	border-radius: 50%;
+	border-radius: var(--ui-radius-round);
 	background: currentColor;
 }
 .tasks-chip[data-tone="success"] {

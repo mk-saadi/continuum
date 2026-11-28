@@ -1,5 +1,6 @@
 import { useToastMessage } from "../../hooks/useAppToast.jsx";
 import React, { useState } from 'react';
+import { LuChevronRight, LuMessageCircleQuestion, LuBookPlus } from 'react-icons/lu';
 import '../../styles/form-controls.css';
 
 // Composer-adjacent pending interactions. Rendered immediately above the
@@ -35,7 +36,7 @@ export default function PendingInteractions({
   return (
     <section
       aria-label="Pending interactions"
-      className="pending-interactions mx-auto w-[calc(100%-2rem)] max-w-[980px] min-h-0 max-h-[40vh] shrink-0 space-y-2 overflow-y-auto pb-2 max-[450px]:w-[calc(100%-1.5rem)]"
+      className="pending-interactions mx-auto w-[calc(100%-2rem)] max-w-[800px] min-h-0 max-h-[40vh] shrink-0 space-y-2 overflow-y-auto p-2 text-[var(--text-primary)] max-[450px]:w-[calc(100%-1.5rem)]"
     >
       {questionEntries.map((request) => (
         <QuestionPanel key={request.stepId ?? request.questionId} request={request} onAnswer={onAnswerQuestion} />
@@ -65,27 +66,27 @@ function QuestionPanel({ request, onAnswer }) {
     }
   }
   return (
-    <div aria-label="Agent question" className="agent-question-panel ui-radius-surface border border-[var(--accent)] bg-[var(--surface)] p-3 text-sm">
-      <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-[var(--accent)]">Agent needs your input</p>
+    <div aria-label="Agent question" className="agent-question-panel ui-radius-surface border border-[var(--border)] bg-[var(--surface)] p-3 text-sm text-[var(--text-primary)] min-w-0 [overflow-wrap:anywhere]">
+      <p className="mb-1 flex items-center gap-2 text-xs font-semibold text-[var(--text-secondary)]"><LuMessageCircleQuestion aria-hidden="true" />Agent needs your input</p>
       <p className="font-medium">{request.question}</p>
       {options.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-2">
           {options.map((option) => (
-            <button key={option} type="button" className="project-button" disabled={sending} onClick={() => submit(option)}>
+            <button key={option} type="button" className="ui-secondary-button material-control sk-button px-3 py-2 text-xs cursor-pointer disabled:opacity-40" disabled={sending} onClick={() => submit(option)}>
               {option}
             </button>
           ))}
         </div>
       )}
       <form
-        className="mt-2 flex gap-2"
+        className="mt-2 flex flex-wrap gap-2"
         onSubmit={(event) => {
           event.preventDefault();
           submit(answer);
         }}
       >
         <input
-          className="project-input min-w-0 flex-1"
+          className="project-input min-w-0 flex-1 text-[var(--text-primary)]"
           aria-label="Your answer"
           value={answer}
           maxLength={10000}
@@ -93,7 +94,7 @@ function QuestionPanel({ request, onAnswer }) {
           onChange={(event) => setAnswer(event.target.value)}
           placeholder="Type your answer…"
         />
-        <button className="project-button primary" disabled={sending || !answer.trim()}>
+        <button className="material-primary sk-button sk-primary px-3 py-2 text-xs cursor-pointer disabled:opacity-40" disabled={sending || !answer.trim()}>
           Send answer
         </button>
       </form>
@@ -132,22 +133,22 @@ function SkillApprovalPanel({ step, projectId, onDecision }) {
     onDecision?.(step.id, 'declined');
   }
   return (
-    <div role="group" aria-label="Skill proposal approval" className="agent-question-panel ui-radius-surface border border-[var(--accent)] bg-[var(--surface)] p-3 text-sm">
-      <p>
+    <div role="group" aria-label="Skill proposal approval" className="agent-question-panel ui-radius-surface border border-[var(--border)] bg-[var(--surface)] p-3 text-sm text-[var(--text-primary)] min-w-0 [overflow-wrap:anywhere]">
+      <p className="flex items-start gap-2"><LuBookPlus aria-hidden="true" className="mt-0.5 shrink-0" /><span>
         The AI agent suggests saving this workflow as a new Skill: <strong>{proposal.name}</strong>
-      </p>
-      <p className="mt-1 text-[var(--text-muted)]">{proposal.description}</p>
-      <details className="mt-2">
-        <summary className="cursor-pointer">Preview instructions</summary>
-        <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap ui-radius-control bg-[var(--input)] p-3 text-xs">
+      </span></p>
+      <p className="mt-1 text-[var(--text-secondary)]">{proposal.description}</p>
+      <details className="skill-instruction-preview mt-2">
+        <summary className="flex cursor-pointer items-center gap-1 text-[var(--text-primary)]"><LuChevronRight aria-hidden="true" className="skill-preview-chevron shrink-0" />Preview instructions</summary>
+        <pre className="mt-2 whitespace-pre-wrap break-words text-xs leading-relaxed text-[var(--text-primary)]">
           {proposal.instructions}
         </pre>
       </details>
-      <div className="mt-2 flex gap-2">
-        <button className="project-button primary" disabled={busy || step.status !== 'complete'} onClick={register}>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <button className="material-primary sk-button sk-primary px-3 py-2 text-xs cursor-pointer disabled:opacity-40" disabled={busy || step.status !== 'complete'} onClick={register}>
           Register Skill
         </button>
-        <button className="project-button" disabled={busy} onClick={decline}>
+        <button className="ui-secondary-button material-control sk-button px-3 py-2 text-xs cursor-pointer disabled:opacity-40" disabled={busy} onClick={decline}>
           Decline
         </button>
       </div>

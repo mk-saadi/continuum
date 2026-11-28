@@ -15,6 +15,7 @@ export default function ChatFindBar({
 	onNext,
 	onClose,
 	label = "Find in chat",
+	className = "",
 }) {
 	const inputRef = useRef(null);
 	useEffect(() => {
@@ -28,7 +29,7 @@ export default function ChatFindBar({
 		<div
 			role="search"
 			aria-label={label}
-			className="absolute top-2 right-4 z-[60] flex items-center gap-1 ui-radius-surface border border-[var(--border)] bg-[var(--surface-raised)] px-2 py-1.5 shadow-[0_8px_30px_var(--window-shadow)]"
+			className={`absolute top-2 right-4 z-[60] flex items-center gap-1 ui-radius-surface border border-[var(--border)] bg-[var(--surface-raised)] px-2 py-1.5 shadow-[0_8px_30px_var(--window-shadow)] ${className}`}
 		>
 			<input
 				ref={inputRef}

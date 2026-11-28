@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState, useEffect, useLayoutEffect } from "react";
-import { FiEdit2, FiSearch, FiRotateCcw, FiRotateCw } from "react-icons/fi";
+import { FiSearch, FiRotateCcw, FiRotateCw } from "react-icons/fi";
 import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
 import { syntaxTheme } from "../lib/syntaxTheme.mjs";
 import "./workspaceFileEditor.css";
@@ -7,7 +7,7 @@ import FileSelectionMenu from "./FileSelectionMenu.jsx";
 import ChatFindBar from "./chat/ChatFindBar.jsx";
 
 const button =
-	"material-control sk-button material-fill sk-fill ui-radius-control flex h-7 items-center justify-center gap-1 px-2 disabled:opacity-40 disabled:cursor-not-allowed";
+	"ui-secondary-button material-control sk-button ui-radius-control flex h-7 items-center justify-center gap-1 px-2 disabled:opacity-40 disabled:cursor-not-allowed";
 
 // Keep find navigation and toolbar updates from tokenizing the entire file again.
 const HighlightedCode = React.memo(function HighlightedCode({ text, language, wrap }) {
@@ -76,6 +76,7 @@ export default function WorkspaceFileEditor({
 	path,
 	content,
 	truncated,
+	editMode = false,
 	wrap,
 	drafts,
 	language = "text",
@@ -87,7 +88,7 @@ export default function WorkspaceFileEditor({
 		() => drafts.current[key]?.history || { past: [], text: content, future: [] },
 	);
 	const [saved, setSaved] = useState(() => drafts.current[key]?.saved ?? content);
-	const [editing, setEditing] = useState(() => !!drafts.current[key]);
+	const [editing, setEditing] = useState(editMode);
 	const [finding, setFinding] = useState(false);
 	const [query, setQuery] = useState("");
 	const [active, setActive] = useState(0);
@@ -242,11 +243,13 @@ export default function WorkspaceFileEditor({
 		resize();
 		return () => observer.disconnect();
 	}, [editing]);
-	function toggleEditing() {
+	useLayoutEffect(() => {
+		if (editMode === editing) return;
 		const node = editing ? editor.current : surface.current;
-		scrollPosition.current = { top: node.scrollTop, left: node.scrollLeft };
-		setEditing(!editing);
-	}
+		if (node) scrollPosition.current = { top: node.scrollTop, left: node.scrollLeft };
+		setEditing(editMode);
+	}, [editMode, editing]);
+
 	function undo() {
 		setHistory((h) =>
 			h.past.length
@@ -295,16 +298,9 @@ export default function WorkspaceFileEditor({
 				}
 			}}
 		>
-			<div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-[var(--border)] px-3 py-2 text-xs">
-				<button
-					className={button}
-					aria-pressed={editing}
-					onClick={toggleEditing}
-				>
-					<FiEdit2 />
-					{editing ? "Preview" : "Edit"}
-				</button>
-				<div role="group" aria-label="Edit history" className="material-button-group">
+			{editing && <div className="file-editor-toolbar-anchor shrink-0 flow-root">
+			<div className="ui-control-tray file-editor-toolbar shrink-0 flex-wrap items-center text-xs">
+				<div role="group" aria-label="Edit history" className="flex items-center gap-1">
 					<button
 						className={button}
 						aria-label="Undo file edit"
@@ -345,6 +341,7 @@ export default function WorkspaceFileEditor({
 								: "Saved"}
 				</span>
 			</div>
+			</div>}
 			<FileSelectionMenu
 				paint={paint}
 				editor={editor}
@@ -366,6 +363,7 @@ export default function WorkspaceFileEditor({
 				{finding && (
 					<ChatFindBar
 						label="Find in file"
+						className="ui-control-tray editor-find-bar"
 						query={query}
 						onQueryChange={setQuery}
 						active={active}

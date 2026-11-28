@@ -1,3 +1,4 @@
+import InteractionRecord from "./chat/InteractionRecord.jsx";
 import { recoverInterruptedStats } from "../lib/completionStats.mjs";
 import { activityForReply } from '../lib/compactionActivity.mjs';
 import { useToastMessage } from "../hooks/useAppToast.jsx";
@@ -100,8 +101,8 @@ function CodeBlock({ code, language, sessionId }) {
 		}
 	}
 	return (
-		<div className="my-3 min-w-0 overflow-hidden ui-radius-control border border-[var(--code-border)] bg-[var(--code-bg)] text-[var(--code-text)]">
-			<div className="flex items-center justify-between border-b border-[var(--code-border)] px-3 py-1.5 text-[11px] text-[var(--code-muted)]">
+		<div className="my-3 min-w-0 overflow-hidden ui-radius-control border border-[var(--border)] bg-[var(--code-bg)] text-[var(--code-text)]">
+			<div className="flex items-center justify-between border-b border-[var(--border)] px-3 py-1.5 text-[11px] text-[var(--code-muted)]">
 				<span>{language || "text"}</span>
 				<div className="flex items-center gap-1">
 				{isHtmlLanguage(language) && <Tooltip content="Run HTML"><button type="button" onClick={() => openPreview({ kind: "html", code, sessionId })} aria-label="Run HTML" className="flex size-7 cursor-pointer items-center justify-center ui-radius-control text-[var(--code-text)] hover:bg-[var(--code-button-hover)]"><FiPlay aria-hidden="true" /></button></Tooltip>}
@@ -145,7 +146,7 @@ function ChartCodeBlock({ code }) {
 		return (
 			<div
 				role="alert"
-				className="my-3 ui-radius-control border border-[var(--code-border)] bg-[var(--surface)] p-3 text-sm text-[var(--text-muted)]"
+				className="my-3 ui-radius-control border border-[var(--border)] bg-[var(--surface)] p-3 text-sm text-[var(--text-muted)]"
 			>
 				Unable to render chart: invalid JSON schema
 			</div>
@@ -509,41 +510,10 @@ const ChatMessage = React.memo(
 				);
 			}
 			if (step.type === "tool_call") {
-				if (step.toolName === "ask_user") {
-					if (!interactive)
-						return (
-							<AskUserRecord
-								key={step.id ?? idx}
-								step={step}
-								request={pendingQuestions[step.id]}
-								live={!!pendingQuestions[step.id] || !!message.streaming}
-							/>
-						);
-					return (
-						<AskUserCard
-							key={step.id ?? idx}
-							step={step}
-							request={pendingQuestions[step.id]}
-							onAnswer={onAnswerQuestion}
-						/>
-					);
-				}
-				if (step.toolName === "propose_skill") {
-					if (!interactive)
-						return (
-							<SkillProposalRecord
-								key={step.id ?? idx}
-								step={step}
-							/>
-						);
-					return (
-						<SkillProposalCard
-							key={step.id ?? idx}
-							step={step}
-							projectId={projectId}
-						/>
-					);
-				}
+				if (step.toolName === "ask_user")
+					return <AskUserRecord key={step.id ?? idx} step={step} request={pendingQuestions[step.id]} />;
+				if (step.toolName === "propose_skill")
+					return <SkillProposalRecord key={step.id ?? idx} step={step} />;
 				if (step.toolName === "delegate_task")
 					return (
 						<SubAgentBadge
@@ -693,65 +663,11 @@ export default ChatMessage;
 // Static outcome records for non-interactive transcripts. Pending questions
 // and skill approvals themselves render above the composer; the history keeps
 // only the resolved (or pending-pointer) state at the step's position.
-function AskUserRecord({ step, request, live }) {
-	const question = request?.question || step.args?.question;
-	const options = request?.options || step.args?.options || [];
-	const answered = typeof step.result === "string" && step.result;
-	if (!question) return <ToolCallBlock step={step} />;
-	const resolved = step.status === "complete" && answered;
-	// A non-terminal step with no live request belongs to a dead run (restored
-	// history, never-resumed interruption): report it cancelled, never pending.
-	const cancelled = step.status === "error" || (!resolved && !live);
-	return (
-		<div
-			aria-label="Agent question record"
-			className="ui-radius-control border border-[var(--subtle-border)] bg-[var(--surface)] p-3 text-xs"
-		>
-			<p className="mb-1 font-medium">{question}</p>
-			{options.length > 0 && <p className="text-[var(--text-muted)]">Options: {options.join(" · ")}</p>}
-			<p
-				className="mt-1 text-[var(--text-muted)]"
-				role="status"
-			>
-				{resolved
-					? `Answered: ${answered}`
-					: cancelled
-						? "Question cancelled."
-						: "Pending — answer above the composer."}
-			</p>
-		</div>
-	);
+function AskUserRecord({ step, request }) {
+ return <InteractionRecord step={step} request={request} />;
 }
-
 function SkillProposalRecord({ step }) {
-	const proposal = step.args;
-	const decision = readSkillDecision(step.id);
-	if (!proposal || typeof proposal !== "object") return <ToolCallBlock step={step} />;
-	// An errored proposal with no stored decision never reached review:
-	// report the failure instead of pointing at the composer.
-	const failed = step.status === "error" && !decision;
-	return (
-		<div
-			aria-label="Skill proposal record"
-			className="ui-radius-control border border-[var(--subtle-border)] bg-[var(--surface)] p-3 text-xs"
-		>
-			<p>
-				Proposed skill: <strong>{proposal.name}</strong>
-			</p>
-			<p
-				className="mt-1 text-[var(--text-muted)]"
-				role="status"
-			>
-				{decision === "registered"
-					? "Skill registered."
-					: decision === "declined"
-						? "Proposal declined."
-						: failed
-							? "Proposal failed."
-							: "Pending — review above the composer."}
-			</p>
-		</div>
-	);
+ return <InteractionRecord step={step} />;
 }
 
 function AskUserCard({ step, request, onAnswer }) {

@@ -461,7 +461,7 @@ export default function ToolEventCard({ step, compact = false, defaultExpanded =
 						{meta.text}
 					</span>
 				)}
-				{step.serverName && (
+				{step.serverName && !["native", "playwright-native"].includes(step.serverName) && (
 					<Tooltip content={step.serverName}>
 						<span
 							className={`ml-auto hidden max-w-[30%] truncate ui-radius-control border border-[var(--subtle-border)] ${compact && !expanded ? "bg-transparent" : "bg-[var(--input)]"} px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-secondary)] sm:block`}

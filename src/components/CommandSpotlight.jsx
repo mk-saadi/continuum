@@ -30,6 +30,7 @@ const COMMANDS = [
 
 export default function CommandSpotlight({ projects = [], models = [], engines = [], onLoadedModel }) {
   const [open, setOpen] = useState(false);
+  const [chatProjectId, setChatProjectId] = useState(null);
   const [step, setStep] = useState(null);
   const [query, setQuery] = useState('');
   const [index, setIndex] = useState(0);
@@ -50,6 +51,11 @@ export default function CommandSpotlight({ projects = [], models = [], engines =
 
   useEffect(() => {
     const handler = event => {
+      if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'k') {
+        if (modals?.settingsOpen || modals?.modelSelectorOpen || configuring || document.querySelector('dialog[open]')) return;
+        event.preventDefault(); event.stopImmediatePropagation();
+        setChatProjectId(tabs.activeTab?.projectId ?? null); enter('chats'); setOpen(true); return;
+      }
       const command = getAppShortcut(event);
       if (!command) return;
       if (command !== 'spotlight' && (open || configuring || modals?.settingsOpen || modals?.modelSelectorOpen || event.target.closest?.('dialog[open], [role="dialog"], [aria-modal="true"]'))) return;
@@ -57,7 +63,7 @@ export default function CommandSpotlight({ projects = [], models = [], engines =
       if (command === 'spotlight') {
         if (modals?.settingsOpen || modals?.modelSelectorOpen || configuring || document.querySelector('dialog[open]')) return;
         if (open) close();
-        else { setStep(null); setQuery(''); setIndex(0); setError(''); setNotice(''); setOpen(true); }
+        else { setChatProjectId(null); setStep(null); setQuery(''); setIndex(0); setError(''); setNotice(''); setOpen(true); }
       } else if (command === 'left') left?.toggle();
       else if (command === 'right') right?.toggle();
       else if (command === 'settings') actions?.openSettings();
@@ -65,7 +71,16 @@ export default function CommandSpotlight({ projects = [], models = [], engines =
     };
     window.addEventListener('keydown', handler, true);
     return () => window.removeEventListener('keydown', handler, true);
-  }, [open, configuring, left, right, actions, modals]);
+  }, [open, configuring, left, right, actions, modals, tabs.activeTab?.projectId]);
+
+  useEffect(() => {
+    const searchChats = event => {
+      setChatProjectId(event.detail?.projectId ?? null);
+      enter('chats'); setOpen(true);
+    };
+    window.addEventListener('continuum:search-chats', searchChats);
+    return () => window.removeEventListener('continuum:search-chats', searchChats);
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -83,7 +98,7 @@ export default function CommandSpotlight({ projects = [], models = [], engines =
       setBusy(true);
       try {
         let rows = [], nextCursor = null;
-        if (step === 'chats') rows = (await fetchSessionGroups(window.memoryPalace)).flatMap(group => group.sessions);
+        if (step === 'chats') rows = (await fetchSessionGroups(window.memoryPalace)).flatMap(group => group.sessions).filter(session => chatProjectId == null || String(session.project_id) === String(chatProjectId));
         if (step === 'enable' || step === 'disable') {
           const config = await window.api.getMcpConfig();
           rows = Object.entries(config.mcpServers || {}).map(([name, value]) => ({ name, label: value.displayName || name, disabled: !!value.disabled }));
@@ -99,7 +114,7 @@ export default function CommandSpotlight({ projects = [], models = [], engines =
     };
     if (['chats', 'enable', 'disable'].includes(step) || (step === 'messages' && query.trim())) timer = setTimeout(run, step === 'messages' ? 200 : 0);
     return () => { clearTimeout(timer); if (token === requestRef.current) requestRef.current++; };
-  }, [open, step, step === 'messages' ? query : null]);
+  }, [open, step, chatProjectId, step === 'messages' ? query : null]);
 
   const openChat = async (sessionId, messageId, variantIndex) => {
     const session = await window.memoryPalace.loadSession(sessionId);
@@ -121,7 +136,7 @@ export default function CommandSpotlight({ projects = [], models = [], engines =
     else if (id === 'right') right.toggle();
     else if (id === 'tasks') { tabs.openUtility('tasks'); close(); }
     else if (id === 'casual') { tabs.openTab(tabs.activeTab?.modelId || '', null); close(); }
-    else enter(id);
+    else { setChatProjectId(null); enter(id); }
   };
   let rows;
   if (!step) rows = COMMANDS.map(([id, label, description, shortcut]) => ({ id, label, description, shortcut, next: !['models','settings','left','right','tasks','casual'].includes(id), run: () => chooseCommand(id) }));
@@ -177,7 +192,7 @@ export default function CommandSpotlight({ projects = [], models = [], engines =
           else if (!event.shiftKey && event.target === last) { event.preventDefault(); first?.focus(); }
         }
       }}>
-        {step && <div className="material-header sk-toolbar flex items-center gap-2 px-4 py-2 text-xs text-[var(--text-muted)]"><button type="button" aria-label="Back to commands" onClick={() => enter(null)} className="material-control sk-icon-button rounded p-1"><FiArrowLeft /></button><span>Commands / {COMMANDS.find(command => command[0] === step)?.[1]}</span></div>}
+        {step && <div className="material-header sk-toolbar flex items-center gap-2 px-4 py-2 text-xs text-[var(--text-muted)]"><button type="button" aria-label="Back to commands" onClick={() => enter(null)} className="material-control sk-icon-button ui-radius-control p-1"><FiArrowLeft /></button><span>Commands / {COMMANDS.find(command => command[0] === step)?.[1]}</span></div>}
         <div className="material-header sk-window-header flex items-center gap-3 px-5 py-4"><FiSearch className="shrink-0 text-[var(--text-muted)]" /><input ref={input} role="combobox" aria-label={step ? 'Search options' : 'Search commands'} aria-expanded="true" aria-controls="spotlight-results" aria-activedescendant={rows.length ? `spotlight-option-${selected}` : undefined} autoComplete="off" value={query} onChange={event => { setQuery(event.target.value); setIndex(0); if (step === 'messages') { requestRef.current++; setData([]); setCursor(null); } }} placeholder={step === 'messages' ? 'Search all saved messages…' : step ? 'Type to filter…' : 'Search commands…'} className="command-search-input w-full bg-transparent text-sm outline-none placeholder:text-[var(--text-muted)]" /><kbd className="text-[10px] text-[var(--text-muted)]">Esc</kbd></div>
         <div className="max-h-[50vh] overflow-y-auto p-2" id="spotlight-results" role="listbox" aria-label="Commands" aria-busy={busy}>
           {rows.map((row, position) => <button key={row.id} id={`spotlight-option-${position}`} role="option" aria-selected={position === selected} type="button" disabled={busy} onMouseEnter={() => setIndex(position)} onClick={() => execute(row)} className={`material-list-item ${position === selected ? 'sk-button' : ''} flex w-full items-center gap-3 border border-transparent ui-radius-control px-3 py-3 text-left disabled:opacity-60`}><FiCommand className={`shrink-0 ${position === selected ? 'text-current opacity-75' : 'text-[var(--text-muted)]'}`} /><span className="min-w-0 flex-1"><span className="block text-sm">{row.label}</span>{row.description && <span className={`mt-1 block truncate text-xs ${position === selected ? 'text-current opacity-75' : 'text-[var(--text-muted)]'}`}>{row.description}</span>}</span>{row.shortcut && <kbd className="text-[10px] text-[var(--text-muted)]">{row.shortcut}</kbd>}{row.next && <FiChevronRight />}</button>)}

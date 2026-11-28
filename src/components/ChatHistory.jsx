@@ -3,7 +3,6 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
 	FiActivity,
-	FiCalendar,
 	FiCheck,
 	FiChevronDown,
 	FiChevronRight,
@@ -22,7 +21,7 @@ import {
 import { getRecentSessions } from "../lib/sidebarHistory.mjs";
 import { LuX } from "react-icons/lu";
 import Tooltip from "./Tooltip";
-import { TextField } from "./FormControls";
+import { SelectField, TextField } from "./FormControls";
 
 const UNASSIGNED = "Uncategorized";
 const DRAG_TYPE = "application/x-chat-session";
@@ -195,7 +194,7 @@ function ActionDialog({ action, folders, busy, disabled, error, onClose, onSubmi
 	);
 }
 
-function SessionRow({ session, locked, activeId, closeMenu, openMenu, menu, onLoad, setDropTarget }) {
+function SessionRow({ choose, session, locked, activeId, closeMenu, openMenu, menu, onLoad, setDropTarget }) {
 	return (
 		<div
 			key={session.id}
@@ -212,14 +211,14 @@ function SessionRow({ session, locked, activeId, closeMenu, openMenu, menu, onLo
 			}}
 			onDragEnd={() => setDropTarget(null)}
 			onContextMenu={(event) =>
-				openMenu(event, session, event.currentTarget.querySelector("[aria-haspopup]"))
+				openMenu(event, session, event.currentTarget.querySelector('button[aria-haspopup="listbox"]'))
 			}
 			aria-current={activeId === session.id ? "true" : undefined}
-			className="material-list-item sk-list-row group relative flex items-center ui-radius-control py-1"
+			className="history-chat-row material-list-item sk-list-row group relative flex items-center ui-radius-control py-1"
 		>
 			<Tooltip content={session.title || "Untitled chat"}>
 				<button
-					className="min-w-0 flex-1 truncate ui-radius-control py-0 pl-3 pr-1 text-left text-[12px] focus-visible:outline-2 focus-visible:outline-[var(--accent)] disabled:opacity-50 cursor-pointer"
+					className="min-w-0 flex-1 truncate ui-radius-control py-0 pl-3 pr-1 text-left text-[12px]! focus-visible:outline-2 focus-visible:outline-[var(--accent)] disabled:opacity-50 cursor-pointer"
 					aria-current={activeId === session.id ? "page" : undefined}
 					aria-label={session.title || "Untitled chat"}
 					onMouseDown={(event) => {
@@ -241,21 +240,19 @@ function SessionRow({ session, locked, activeId, closeMenu, openMenu, menu, onLo
 			</Tooltip>
 			<Tooltip content={`${(session.total_tokens || 0).toLocaleString()} estimated tokens in saved messages`}>
 				<span
-					className="shrink-0 block group-hover:invisible group-focus-within:invisible text-[10px] tabular-nums text-[var(--text-muted)] duration-300 pr-1.5"
+					className="shrink-0 block group-hover:invisible group-focus-within:invisible text-[12px] tabular-nums text-[var(--text-muted)] duration-300 pr-1.5"
 				>
 					{tokenFormatter.format(session.total_tokens || 0)} tokens
 				</span>
 			</Tooltip>
-			<button
-				className="material-list-item sk-list-row absolute right-0 inset-y-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 ui-radius-control px-1.5 text-[var(--text-muted)] cursor-pointer disabled:opacity-40"
+			<SelectField
+				className="history-action-select absolute right-1 inset-y-0 w-5 flex items-center opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
 				aria-label={`Actions for ${session.title || "Untitled chat"}`}
-				aria-haspopup="menu"
-				aria-expanded={menu?.session.id === session.id}
-				disabled={locked}
-				onClick={(event) => openMenu(event, session)}
-			>
-				<FiMoreHorizontal />
-			</button>
+				iconOnly hideChevron bareTrigger icon={<FiMoreHorizontal />} placeholder="Chat actions" value=""
+				menuMinWidth={180} disabled={locked}
+				items={[[FiEdit2,"Rename"],[FiFolder,"Move to Folder"],[FiDownload,"Export Chat..."],[FiTrash2,"Delete"]].map(([Icon,kind])=>({value:kind,label:kind,icon:<Icon className={kind === "Delete" ? "text-[var(--error)]" : ""} />}))}
+				onChange={event => choose(event.target.value, session)}
+			/>
 		</div>
 	);
 }
@@ -271,6 +268,7 @@ export default function ChatHistory({
 	mode = "casual",
 	embedded = false,
 	workspaceName = null,
+	workspaceId = null,
 	workspaceChatCount = null,
 	onNewWorkspaceChat = null,
 	canCreateWorkspaceChat = false,
@@ -355,17 +353,10 @@ export default function ChatHistory({
 	function openMenu(event, session, trigger = event.currentTarget) {
 		event.preventDefault();
 		if (locked) return;
-		if (menu?.session.id === session.id) return closeMenu(true);
-		menuTrigger.current = trigger;
-		const rect = trigger.getBoundingClientRect();
-		setMenu({
-			session,
-			left: Math.max(8, Math.min(rect.right - 184, window.innerWidth - 192)) + window.scrollX,
-			top: Math.max(8, Math.min(rect.bottom + 4, window.innerHeight - 176)) + window.scrollY,
-		});
+		trigger?.click();
 	}
-	function choose(kind) {
-		setAction({ kind, session: menu.session });
+	function choose(kind, session) {
+		setAction({ kind, session });
 		setError("");
 		closeMenu();
 	}
@@ -411,120 +402,13 @@ export default function ChatHistory({
 			aria-label="Chat history"
 			className={`chat-history flex h-full min-h-0 shrink-0 flex-col bg-[var(--bg-secondary)] text-[var(--text-primary)] ${embedded ? "w-full" : "w-[272px] max-[650px]:w-[220px]"}`}
 		>
-			<div className="shrink-0 space-y-3 px-3 pt-4 pb-2">
-				{mode === "workspace" ? (
-					<div
-						className="material-panel sk-panel p-3"
-						aria-label="Workspace conversations"
-					>
-						<div className="mb-2 flex min-w-0 items-center gap-2">
-							<FiActivity
-								size={16}
-								className="shrink-0 text-[var(--accent)]"
-								aria-hidden="true"
-							/>
-							<h3 className="min-w-0 truncate text-xs font-semibold">
-								{workspaceName ?? "Workspace chats"}
-							</h3>
-							{workspaceChatCount != null && (
-								<span className="ml-auto shrink-0 text-xs text-[var(--text-muted)]">
-									{workspaceChatCount}
-								</span>
-							)}
-						</div>
-						<Tooltip content={
-								canCreateWorkspaceChat
-									? "Start a new chat in this workspace"
-									: "Select and start a model before creating a workspace chat"
-							}>
-							<button
-								className="material-primary sk-button sk-primary material-fill sk-fill mt-2! flex w-full items-center justify-center gap-2 px-2 py-1.5 text-sm"
-								disabled={locked || !canCreateWorkspaceChat}
-								aria-label={
-									canCreateWorkspaceChat
-										? "Start a new chat in this workspace"
-										: "Select and start a model before creating a workspace chat"
-								}
-								onClick={() => onNewWorkspaceChat?.()}
-							>
-								<FiPlus className="shrink-0" />
-								New workspace chat
-							</button>
-						</Tooltip>
-						{!canCreateWorkspaceChat && (
-							<p className="mt-2! text-[11px] text-[var(--text-muted)]">
-								Select and start a model to begin chatting.
-							</p>
-						)}
-					</div>
-				) : (
-					<div className="flex items-center gap-1">
-						<button
-							className="material-primary sk-button sk-primary flex w-full flex-1 items-center justify-center py-1.5 text-sm"
-							disabled={locked}
-							onClick={onNew}
-						>
-							✦ New chat
-						</button>
-					</div>
-				)}
-				{/* Application-level Tasks entry. It sits directly under the chat
-				    home entry and above the workspace/project section, and it is
-				    available from any conversation. */}
-				{mode !== "workspace" && onTasks && (
-					<nav aria-label="Application">
-						<button
-							className="material-list-item sk-list-row project-nav-link w-full cursor-pointer ui-radius-control"
-							onClick={onTasks}
-							aria-current={tasksActive ? "page" : undefined}
-						>
-							<FiCalendar aria-hidden="true" />
-							<span>Tasks</span>
-						</button>
-					</nav>
-				)}
-				<div className="flex items-center gap-2">
-					<TextField
-						className="min-w-0 flex-1"
-						frameClassName="material-well sk-well flex min-w-0 items-center gap-2 px-3 text-[var(--text-muted)]"
-						leadingIcon={<FiSearch className="text-[var(--accent)]" />}
-						inputClassName="px-0! py-2! [&::-webkit-search-cancel-button]:appearance-none"
-						trailingAdornment={search ? (
-							<button
-								type="button"
-								aria-label="Clear chat search"
-								className="chat-search-clear grid size-5 shrink-0 cursor-pointer place-items-center text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-								onClick={(event) => {
-									setSearch("");
-									closeMenu();
-									event.currentTarget.parentElement.querySelector("input")?.focus();
-								}}
-							>
-								<LuX className="size-4" aria-hidden="true" />
-							</button>
-						) : null}
-						type="search"
-						aria-label={mode === "workspace" ? "Search workspace chats and folders" : "Search chats and folders"}
-						placeholder="Search chats…"
-						value={search}
-						onChange={(event) => {
-							setSearch(event.target.value);
-							closeMenu();
-						}}
-					/>
-					<Tooltip content="New Folder">
-						<button
-							className="material-control sk-button grid size-9 shrink-0 place-items-center cursor-pointer"
-							disabled={locked}
-							onClick={() => {
-								setAction({ kind: "New Folder" });
-								setError("");
-							}}
-							aria-label="New Folder"
-						>
-							<FiFolderPlus className="size-4" />
-						</button>
-					</Tooltip>
+			<div className="history-search-controls sidebar-action-row shrink-0">
+				<div className="ui-control-tray flex min-w-0 items-center">
+					<button type="button" className="history-search-button ui-secondary-button material-control sk-button flex min-w-0 flex-1 items-center gap-2 px-2.5 py-2 text-xs cursor-pointer" onClick={() => window.dispatchEvent(new CustomEvent('continuum:search-chats', { detail: { projectId: mode === 'workspace' ? workspaceId : null } }))}>
+						<FiSearch aria-hidden="true" className="shrink-0" /><span className="truncate">Search chats</span><kbd className="ml-auto shrink-0 text-[9px] text-[var(--text-muted)]">Ctrl + K</kbd>
+					</button>
+					<Tooltip content="New folder"><button type="button" className="history-folder-button ui-secondary-button material-control sk-button material-fill sk-fill grid size-8 shrink-0 place-items-center cursor-pointer" aria-label="New Folder" disabled={locked} onClick={() => { setAction({kind: 'New Folder'}); setError(''); }}><FiFolderPlus aria-hidden="true" /></button></Tooltip>
+					<Tooltip content="New chat"><button type="button" className="material-primary sk-button sk-primary grid size-8 shrink-0 place-items-center cursor-pointer" aria-label={mode === "workspace" ? "New workspace chat" : "New chat"} disabled={locked || (mode === "workspace" && !canCreateWorkspaceChat)} onClick={() => mode === "workspace" ? onNewWorkspaceChat?.() : onNew?.()}><FiPlus aria-hidden="true" /></button></Tooltip>
 				</div>
 			</div>
 			<nav
@@ -534,7 +418,7 @@ export default function ChatHistory({
 				{showRecents && !query && recentSessions.length > 0 && (
 					<section
 						aria-label="Recent chats"
-						className="material-panel sk-panel mt-3 p-2"
+						className="history-section ui-card material-panel sk-panel mt-3 p-2"
 					>
 						<div className="mb-1 flex items-center gap-2 px-1">
 							<FiClock
@@ -542,12 +426,13 @@ export default function ChatHistory({
 								className="shrink-0 text-[var(--accent)]"
 								aria-hidden="true"
 							/>
-							<h3 className="text-xs font-semibold">Recent</h3>
+							<h3 className="history-section-label text-xs font-semibold">Recent</h3>
 						</div>
 						<div className="material-flat sk-list mt-1 space-y-0.5 p-1">
 							{recentSessions.map((session) => (
-								<SessionRow
+								<SessionRow choose={choose}
 									{...{
+										choose,
 										locked,
 										activeId,
 										closeMenu,
@@ -569,7 +454,7 @@ export default function ChatHistory({
 						<section
 							key={group.folder_name}
 							aria-label={group.folder_name === UNASSIGNED ? "Chats" : group.folder_name}
-							className={`material-panel sk-panel mt-3 p-2 ${dropTarget === group.folder_name ? "ring-1 ring-[var(--accent)]" : ""}`}
+							className={`history-folder history-section ui-card material-panel sk-panel mt-3 p-2 ${dropTarget === group.folder_name ? "ring-1 ring-[var(--accent)]" : ""}`}
 							onDragOver={(event) => {
 								if (!locked && [...event.dataTransfer.types].includes(DRAG_TYPE)) {
 									event.preventDefault();
@@ -601,14 +486,14 @@ export default function ChatHistory({
 								)}
 								{group.folder_name !== UNASSIGNED ? (
 									<FiFolder
-										size={16}
-										className="shrink-0 text-[var(--accent)]"
+										size={13}
+										className="shrink-0 text-[var(--text-muted)]"
 										aria-hidden="true"
 									/>
 								) : (
 									<FiMessageSquare
-										size={16}
-										className="shrink-0 text-[var(--accent)]"
+										size={13}
+										className="shrink-0 text-[var(--text-muted)]"
 										aria-hidden="true"
 									/>
 								)}
@@ -633,7 +518,7 @@ export default function ChatHistory({
 										</p>
 									)}
 									{group.sessions.map((session) => (
-										<SessionRow
+										<SessionRow choose={choose}
 											{...{
 												locked,
 												activeId,
@@ -659,56 +544,6 @@ export default function ChatHistory({
 				)}
 			</nav>
 
-
-			{menu &&
-				createPortal(
-					<div
-						ref={menuRef}
-						role="menu"
-						aria-label="Chat actions"
-						style={{ left: menu.left, top: menu.top }}
-						className="material-popover sk-menu absolute z-50 w-[184px] p-1 text-[var(--text-primary)]"
-						onKeyDown={(event) => {
-							if (event.key === "Escape") {
-								event.preventDefault();
-								closeMenu(true);
-							}
-							if (event.key === "Tab") closeMenu();
-							if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
-								event.preventDefault();
-								const items = [...event.currentTarget.querySelectorAll("button")];
-								const index = items.indexOf(document.activeElement);
-								items[
-									event.key === "Home"
-										? 0
-										: event.key === "End"
-											? items.length - 1
-											: (index + (event.key === "ArrowDown" ? 1 : -1) + items.length) %
-												items.length
-								]?.focus();
-							}
-						}}
-					>
-						{[
-							[FiEdit2, "Rename"],
-							[FiFolder, "Move to Folder"],
-							[FiDownload, "Export Chat..."],
-							[FiTrash2, "Delete"],
-						].map(([Icon, kind]) => (
-							<button
-								key={kind}
-								role="menuitem"
-								className={`${buttonStyle} w-full ${kind === "Delete" ? "text-[var(--error)]" : "text-[var(--text-primary)]"}`}
-								disabled={locked}
-								onClick={() => choose(kind)}
-							>
-								<Icon />
-								{kind}
-							</button>
-						))}
-					</div>,
-					document.body,
-				)}
 
 			{action && (
 				<ActionDialog

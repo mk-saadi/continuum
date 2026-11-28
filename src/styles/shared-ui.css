@@ -154,7 +154,7 @@ html[data-bg-image="true"] .material-stage {
 }
 .material-button-group > * {
 	position: relative;
-	border-radius: 0;
+	border-radius: var(--ui-radius-none);
 }
 .material-button-group > * + * {
 	margin-inline-start: -1px;

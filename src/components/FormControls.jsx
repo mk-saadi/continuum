@@ -171,6 +171,7 @@ export const SelectField = forwardRef(function SelectField(
 		triggerLabel, // Override text shown on the main button
 		iconOnly = false, // Opt-in compact trigger; caller supplies an accessible label
 		hideChevron = false,
+		bareTrigger = false, // Icon actions embedded in compact rows.
 		...selectProps
 	},
 	ref,
@@ -230,7 +231,7 @@ export const SelectField = forwardRef(function SelectField(
 			required={required}
 			className={className}
 		>
-			<div className={`flex min-h-8 items-center text-[var(--text-primary)] select-field-frame relative ${iconOnly ? "select-field-icon-only" : ""}`}>
+			<div style={bareTrigger ? { minHeight: 0, height: "100%" } : undefined} className={`flex min-h-8 items-center text-[var(--text-primary)] select-field-frame relative ${iconOnly ? "select-field-icon-only" : ""}`}>
 				<select
 					{...selectProps}
 					ref={ref}
@@ -272,6 +273,7 @@ export const SelectField = forwardRef(function SelectField(
 						aria-expanded={isOpen}
 						aria-describedby={hint ? `${id}-hint` : undefined}
 						onClick={() => (isOpen ? setIsOpen(false) : handleOpen())}
+						style={bareTrigger ? { padding: 0, background: "transparent", border: 0, boxShadow: "none", minHeight: 0, height: "100%", justifyContent: "center" } : undefined}
 						className="select-field-trigger material-control sk-button material-fill sk-fill flex min-h-8 min-w-0 cursor-pointer w-full appearance-none items-center justify-between px-2.5 py-1 text-xs text-[var(--text-primary)] disabled:cursor-not-allowed"
 					>
 						<div className={`flex items-center gap-1.5 truncate ${iconOnly ? "" : "pr-2"}`}>
@@ -351,7 +353,7 @@ export const SelectField = forwardRef(function SelectField(
                                     disabled={opt.disabled}
                                     aria-disabled={opt.disabled || undefined}
 									aria-selected={String(opt.value) === String(value)}
-									className={`material-list-item sk-list-row ui-radius-control flex w-full cursor-pointer items-center justify-between px-2.5 py-1.5 my-0.5 text-left text-xs ${
+									className={`material-list-item sk-list-row ui-radius-control flex w-full cursor-pointer items-center justify-between px-2.5 py-1 my-0.5 text-left text-[12px] ${
 										String(opt.value) === String(value) ? "font-medium" : ""
 									}`}
 									onClick={() => {
@@ -657,7 +659,7 @@ export const SearchableSelect = forwardRef(function SearchableSelect(
 													pick(item.value);
 												}
 											}}
-											className={`material-list-item sk-list-row ui-radius-control group flex w-full cursor-pointer items-center justify-between px-2.5 py-1.5 my-0.5 text-left text-xs ${selected ? "font-medium" : ""}`}
+											className={`material-list-item sk-list-row ui-radius-control group flex w-full cursor-pointer items-center justify-between px-2.5 py-1.5 my-0.5 text-left text-[11px] ${selected ? "font-medium" : ""}`}
 										>
 											<div className="flex min-w-0 items-center gap-2 pr-1">
 												{item.icon && (

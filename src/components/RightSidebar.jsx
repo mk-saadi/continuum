@@ -24,7 +24,6 @@ import BackgroundCommandCard from "./chat/BackgroundCommandCard";
 import WorkspacePlanCard from "./chat/WorkspacePlanCard";
 import RecoveryCard from "./chat/RecoveryCard";
 import RecoveryHistoryModal from "./chat/RecoveryHistoryModal";
-import { AttachmentStorageStatus } from "./chat/AttachmentControls.jsx";
 import {
 	extractSubagentRuns,
 	formatSessionDuration,
@@ -51,7 +50,6 @@ const CASUAL_SECTIONS = [
 	{ id: "persona", label: "Persona", Icon: LuUsers },
 	{ id: "generation", label: "Generation", Icon: LuSlidersHorizontal },
 	{ id: "memory", label: "Memory", Icon: LuBrain },
-	{ id: "context", label: "Context", Icon: LuHistory },
 ];
 
 const WORKSPACE_SECTIONS = [
@@ -370,7 +368,7 @@ export default function RightSidebar({
 	const memoryLoading = !effectiveState;
 	const memoryDisabled = () => disabled || memoryBusyKey !== null || !sessionId || memoryLoading;
 	const renderResetBlock = (compact = false) => (
-		<div className={compact ? "material-panel sk-panel p-3" : "mx-4 mt-3 material-panel sk-panel p-3"}>
+		<div className={compact ? "sidebar-section ui-card material-panel sk-panel p-3" : "mx-4 mt-3 sidebar-section ui-card material-panel sk-panel p-3"}>
 			<button
 				type="button"
 				disabled={disabled || selecting || saving}
@@ -391,7 +389,7 @@ export default function RightSidebar({
 	);
 
 	const renderAgentSelect = () => (
-		<div className="material-panel sk-panel p-3">
+		<div className="sidebar-section ui-card material-panel sk-panel p-3">
 			<div className="mb-3 flex items-center gap-2">
 				<LuUsers
 					size={16}
@@ -456,7 +454,7 @@ export default function RightSidebar({
 
 	const renderPromptForm = () => (
 		<form
-			className="material-panel sk-panel p-3"
+			className="sidebar-section ui-card material-panel sk-panel p-3"
 			onSubmit={handleSavePrompt}
 		>
 			<div className="mb-3 flex items-center gap-2">
@@ -527,7 +525,7 @@ export default function RightSidebar({
 
 	const renderSampling = () => (
 		<>
-			<div className="material-panel sk-panel p-3">
+			<div className="sidebar-section ui-card material-panel sk-panel p-3">
 				<div className="mb-3 flex items-center gap-2">
 					<LuSlidersHorizontal
 						size={16}
@@ -543,7 +541,7 @@ export default function RightSidebar({
 				</p>
 			</div>
 
-			<div className="material-panel sk-panel p-3">
+			<div className="sidebar-section ui-card material-panel sk-panel p-3">
 				<ChatTuning
 					key={`${sessionId}:${modelId}:${tuningVersion}`}
 					disabled={!sessionId || disabled || selecting}
@@ -557,7 +555,7 @@ export default function RightSidebar({
 
 	const renderMemory = () => (
 		<>
-			<div className="material-panel sk-panel p-3">
+			<div className="sidebar-section ui-card material-panel sk-panel p-3">
 				<div className="mb-2 flex items-center gap-2">
 					<LuBrain
 						size={16}
@@ -583,7 +581,7 @@ export default function RightSidebar({
 			{memoryLoading ? (
 				<p
 					role="status"
-					className="material-panel sk-panel p-3 text-xs text-[var(--text-secondary)]"
+					className="sidebar-section ui-card material-panel sk-panel p-3 text-xs text-[var(--text-secondary)]"
 				>
 					Loading memory settings…
 				</p>
@@ -594,7 +592,7 @@ export default function RightSidebar({
 					return (
 						<div
 							key={key}
-							className="material-panel sk-panel p-3"
+							className="sidebar-section ui-card material-panel sk-panel p-3"
 						>
 							<CheckboxField
 								label={label}
@@ -658,7 +656,7 @@ export default function RightSidebar({
 		<>
 			{isWorkspace && <WorkspacePlanCard sessionId={sessionId} />}
 			{isWorkspace && <BackgroundCommandCard sessionId={sessionId} />}
-			<div className="material-panel sk-panel p-3">
+			<div className="sidebar-section ui-card material-panel sk-panel p-3">
 				<div className="flex items-center gap-2">
 					<span
 						aria-hidden="true"
@@ -721,7 +719,6 @@ export default function RightSidebar({
 				running={Boolean(runtime && (runtime.streaming || runtime.loading || runtime.agentLoading))}
 				onOpenHistory={() => setRecoveryOpen(true)}
 			/>
-			{open && tab === "activity" && <AttachmentStorageStatus />}
 			{recoveryOpen && (
 				<RecoveryHistoryModal
 					sessionId={sessionId}
@@ -733,7 +730,7 @@ export default function RightSidebar({
 				/>
 			)}
 
-			<div className="material-panel sk-panel p-3">
+			<div className="sidebar-section ui-card material-panel sk-panel p-3">
 				<h3 className="mb-2 text-xs font-semibold">Recent tool activity</h3>
 				{activity.recentTools.length === 0 ? (
 					<p className="text-[11px] leading-relaxed text-[var(--text-muted)]">
@@ -769,7 +766,7 @@ export default function RightSidebar({
 
 	const renderAgentsPanel = () => (
 		<>
-			<div className="material-panel sk-panel p-3">
+			<div className="sidebar-section ui-card material-panel sk-panel p-3">
 				<div className="mb-2 flex items-center gap-2">
 					<LuBot
 						size={16}
@@ -786,7 +783,7 @@ export default function RightSidebar({
 				</p>
 			</div>
 
-			<div className="material-panel sk-panel p-3">
+			<div className="sidebar-section ui-card material-panel sk-panel p-3">
 				<h3 className="mb-1 text-xs font-semibold">Available subagents</h3>
 				<p className="mb-2 text-[11px] leading-relaxed text-[var(--text-muted)]">
 					Fixed capabilities the main model can call. There is no per-session enablement setting;
@@ -819,7 +816,7 @@ export default function RightSidebar({
 				</ul>
 			</div>
 
-			<div className="material-panel sk-panel p-3">
+			<div className="sidebar-section ui-card material-panel sk-panel p-3">
 				<h3 className="mb-1 text-xs font-semibold">Sub-agent model</h3>
 				<p className="mb-3! text-[11px] leading-relaxed text-[var(--text-muted)]">
 					Global setting — applies to every chat&apos;s future subagents, not just this session.
@@ -828,7 +825,7 @@ export default function RightSidebar({
 				<SubagentModelSelect disabled={disabled} />
 			</div>
 
-			<div className="material-panel sk-panel p-3">
+			<div className="sidebar-section ui-card material-panel sk-panel p-3">
 				<h3 className="mb-2 text-xs font-semibold">
 					Running subagents{subagentRuns.length > 0 && ` · ${subagentRuns.length}`}
 				</h3>
@@ -877,6 +874,7 @@ export default function RightSidebar({
 	return (
 		<aside
 			id="right-sidebar"
+			data-chat-mode={isWorkspace ? "workspace" : "casual"}
 			aria-label={isWorkspace ? "Workspace controls" : "Chat controls"}
 			aria-hidden={!open}
 			inert={open ? undefined : ""}
@@ -921,76 +919,53 @@ export default function RightSidebar({
 					</div>
 				</header>
 
-				<div
-					className="material-panel sk-panel mx-4 mt-4 p-3"
-					aria-label="Response cost"
-				>
-					<div className="flex items-center justify-between gap-3">
-						<span className="text-xs text-[var(--text-secondary)]">
-							{runtime?.streaming ? "Live response estimate" : "Latest response cost"}
-						</span>
-						<span className="font-semibold tabular-nums text-[var(--accent)]">
-							{!cloudChat ? "Local · no charge" : formatUsd(responseCost?.total)}
-						</span>
-					</div>
-					{cloudChat && (
-						<p className="mt-2 text-[11px] leading-relaxed text-[var(--text-muted)]">
-							{runtime?.streaming
-								? responseCost?.total == null
-									? "Waiting for pricing or provider usage."
-									: runtime?.liveResponseCost?.partial
-										? "Partial estimate; some requests have no pricing."
-										: "Estimated tokens while generating. Final usage may change the charge."
-								: "USD · Cost of the latest response, including tool follow-ups."}
-						</p>
-					)}
-					<div className="mt-3 border-t border-[var(--border)] pt-3">
-						<div className="flex items-center justify-between gap-3 text-xs">
-							<span className="text-[var(--text-secondary)]">Total spent in this chat</span>
-							<span className="font-semibold tabular-nums">
-								{chatSpend?.partial && chatSpend.total != null ? "≥ " : ""}
-								{formatUsd(chatSpend?.total)}
-							</span>
+				{cloudChat && (
+					<div className="sidebar-cost-summary mx-4 mt-3 space-y-1 text-xs" aria-label="Response cost">
+						<div className="flex items-center justify-between gap-3" title={runtime?.streaming ? "Estimate while generating; final usage may change the charge." : "USD · Latest response, including tool follow-ups."}>
+							<span className="text-[var(--text-secondary)]">{runtime?.streaming ? "Live estimate" : "Latest response"}</span>
+							<span className="font-semibold tabular-nums text-[var(--accent)]">{runtime?.liveResponseCost?.partial && runtime?.streaming ? "≥ " : ""}{formatUsd(responseCost?.total)}</span>
 						</div>
-						<p className="mt-1 text-[11px] leading-relaxed text-[var(--text-muted)]">
-							{chatSpend?.partial
-								? "Known subtotal; some turns have no complete cost record."
-								: "Recorded USD spend, including agent runs. Kept after compaction."}
-						</p>
+						<div className="flex items-center justify-between gap-3" title="Recorded USD spend, including agent runs. Kept after compaction.">
+							<span className="text-[var(--text-muted)]">Chat total</span>
+							<span className="tabular-nums">{chatSpend?.partial && chatSpend.total != null ? "≥ " : ""}{formatUsd(chatSpend?.total)}</span>
+						</div>
+						{chatSpend?.partial && <p className="text-[11px] text-[var(--text-muted)]">Known subtotal · some costs unavailable.</p>}
 					</div>
-				</div>
-				{!isWorkspace && renderResetBlock(false)}
+				)}
 
-				<div
-					role="tablist"
-					aria-label={isWorkspace ? "Workspace sections" : "Chat control sections"}
-					className="material-tabbar sk-toolbar sk-texture-brushed mt-3 flex shrink-0 gap-1 px-3 pt-2"
-				>
-					{sections.map(({ id, label, Icon }, index) => (
-						<Tooltip key={id} content={label}>
-							<button
-								ref={(node) => {
-									tabs.current[index] = node;
-								}}
-								type="button"
-								role="tab"
-								id={`controls-tab-${id}`}
-								aria-controls={`controls-${id}`}
-								aria-label={label}
-								aria-selected={tab === id}
-								tabIndex={tab === id ? 0 : -1}
-								onClick={() => setTab(id)}
-								onKeyDown={(event) => handleTabKey(event, index)}
-								className="material-tab sk-tab flex min-w-0 flex-1 cursor-pointer items-center justify-center px-1 py-3"
-							>
-								<Icon
-									size={17}
-									aria-hidden="true"
-									className="shrink-0"
-								/>
-							</button>
-						</Tooltip>
-					))}
+				<div className="sidebar-tabs-anchor shrink-0 flow-root">
+					<div
+						role="tablist"
+						aria-label={isWorkspace ? "Workspace sections" : "Chat control sections"}
+						className="ui-tab-strip material-tabbar sk-toolbar sk-texture-brushed mt-3 flex shrink-0 gap-1 px-3 pt-2"
+					>
+						{sections.map(({ id, label, Icon }, index) => (
+							<Tooltip key={id} content={label}>
+								<button
+									ref={(node) => {
+										tabs.current[index] = node;
+									}}
+									type="button"
+									role="tab"
+									id={`controls-tab-${id}`}
+									aria-controls={`controls-${id}`}
+									aria-label={label}
+									aria-selected={tab === id}
+									tabIndex={tab === id ? 0 : -1}
+									onClick={() => setTab(id)}
+									onKeyDown={(event) => handleTabKey(event, index)}
+									className="material-tab sk-tab flex min-w-0 flex-1 cursor-pointer items-center justify-center px-1 py-3"
+								>
+									<Icon
+										size={17}
+										aria-hidden="true"
+										className="shrink-0"
+									/>
+								</button>
+							</Tooltip>
+						))}
+					</div>
+
 				</div>
 
 				{!isWorkspace && (
@@ -1000,7 +975,7 @@ export default function RightSidebar({
 							id="controls-persona"
 							aria-labelledby="controls-tab-persona"
 							hidden={tab !== "persona"}
-							className={panelClass}
+							className={`sidebar-content ${panelClass}`}
 						>
 							{renderAgentSelect()}
 							{renderPromptForm()}
@@ -1011,7 +986,7 @@ export default function RightSidebar({
 							id="controls-generation"
 							aria-labelledby="controls-tab-generation"
 							hidden={tab !== "generation"}
-							className={panelClass}
+							className={`sidebar-content ${panelClass}`}
 						>
 							{renderSampling()}
 						</section>
@@ -1020,7 +995,7 @@ export default function RightSidebar({
 							id="controls-memory"
 							aria-labelledby="controls-tab-memory"
 							hidden={tab !== "memory"}
-							className={panelClass}
+							className={`sidebar-content ${panelClass}`}
 						>
 							{renderMemory()}
 						</section>
@@ -1034,7 +1009,7 @@ export default function RightSidebar({
 							id="controls-activity"
 							aria-labelledby="controls-tab-activity"
 							hidden={tab !== "activity"}
-							className={panelClass}
+							className={`sidebar-content ${panelClass}`}
 						>
 							{renderActivity()}
 						</section>
@@ -1043,7 +1018,7 @@ export default function RightSidebar({
 							id="controls-agents"
 							aria-labelledby="controls-tab-agents"
 							hidden={tab !== "agents"}
-							className={panelClass}
+							className={`sidebar-content ${panelClass}`}
 						>
 							{renderAgentsPanel()}
 						</section>
@@ -1052,18 +1027,19 @@ export default function RightSidebar({
 							id="controls-controls"
 							aria-labelledby="controls-tab-controls"
 							hidden={tab !== "controls"}
-							className={panelClass}
+							className={`sidebar-content ${panelClass}`}
 						>
 							{renderWorkspaceControls()}
 						</section>
 					</>
 				)}
+				{isWorkspace && (
 						<section
 							role="tabpanel"
 							id="controls-context"
 							aria-labelledby="controls-tab-context"
 							hidden={tab !== "context"}
-							className={panelClass}
+							className={`sidebar-content ${panelClass}`}
 						>
 							<ContextPanel
 								measurement={contextMeasurement}
@@ -1074,6 +1050,7 @@ export default function RightSidebar({
 								active={tab === "context"}
 							/>
 						</section>
+				)}
 			</div>
 		</aside>
 	);

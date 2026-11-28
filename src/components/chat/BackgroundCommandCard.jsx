@@ -1,7 +1,7 @@
 import { openPreview, isLocalPreviewUrl } from "../../lib/previewRequests.mjs";
 import { useToastMessage } from "../../hooks/useAppToast.jsx";
 import React, { useEffect, useState } from 'react';
-import { FiTerminal, FiCheck, FiX, FiClock, FiLoader, FiMinusCircle, FiChevronRight, FiMonitor, FiExternalLink } from 'react-icons/fi';
+import { FiList, FiTerminal, FiCheck, FiX, FiClock, FiLoader, FiMinusCircle, FiChevronRight, FiMonitor, FiExternalLink } from 'react-icons/fi';
 import Tooltip from '../Tooltip';
 import { NumberField, TextField } from '../FormControls';
 import './backgroundCommands.css';
@@ -124,11 +124,10 @@ export default function BackgroundCommandCard({ sessionId }) {
   const counts = records.reduce((all, r) => { all[outcome(r).key]++; return all; }, { running: 0, completed: 0, failed: 0, stopped: 0 });
   const visible = records.filter(r => filter === 'all' || outcome(r).key === filter)
     .sort((a, b) => Number(isActive(b)) - Number(isActive(a)) || Date.parse(b.started_at) - Date.parse(a.started_at));
-  return <section className="material-panel sk-panel background-commands" aria-label="Background commands">
+  return <section className="ui-card material-panel sk-panel background-commands" aria-label="Background commands">
     <header className="bc-header"><FiTerminal aria-hidden="true" /><h3>Background commands</h3><span className={`bc-count ${counts.running ? 'bc-count-active' : ''}`}>{counts.running} running</span></header>
     <div className="bc-filters" role="group" aria-label="Filter commands">
-      {[['all', 'All', records.length], ['running', 'Running', counts.running], ['completed', 'Done', counts.completed], ['failed', 'Failed', counts.failed], ['stopped', 'Stopped', counts.stopped]].map(([key, label, count]) =>
-        <button key={key} type="button" aria-pressed={filter === key} onClick={() => setFilter(key)}>{label}<span>{count}</span></button>)}
+      {[['all', 'All', records.length], ['running', 'Running', counts.running], ['completed', 'Done', counts.completed], ['failed', 'Failed', counts.failed], ['stopped', 'Stopped', counts.stopped]].map(([key, label, count]) => { const Icon = {all: FiList, running: FiLoader, completed: FiCheck, failed: FiX, stopped: FiMinusCircle}[key]; return <Tooltip key={key} content={`${label} (${count})`}><button type="button" aria-label={`${label} (${count})`} aria-pressed={filter === key} onClick={() => setFilter(key)}><Icon aria-hidden="true" /><span>{count}</span></button></Tooltip>; })}
     </div>
     {waiting && <p role="status" className="bc-waiting"><FiClock aria-hidden="true" />Waiting for results. The agent will continue automatically.</p>}
 

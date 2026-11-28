@@ -79,7 +79,7 @@ html[data-appearance="flat"] input:checked + .material-checkbox { background-col
 html[data-appearance="flat"] .material-primary { border-color: var(--accent); }
 html[data-appearance="flat"] .material-tab[data-active="true"] {
 	background-color: var(--surface);
-	box-shadow: inset 0 -2px 0 var(--accent);
+	box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--accent) 35%, transparent);
 }
 html[data-appearance="flat"] .material-tab:not([data-active="true"]):hover { background-color: var(--surface-hover); }
 html[data-appearance="flat"] .material-well:is(:focus-within, :focus) { border-color: var(--accent); }
@@ -93,7 +93,7 @@ html:not([data-appearance="skeu"]) .appearance-radio {
 	width: 14px;
 	height: 14px;
 	border: 1.5px solid currentColor;
-	border-radius: 50%;
+	border-radius: var(--ui-radius-round);
 	background: transparent;
 	color: inherit;
 	display: inline-grid;
@@ -104,7 +104,7 @@ html:not([data-appearance="skeu"]) .appearance-radio::before {
 	content: "";
 	width: 6px;
 	height: 6px;
-	border-radius: 50%;
+	border-radius: var(--ui-radius-round);
 	background: currentColor;
 	transform: scale(0);
 }
@@ -134,13 +134,21 @@ html[data-theme="ayu-dark"] {
 html[data-theme] .chat-conversation-body {
 	background-color: var(--chat-canvas);
 }
+html[data-theme][data-appearance] :is(.tasks-page, .engine-page, .projects-page) {
+	background: var(--chat-canvas);
+}
 html[data-theme] .chat-header.material-header {
 	z-index: 20;
 	border: 0;
 	background: var(--chat-canvas);
 	box-shadow: none;
 }
-html[data-theme] .chat-header::after {
+html[data-theme] :is(.sidebar-action-row, .file-editor-toolbar-anchor, .file-preview-toolbar-anchor.has-preview-fade, #right-sidebar .sidebar-tabs-anchor) {
+	position: relative;
+	z-index: 2;
+	overflow: visible;
+}
+html[data-theme] :is(.chat-header, .sidebar-action-row, .file-editor-toolbar-anchor, .file-preview-toolbar-anchor.has-preview-fade, #right-sidebar .sidebar-tabs-anchor)::after {
 	content: "";
 	position: absolute;
 	inset: 100% 0 auto;
@@ -149,5 +157,490 @@ html[data-theme] .chat-header::after {
 	background: linear-gradient(to bottom, var(--chat-canvas), transparent);
 }
 @media (forced-colors: active) {
-	html[data-theme] .chat-header::after { display: none; }
+	html[data-theme] :is(.chat-header, .sidebar-action-row, .file-editor-toolbar-anchor, .file-preview-toolbar-anchor.has-preview-fade, #right-sidebar .sidebar-tabs-anchor)::after { display: none; }
+}
+
+/* One quiet outer frame, consistently darker than each theme's chat canvas. */
+html[data-theme] {
+	--window-frame: color-mix(in srgb, var(--chat-canvas) 94%, #000000);
+}
+html[data-theme] :is(.material-titlebar.sk-toolbar, .material-tabbar.sk-toolbar) {
+	background: var(--window-frame);
+	box-shadow: none;
+}
+html[data-theme] .material-titlebar.sk-toolbar {
+	border-bottom: 0;
+}
+html[data-theme] :is(.material-titlebar, .material-tabbar).sk-toolbar::before {
+	display: none;
+}
+
+/* Flat top chrome uses fills and focus rings rather than button outlines. */
+html[data-appearance="flat"] :is(.chat-header, .material-tabbar, .material-titlebar)
+	:is(.material-control, .material-orb, .material-tab),
+html[data-appearance="flat"] :is(.chat-header, .material-tabbar, .material-titlebar)
+	:is(.material-control, .material-orb, .material-tab):is(:hover, :active, :focus-within, [data-active="true"], [aria-pressed="true"], [aria-selected="true"], [data-selected="true"]) {
+	border-color: transparent;
+}
+
+/* Flat sidebar: softly filled groups without perimeter borders.
+   Scope to section wrappers; form fields keep their existing treatment. */
+html[data-appearance="flat"] #right-sidebar .sidebar-frame {
+	background: var(--window-frame);
+}
+html[data-appearance="flat"] #right-sidebar :is(.material-header, [role="tablist"]) {
+	border: 0;
+	background: transparent;
+	box-shadow: none;
+}
+html[data-appearance="flat"] #right-sidebar .material-header > div > .material-fill {
+	border-color: transparent;
+	background: transparent;
+}
+html[data-appearance="flat"] #right-sidebar .sidebar-content {
+	padding-inline: 16px;
+}
+html[data-appearance="flat"] #right-sidebar :is(.sidebar-section, .sidebar-content > .material-panel, .sidebar-content > div > .material-panel) {
+	padding: 12px;
+}
+html[data-appearance="flat"] #right-sidebar [role="tab"] {
+	border: 0;
+	border-radius: var(--ui-radius-control);
+	background: transparent;
+}
+html[data-appearance="flat"] #right-sidebar [role="tab"]:is([aria-selected="true"], :hover) {
+	background: color-mix(in srgb, var(--text-primary) 7%, transparent);
+}
+html[data-appearance="flat"] #right-sidebar [role="tab"][aria-selected="true"] {
+	color: var(--accent);
+}
+
+/* Casual controls: three labeled destinations and a compact, even rhythm. */
+html[data-appearance="flat"] #right-sidebar[data-chat-mode="casual"] [role="tab"] {
+	flex-direction: column;
+	gap: 6px;
+	padding-block: 10px;
+}
+html[data-appearance="flat"] #right-sidebar[data-chat-mode="casual"] .sidebar-content {
+	padding-top: 12px;
+	padding-bottom: 16px;
+}
+
+/* Quiet accent actions for Flat: translucent tint, hairline rim, colored ink.
+   Keep neutral actions, destructive actions, and form fields independent. */
+html[data-appearance="flat"] {
+	--flat-action-ink: var(--accent);
+	--flat-action-tint: 12%;
+}
+html[data-appearance="flat"][data-theme-mode="light"] {
+	--flat-action-ink: color-mix(in srgb, var(--accent) 72%, #000000);
+}
+html[data-appearance="flat"][data-theme] :is(
+	.material-primary,
+	button[class~="bg-[var(--accent)]"],
+	button.sk-primary,
+	.material-control:is([aria-pressed="true"], [aria-selected="true"], [data-selected="true"]),
+	.material-orb[aria-pressed="true"]
+) {
+	background: color-mix(in srgb, var(--accent) var(--flat-action-tint), transparent);
+	color: var(--flat-action-ink);
+	border: 1px solid color-mix(in srgb, var(--border) 30%, transparent);
+	box-shadow: none;
+}
+html[data-appearance="flat"][data-theme] :is(
+	.material-primary,
+	button[class~="bg-[var(--accent)]"],
+	button.sk-primary,
+	.material-control:is([aria-pressed="true"], [aria-selected="true"], [data-selected="true"]),
+	.material-orb[aria-pressed="true"]
+):hover:not(:disabled):not([aria-disabled="true"]) {
+	background: color-mix(in srgb, var(--accent) 19%, transparent);
+	border-color: color-mix(in srgb, var(--border) 50%, transparent);
+}
+html[data-appearance="flat"][data-theme] :is(
+	.material-primary,
+	button[class~="bg-[var(--accent)]"],
+	button.sk-primary,
+	.material-control:is([aria-pressed="true"], [aria-selected="true"], [data-selected="true"]),
+	.material-orb[aria-pressed="true"]
+):active:not(:disabled):not([aria-disabled="true"]) {
+	background: color-mix(in srgb, var(--accent) 24%, transparent);
+}
+/* Theme/style choice descriptions must follow their newly tinted button ink. */
+html[data-appearance="flat"] .material-control[data-selected="true"] .theme-choice-description {
+	color: var(--text-secondary);
+}
+
+/* Dark Flat select/checkbox hover keeps the theme rim, without a white highlight.
+   Keyboard focus continues to use the existing explicit focus indicator. */
+html[data-appearance="flat"][data-theme-mode="dark"]
+	:is(.select-field-trigger, .sk-check-row.material-choice):hover:not(:focus-visible):not(:has(:focus-visible)) {
+	border-color: var(--border);
+}
+
+/* Additional prompt notes share the main app border token. */
+html[data-theme] .additional-prompts.material-chat-detail {
+	border-color: var(--border);
+}
+
+/* Expanded question history: a modest inset, readable options, clear answer. */
+html[data-appearance] .question-record {
+	margin: 8px 0 12px 12px;
+	min-width: 0;
+	padding: 14px 16px;
+	border-color: var(--border);
+	overflow-wrap: anywhere;
+	line-height: 1.6;
+}
+.question-record-label {
+	display: block;
+	margin-bottom: 4px;
+	font-size: 10px;
+	font-weight: 600;
+	letter-spacing: .04em;
+	color: var(--text-muted);
+}
+.question-record-options { margin-top: 12px; font-size: 12px; color: var(--text-secondary); }
+.question-record-options ul { margin: 0; padding-left: 18px; list-style: disc; }
+.question-record-options li + li { margin-top: 4px; }
+.question-record-answer {
+	margin-top: 12px;
+	padding: 10px 12px;
+	border-radius: var(--ui-radius-control);
+	background: color-mix(in srgb, var(--accent) 7%, var(--surface));
+	color: var(--text-primary);
+	font-size: 12px;
+}
+.question-record-answer p { margin: 0; white-space: pre-wrap; }
+html[data-appearance="flat"] .question-record {
+	border-radius: var(--ui-radius-surface);
+	background: var(--surface);
+	box-shadow: none;
+}
+
+/* Sidebar navigation and command filters share a compact segmented strip. */
+/* Reusable card and tab-strip primitives; placement stays with each component. */
+html[data-theme][data-appearance] .ui-card {
+	border-radius: var(--ui-radius-surface);
+	background: var(--window-frame);
+	border: 1px solid rgb(from var(--border) r g b / 25%);
+}
+html[data-appearance="flat"] .ui-card {
+	box-shadow: none;
+}
+html[data-theme][data-appearance] #right-sidebar .sidebar-frame {
+	background: var(--chat-canvas);
+}
+html[data-theme][data-appearance] :is(.ui-tab-strip, .ui-control-tray, #right-sidebar .bc-filters) {
+	display: flex;
+	flex-wrap: nowrap;
+	gap: 4px;
+	padding: 5px;
+	border: 1px solid rgb(from var(--border) r g b / 35%);
+	border-radius: var(--ui-radius-control);
+	background: color-mix(in srgb, var(--text-primary) 4%, var(--chat-canvas));
+	box-shadow: none;
+}
+html[data-theme][data-appearance] #right-sidebar [role="tablist"] {
+	margin: 12px 12px 0;
+	flex-shrink: 0;
+}
+html[data-theme][data-appearance] :is(.ui-tab-strip button, #right-sidebar .bc-filters button) {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 5px;
+	padding: 6px 4px;
+	border: 0;
+	border-radius: var(--ui-radius-control);
+	background: transparent;
+	color: var(--text-muted);
+	box-shadow: none;
+}
+html[data-theme][data-appearance] :is(.ui-tab-strip button[aria-selected="true"], .ui-tab-strip button[aria-pressed="true"], #right-sidebar .bc-filters button[aria-pressed="true"]) {
+	background: color-mix(in srgb, var(--text-primary) 8%, var(--chat-canvas));
+	color: var(--accent);
+	box-shadow: none;
+}
+html[data-theme][data-appearance] :is(.ui-tab-strip button, #right-sidebar .bc-filters button):hover {
+	background-color: color-mix(in srgb, var(--text-primary) 6%, var(--chat-canvas));
+}
+html[data-theme][data-appearance] #right-sidebar .bc-command {
+	border: 1px solid var(--border);
+	border-left: 2px solid var(--bc-color);
+	box-shadow: none;
+}
+
+/* Dark Flat sidebar actions follow SelectField's quiet rim and hover fill. */
+html[data-appearance="flat"][data-theme-mode="dark"] #right-sidebar
+	:is(#controls-controls button.material-control, #controls-memory button.material-control, button.recovery-secondary-action) {
+	border: 1px solid var(--border);
+}
+html[data-appearance="flat"][data-theme-mode="dark"] #right-sidebar
+	:is(#controls-controls button.material-control, #controls-memory button.material-control, button.recovery-secondary-action):hover:not(:disabled):not([aria-disabled="true"]):not(:focus-visible) {
+	border-color: var(--border);
+	background-color: var(--surface-hover);
+}
+
+/* Left navigation shares the right sidebar's quiet canvas and filled groups. */
+html[data-theme][data-appearance] .app-navigation,
+html[data-theme][data-appearance] .app-navigation :is(.chat-history, [aria-label="File explorer"]) {
+	background: var(--chat-canvas);
+}
+html[data-appearance="flat"] .app-navigation .history-section {
+	padding: 12px;
+}
+html[data-appearance="flat"] .app-navigation .history-section .material-flat {
+	border: 0;
+	background: transparent;
+	box-shadow: none;
+	padding-inline: 0;
+}
+html[data-appearance="flat"] .app-navigation :is(.left-sidebar-links, [aria-label="File explorer"] > header, [aria-label="File explorer"] > div) {
+	border-bottom: 0;
+}
+html[data-theme][data-appearance] .app-navigation .left-sidebar-tabs {
+	margin: 10px 12px 0;
+}
+html[data-appearance="flat"] .app-navigation .material-button-group {
+	border: 0;
+	box-shadow: none;
+	gap: 4px;
+}
+html[data-appearance="flat"] .app-navigation .material-button-group > button {
+	border-color: transparent;
+}
+html[data-appearance="flat"] .app-navigation .workspace-text-group {
+	margin: 6px 10px;
+	padding: 6px;
+	border: 0;
+	border-radius: var(--ui-radius-control);
+	background: color-mix(in srgb, var(--surface) 72%, var(--window-frame));
+}
+
+/* Chat lists use the compact reference hierarchy rather than stacked cards. */
+html[data-appearance="flat"] .app-navigation .chat-history .history-section {
+	padding: 4px;
+	margin-top: 12px;
+}
+html[data-appearance="flat"] .app-navigation .history-title {
+	border-radius: var(--ui-radius-control);
+	background: color-mix(in srgb, var(--text-primary) 4%, var(--chat-canvas));
+}
+html[data-appearance="flat"] .app-navigation .chat-history .text-field-frame {
+	border-color: transparent;
+	background: color-mix(in srgb, var(--text-primary) 4%, var(--chat-canvas));
+}
+html[data-appearance="flat"] .app-navigation .history-section-label {
+	font-size: 10px;
+	font-weight: 500;
+	letter-spacing: .08em;
+	text-transform: uppercase;
+	color: var(--text-muted);
+}
+html[data-appearance="flat"] .app-navigation [aria-label="Recent chats"] > div:first-child > svg { display: none; }
+html[data-appearance="flat"] .app-navigation .history-folder > .material-flat {
+	margin-left: 16px;
+	border-left: 1px solid var(--border);
+	border-radius: var(--ui-radius-none);
+	padding-left: 4px;
+}
+html[data-appearance="flat"] .app-navigation .history-folder > button { padding-inline: 6px; }
+html[data-appearance="flat"] .app-navigation .history-folder > button svg.text-\[var\(--accent\)\] { fill: currentColor; fill-opacity: .65; }
+html[data-appearance="flat"] .app-navigation [aria-label="File explorer"] ul ul {
+	margin-left: 12px;
+	border-left: 1px solid var(--border);
+}
+/* Search and file actions share the same borderless fade anchor and geometry. */
+html[data-theme][data-appearance] .sidebar-action-row {
+	margin: 0;
+	padding: 16px 12px 8px;
+	border: 0;
+	background: transparent;
+}
+html[data-theme][data-appearance] .app-navigation .sidebar-action-row {
+	padding-top: 8px;
+}
+html[data-theme][data-appearance] .sidebar-action-row button,
+html[data-theme][data-appearance] .sidebar-action-row .workspace-project-label {
+	min-height: 32px;
+}
+html[data-appearance="flat"] .workspace-file-controls :is(button, .workspace-project-label) {
+	border: 1px solid var(--border);
+	background: var(--surface-raised);
+}
+html[data-appearance="flat"] .app-navigation :is(.history-search-button, .history-folder-button) {
+	border: 1px solid var(--border);
+	background: var(--surface-raised);
+}
+html[data-appearance="flat"][data-theme-mode="dark"] .app-navigation :is(.history-search-button, .history-folder-button):hover:not(:disabled) {
+	border-color: var(--border);
+	background: var(--surface-hover);
+}
+
+/* Compact history typography and neutral folder markers. */
+html[data-appearance] .app-navigation .history-folder > button {
+	font-size: 11px;
+	gap: 6px;
+	padding-block: 4px;
+}
+html[data-appearance] .app-navigation .history-folder > button svg {
+	width: 13px;
+	height: 13px;
+	color: var(--text-muted);
+	fill: none;
+}
+html[data-appearance] .app-navigation .chat-history .history-folder {
+	margin-top: 6px;
+}
+html[data-appearance] .app-navigation .history-chat-row {
+	min-height: 0;
+	padding-block: 3px;
+	line-height: 1.45;
+}
+html[data-appearance] .app-navigation .history-chat-row > button:first-child {
+	font-size: 11px;
+	line-height: 1.45;
+	padding-left: 8px;
+}
+html[data-appearance] .app-navigation .history-chat-row > span {
+	font-size: 9px;
+}
+
+/* The project switcher opens upward without moving its bottom toggle. */
+html[data-theme] .sidebar-project-menu {
+	border: 1px solid var(--border);
+	border-radius: var(--ui-radius-surface);
+	background: var(--surface);
+	box-shadow: 0 8px 24px color-mix(in srgb, var(--window-shadow) 40%, transparent);
+}
+html[data-theme] .sidebar-project-switcher[open] > summary {
+	color: var(--text-primary);
+	background: color-mix(in srgb, var(--text-primary) 5%, var(--chat-canvas));
+}
+
+/* Search-style neutral controls, shared by sidebar actions and file tools. */
+html[data-appearance="flat"] :is(.ui-secondary-button, .editor-find-bar button, .editor-find-bar input) {
+	border: 1px solid var(--border);
+	border-radius: var(--ui-radius-control);
+	background: var(--surface-raised);
+	box-shadow: none;
+	color: var(--text-primary);
+}
+html[data-appearance="flat"] :is(.ui-secondary-button, .editor-find-bar button)::before {
+	display: none;
+}
+html[data-appearance="flat"] :is(.ui-secondary-button, .editor-find-bar button):hover:not(:disabled) {
+	border-color: var(--border);
+	background: var(--surface-hover);
+}
+html[data-theme][data-appearance="flat"] .chat-header .ui-secondary-button,
+html[data-theme][data-appearance="flat"] .chat-header .ui-secondary-button:is(:hover, :active, :focus-within, [aria-pressed="true"]) {
+	border: 1px solid var(--border);
+}
+html[data-theme][data-appearance] .chat-header .header-icon-button {
+	border-radius: var(--ui-radius-round);
+	width: 28px;
+	height: 28px;
+	min-width: 28px;
+	min-height: 28px;
+	padding: 0;
+	aspect-ratio: 1;
+}
+html[data-theme][data-appearance] .workspace-file-preview {
+	background: var(--chat-canvas);
+}
+html[data-theme][data-appearance] :is(.file-preview-toolbar, .file-editor-toolbar) {
+	margin: 8px 12px 0;
+}
+html[data-theme][data-appearance] :is(.file-preview-toolbar, .file-editor-toolbar, .editor-find-bar) button {
+	min-height: 32px;
+}
+html[data-theme][data-appearance] .editor-find-bar input {
+	min-width: 0;
+	min-height: 32px;
+}
+html[data-theme][data-appearance] .editor-find-bar input:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 1px;
+}
+html[data-theme][data-appearance] .editor-find-bar {
+	max-width: calc(100% - 24px);
+	right: 12px;
+}
+
+.pending-interactions {
+	box-sizing: border-box;
+	overflow-anchor: none;
+	scrollbar-gutter: stable;
+}
+.interaction-outcome-record {
+	margin: 4px 0 4px 12px;
+	padding: 8px 12px;
+	border-left: 2px solid var(--border);
+	background: var(--window-frame);
+	font-size: 13px;
+	line-height: 1.5;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.interaction-outcome-record .interaction-outcome-status {
+	margin: 0 0 6px;
+	font-size: 10px;
+	font-weight: 500;
+	letter-spacing: .04em;
+	text-transform: uppercase;
+	color: var(--text-muted);
+}
+.interaction-outcome-record .interaction-outcome-title {
+	margin: 0;
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--text-primary);
+}
+.interaction-outcome-record .interaction-outcome-detail {
+	margin: 4px 0 0;
+	font-size: 12px;
+	font-weight: 400;
+	line-height: 1.6;
+	white-space: pre-wrap;
+	color: var(--text-secondary);
+}
+.skill-instruction-preview > summary { list-style: none; }
+.skill-instruction-preview > summary::-webkit-details-marker { display: none; }
+.skill-instruction-preview[open] > summary .skill-preview-chevron { transform: rotate(90deg); }
+
+/* One-pixel resize line with a wider, invisible pointer target. */
+.ui-resize-divider {
+	width: 1px;
+	flex-shrink: 0;
+	touch-action: none;
+	cursor: col-resize;
+	background: var(--border);
+}
+.ui-resize-divider::after {
+	content: "";
+	position: absolute;
+	inset: 0 -4px;
+}
+.ui-resize-divider:is(:hover, :active, :focus-visible, [data-resizing="true"]) {
+	background: rgb(from var(--accent) r g b / 50%);
+}
+.ui-resize-divider:focus-visible {
+	outline: none;
+}
+
+/* Match SelectField geometry and shared foregrounds on compact sidebar controls. */
+html[data-appearance="flat"] :is(.app-navigation, #right-sidebar) :is(button.material-primary, button.material-control) {
+	border-radius: var(--ui-radius-control);
+}
+html[data-theme][data-appearance] :is(.ui-tab-strip button, #right-sidebar .bc-filters button) {
+	min-height: 28px;
+	line-height: 1;
+	color: var(--text-secondary);
+}
+html[data-theme][data-appearance] :is(.ui-tab-strip button[aria-pressed="true"], .ui-tab-strip button[aria-selected="true"], #right-sidebar .bc-filters button[aria-pressed="true"]) {
+	color: var(--flat-action-ink, var(--accent));
 }

@@ -56,7 +56,7 @@ export default function Header({
 			: "Context usage unavailable";
 
 	const button =
-		"material-orb sk-icon-button material-fill sk-fill size-7 cursor-pointer shrink-0";
+		"ui-secondary-button header-icon-button material-control sk-button flex items-center justify-center size-7 cursor-pointer shrink-0";
 
 	const [ejecting, setEjecting] = useState(false);
 	const loading = !isCloud && ["loading", "warming"].includes(contextStatus);
@@ -94,7 +94,7 @@ export default function Header({
 					<Tooltip content="Workspace Home">
 						<button
 							type="button"
-							className="material-orb sk-icon-button material-fill sk-fill size-7 shrink-0 cursor-pointer"
+							className="ui-secondary-button header-icon-button material-control sk-button flex items-center justify-center size-7 shrink-0 cursor-pointer"
 							aria-label="Workspace Home"
 							onClick={workspace.onOpenHome}
 						>
@@ -103,16 +103,10 @@ export default function Header({
 					</Tooltip>
 					{workspace.name && (
 						<>
-							<span
-								aria-hidden="true"
-								className="text-xs text-[var(--text-muted)]"
-							>
-								|
-							</span>
 							<Tooltip content="Open workspace">
 								<button
 									type="button"
-									className="material-control sk-button material-fill sk-fill flex min-h-7 min-w-0 max-w-44 cursor-pointer items-center gap-1.5 px-1.5 py-1 text-xs text-[var(--text-primary)] max-[700px]:max-w-24"
+									className="ui-secondary-button material-control sk-button flex min-h-7 min-w-0 max-w-44 cursor-pointer items-center gap-1.5 px-1.5 py-1 text-xs text-[var(--text-primary)] max-[700px]:max-w-24"
 									aria-label="Open workspace"
 									onClick={workspace.onOpenWorkspace}
 								>
@@ -132,7 +126,7 @@ export default function Header({
 				<button
 					type="button"
 					onClick={onOpenModels}
-					className="material-control sk-button material-fill sk-fill pointer-events-auto group relative overflow-hidden flex min-w-0 max-w-md items-center gap-2 px-4 py-1 text-xs cursor-pointer"
+					className="ui-secondary-button material-control sk-button pointer-events-auto group relative overflow-hidden flex min-w-0 max-w-md items-center gap-2 px-4 py-1 text-xs cursor-pointer"
 					aria-label="Select or load model"
 					aria-haspopup="dialog"
 				>
@@ -205,7 +199,7 @@ export default function Header({
 					aria-valuemax={100}
 					aria-valuenow={palace.limit && total !== null && !palace.error ? Math.round(percent) : undefined}
 					aria-valuetext={tooltip}
-					className="relative size-7 shrink-0 rounded-full text-[var(--text-secondary)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+					className="relative size-7 shrink-0 ui-radius-round text-[var(--text-secondary)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
 				>
 					<svg viewBox="0 0 28 28" className="absolute inset-0 size-full -rotate-90" aria-hidden="true">
 						<circle cx="14" cy="14" r="12" fill="none" stroke="var(--border)" strokeWidth="2" />

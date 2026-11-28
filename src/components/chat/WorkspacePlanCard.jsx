@@ -1,6 +1,6 @@
 import { useToastMessage } from "../../hooks/useAppToast.jsx";
-import Tooltip from "../Tooltip.jsx";
 import React, { memo, useCallback, useEffect, useRef, useState } from "react";
+import { TbReload } from "react-icons/tb";
 
 // Read-only presentation of the durable Workspace task plan.
 //
@@ -54,7 +54,7 @@ function PlanStep({ step }) {
 					aria-hidden="true"
 					className={`mt-1 size-2 shrink-0 ui-radius-round ${meta.dotClass}`}
 				/>
-				<div className="min-w-0">
+				<div className="min-w-0 flex-1">
 					<p
 						className={`text-[11px] leading-snug ${completed ? "line-through" : ""}`}
 					>
@@ -143,12 +143,13 @@ export function WorkspacePlanCard({ sessionId }) {
 	const allComplete = total > 0 && completed === total;
 	const headingId = `workspace-plan-heading-${sessionId ?? "none"}`;
 
+	if (!plan && !error) return null;
 	return (
 		<section
 			aria-labelledby={headingId}
 			data-plan-session={sessionId ?? ""}
 			data-plan-revision={plan?.revision ?? ""}
-			className="material-panel sk-panel p-3"
+			className="ui-card material-panel sk-panel min-w-0 p-3 [overflow-wrap:anywhere]"
 		>
 			<div className="flex items-center justify-between gap-2">
 				<h3 id={headingId} className="text-xs font-semibold">
@@ -163,16 +164,14 @@ export function WorkspacePlanCard({ sessionId }) {
 							Rev {plan.revision}
 						</span>
 					) : null}
-					<Tooltip content="Refresh task plan">
 						<button
 							type="button"
 							onClick={load}
 							aria-label="Refresh task plan"
-							className="material-control sk-button material-fill sk-fill cursor-pointer px-2 py-1 text-[11px]"
+							className="material-primary sk-button sk-primary cursor-pointer p-2 text-[11px] ui-radius-round!"
 						>
-							↻
+							<TbReload />
 						</button>
-					</Tooltip>
 				</div>
 			</div>
 
@@ -226,11 +225,6 @@ export function WorkspacePlanCard({ sessionId }) {
 								style={{ width: `${Math.round((completed / total) * 100)}%` }}
 							/>
 						</div>
-					) : null}
-					{allComplete ? (
-						<p role="status" className="mt-2 text-[11px] font-medium text-[var(--accent)]">
-							All steps completed.
-						</p>
 					) : null}
 					{total === 0 ? (
 						<p className="mt-2 text-[11px] text-[var(--text-muted)]">

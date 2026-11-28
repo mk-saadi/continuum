@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { WorkspaceFiles } from "./WorkspaceFiles.jsx";
-import { FiCalendar, FiFolder, FiGrid, FiMessageSquare, FiPlus, FiStar } from "react-icons/fi";
+import { FiFolder, FiGrid, FiMessageSquare, FiStar } from "react-icons/fi";
 import ChatHistory from "./ChatHistory";
 import { mapSessionGroups, sessionsForProject, sessionsWithoutProject } from "../lib/sidebarHistory.mjs";
 import "./projects.css";
@@ -55,21 +55,14 @@ export default function Sidebar({
 						activeId={view === "chat" ? history.activeId : null}
 					/>
 				</div>
-				<details className="shrink-0 border-t border-[var(--border)]">
+				<details className="sidebar-project-switcher relative shrink-0 border-t border-[var(--border)]">
 					<summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)]">
 						<FiGrid className="shrink-0" />
 						<span className="min-w-0 flex-1 truncate text-left">
 							Projects ({projects.length})
 						</span>
 					</summary>
-					<div className="max-h-48 min-h-0 overflow-y-auto px-2 pb-2">
-						<button
-							className="material-list-item sk-list-row project-nav-link w-full cursor-pointer"
-							onClick={onChat}
-						>
-							<FiMessageSquare />
-							<span>Back to Chat</span>
-						</button>
+					<div className="sidebar-project-menu absolute bottom-full inset-x-2 z-40 mb-2 max-h-64 min-h-0 overflow-y-auto p-2">
 						{projects.some((project) => project.is_pinned) && (
 							<section aria-label="Pinned projects">
 								{projects
@@ -93,13 +86,6 @@ export default function Sidebar({
 							<FiGrid />
 							<span>All projects</span>
 						</button>
-						<button
-							className="material-list-item sk-list-row project-nav-link w-full"
-							onClick={onCreateProject}
-						>
-							<FiPlus />
-							<span>New Project</span>
-						</button>
 					</div>
 				</details>
 			</aside>
@@ -114,46 +100,20 @@ export default function Sidebar({
 			aria-label="Workspace navigation"
 			className="app-navigation flex h-full w-full shrink-0 flex-col border-r border-[var(--border)] bg-[var(--surface)] text-[var(--text-primary)]"
 		>
-			<div className="flex shrink-0 gap-1 border-b border-[var(--border)] p-2" aria-label="Workspace sidebar views">
+			<div className="ui-tab-strip left-sidebar-tabs flex shrink-0 gap-1 p-2" aria-label="Workspace sidebar views">
                 {[['chats', 'Chats', FiMessageSquare], ['files', 'Files', FiFolder]].map(([id, label, Icon]) =>
-                    <button key={id} type="button" aria-pressed={section === id} onClick={() => setSection(id)}
-                        className={`flex flex-1 cursor-pointer items-center justify-center gap-2 ui-radius-control px-3 py-2 text-xs ${section === id ? 'bg-[var(--surface-hover)] text-[var(--accent)]' : 'text-[var(--text-muted)]'}`}><Icon />{label}</button>)}
+                    <button key={id} type="button" aria-label={label} title={label} aria-pressed={section === id} onClick={() => setSection(id)}
+                        className={`flex flex-1 cursor-pointer items-center justify-center gap-2 ui-radius-control px-3 py-2 text-xs ${section === id ? 'bg-[var(--surface-hover)] text-[var(--accent)]' : 'text-[var(--text-muted)]'}`}><Icon aria-hidden="true" /><span className="sr-only">{label}</span></button>)}
             </div>
             {section === "files" ? <div className="min-h-0 flex-1"><WorkspaceFiles active={explorerActive} projectId={chatProjectId} projectName={workspaceProject?.name} selectedPath={selectedFilePath} onSelect={onSelectFile} /></div> : <>
-			<div className="shrink-0 space-y-1 border-b border-[var(--border)] px-3 pt-3 pb-2">
-				<button
-					className="material-list-item sk-list-row project-nav-link w-full cursor-pointer ui-radius-control"
-					onClick={onChat}
-					aria-current={view === "chat" ? "page" : undefined}
-				>
-					<FiMessageSquare />
-					<span>Back to Chat</span>
-				</button>
-				{onTasks && (
-					<button
-						className="material-list-item sk-list-row project-nav-link w-full cursor-pointer ui-radius-control"
-						onClick={onTasks}
-						aria-current={tasksActive ? "page" : undefined}
-					>
-						<FiCalendar />
-						<span>Tasks</span>
-					</button>
-				)}
-				<button
-					className="material-list-item sk-list-row project-nav-link w-full cursor-pointer ui-radius-control"
-					onClick={onProjects}
-					aria-current={view === "projects" ? "page" : undefined}
-				>
-					<FiGrid />
-					<span>Projects</span>
-				</button>
-			</div>
+
 			<div className="min-h-0 flex-1">
 				<ChatHistory
 					{...history}
 					embedded
 					mode="workspace"
 					workspaceName={workspaceProject?.name ?? null}
+					workspaceId={chatProjectId}
 					workspaceChatCount={workspaceChatCount}
 					onNewWorkspaceChat={onNewWorkspaceChat}
 					canCreateWorkspaceChat={canStartChat && chatProjectId != null}

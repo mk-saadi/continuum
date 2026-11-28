@@ -13,6 +13,7 @@ import {
 	FiRefreshCw,
 	FiSearch,
 	FiGitBranch,
+	FiEdit2,
 	FiX,
 	FiCornerDownLeft,
 } from "react-icons/fi";
@@ -375,20 +376,23 @@ export const WorkspaceFiles = React.memo(function WorkspaceFiles({
 			className="flex h-full min-h-0 flex-col"
 			aria-label="File explorer"
 		>
-			<div className="flex items-center gap-2 border-b border-[var(--border)] px-3 py-2 text-xs font-medium">
+			<div className="sidebar-action-row workspace-file-controls shrink-0">
+			<div className="ui-control-tray flex min-w-0 items-center text-xs font-medium">
+				<div className="workspace-project-label ui-secondary-button material-control sk-button flex min-w-0 flex-1 items-center gap-2 px-2.5 py-2">
 				<FiFolder className="shrink-0" />
 				<span className="min-w-0 flex-1 truncate">{projectName || "Workspace"}</span>
+				</div>
 				<div
 					role="group"
 					aria-label="File actions"
-					className="material-button-group"
+					className="flex shrink-0 items-center gap-1"
 				>
 					{hasRepository && (
 						<Tooltip content="Review all uncommitted changes">
 							<button
 								type="button"
 								onClick={() => onSelect(WORKSPACE_CHANGES)}
-								className="material-control sk-button material-fill sk-fill flex size-7 shrink-0 cursor-pointer items-center justify-center ui-radius-control"
+								className="ui-secondary-button material-control sk-button flex size-8 shrink-0 cursor-pointer items-center justify-center ui-radius-control"
 								aria-label="Review all uncommitted changes"
 							>
 								<FiGitBranch aria-hidden="true" />
@@ -400,7 +404,7 @@ export const WorkspaceFiles = React.memo(function WorkspaceFiles({
 							type="button"
 							aria-label="Refresh files"
 							onClick={() => setRefresh((value) => value + 1)}
-							className="material-control sk-button material-fill sk-fill flex size-7 shrink-0 cursor-pointer items-center justify-center ui-radius-control"
+							className="ui-secondary-button material-control sk-button flex size-8 shrink-0 cursor-pointer items-center justify-center ui-radius-control"
 						>
 							<FiRefreshCw />
 						</button>
@@ -416,12 +420,13 @@ export const WorkspaceFiles = React.memo(function WorkspaceFiles({
 								setSearchOpen((value) => !value);
 								setSearching(false);
 							}}
-							className="material-control sk-button material-fill sk-fill flex size-7 shrink-0 cursor-pointer items-center justify-center ui-radius-control"
+							className="ui-secondary-button material-control sk-button flex size-8 shrink-0 cursor-pointer items-center justify-center ui-radius-control"
 						>
 							<FiSearch />
 						</button>
 					</Tooltip>
 				</div>
+			</div>
 			</div>
 			{searchOpen && (
 				<FileSearch
@@ -521,6 +526,8 @@ export const WorkspaceFilePreview = React.memo(function WorkspaceFilePreview({
 	// with the previous file's content, which would cache a draft under that path.
 	const state = loadedFile?.key === requestKey ? loadedFile.result : { loading: true };
 	const [showDiff, setShowDiff] = useState(false);
+	const [editMode, setEditMode] = useState(false);
+	useEffect(() => setEditMode(false), [projectId, path]);
 	useEffect(() => { if (searchLocation) setShowDiff(false); }, [searchLocation]);
 	const allChanges = path === WORKSPACE_CHANGES;
 	const [wrap, setWrap] = useState(false);
@@ -594,9 +601,10 @@ export const WorkspaceFilePreview = React.memo(function WorkspaceFilePreview({
 	return (
 		<section
 			aria-label="File preview"
-			className="flex h-full min-h-0 min-w-0 flex-col bg-[var(--surface)] text-[var(--text-primary)]"
+			className="workspace-file-preview flex h-full min-h-0 min-w-0 flex-col text-[var(--text-primary)]"
 		>
-			<header className="flex shrink-0 items-center gap-2 border-b border-[var(--border)] px-3 py-[6px] text-xs mt-[0.5px]">
+			<div className={`file-preview-toolbar-anchor shrink-0 flow-root ${editMode && !showDiff && !allChanges && !state.kind && !state.binary && !state.loading && !state.error ? "" : "has-preview-fade"}`}>
+			<header className="ui-control-tray file-preview-toolbar shrink-0 items-center text-xs">
 				<FiFile className="shrink-0" />
 				<Tooltip content={path === WORKSPACE_CHANGES ? "Uncommitted changes" : path}>
 					<span className="min-w-0 flex-1 truncate">
@@ -607,7 +615,7 @@ export const WorkspaceFilePreview = React.memo(function WorkspaceFilePreview({
 					<div
 						role="group"
 						aria-label="Preview mode"
-						className="material-button-group"
+						className="flex shrink-0 items-center gap-1"
 					>
 						{[
 							["File", false],
@@ -618,17 +626,25 @@ export const WorkspaceFilePreview = React.memo(function WorkspaceFilePreview({
 								type="button"
 								aria-pressed={showDiff === active}
 								onClick={() => setShowDiff(active)}
-								className="material-control sk-button material-fill sk-fill flex h-7 cursor-pointer items-center justify-center ui-radius-control px-2.5 text-[11px]"
+								className="ui-secondary-button material-control sk-button flex h-8 cursor-pointer items-center justify-center ui-radius-control px-2.5 text-[11px]"
 							>
 								{label}
 							</button>
 						))}
 					</div>
 				)}
+				{!allChanges && !state.kind && !state.binary && !state.loading && !state.error && !state.truncated && (
+					<button type="button" aria-label="Edit file" aria-pressed={editMode && !showDiff}
+						onClick={() => { setEditMode(value => showDiff || !value); setShowDiff(false); }}
+						className="ui-secondary-button material-control sk-button flex h-8 shrink-0 items-center justify-center gap-1 ui-radius-control px-2.5 text-[11px] cursor-pointer">
+						<FiEdit2 aria-hidden="true" /> Edit
+					</button>
+				)}
+
 				<div
 					role="group"
 					aria-label="Preview actions"
-					className="material-button-group"
+					className="flex shrink-0 items-center gap-1"
 				>
 					<Tooltip content={wrap ? "Disable line wrap" : "Enable line wrap"}>
 						<button
@@ -641,7 +657,7 @@ export const WorkspaceFilePreview = React.memo(function WorkspaceFilePreview({
 							aria-label="Toggle line wrap"
 							aria-pressed={wrap}
 							onClick={() => setWrap((value) => !value)}
-							className="material-control sk-button material-fill sk-fill flex size-7 shrink-0 cursor-pointer items-center justify-center ui-radius-control"
+							className="ui-secondary-button material-control sk-button flex size-8 shrink-0 cursor-pointer items-center justify-center ui-radius-control"
 						>
 							<FiCornerDownLeft />
 						</button>
@@ -659,7 +675,7 @@ export const WorkspaceFilePreview = React.memo(function WorkspaceFilePreview({
 							delete drafts.current[key];
 							setRefresh((value) => value + 1);
 						}}
-						className="material-control sk-button material-fill sk-fill flex size-7 shrink-0 cursor-pointer items-center justify-center ui-radius-control"
+						className="ui-secondary-button material-control sk-button flex size-8 shrink-0 cursor-pointer items-center justify-center ui-radius-control"
 					>
 						<FiRefreshCw />
 					</button>
@@ -675,11 +691,12 @@ export const WorkspaceFilePreview = React.memo(function WorkspaceFilePreview({
 							return;
 						onClose();
 					}}
-					className="material-orb sk-icon-button material-fill sk-fill flex size-7 shrink-0 cursor-pointer items-center justify-center"
+					className="ui-secondary-button material-control sk-button ui-radius-control flex size-8 shrink-0 cursor-pointer items-center justify-center"
 				>
 					<FiX />
 				</button>
 			</header>
+			</div>
 			{allChanges && gitAvailable ? (
 				<WorkspaceChanges
 					key={`${sessionId}:${refresh}`}
@@ -728,6 +745,7 @@ export const WorkspaceFilePreview = React.memo(function WorkspaceFilePreview({
 						searchLocation={searchLocation}
 						content={state.content || ""}
 						truncated={state.truncated}
+						editMode={editMode}
 						wrap={wrap}
 						drafts={drafts}
 						language={fileLanguage(path)}
@@ -786,15 +804,13 @@ export function WorkspaceSplit({ children, preview, visible = true }) {
 							}
 						}}
 						onPointerUp={(event) => event.currentTarget.releasePointerCapture(event.pointerId)}
-						className="relative order-2 w-px shrink-0 touch-none cursor-col-resize bg-[var(--border)] hover:bg-[var(--accent)] focus-visible:bg-[var(--accent)]"
+						onGotPointerCapture={event => { event.currentTarget.dataset.resizing = "true"; }}
+						onLostPointerCapture={event => { delete event.currentTarget.dataset.resizing; }}
+						className="ui-resize-divider relative order-2"
 					>
-						<span
-							aria-hidden="true"
-							className="absolute inset-y-0 -left-1 w-2"
-						/>
 					</div>
 					<div
-						className="order-1 min-h-0 min-w-0 overflow-hidden"
+						className="workspace-preview-pane relative z-20 order-1 min-h-0 min-w-0 overflow-hidden"
 						style={{ flex: `0 0 ${width}%` }}
 					>
 						{preview}

@@ -34,7 +34,7 @@ html[data-style="skeu"] {
 	--sk-duration: 120ms;
 	color: var(--sk-text);
 	accent-color: var(--sk-accent);
-	scrollbar-color: var(--sk-edge) var(--sk-bg);
+	scrollbar-color: color-mix(in srgb, var(--sk-edge) 30%, transparent) var(--sk-bg);
 	scrollbar-width: thin;
 }
 /* This is a mode attribute, independent of the theme's name. */
@@ -398,7 +398,7 @@ html[data-style="skeu"] :is(.sk-scroll)::-webkit-scrollbar-track {
 html[data-style="skeu"] :is(.sk-scroll)::-webkit-scrollbar-thumb {
 	border: 2px solid var(--sk-bg);
 	border-radius: var(--ui-radius-control);
-	background: var(--sk-edge);
+	background: color-mix(in srgb, var(--sk-edge) 30%, transparent);
 }
 html[data-style="skeu"] :is(.sk-dialog)::backdrop {
 	background: rgb(0 0 0 / 0.6);

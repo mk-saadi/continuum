@@ -137,7 +137,7 @@ export default function FloatingMascot() {
                 <div role="group" aria-label="Mascot actions" style={{ position: 'absolute', bottom: 28,
                     left: (location.current?.x ?? position.x) < 168 - size ? 0 : undefined,
                     right: (location.current?.x ?? position.x) < 168 - size ? undefined : 0,
-                    width: Math.min(168, viewport.width - 16), padding: 8, borderRadius: 8,
+                    width: Math.min(168, viewport.width - 16), padding: 8, borderRadius: "var(--ui-radius-control)",
                     background: 'var(--surface-raised)', color: 'var(--text-primary)',
                     boxShadow: '0 4px 20px #0006', display: 'grid', gap: 8 }}>
                     <button onClick={() => { setMenu(false); actions?.openSettings('mascot'); }}>Mascot settings</button>

@@ -54,7 +54,7 @@
 	width: 24px;
 	height: 24px;
 	border: 0;
-	border-radius: 5px;
+	border-radius: var(--ui-radius-control);
 	background: transparent;
 	color: var(--text-muted);
 	cursor: pointer;
@@ -103,7 +103,7 @@
 .material-toast-surface {
 	border-color: var(--material-line, var(--border));
 	border-inline-start-color: var(--toast-accent, var(--warning, var(--accent)));
-	border-radius: var(--ui-radius-surface, 12px);
+	border-radius: var(--ui-radius-surface);
 	background:
 		var(--material-gloss-chrome, linear-gradient(transparent, transparent)),
 		var(--material-surface-strong, var(--bg-secondary));

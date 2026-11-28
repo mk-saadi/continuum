@@ -88,7 +88,7 @@ const ToolCallBlock = React.memo(function ToolCallBlock({ step }) {
         <span className={`shrink-0 ${step.status === 'error' ? 'text-[var(--error)]' : 'text-[var(--text-muted)]'}`}>
           {preparing ? 'Preparing…' : running ? 'Executing…' : step.status}
         </span>
-        {step.serverName && <Tooltip content={step.serverName}><span className="ml-auto max-w-[45%] truncate ui-radius-control border border-[var(--subtle-border)] bg-[var(--input)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]">{step.serverName}</span></Tooltip>}
+        {step.serverName && !["native", "playwright-native"].includes(step.serverName) && <Tooltip content={step.serverName}><span className="ml-auto max-w-[45%] truncate ui-radius-control border border-[var(--subtle-border)] bg-[var(--input)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]">{step.serverName}</span></Tooltip>}
       </button>
       {!expanded && <div className="flex min-w-0 gap-3 px-3 pb-2 pl-9 text-[var(--text-muted)]">
         <span className="min-w-0 flex-1 truncate"><span className="font-medium">Arguments:</span> {preview(step.args)}</span>

@@ -16,9 +16,9 @@ html[data-appearance="neumorphism"] {
   --subtle-border: color-mix(in srgb, var(--text-primary) 7%, var(--neu-material));
   --control-border: transparent;
   --edit-border: transparent;
-  --neu-control-radius: 16px;
-  --neu-card-radius: 20px;
-  --neu-modal-radius: 24px;
+  --neu-control-radius: var(--ui-radius-control);
+  --neu-card-radius: var(--ui-radius-surface);
+  --neu-modal-radius: var(--ui-radius-surface);
   --neu-timing: 150ms ease;
   --material-surface: var(--neu-material);
   --material-surface-raised: var(--neu-material);
@@ -77,7 +77,7 @@ html[data-appearance="neumorphism"] {
   }
   /* Joined controls form one capsule; inner corners are square and the outer
      corners keep the neumorphic control radius. */
-  .material-button-group > * { border-radius: 0; }
+  .material-button-group > * { border-radius: var(--ui-radius-none); }
   .material-button-group > *:first-child {
     border-start-start-radius: var(--neu-control-radius);
     border-end-start-radius: var(--neu-control-radius);
@@ -86,7 +86,7 @@ html[data-appearance="neumorphism"] {
     border-start-end-radius: var(--neu-control-radius);
     border-end-end-radius: var(--neu-control-radius);
   }
-  :is(.material-orb, .knob-field__body) { border-radius: 50%; }
+  :is(.material-orb, .knob-field__body) { border-radius: var(--ui-radius-round); }
   .material-primary { background-color: var(--neu-material); color: var(--accent); border-color: transparent; }
   :is(.material-control, .material-primary, .sk-primary, .material-orb, .material-choice, .material-theme-choice, .material-style-choice, .material-chrome-button):hover:not(:disabled, [aria-disabled="true"], .material-control--danger) {
     color: var(--accent);
@@ -103,7 +103,7 @@ html[data-appearance="neumorphism"] {
   :is(.material-well, .material-inset, .project-path, .material-track) {
     background-color: var(--neu-material);
     border-color: var(--neu-border);
-    border-radius: 12px;
+    border-radius: var(--ui-radius-surface);
     box-shadow: var(--neu-inset);
   }
   /* Match the raised workspace panel around the main message composer. */
@@ -132,7 +132,7 @@ html[data-appearance="neumorphism"] {
   .material-navigation .material-control:not([aria-selected="true"], [data-active="true"], [aria-pressed="true"]) { box-shadow: none; background-color: var(--neu-material); }
   .material-list-item { background-color: var(--neu-material); border-color: var(--neu-border); box-shadow: none; }
   [data-model-source] .material-list-item {
-    border-radius: 12px;
+    border-radius: var(--ui-radius-surface);
     box-shadow: 2px 2px 5px var(--neu-dark), -2px -2px 5px var(--neu-light);
   }
   [data-model-source] .material-fill:has(> .material-list-item) { margin-block: 10px; }
@@ -242,18 +242,6 @@ html[data-appearance="neumorphism"] .select-field-menu {
 }
 
 /* Agent questions use the same raised material and inset fields as the composer. */
-/* Reserve shadow space outside the card without narrowing it relative to
-   the 980px composer. Both share the same visible edges on small screens. */
-html[data-appearance="neumorphism"] .pending-interactions {
-  width: calc(100% - 2rem + 20px);
-  max-width: 1000px;
-  padding: 10px;
-}
-@media (max-width: 450px) {
-  html[data-appearance="neumorphism"] .pending-interactions {
-    width: calc(100% - 1.5rem + 20px);
-  }
-}
 html[data-appearance="neumorphism"] .agent-question-panel {
   background: var(--neu-material);
   color: var(--text-primary);

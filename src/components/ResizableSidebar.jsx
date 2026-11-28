@@ -28,6 +28,8 @@ export default function ResizableSidebar({ open, children }) {
           update(root.current.clientWidth + (event.key === 'ArrowLeft' ? -16 : 16));
         }
       }}
-      className="absolute inset-y-0 -right-1 z-30 w-2 cursor-col-resize touch-none border-x border-transparent hover:bg-[var(--accent)]/30 focus-visible:bg-[var(--accent)]/30 focus-visible:outline-none" />}
+      onGotPointerCapture={event => { event.currentTarget.dataset.resizing = "true"; }}
+      onLostPointerCapture={event => { delete event.currentTarget.dataset.resizing; }}
+      className="ui-resize-divider absolute inset-y-0 right-0 z-30" />}
   </div>;
 }

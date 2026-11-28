@@ -23,7 +23,7 @@
  height: 100%;
  margin: 0;
  border: 0;
- border-radius: 0;
+ border-radius: var(--ui-radius-none);
  padding: 16px 16px 16px 64px;
  resize: none;
  outline: none;

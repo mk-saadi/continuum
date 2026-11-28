@@ -1,3 +1,4 @@
+import InteractionRecord, { hasInteractionOutcome } from "./InteractionRecord.jsx";
 import CompactionActivity from './CompactionActivity.jsx';
 import { activitySegments, activityForReply } from '../../lib/compactionActivity.mjs';
 import React from "react";
@@ -488,13 +489,14 @@ function StageSection({ stage, messageId, pendingQuestions, isStreaming }) {
 		messageId != null && stage?.key != null ? `stage:${messageId}:${stage.key}` : null,
 		false,
 	);
-	const summary = summarizeStage(stage);
+	const visibleEvents = stage.events.filter(hasInteractionOutcome);
+	const summary = summarizeStage({ ...stage, events: visibleEvents });
 	const thought = stage.thought;
 	const elapsed = formatStageElapsed(summary.elapsedMs);
 	const metaParts = [...summary.status];
 	if (elapsed) metaParts.push(elapsed);
 
-	if (stage.events.length === 0) {
+	if (visibleEvents.length === 0) {
 		if (!thought?.content && typeof thought?.durationMs !== "number") return null;
 		return (
 			<StageThought
@@ -554,7 +556,7 @@ function StageSection({ stage, messageId, pendingQuestions, isStreaming }) {
 			</button>
 			{!collapsed && (
 				<div className={`flex min-w-0 flex-col gap-[5px] ${stage.events.length > 1 ? "ml-[10px]" : ""}`}>
-					{stage.events.map((step) => {
+					{visibleEvents.map((step) => {
 						if (!step || typeof step !== "object") return null;
 						if (step.toolName === "ask_user") {
 							return (
@@ -724,85 +726,10 @@ function UserBlock({
 	);
 }
 
-function QuestionRecord({ step, request, live }) {
-	const question = request?.question || step.args?.question;
-	const options = request?.options || step.args?.options || [];
-	const answered = typeof step.result === "string" && step.result;
-	const resolved = step.status === "complete" && answered;
-	const pending = step.status !== "complete" && !!request;
-	// A non-terminal step with no live request belongs to a dead run (restored
-	// history, never-resumed interruption): report it cancelled, never pending.
-	const cancelled = step.status === "error" || (!resolved && !pending && !live);
-	return (
-		<div
-			aria-label="Agent question record"
-			className="border-l-2 border-l-[var(--accent)] bg-white/[0.02] px-3 py-1.5 text-[13px]"
-		>
-			<p className="mb-1 flex flex-wrap items-center gap-2 text-[10px] font-semibold uppercase tracking-wide">
-				<span
-					className={`ui-radius-control px-1.5 py-0.5 ${pending ? "bg-amber-400/15 text-amber-500" : "bg-[var(--bg-tertiary)] text-[var(--text-muted)]"}`}
-				>
-					{resolved
-						? "Question answered"
-						: cancelled
-							? "Question cancelled"
-							: pending
-								? "Question pending"
-								: `Question · ${step.status}`}
-				</span>
-				{pending && (
-					<span className="font-normal normal-case text-[var(--text-muted)]">
-						answer above the composer
-					</span>
-				)}
-			</p>
-			<p className="font-medium text-[var(--text-primary)]">{question || "Agent asked a question"}</p>
-			{options.length > 0 && (
-				<p className="mt-1 text-xs text-[var(--text-muted)]">Options: {options.join(" · ")}</p>
-			)}
-			{resolved && (
-				<p className="mt-1 break-words text-xs text-[var(--text-secondary)]">Answered: {answered}</p>
-			)}
-		</div>
-	);
+function QuestionRecord({ step, request }) {
+ return <InteractionRecord step={step} request={request} />;
 }
 
 function SkillRecord({ step }) {
-	const proposal = step.args;
-	const decision = readSkillDecision(step.id);
-	const pending = !decision;
-	// An errored proposal with no stored decision never reached review:
-	// report the failure instead of pointing at the composer.
-	const failed = step.status === "error" && !decision;
-	return (
-		<div
-			aria-label="Skill proposal record"
-			className="border-l-2 border-l-amber-400/70 bg-white/[0.02] px-3 py-1.5 text-[13px]"
-		>
-			<p className="mb-1 flex flex-wrap items-center gap-2 text-[11px] font-semibold uppercase tracking-wide">
-				<span
-					className={`ui-radius-control px-1.5 py-0.5 ${pending && !failed ? "bg-amber-400/15 text-amber-500" : "bg-[var(--bg-tertiary)] text-[var(--text-muted)]"}`}
-				>
-					{decision === "registered"
-						? "Skill registered"
-						: decision === "declined"
-							? "Skill declined"
-							: failed
-								? "Proposal failed"
-								: "Skill proposal pending"}
-				</span>
-				{pending && !failed && (
-					<span className="font-normal normal-case text-[var(--text-muted)]">
-						review above the composer
-					</span>
-				)}
-			</p>
-			<p className="text-[var(--text-primary)]">
-				Proposed skill: <strong>{proposal?.name ?? "Unnamed"}</strong>
-			</p>
-			{proposal?.description && (
-				<p className="mt-1 text-xs text-[var(--text-muted)]">{proposal.description}</p>
-			)}
-		</div>
-	);
+ return <InteractionRecord step={step} />;
 }
