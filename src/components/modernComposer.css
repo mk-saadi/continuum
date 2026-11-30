@@ -8,14 +8,10 @@ html[data-appearance="neumorphism"] [data-chat-mode] .material-chat-composer.mod
 html[data-appearance="neumorphism"] [data-chat-mode] .material-chat-composer.modern-composer:focus-within {
  background: color-mix(in srgb, var(--neu-material) 80%, var(--input));
 }
-/* Keep the style's depth while adding the same quiet focus indication. */
-html .material-chat-composer.modern-composer:focus-within,
-html .material-chat-composer.modern-composer[data-generating="true"] {
- outline: 2px solid color-mix(in srgb, var(--accent) 20%, transparent) !important;
- outline-offset: 0;
-}
-html[data-style="skeu"] [data-chat-mode] .modern-composer.sk-composer {
- box-shadow: var(--sk-inset);
+/* Composer focus must not add a ring in any appearance. Button focus
+   indicators remain independent and available for keyboard navigation. */
+html .material-chat-composer.modern-composer:is(:focus, :focus-visible, :focus-within, [data-generating="true"]) {
+ outline: none !important;
 }
 .modern-composer textarea {
  min-height: 38px;

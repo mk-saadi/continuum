@@ -41,3 +41,28 @@ test('canonical replacement tool guards original revisions for sequential edits 
  result=await run('edit_project_files',{edits:[{relative_path:'untouched.js',old_str:'keep();',new_str:'bad();',expected_content_hash:'invalid'}]});
  assert.equal(result.code,'EDIT_ARGUMENT_INVALID');assert.equal(result.zero_writes,true);
 });
+
+test('successful edits record actual normalized lines and file coordinates for the UI', async()=>{
+ fs.writeFileSync(path.join(root,'preview.js'),'header();\n    before();\nfooter();');
+ const result=await run('str_replace_editor',{relative_path:'preview.js',old_str:'before();',new_str:'after();'});
+ assert.equal(result.success,true);
+ assert.equal(result.edit_previews[0].path,'preview.js');
+ assert.equal(result.edit_previews[0].hunks[0].oldStart,1);
+ assert.deepEqual(result.edit_previews[0].hunks[0].oldLines,['header();','    before();','footer();']);
+ assert.deepEqual(result.edit_previews[0].hunks[0].newLines,['header();','    after();','footer();']);
+});
+
+test('new-file writes record additions without a phantom removed empty line', async()=>{
+ const result=await run('write_project_file',{relative_path:'created-preview.js',content:'created();',include_diff:true});
+ assert.equal(result.success,true,JSON.stringify(result));
+ assert.deepEqual(result.edit_previews[0].hunks[0].oldLines,[]);
+ assert.deepEqual(result.edit_previews[0].hunks[0].newLines,['created();']);
+});
+
+test('applied patch changes retain exact removed and added file lines', async()=>{
+ fs.writeFileSync(path.join(root,'patch-preview.js'),'before();');
+ const result=await run('apply_patch',{patch:'--- a/patch-preview.js\n+++ b/patch-preview.js\n@@ -1 +1 @@\n-before();\n+after();\n'});
+ assert.equal(result.success,true,JSON.stringify(result));
+ assert.deepEqual(result.edit_previews[0].hunks[0].oldLines,['before();']);
+ assert.deepEqual(result.edit_previews[0].hunks[0].newLines,['after();']);
+});

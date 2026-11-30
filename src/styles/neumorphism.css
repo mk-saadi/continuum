@@ -288,11 +288,7 @@ html[data-appearance="neumorphism"] .additional-prompts.material-chat-detail {
   margin-bottom: 12px;
 }
 
-/* Expanded tool calls need separation from the transcript; collapsed rows
-   continue to blend into the page. Keep output surfaces independent. */
-html[data-appearance="neumorphism"] .material-chat-tool[data-expanded="true"] {
-  background: color-mix(in srgb, var(--neu-material) 90%, var(--text-primary));
-}
+
 
 /* Usage cards need room for their raised shadows inside the settings pane. */
 html[data-appearance="neumorphism"] .usage-costs-dashboard [role="tablist"] {

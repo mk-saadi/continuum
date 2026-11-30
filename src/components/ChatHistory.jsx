@@ -21,7 +21,7 @@ import {
 import { getRecentSessions } from "../lib/sidebarHistory.mjs";
 import { LuX } from "react-icons/lu";
 import Tooltip from "./Tooltip";
-import { SelectField, TextField } from "./FormControls";
+import { SelectField, TextField, RadioField } from "./FormControls";
 
 const UNASSIGNED = "Uncategorized";
 const DRAG_TYPE = "application/x-chat-session";
@@ -50,7 +50,7 @@ function ActionDialog({ action, folders, busy, disabled, error, onClose, onSubmi
 		<dialog
 			ref={dialog}
 			aria-labelledby="chat-action-title"
-			className="material-dialog sk-window sk-dialog m-auto w-[min(420px,calc(100vw-32px))] p-5"
+			className="chat-action-modal material-dialog sk-window sk-dialog m-auto w-[min(420px,calc(100vw-32px))] max-h-[85dvh] overflow-auto p-5"
 			onCancel={(event) => {
 				event.preventDefault();
 				if (!busy) onClose();
@@ -66,14 +66,14 @@ function ActionDialog({ action, folders, busy, disabled, error, onClose, onSubmi
 				<div className="flex items-center justify-between gap-3 mb-2!">
 					<h2
 						id="chat-action-title"
-						className="font-semibold"
+						className="text-sm font-semibold"
 					>
 						{action.kind}
 					</h2>
 					<button
 						type="button"
-						className="material-orb sk-icon-button material-fill sk-fill flex size-7 shrink-0 items-center justify-center cursor-pointer"
-						aria-label="Close settings"
+						className="chat-action-close ui-secondary-button material-control sk-button flex size-7 shrink-0 items-center justify-center cursor-pointer"
+						aria-label="Close dialog"
 						disabled={busy}
 						onClick={onClose}
 					>
@@ -96,20 +96,8 @@ function ActionDialog({ action, folders, busy, disabled, error, onClose, onSubmi
 							["markdown", "Markdown"],
 							["text", "Plain Text"],
 						].map(([format, label]) => (
-							<label
-								key={format}
-								className={`${buttonStyle} cursor-pointer`}
-							>
-								<input
-									type="radio"
-									name="export-format"
-									value={format}
-									checked={value === format}
-									onChange={() => setValue(format)}
-									className="accent-[var(--accent)]"
-								/>
-								{label}
-							</label>
+							<RadioField key={format} label={label} name="export-format" value={format}
+								checked={value === format} disabled={busy || disabled} onChange={() => setValue(format)} />
 						))}
 					</fieldset>
 				) : action.kind === "Delete" ? (
@@ -125,28 +113,10 @@ function ActionDialog({ action, folders, busy, disabled, error, onClose, onSubmi
 							Choose a destination for “{action.session.title || "Untitled chat"}”
 						</legend>
 						{[...folders, UNASSIGNED].map((name) => (
-							<label
-								key={name}
-								className={`${buttonStyle} cursor-pointer ${value === name ? "bg-[var(--active-chat)]" : ""}`}
-							>
-								<input
-									type="radio"
-									name="destination"
-									value={name}
-									checked={value === name}
-									onChange={() => setValue(name)}
-									className="accent-[var(--accent)]"
-								/>
-								{name === UNASSIGNED ? (
-									<FiMessageSquare className="shrink-0" />
-								) : (
-									<FiFolder className="shrink-0" />
-								)}
-								<span className="min-w-0 flex-1 break-words">
-									{name === UNASSIGNED ? "Chats (unassigned)" : name}
-								</span>
-								{value === name && <FiCheck className="shrink-0" />}
-							</label>
+							<RadioField key={name} label={name === UNASSIGNED ? "Chats (unassigned)" : name}
+								icon={name === UNASSIGNED ? <FiMessageSquare /> : <FiFolder />}
+								name="destination" value={name} checked={value === name} disabled={busy || disabled}
+								onChange={() => setValue(name)} />
 						))}
 					</fieldset>
 				) : (
@@ -158,21 +128,21 @@ function ActionDialog({ action, folders, busy, disabled, error, onClose, onSubmi
 						disabled={busy || disabled}
 						onChange={(event) => setValue(event.target.value)}
 						placeholder={action.kind === "New Folder" ? "Folder name" : "Chat name"}
-						className="material-well sk-well material-fill sk-fill w-full px-3 py-2 text-sm"
+						className="chat-action-input material-well sk-well w-full px-3 py-2 text-xs"
 					/>
 				)}
 
 				<div className="flex justify-end gap-2">
 					<button
 						type="button"
-						className={buttonStyle}
+						className="ui-secondary-button material-control sk-button cursor-pointer px-3 py-1.5 text-xs font-medium"
 						disabled={busy}
 						onClick={onClose}
 					>
 						Cancel
 					</button>
 					<button
-						className={`${action.kind === "Delete" ? "material-control sk-button material-control--danger" : "material-primary sk-button sk-primary"} material-fill sk-fill px-3 py-1.5 text-sm cursor-pointer`}
+						className={`${action.kind === "Delete" ? "ui-secondary-button material-control sk-button material-control--danger" : "material-primary sk-button sk-primary"} px-3 py-1.5 text-xs font-medium cursor-pointer`}
 						disabled={busy || disabled || (action.kind !== "Delete" && !value.trim())}
 					>
 						{busy
@@ -214,7 +184,7 @@ function SessionRow({ choose, session, locked, activeId, closeMenu, openMenu, me
 				openMenu(event, session, event.currentTarget.querySelector('button[aria-haspopup="listbox"]'))
 			}
 			aria-current={activeId === session.id ? "true" : undefined}
-			className="history-chat-row material-list-item sk-list-row group relative flex items-center ui-radius-control py-1"
+			className="history-chat-row sk-hover-surface material-list-item sk-list-row group relative flex items-center ui-radius-control py-1"
 		>
 			<Tooltip content={session.title || "Untitled chat"}>
 				<button
@@ -468,7 +438,7 @@ export default function ChatHistory({
 							onDrop={(event) => drop(event, group.folder_name)}
 						>
 							<button
-								className={`${buttonStyle} w-full text-xs font-medium text-[var(--text-muted)]`}
+								className={`${buttonStyle} sk-hover-surface w-full text-xs font-medium text-[var(--text-muted)]`}
 								aria-expanded={expanded}
 								onClick={() =>
 									setCollapsed((current) => {

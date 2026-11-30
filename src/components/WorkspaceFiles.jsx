@@ -129,7 +129,7 @@ function Directory({ projectId, path = ".", depth = 0, selectedPath, onSelect, r
 									: onSelect(item.path)
 							}
 							style={{ paddingLeft: 12 + depth * 14 }}
-							className={`flex w-full cursor-pointer ui-radius-control items-center gap-2 py-1.5 pr-3 text-left text-xs hover:bg-[var(--surface-hover)] ${selectedPath === item.path ? "bg-[var(--surface-hover)] text-[var(--accent)]" : ""}`}
+							className={`workspace-file-row sk-hover-surface flex w-full cursor-pointer ui-radius-control items-center gap-2 py-1.5 pr-3 text-left text-xs hover:bg-[var(--surface-hover)] ${selectedPath === item.path ? "bg-[var(--surface-hover)] text-[var(--accent)]" : ""}`}
 						>
 							{item.directory ? (
 								<>
@@ -187,13 +187,18 @@ function FileSearch({ projectId, selectedPath, onSelect, refresh, onClose, activ
 	const [matchCase, setMatchCase] = useState(false);
 	const needle = mode === "text" ? query : query.trim();
 	const requestKey = JSON.stringify([projectId, needle, refresh, mode, matchCase]);
-	const state = result?.key === requestKey ? result : { loading: true };
+	const state = result?.key === requestKey ? result : { loading: true, items: [] };
 	useEffect(() => {
 		if (!needle || !active) return;
 		let cancelled = false;
+        const requestId = crypto.randomUUID();
+        const unsubscribe = window.api?.onWorkspaceSearchProgress?.((data) => {
+            if (!cancelled && data.requestId === requestId)
+                setResult({ ...data, key: requestKey, loading: true });
+        });
 		const timer = setTimeout(async () => {
 			try {
-				const data = await (mode === "text" ? window.api.searchWorkspaceText(projectId, needle, matchCase) : window.api.searchWorkspaceFiles(projectId, needle));
+				const data = await (mode === "text" ? window.api.searchWorkspaceText(projectId, needle, matchCase, requestId) : window.api.searchWorkspaceFiles(projectId, needle, requestId));
 				if (!cancelled) setResult({ key: requestKey, ...data });
 			} catch (error) {
 				if (!cancelled) setResult({ key: requestKey, error: error.message });
@@ -202,11 +207,12 @@ function FileSearch({ projectId, selectedPath, onSelect, refresh, onClose, activ
 		return () => {
 			cancelled = true;
 			clearTimeout(timer);
+            unsubscribe?.();
 		};
 	}, [projectId, needle, refresh, active, mode, matchCase]);
 	return (
 		<>
-			<div className="border-b border-[var(--border)] px-3 py-2">
+			<div className="workspace-search-controls border-b border-[var(--border)] px-3 py-2">
                 <div className="mb-2 flex items-center gap-1" role="group" aria-label="Search mode">
                     {[["files", "Files"], ["text", "Text"]].map(([value, label]) => <button key={value} type="button" aria-pressed={mode === value} className="material-control sk-button material-fill sk-fill ui-radius-control px-2 py-1 text-xs" onClick={() => setMode(value)}>{label}</button>)}
                     {mode === "text" && <button type="button" aria-label="Match case" title="Match case" aria-pressed={matchCase} className="material-control sk-button material-fill sk-fill ui-radius-control ml-auto px-2 py-1 text-xs" onClick={() => setMatchCase(value => !value)}>Aa</button>}
@@ -236,10 +242,10 @@ function FileSearch({ projectId, selectedPath, onSelect, refresh, onClose, activ
 			</div>
 			{needle && (
 				<div
-					className="min-h-0 flex-1 overflow-auto py-1"
+					className="workspace-search-results min-h-0 flex-1 overflow-auto py-1"
 					aria-label={mode === "text" ? "Text search results" : "File search results"}
 				>
-					{state.loading || state.error ? (
+					{state.error ? (
 						<p
 							role={state.error ? "alert" : "status"}
 							className="px-3 py-2 text-xs text-[var(--text-muted)]"
@@ -248,17 +254,18 @@ function FileSearch({ projectId, selectedPath, onSelect, refresh, onClose, activ
 						</p>
 					) : (
 						<>
+                            {state.loading && <p role="status" className="px-3 py-2 text-xs text-[var(--text-muted)]">Searching…</p>}
 							{mode === "text" && <p role="status" className="px-3 py-1 text-xs text-[var(--text-muted)]">
                                 {state.items.reduce((total, item) => total + item.matches.length, 0)} {state.items.reduce((total, item) => total + item.matches.length, 0) === 1 ? "match" : "matches"} in {state.items.length} {state.items.length === 1 ? "file" : "files"}{state.truncated ? " · Limit reached" : ""}
                             </p>}
                             {mode === "text" ? state.items.map(item => (
                                 <details key={item.path} open className="workspace-text-group text-xs">
-                                    <summary className="workspace-text-file">
+                                    <summary className="workspace-text-file sk-hover-surface">
                                         <FiChevronRight aria-hidden="true" className="workspace-text-chevron" />
                                         <span className="min-w-0 break-all">{item.path}</span>
                                         <span className="shrink-0 text-[var(--text-muted)]">({item.matches.length})</span>
                                     </summary>
-                                    {item.matches.map(match => <button type="button" key={`${match.line}:${match.column}`} aria-label={`${item.path}:${match.line}:${match.column}`} className="workspace-text-match block w-full truncate text-left font-mono hover:bg-[var(--surface-hover)]" onClick={() => onSelect(item.path, { ...match, query, matchCase })}>
+                                    {item.matches.map(match => <button type="button" key={`${match.line}:${match.column}`} aria-label={`${item.path}:${match.line}:${match.column}`} className="workspace-text-match sk-hover-surface block w-full truncate text-left font-mono hover:bg-[var(--surface-hover)]" onClick={() => onSelect(item.path, { ...match, query, matchCase })}>
                                         <span className="mr-2 text-[var(--text-muted)]">{match.line}</span>{match.text.slice(0, match.start)}<mark>{match.text.slice(match.start, match.start + match.length)}</mark>{match.text.slice(match.start + match.length)}
                                     </button>)}
                                 </details>
@@ -269,7 +276,7 @@ function FileSearch({ projectId, selectedPath, onSelect, refresh, onClose, activ
 									aria-label={item.path}
 									aria-current={selectedPath === item.path ? "true" : undefined}
 									onClick={() => onSelect(item.path)}
-									className={`flex w-full items-start gap-2 px-3 py-2 text-left text-xs hover:bg-[var(--surface-hover)] ${selectedPath === item.path ? "bg-[var(--surface-hover)] text-[var(--accent)]" : ""}`}
+									className={`workspace-file-row sk-hover-surface flex w-full items-start gap-2 px-3 py-2 text-left text-xs hover:bg-[var(--surface-hover)] ${selectedPath === item.path ? "bg-[var(--surface-hover)] text-[var(--accent)]" : ""}`}
 								>
 									<FiFile className="mt-0.5 shrink-0" />
 									<span className="min-w-0">
@@ -281,7 +288,7 @@ function FileSearch({ projectId, selectedPath, onSelect, refresh, onClose, activ
 								</button>
 							))}
 							<div className="workspace-search-footer">
-                            {(mode !== "text" || state.truncated) && <p
+                            {!state.loading && (mode !== "text" || state.truncated) && <p
 								role="status"
 								className="px-3 py-2 text-xs text-[var(--text-muted)]"
 							>
@@ -378,10 +385,6 @@ export const WorkspaceFiles = React.memo(function WorkspaceFiles({
 		>
 			<div className="sidebar-action-row workspace-file-controls shrink-0">
 			<div className="ui-control-tray flex min-w-0 items-center text-xs font-medium">
-				<div className="workspace-project-label ui-secondary-button material-control sk-button flex min-w-0 flex-1 items-center gap-2 px-2.5 py-2">
-				<FiFolder className="shrink-0" />
-				<span className="min-w-0 flex-1 truncate">{projectName || "Workspace"}</span>
-				</div>
 				<div
 					role="group"
 					aria-label="File actions"
@@ -446,7 +449,7 @@ export const WorkspaceFiles = React.memo(function WorkspaceFiles({
 			)}
 
 			<div
-				className="min-h-0 flex-1 overflow-auto py-1"
+				className="workspace-tree-well min-h-0 flex-1 overflow-auto py-1"
 				style={searchOpen && searching ? { display: "none" } : undefined}
 			>
 				<Directory
@@ -691,7 +694,7 @@ export const WorkspaceFilePreview = React.memo(function WorkspaceFilePreview({
 							return;
 						onClose();
 					}}
-					className="ui-secondary-button material-control sk-button ui-radius-control flex size-8 shrink-0 cursor-pointer items-center justify-center"
+					className="ui-secondary-button material-control sk-button sk-icon-button ui-radius-round file-preview-close flex size-8 shrink-0 cursor-pointer items-center justify-center"
 				>
 					<FiX />
 				</button>

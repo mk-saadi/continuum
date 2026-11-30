@@ -56,7 +56,7 @@ export default function Sidebar({
 					/>
 				</div>
 				<details className="sidebar-project-switcher relative shrink-0 border-t border-[var(--border)]">
-					<summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)]">
+					<summary className="sk-hover-surface flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)]">
 						<FiGrid className="shrink-0" />
 						<span className="min-w-0 flex-1 truncate text-left">
 							Projects ({projects.length})
@@ -70,7 +70,7 @@ export default function Sidebar({
 									.map((project) => (
 										<button
 											key={project.id}
-											className="material-list-item sk-list-row project-nav-link w-full"
+											className="sk-hover-surface material-list-item sk-list-row project-nav-link w-full"
 											onClick={() => onProject(project.id)}
 										>
 											<FiStar className="shrink-0" />
@@ -80,7 +80,7 @@ export default function Sidebar({
 							</section>
 						)}
 						<button
-							className="material-list-item sk-list-row project-nav-link w-full"
+							className="sk-hover-surface material-list-item sk-list-row project-nav-link w-full"
 							onClick={onProjects}
 						>
 							<FiGrid />

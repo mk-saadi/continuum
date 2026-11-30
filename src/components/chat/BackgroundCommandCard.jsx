@@ -124,9 +124,9 @@ export default function BackgroundCommandCard({ sessionId }) {
   const counts = records.reduce((all, r) => { all[outcome(r).key]++; return all; }, { running: 0, completed: 0, failed: 0, stopped: 0 });
   const visible = records.filter(r => filter === 'all' || outcome(r).key === filter)
     .sort((a, b) => Number(isActive(b)) - Number(isActive(a)) || Date.parse(b.started_at) - Date.parse(a.started_at));
-  return <section className="ui-card material-panel sk-panel background-commands" aria-label="Background commands">
+  return <section className="ui-card material-panel sk-panel sk-surface-panel background-commands" aria-label="Background commands">
     <header className="bc-header"><FiTerminal aria-hidden="true" /><h3>Background commands</h3><span className={`bc-count ${counts.running ? 'bc-count-active' : ''}`}>{counts.running} running</span></header>
-    <div className="bc-filters" role="group" aria-label="Filter commands">
+    <div className="bc-filters ui-tab-strip" role="group" aria-label="Filter commands">
       {[['all', 'All', records.length], ['running', 'Running', counts.running], ['completed', 'Done', counts.completed], ['failed', 'Failed', counts.failed], ['stopped', 'Stopped', counts.stopped]].map(([key, label, count]) => { const Icon = {all: FiList, running: FiLoader, completed: FiCheck, failed: FiX, stopped: FiMinusCircle}[key]; return <Tooltip key={key} content={`${label} (${count})`}><button type="button" aria-label={`${label} (${count})`} aria-pressed={filter === key} onClick={() => setFilter(key)}><Icon aria-hidden="true" /><span>{count}</span></button></Tooltip>; })}
     </div>
     {waiting && <p role="status" className="bc-waiting"><FiClock aria-hidden="true" />Waiting for results. The agent will continue automatically.</p>}
@@ -137,7 +137,7 @@ export default function BackgroundCommandCard({ sessionId }) {
         const { key, label, Icon } = outcome(r);
         const elapsed = isActive(r) ? now - Date.parse(r.lifecycle_timing?.lifecycle_started_at ?? r.started_at) : r.duration_ms;
         const output = [r.stdout, r.stderr].filter(Boolean).join('\n').slice(-2000);
-        return <details key={r.command_id} onToggle={event => { const open = event.currentTarget.open; setExpanded(previous => previous[r.command_id] === open ? previous : {...previous, [r.command_id]: open}); }} className={`bc-command bc-${key}`}>
+        return <details key={r.command_id} onToggle={event => { const open = event.currentTarget.open; setExpanded(previous => previous[r.command_id] === open ? previous : {...previous, [r.command_id]: open}); }} className={`bc-command sk-surface-inset bc-${key}`}>
           <summary className="bc-summary">
             <div className="bc-state-row"><span className="bc-state"><Icon aria-hidden="true" />{label}</span><span className="bc-time" title={isActive(r) ? "Elapsed since lifecycle start (wall-clock estimate)" : "Process runner time"}>{elapsed != null && duration(elapsed)}<FiChevronRight className="bc-chevron" aria-hidden="true" /></span></div>
             <code className="bc-command-name">{r.command_summary}</code>
@@ -152,7 +152,7 @@ export default function BackgroundCommandCard({ sessionId }) {
             </dl>
             <p className="bc-command-id">{r.command_id}</p>
             <div className="bc-actions">
-            {isActive(r) && <Tooltip content={stopping === r.command_id ? 'Stopping…' : 'Stop command'}><button className="bc-stop bc-icon-action" aria-label={stopping === r.command_id ? 'Stopping…' : 'Stop command'} type="button" disabled={stopping === r.command_id} onClick={async () => {
+            {isActive(r) && <Tooltip content={stopping === r.command_id ? 'Stopping…' : 'Stop command'}><button className="bc-stop bc-icon-action ui-secondary-button material-control sk-button" aria-label={stopping === r.command_id ? 'Stopping…' : 'Stop command'} type="button" disabled={stopping === r.command_id} onClick={async () => {
               setStopping(r.command_id);
               try {
                 const record = await window.memoryPalace.stopBackgroundCommand(sessionId, r.command_id);
@@ -168,7 +168,7 @@ export default function BackgroundCommandCard({ sessionId }) {
             {r.suggested_action && <p className="bc-no-output">{r.suggested_action}</p>}
             {r.persistence_error && <p className="bc-error">{r.persistence_error}</p>}
             <div className="bc-output-heading">Output{r.output_truncated && <span>Latest excerpt</span>}</div>
-            {output ? <pre className="bc-output">{output}</pre> : <p className="bc-no-output">{isActive(r) ? 'No output yet. Command is still running.' : 'No output captured.'}</p>}
+            {output ? <pre className="bc-output sk-surface-output">{output}</pre> : <p className="bc-no-output">{isActive(r) ? 'No output yet. Command is still running.' : 'No output captured.'}</p>}
           </div>
         </details>;
       })}

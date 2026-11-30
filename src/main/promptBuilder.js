@@ -253,11 +253,19 @@ function messageForModel({ role, content, attachments = [], id }, { includeImage
 	const files = validateAttachments(attachments);
 	const attachmentContext = [];
 	const images = [];
+	let historicalImagesAvailable = false;
 	for (const file of files) {
         const { file_path, mime_type } = file;
         if (file.omitted) { attachmentContext.push(`[Attachment explicitly omitted by user: ${file.name || attachmentName(file_path)}]`); continue; }
-        const snapshot = file.version_id ? require('./attachmentStore').readSnapshot(file) : null;
-        const bytes = snapshot?.bytes ?? fs.readFileSync(file_path);
+        let snapshot, bytes;
+        try {
+          snapshot = file.version_id ? require('./attachmentStore').readSnapshot(file) : null;
+          bytes = snapshot?.bytes ?? fs.readFileSync(file_path);
+        } catch (error) {
+          if (!['ATTACHMENT_MISSING', 'ATTACHMENT_UNAVAILABLE', 'ENOENT'].includes(error.code)) throw error;
+          attachmentContext.push(`[Unavailable attachment: ${JSON.stringify(file.name || attachmentName(file_path))}]\nThe original file is no longer available. Use only earlier written observations or analysis retained in this conversation for reference. When discussing this attachment, explicitly tell the user that you do not have the original file and cannot reanalyze it; you are relying on the earlier analysis. Do not claim to have inspected it again or invent details. If no earlier analysis is available in the conversation, say so and ask the user to attach the file again when needed.\n[End of unavailable attachment]`);
+          continue;
+        }
 		const header = `[Attached File: ${file.name || attachmentName(file_path)}]`;
 		const access = `Attachment access: ${JSON.stringify(require('./attachmentReader').describe(file, id))}`;
 		const extracted = snapshot ? snapshot.extracted_text : require("./attachmentDocuments").extractedDocumentText(file_path);
@@ -275,6 +283,7 @@ function messageForModel({ role, content, attachments = [], id }, { includeImage
         : 'Inspect with read_project_file using attachment_id.';
 			attachmentContext.push(`${header}\n${access}\n${inspection} This reference grants read-only attachment access in every permission mode; do not use internal storage paths or shell commands. Media interpretation requires compatible model support.\n[End of Attached File]`);
 		}
+		if (mime_type.startsWith("image/") && !includeImages) historicalImagesAvailable = true;
 		if (mime_type.startsWith("image/") && includeImages) {
 			images.push({
 				type: "image_url",
@@ -284,7 +293,7 @@ function messageForModel({ role, content, attachments = [], id }, { includeImage
         if (mime_type.startsWith('audio/')) images.push({ type: 'input_audio', input_audio: { data: bytes.toString('base64'), format: mime_type === 'audio/wav' ? 'wav' : 'mp3' } });
         if (mime_type.startsWith('video/')) images.push({ type: 'input_video', input_video: { data: bytes.toString('base64'), format: mime_type } });
 	}
-	if (!includeImages && files.some(file => !file.omitted && file.mime_type.startsWith('image/')))
+	if (historicalImagesAvailable)
       attachmentContext.push('[Historical image pixels are not included in this request. Use prior observations for context; if visual details are needed, discover/activate read_project_file and read the attachment_id above. Do not guess unseen details.]');
 	const text = `${attachmentContext.join("\n\n")}\n\nUser Prompt: ${content}`;
 	return { role, content: images.length ? [{ type: "text", text }, ...images] : text };

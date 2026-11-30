@@ -5,7 +5,7 @@ import PreviewModal from './PreviewModal.jsx';
 import Tooltip from '../Tooltip.jsx';
 import HtmlPreview from './HtmlPreview.jsx';
 
-const control = 'material-control sk-button material-fill sk-fill';
+const control = 'ui-secondary-button material-control sk-button material-fill sk-fill';
 const api = () => window.memoryPalace;
 
 export default function PreviewHost() {
@@ -101,14 +101,14 @@ export default function PreviewHost() {
 			<Tooltip content="Duplicate tab"><button type="button" className={control} aria-label="Duplicate preview tab" onClick={() => action('duplicate')}><FiCopy /></button></Tooltip>
 			{active?.kind === 'local' && <Tooltip content="Open in desktop browser"><button type="button" className={control} aria-label="Open preview in browser" onClick={() => action('browser')}><FiExternalLink /></button></Tooltip>}
 		</>}
-		tabs={tabs.length > 1 ? <div role="tablist" aria-label="Open previews">{tabs.map(tab => <div key={tab.id} className="continuum-preview-tab">
+		tabs={tabs.length > 1 ? <div role="tablist" aria-label="Open previews">{tabs.map(tab => <div key={tab.id} className={`continuum-preview-tab ui-secondary-button${tab.id === selected ? ' is-selected' : ''}`}>
 			<Tooltip content={tab.url || tab.label}><button role="tab" type="button" aria-selected={tab.id === selected} aria-controls={`preview-${tab.id}`} id={`tab-${tab.id}`} tabIndex={tab.id === selected ? 0 : -1}
 				onClick={() => select(tab.id)} onKeyDown={event => {
 					if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
 					event.preventDefault(); const index = tabs.findIndex(item => item.id === tab.id);
 					const next = event.key === 'Home' ? tabs[0] : event.key === 'End' ? tabs.at(-1) : tabs[(index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
 					select(next.id); document.getElementById(`tab-${next.id}`)?.focus();
-				}} className="material-tab sk-tab">{tab.title || tab.label}</button></Tooltip>
+				}} className="continuum-preview-tab-label">{tab.title || tab.label}</button></Tooltip>
 			<Tooltip content="Close tab"><button type="button" aria-label={`Close tab ${tab.title || tab.label}`} onClick={() => closeTab(tab.id)}><FiX /></button></Tooltip>
 		</div>)}</div> : null}>
 		<div className="continuum-preview-pages">

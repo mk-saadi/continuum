@@ -183,7 +183,7 @@ export default function CloudProviderSettings() {
 				<div
 					role="tablist"
 					aria-label="Cloud provider categories"
-					className="material-inset sk-well flex w-fit gap-1 p-1"
+					className="cloud-provider-tabs ui-tab-strip material-tabbar sk-toolbar sk-texture-brushed w-full overflow-x-auto"
 				>
 					{[
 						["text", "Text Models (LLMs)"],
@@ -199,7 +199,7 @@ export default function CloudProviderSettings() {
 								setMessage("");
 								setError("");
 							}}
-							className="material-control sk-button material-fill sk-fill px-3 py-1.5 text-xs font-semibold cursor-pointer"
+							className="material-tab sk-tab cursor-pointer text-xs focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
 						>
 							{label}
 						</button>

@@ -53,7 +53,7 @@ app.whenReady().then(async () => {
                 return null;
               }`,
           }));
-          build.onResolve({ filter: /(?:MemorySettings|useAvatarSettings|MemoryPalace|ChatInterface|Titlebar)/ }, args => ({ path: args.path, namespace: 'stub' }));
+          build.onResolve({ filter: /(?:SettingsModal|useAvatarSettings|MemoryPalace|ChatInterface|Titlebar)/ }, args => ({ path: args.path, namespace: 'stub' }));
           build.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: `
             export default function Stub() { return { settings: {} }; }
             export const useMemoryPalace = () => ({ limit: null, totalTokens: null });

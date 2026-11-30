@@ -174,7 +174,7 @@ const ChatInputBar = memo(
 								aria-label="Attach files"
 								disabled={streaming || loading || attachDisabled}
 								onClick={onAttach}
-								className={modernComposer ? "material-control sk-button material-fill sk-fill flex size-8 shrink-0 cursor-pointer items-center justify-center" : "material-orb sk-icon-button material-fill sk-fill size-8 shrink-0 cursor-pointer"}
+								className={modernComposer ? "ui-secondary-button material-control sk-button flex size-8 shrink-0 cursor-pointer items-center justify-center" : "ui-secondary-button material-control sk-button flex items-center justify-center size-8 shrink-0 cursor-pointer"}
 							>
 								<GrAttachment className="size-3.5 text-[var(--text-muted)]" />
 							</button>
@@ -242,9 +242,9 @@ const ChatInputBar = memo(
 										type="button"
 										aria-label="Stop"
 										onClick={onStop}
-										className="material-control sk-button material-fill sk-fill flex size-8 shrink-0 cursor-pointer items-center justify-center"
+										className="ui-secondary-button material-control sk-button flex size-8 shrink-0 cursor-pointer items-center justify-center"
 									>
-										<FaStop className="size-3" />
+										<FaStop className="size-3 text-[var(--error)]" />
 									</button>
 								</Tooltip>
 							</>
@@ -302,6 +302,7 @@ function PermissionSelector({
 		<div className={compact ? "composer-permission" : "mr-auto w-full max-w-[200px]"}>
 			<SelectField
 				aria-label="Tool permission mode"
+                triggerClassName="ui-secondary-button"
 				tooltip={compact ? `Permissions: ${PERMISSION_MODE_LABELS[value]}` : "Permission mode authorizes actions; execution environment determines where commands run."}
 				iconOnly={compact}
 				hideChevron={compact}

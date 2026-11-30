@@ -19,6 +19,7 @@ const GROUPS = [
 ];
 
 const PAGE_SIZE = 25;
+const ATTRIBUTION_PAGE_SIZE = 10;
 
 function recordCost(row) {
   if (row.providerFamily === 'local') return '—';
@@ -26,8 +27,9 @@ function recordCost(row) {
   return `${formatUsd(row.cost_total)}${row.cost_completeness === 'partial' ? ' (partial)' : ''}`;
 }
 
-export default function AttributionView({ filters }) {
+export default function AttributionView({ filters, refreshToken = 0 }) {
   const [groupBy, setGroupBy] = useState('chat');
+  const [attributionPaging, setAttributionPaging] = useState({ scope: '', page: 0 });
   const [attribution, setAttribution] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -38,16 +40,26 @@ export default function AttributionView({ filters }) {
   const [page, setPage] = useState(0);
   const filterKey = useMemo(() => JSON.stringify(filters), [filters]);
 
+  const attributionScope = `${filterKey}:${groupBy}`;
+  const currentPage = attributionPaging.scope === attributionScope ? attributionPaging.page : 0;
+  const setAttributionPage = page => setAttributionPaging({ scope: attributionScope, page });
+
   useEffect(() => {
     let active = true;
     setLoading(true);
     setError('');
-    window.api.getSpendingAttribution({ ...filters, groupBy }).then(value => {
-      if (active) setAttribution(value);
+    window.api.getSpendingAttribution({ ...filters, groupBy, limit: ATTRIBUTION_PAGE_SIZE, offset: currentPage * ATTRIBUTION_PAGE_SIZE }).then(value => {
+      if (!active) return;
+      const lastPage = Math.max(0, Math.ceil(value.total / ATTRIBUTION_PAGE_SIZE) - 1);
+      if (currentPage > lastPage) {
+        setAttributionPaging({ scope: attributionScope, page: lastPage });
+      } else {
+        setAttribution(value);
+      }
     }).catch(cause => { if (active) setError(cause.message); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [filterKey, groupBy]);
+  }, [filterKey, groupBy, refreshToken, currentPage]);
 
   useEffect(() => {
     setPage(0);
@@ -63,9 +75,12 @@ export default function AttributionView({ filters }) {
     }).catch(cause => { if (active) setRecordsError(cause.message); })
       .finally(() => { if (active) setRecordsLoading(false); });
     return () => { active = false; };
-  }, [filterKey, recordsOpen, page]);
+  }, [filterKey, recordsOpen, page, refreshToken]);
 
   const rows = attribution?.rows ?? [];
+  const total = attribution?.total ?? 0;
+  const attributionPageCount = Math.max(1, Math.ceil(total / ATTRIBUTION_PAGE_SIZE));
+  const visibleRows = rows;
   return (
     <div className="space-y-3">
       <section className="material-panel sk-panel p-3" aria-labelledby="usage-attribution-title">
@@ -96,7 +111,7 @@ export default function AttributionView({ filters }) {
                 </tr>
               </thead>
               <tbody>
-                {rows.map(row => {
+                {visibleRows.map(row => {
                   const local = row.providerFamily === 'local';
                   return (
                     <tr key={row.key} className="border-b border-[var(--border)]/60">
@@ -113,6 +128,16 @@ export default function AttributionView({ filters }) {
               </tbody>
             </table>
           </div>
+        )}
+        {!loading && rows.length > 0 && (
+          <nav aria-label="Usage attribution pagination" className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
+            <span aria-live="polite">{currentPage * 10 + 1}–{currentPage * ATTRIBUTION_PAGE_SIZE + rows.length} of {total}</span>
+            <div className="flex items-center gap-2">
+              <SettingsButton disabled={currentPage === 0} onClick={() => setAttributionPage(currentPage - 1)}>Previous</SettingsButton>
+              <span>Page {currentPage + 1} of {attributionPageCount}</span>
+              <SettingsButton disabled={currentPage + 1 >= attributionPageCount} onClick={() => setAttributionPage(currentPage + 1)}>Next</SettingsButton>
+            </div>
+          </nav>
         )}
         <p className="mt-3 text-[11px] text-[var(--text-muted)]">
           Missing or unknowable ownership is grouped as “Unattributed”. Deleted or renamed chats and workspaces keep their recorded IDs in the label; no relationship is guessed.

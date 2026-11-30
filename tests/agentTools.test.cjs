@@ -233,6 +233,18 @@ const run = (
 		fs.writeFileSync(path.join(workspace, "node_modules", "ignore.txt"), "needle");
 		fs.writeFileSync(path.join(workspace, "binary"), Buffer.from("needle\0"));
 		fs.writeFileSync(path.join(workspace, "matches.txt"), Array(30).fill("needle").join("\n"));
+
+		fs.mkdirSync(path.join(workspace, '.hidden', 'nested'), { recursive: true });
+		fs.writeFileSync(path.join(workspace, '.hidden', 'nested', 'config.txt'), 'hidden-search-probe');
+		fs.writeFileSync(path.join(workspace, '.config'), 'hidden-search-probe');
+		fs.writeFileSync(path.join(workspace, 'node_modules', 'probe.txt'), 'hidden-search-probe');
+		assert.deepEqual((await run('search_project_content', { query: 'hidden-search-probe' })).matches.map(m => m.file_path), ['.config']);
+		const hidden = await run('search_project_content', { query: 'hidden-search-probe', include_hidden: true });
+		assert.equal(hidden.matches.length, 2);
+		assert.ok(hidden.matches.some(m => m.file_path === '.hidden/nested/config.txt'));
+		assert.equal((await run('search_project_content', { query: 'hidden-search-probe', relative_path: '.hidden' })).matches.length, 0);
+		assert.equal((await run('search_project_content', { query: 'hidden-search-probe', relative_path: '.hidden', include_hidden: true })).matches.length, 1);
+		assert.match((await run('search_project_content', { query: 'hidden-search-probe', include_hidden: 'false' })).error, /include_hidden must be a boolean/);
 		const found = await run("search_project_content", { query: "n[e]+dle" });
 		assert.equal(found.matches.length, 20);
 		assert.ok(

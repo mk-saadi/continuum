@@ -67,16 +67,16 @@ export default function TaskResults({ tasks, selectedId, onSelectTask, status, o
 							{run.status !== "completed" && <span className="tasks-muted tasks-block">{runExplanation(run)}</span>}
 							{!canOpen && <span className="tasks-muted">No saved chat</span>}
 						</>;
-						return canOpen ? <button type="button" key={run.id} data-run-id={run.id} data-highlighted={run.id === initialRunId || undefined} className="tasks-result-row" disabled={chatBusy} onClick={() => onOpenRun(run.sessionId)} aria-label={`Open chat for ${task?.name ?? "Deleted task"}, ${formatDateTime(run.scheduledFor)}`}>{content}</button>
+						return canOpen ? <button type="button" key={run.id} data-run-id={run.id} data-highlighted={run.id === initialRunId || undefined} className="tasks-result-row sk-hover-surface" disabled={chatBusy} onClick={() => onOpenRun(run.sessionId)} aria-label={`Open chat for ${task?.name ?? "Deleted task"}, ${formatDateTime(run.scheduledFor)}`}>{content}</button>
 							: <div key={run.id} data-run-id={run.id} data-highlighted={run.id === initialRunId || undefined} className="tasks-result-row">{content}</div>;
 					})}
 				</section>)}
 			</div>
 			<nav className="project-pagination tasks-results-pagination" aria-label="Results pagination">
 				<span className="tasks-muted" role="status">{history.total ? (page - 1) * pageSize + 1 : 0}–{Math.min(page * pageSize, history.total)} of {history.total} runs</span>
-				<button type="button" className="material-control sk-button material-fill sk-fill tasks-button" disabled={history.loading || page === 1} onClick={() => onPageChange(page - 1)}>Previous</button>
+				<button type="button" className="ui-secondary-button material-control sk-button tasks-button" disabled={history.loading || page === 1} onClick={() => onPageChange(page - 1)}>Previous</button>
 				<span className="tasks-muted">Page {page} of {pageCount}</span>
-				<button type="button" className="material-control sk-button material-fill sk-fill tasks-button" disabled={history.loading || page >= pageCount} onClick={() => onPageChange(page + 1)}>Next</button>
+				<button type="button" className="ui-secondary-button material-control sk-button tasks-button" disabled={history.loading || page >= pageCount} onClick={() => onPageChange(page + 1)}>Next</button>
 			</nav>
 		</aside>
 	);

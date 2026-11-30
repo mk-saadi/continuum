@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { FiArrowDown, FiX } from "react-icons/fi";
+import { FiX } from "react-icons/fi";
 import { RiRobot2Line } from "react-icons/ri";
 
 import { subagentLimitNotice } from "../../lib/subagentDisplay.mjs";
@@ -12,7 +12,7 @@ const STATUS_TONE = {
 	running: "bg-[var(--warning)]/10 text-[var(--warning)]",
 	waiting: "bg-[var(--warning)]/10 text-[var(--warning)]",
 	created: "bg-[var(--warning)]/10 text-[var(--warning)]",
-	completed: "bg-[var(--accent)]/15 text-[var(--accent-bright)]",
+	completed: "bg-[var(--success)]/10 text-[var(--success)]",
 	failed: "bg-[var(--error)]/10 text-[var(--error)]",
 	interrupted: "bg-[var(--surface-hover)] text-[var(--text-muted)]",
 	cancelled: "bg-[var(--surface-hover)] text-[var(--text-muted)]",
@@ -53,7 +53,7 @@ function ChildControls({ childSessionId, transcript }) {
 		}
 	};
 	const buttonClass =
-		"material-control sk-button material-fill sk-fill inline-flex min-h-9 cursor-pointer items-center justify-center px-3 py-2 text-xs font-medium focus-visible:outline-2 focus-visible:outline-[var(--accent)] disabled:opacity-50";
+		"ui-secondary-button material-control sk-button inline-flex min-h-9 cursor-pointer items-center justify-center px-3 py-2 text-xs font-medium focus-visible:outline-2 focus-visible:outline-[var(--accent)] disabled:opacity-50";
 	return (
 		<section aria-label="Sub-agent controls" className="flex flex-wrap items-center gap-2 text-[11px]">
 			{canInterrupt && (
@@ -89,7 +89,6 @@ export default function SubagentTranscriptModal({ childSessionId, task, onClose 
 	const [error, setError] = useState("");
 	const viewport = useRef(null);
 	const following = useRef(true);
-	const [paused, setPaused] = useState(false);
 
 	useEffect(() => {
 		const element = dialogRef.current;
@@ -108,6 +107,7 @@ export default function SubagentTranscriptModal({ childSessionId, task, onClose 
 	useEffect(() => {
 		let active = true;
 		let pending = false;
+ let timer;
 		setTranscript(null);
 		setError("");
 		const load = async () => {
@@ -118,29 +118,24 @@ export default function SubagentTranscriptModal({ childSessionId, task, onClose 
 				if (active) {
 					setTranscript(result);
 					setError("");
+ if (!result?.found || LIVE_STATUSES.has(result.status)) timer = setTimeout(load, 500);
 				}
 			} catch (cause) {
-				if (active) setError(cause?.message ?? String(cause));
+				if (active) { setError(cause?.message ?? String(cause)); timer = setTimeout(load, 2000); }
 			} finally {
 				pending = false;
 			}
 		};
 		load();
-		const timer = setInterval(load, 500);
 		return () => {
 			active = false;
-			clearInterval(timer);
+			clearTimeout(timer);
 		};
 	}, [childSessionId]);
 
 	const live = transcript?.found && LIVE_STATUSES.has(transcript.status);
 
 	const messages = subagentMessages(transcript, task, childSessionId);
-	const jumpToLatest = () => {
-		following.current = true;
-		setPaused(false);
-		if (viewport.current) viewport.current.scrollTop = viewport.current.scrollHeight;
-	};
 	useLayoutEffect(() => {
 		if (following.current && viewport.current) viewport.current.scrollTop = viewport.current.scrollHeight;
 	}, [transcript, childSessionId]);
@@ -156,10 +151,10 @@ export default function SubagentTranscriptModal({ childSessionId, task, onClose 
 			onClick={(event) => {
 				if (event.target === dialogRef.current) onClose();
 			}}
-			className="material-dialog sk-window sk-dialog fixed inset-0 m-auto max-h-[88dvh] w-[calc(100%-24px)] max-w-[1040px] overflow-hidden p-0 text-[var(--text-primary)]"
+			className="subagent-transcript-modal sk-surface-floating material-dialog sk-window sk-dialog fixed inset-0 m-auto max-h-[88dvh] w-[calc(100%-24px)] max-w-[1040px] overflow-hidden p-0 text-[var(--text-primary)]"
 		>
-			<div className="flex max-h-[88dvh] flex-col">
-				<header className="material-header sk-window-header sk-texture-grain flex shrink-0 flex-wrap items-center gap-3 px-5 py-4">
+			<div className="subagent-transcript-layout flex max-h-[88dvh] flex-col">
+				<header className="subagent-transcript-header flex shrink-0 flex-wrap items-center gap-3 px-5 py-4">
 					<RiRobot2Line
 						aria-hidden="true"
 						className="size-5 shrink-0 text-[var(--accent)]"
@@ -177,7 +172,7 @@ export default function SubagentTranscriptModal({ childSessionId, task, onClose 
 						type="button"
 						aria-label="Close sub-agent activity"
 						onClick={onClose}
-						className="material-orb sk-icon-button material-fill sk-fill flex size-9 shrink-0 cursor-pointer items-center justify-center focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+						className="subagent-transcript-close ui-secondary-button material-control sk-button ui-radius-round flex size-8 shrink-0 cursor-pointer items-center justify-center focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
 					>
 						<FiX aria-hidden="true" />
 					</button>
@@ -186,9 +181,8 @@ export default function SubagentTranscriptModal({ childSessionId, task, onClose 
 					onScroll={event => {
 						const element = event.currentTarget;
 						following.current = element.scrollHeight - element.scrollTop - element.clientHeight <= 32;
-						setPaused(!following.current);
 					}}
-					className="min-h-0 flex-1 overflow-auto overscroll-contain px-5 py-6 sm:px-8">
+					className="subagent-transcript-body min-h-0 flex-1 overflow-auto overscroll-contain px-5 py-6 sm:px-8">
 					<div className="mx-auto flex max-w-[860px] flex-col gap-6">
 						{error && <p role="alert" className="text-sm text-[var(--error)]">Could not load activity: {error}</p>}
 						{!transcript && !error && <p className="text-sm text-[var(--text-muted)]">Loading activity…</p>}
@@ -202,10 +196,9 @@ export default function SubagentTranscriptModal({ childSessionId, task, onClose 
 						{live && <p role="status" className="text-xs text-[var(--text-muted)]">{transcript.liveProgress?.type === "thinking" ? "Thinking…" : transcript.liveProgress?.type === "responding" ? "Writing response…" : "Working…"}</p>}
 					</div>
 				</div>
-				{(paused || transcript?.found) && <footer className="flex shrink-0 items-center justify-end gap-3 border-t border-[var(--subtle-border)] px-5 py-2">
+				{transcript?.found && (LIVE_STATUSES.has(transcript.status) || transcript.status === "interrupted") ? <footer className="subagent-transcript-footer flex shrink-0 items-center justify-end gap-3 px-5 py-2">
 					<ChildControls childSessionId={childSessionId} transcript={transcript} />
-					{paused && <button type="button" onClick={jumpToLatest} className="flex min-h-9 cursor-pointer items-center gap-1 text-xs text-[var(--accent-bright)]"><FiArrowDown aria-hidden="true" />Jump to latest</button>}
-				</footer>}
+				</footer> : null}
 			</div>
 		</dialog>
 	);

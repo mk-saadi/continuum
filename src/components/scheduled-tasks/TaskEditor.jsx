@@ -1,7 +1,8 @@
-import React, { useEffect, useId, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { FiX } from "react-icons/fi";
-import { CheckboxField, NumberField, SelectField, TextAreaField, TextField } from "../FormControls";
+import { LuChevronDown } from "react-icons/lu";
+import { CheckboxField, NumberField, SearchableSelect, SelectField, TextAreaField, TextField } from "../FormControls";
 import { PERMISSION_MODES, PERMISSION_MODE_LABELS } from "../../lib/permissionModes.mjs";
 import {
 	MISSED_POLICY_LABELS,
@@ -43,9 +44,12 @@ function modelOptions(models, currentId, placeholder) {
 
 export default function TaskEditor({ task = null, tasks = [], models = [], projects = [], onClose, onSave }) {
 	const dialogRef = useRef(null);
-	const timezoneId = useId();
-	const zones = useMemo(timezoneOptions, []);
 	const [draft, setDraft] = useState(() => draftFromTask(task));
+	const zones = useMemo(() => timezoneOptions(draft.timezone).map((zone) => ({
+		value: zone,
+		label: zone,
+		description: zone === "Asia/Shanghai" ? "China · Beijing, Shanghai" : undefined,
+	})), [draft.timezone]);
 	const [errors, setErrors] = useState({});
 	const [formError, setFormError] = useState("");
 	const [warnings, setWarnings] = useState([]);
@@ -137,7 +141,7 @@ export default function TaskEditor({ task = null, tasks = [], models = [], proje
 	return createPortal(
 		<dialog
 			ref={dialogRef}
-			className="material-dialog sk-window sk-dialog m-auto w-[min(720px,calc(100vw-32px))] max-h-[calc(100dvh-48px)] overflow-auto p-0"
+			className="task-editor-modal sk-surface-floating material-dialog sk-window sk-dialog m-auto w-[min(720px,calc(100vw-32px))] max-h-[calc(100dvh-48px)] overflow-hidden p-0"
 			aria-labelledby="task-editor-title"
 			onCancel={(event) => {
 				event.preventDefault();
@@ -148,7 +152,7 @@ export default function TaskEditor({ task = null, tasks = [], models = [], proje
 				className="tasks-editor"
 				onSubmit={submit}
 			>
-				<header className="material-header sk-window-header sk-texture-grain tasks-editor-header">
+				<header className="material-header sk-window-header tasks-editor-header">
 					<div>
 						<h2
 							id="task-editor-title"
@@ -162,7 +166,7 @@ export default function TaskEditor({ task = null, tasks = [], models = [], proje
 					</div>
 					<button
 						type="button"
-						className="material-control sk-button grid size-8 shrink-0 place-items-center"
+						className="task-editor-close ui-secondary-button material-control sk-button cursor-pointer grid size-8 shrink-0 place-items-center"
 						onClick={onClose}
 						aria-label="Close editor"
 						disabled={busy}
@@ -171,6 +175,7 @@ export default function TaskEditor({ task = null, tasks = [], models = [], proje
 					</button>
 				</header>
 
+				<div className="tasks-editor-scroll">
 				<fieldset
 					className="tasks-editor-body"
 					disabled={busy}
@@ -215,25 +220,17 @@ export default function TaskEditor({ task = null, tasks = [], models = [], proje
 								onChange={(event) => updateSchedule({ scheduleType: event.target.value })}
 							/>
 							{!isDependency && (
-								<TextField
+								<SearchableSelect
 									label="Timezone"
-									id={timezoneId}
-									list="scheduled-task-timezones"
+									items={zones}
+									searchPlaceholder="Search timezones (e.g. China, Tokyo, London)…"
 									value={draft.timezone}
 									required
-									hint={withError('timezone', "Times are stored in UTC and shown in this timezone.")}
+									hint={withError('timezone', "Dates and times use this timezone. The task runs at the selected local time, even if your computer uses a different timezone.")}
 									onChange={(event) => updateSchedule({ timezone: event.target.value })}
 								/>
 							)}
 						</div>
-						<datalist id="scheduled-task-timezones">
-							{zones.map((zone) => (
-								<option
-									key={zone}
-									value={zone}
-								/>
-							))}
-						</datalist>
 						{isDependency ? (
 							<>
 								<SelectField
@@ -312,7 +309,7 @@ export default function TaskEditor({ task = null, tasks = [], models = [], proje
 													<button
 														key={label}
 														type="button"
-														className="material-control sk-button tasks-weekday"
+														className="ui-secondary-button material-control sk-button cursor-pointer tasks-weekday"
 														aria-pressed={active}
 														aria-label={label}
 														onClick={() =>
@@ -366,8 +363,8 @@ export default function TaskEditor({ task = null, tasks = [], models = [], proje
 						/>
 					</section>
 
-					<details className="tasks-editor-advanced">
-						<summary>Advanced options</summary>
+					<details className="tasks-editor-advanced sk-surface-inset">
+						<summary><LuChevronDown className="tasks-disclosure-icon" aria-hidden="true" />Advanced options</summary>
 						<div className="tasks-editor-advanced-body">
 							<SelectField
 								label="Workspace"
@@ -442,11 +439,12 @@ export default function TaskEditor({ task = null, tasks = [], models = [], proje
 						</p>
 					))}
 				</fieldset>
+				</div>
 
 				<footer className="tasks-editor-footer">
 					<button
 						type="button"
-						className="material-control sk-button tasks-button"
+						className="ui-secondary-button material-control sk-button tasks-button"
 						onClick={onClose}
 						disabled={busy}
 					>

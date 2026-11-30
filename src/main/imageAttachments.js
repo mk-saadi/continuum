@@ -4,8 +4,8 @@ const { createHash } = require('node:crypto');
 const inspections = new Map();
 const MAX_INSPECTIONS = 128;
 const sharp = (...args) => require('sharp')(...args);
-const FORMATS = { 'image/png': 'png', 'image/jpeg': 'jpeg', 'image/webp': 'webp' };
-const EXTENSIONS = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp' };
+const FORMATS = { 'image/png': 'png', 'image/jpeg': 'jpeg', 'image/webp': 'webp', 'image/gif': 'gif' };
+const EXTENSIONS = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp', 'image/gif': '.gif' };
 const failure = message => new Error(`Cannot prepare image attachment: ${message} Use a static PNG, JPEG, or WebP image, or select a compatible model. The original file is unchanged.`);
 
 // libvips versions without APNG support expose only its first frame. Detect
@@ -35,11 +35,11 @@ async function inspectImage(bytes, mime) {
   catch (error) { if (inspections.get(key) === pending) inspections.delete(key); throw error; }
 }
 async function decodeImage(bytes, mime) {
-  if (!FORMATS[mime]) throw failure('This image format is unsupported; GIF and other animated formats are not accepted in Phase 1.');
+  if (!FORMATS[mime]) throw failure('This image format is unsupported.');
   try {
     const metadata = await sharp(bytes, { animated: true }).metadata();
     if (metadata.format !== FORMATS[mime]) throw failure('The file extension/MIME does not match its encoded image format.');
-    if ((metadata.pages || 1) > 1 || animatedPng(bytes)) throw failure('Animated images are unsupported. Export the desired frame explicitly.');
+    if ((mime !== 'image/gif' && (metadata.pages || 1) > 1) || animatedPng(bytes)) throw failure('Animated images are unsupported. Export the desired frame explicitly.');
     // Decode pixels as well as the header; never advertise a corrupt image as usable.
     await sharp(bytes).stats();
     return metadata;
@@ -60,6 +60,20 @@ async function prepareImageMessages(messages, { local = false } = {}) {
       const bytes = Buffer.from(match[2], 'base64');
       if (bytes.toString('base64') !== match[2]) throw failure('Invalid image encoding.');
       const meta = await inspectImage(bytes, match[1]);
+      if (match[1] === 'image/gif') {
+        const pages = meta.pages || 1;
+        const count = Math.min(pages, 12);
+        const starts = [0];
+        for (let i = 0; i < pages; i++) starts.push(starts[i] + (meta.delay?.[i] || 100));
+        content.push({ type: 'text', text: `[GIF delivery: ${count} of ${pages} frames in chronological order; ${starts[pages]} ms per loop. ${pages > count ? 'Frames sampled across the animation; intermediate frames omitted.' : 'All frames included.'} Original retained.]` });
+        for (let i = 0; i < count; i++) {
+          const page = count === 1 ? 0 : Math.round(i * (pages - 1) / (count - 1));
+          const data = await sharp(bytes, { page, pages: 1 }).png().toBuffer();
+          content.push({ type: 'text', text: `[GIF frame ${page + 1}/${pages}, ${starts[page]} ms]` });
+          content.push({ type: 'image_url', image_url: { url: `data:image/png;base64,${data.toString('base64')}` } });
+        }
+        continue;
+      }
       const orient = meta.orientation > 1;
       // llama.cpp uses stb_image, which does not decode WebP. PNG retains alpha
       // and resolution. EXIF orientation is baked into pixels so decoders that

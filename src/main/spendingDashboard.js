@@ -595,6 +595,7 @@ function getAttribution(input = {}, now = new Date()) {
   if (!ATTRIBUTION_GROUPS.has(groupBy)) typeError('Invalid attribution grouping.');
   const filters = normalizeFilters({ ...input, groupBy: filtersGroup(input) }, now);
   const { sql, values } = buildUsageCte(filters);
+  const { limit, offset } = validatePaging(input);
   const providers = catalog();
   let keyExpression;
   let labelExpression;
@@ -620,9 +621,12 @@ function getAttribution(input = {}, now = new Date()) {
     labelExpression = 'MAX(model_id) AS group_label';
     dimensionExpression = 'MIN(provider_id) AS provider_id, MAX(model_id) AS model_id';
   }
+  const total = db().prepare(`${sql} SELECT COUNT(DISTINCT ${keyExpression}) AS total FROM usage`).get(...values)?.total ?? 0;
   const rows = db().prepare(`${sql} SELECT ${keyExpression} AS group_key, ${labelExpression},
       ${dimensionExpression}, ${aggregateSelect()}
-    FROM usage GROUP BY group_key`).all(...values);
+    FROM usage GROUP BY group_key
+    ORDER BY COALESCE(totalCost, -1) DESC, group_label COLLATE NOCASE, group_key
+    LIMIT ? OFFSET ?`).all(...values, limit, offset);
   const decorated = rows.map(row => {
     const aggregate = finalizeAggregate(row);
     const provider = providerDescriptor(row.provider_id, providers);
@@ -652,12 +656,8 @@ function getAttribution(input = {}, now = new Date()) {
       modelId: row.model_id ?? null,
       modelLabel: modelLabel(row.model_id, row.provider_id),
     };
-  }).sort((left, right) => {
-    const leftCost = typeof left.combinedSpend === 'number' ? left.combinedSpend : -1;
-    const rightCost = typeof right.combinedSpend === 'number' ? right.combinedSpend : -1;
-    return rightCost - leftCost || left.label.localeCompare(right.label);
   });
-  return { groupBy, rows: decorated };
+  return { groupBy, rows: decorated, total, limit, offset, hasMore: offset + rows.length < total };
 }
 
 function filtersGroup(input) {

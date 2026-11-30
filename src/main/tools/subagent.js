@@ -23,25 +23,6 @@ const spawnSubagentTool = {
   },
 };
 
-// Parent-context protection, reviewed in Step 7: whatever a child returns lands
-// in the parent's conversation as one tool result, so the parent context pays
-// for every character. The limit mirrors the child's OWN answer ceiling
-// (MAX_FINAL_CHARACTERS / MAX_SUMMARY_CHARACTERS = 6,000 characters, see
-// subagents/agentLoop.js and subagents/executionManager.js) instead of
-// re-truncating a bounded answer: the parent receives the whole review a child
-// was allowed to produce, and this notice is a backstop for any path that
-// returns more. The full answer is NOT discarded either way — the child session
-// keeps it (session.result plus the whole session.context), so the complete
-// findings stay available internally for continuation (sendMessage / resume)
-// and for inspection through the runtime. One helper, one limit, one notice —
-// instead of the same slice repeated per path.
-const PARENT_RESULT_LIMIT = 6000;
-const TRUNCATED_NOTICE = '[Summary truncated]';
-function boundResultForParent(answer) {
-  if (typeof answer !== 'string' || answer.length <= PARENT_RESULT_LIMIT) return answer;
-  return `${answer.slice(0, PARENT_RESULT_LIMIT - TRUNCATED_NOTICE.length - 1)}\n${TRUNCATED_NOTICE}`;
-}
-
 async function executeSpawnSubagent({ task, constraint = '', expected_output = '', url, target_file, investigate,
   engine, signal, parentSessionId = null, parentToolCallId = null, rootPath, onSpawn = null, budgetScope, executionContext = null }) {
   if (typeof task !== 'string' || !task.trim() || task.length > 2000 || task.includes('\0')) {
@@ -58,12 +39,12 @@ async function executeSpawnSubagent({ task, constraint = '', expected_output = '
 
   const runWorker = async instruction => {
     const runtime = require('../subagents');
-    return boundResultForParent(await runtime.runInvestigation({ task: instruction, rootPath, engine, signal,
+    return runtime.runInvestigation({ task: instruction, rootPath, engine, signal,
       parentSessionId, parentToolCallId, budgetScope, onSpawn: id => {
         const child = require('../subagents/sessionManager').getSession(id);
         require('../lspExecutionContext').authorizeChild(child, executionContext);
         onSpawn?.(id);
-      } }));
+      } });
   };
   const instructionFor = source => [task, source,
     expected_output && `Expected output: ${expected_output}`,
@@ -115,4 +96,4 @@ async function executeSpawnSubagent({ task, constraint = '', expected_output = '
   return runWorker(instructionFor(`Source URL: ${sourceUrl}. Start by fetching this page with get_single_web_page_content. Keep the analysis scoped to this source; clearly identify unavailable or truncated content.`));
 }
 
-module.exports = { spawnSubagentTool, executeSpawnSubagent, PARENT_RESULT_LIMIT, boundResultForParent };
+module.exports = { spawnSubagentTool, executeSpawnSubagent };

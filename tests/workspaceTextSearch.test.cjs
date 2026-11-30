@@ -21,7 +21,20 @@ test('workspace text search handles literal case, locations, exclusions and limi
   await fs.writeFile(path.join(root,'binary'),'Hello\0');
   await fs.writeFile(path.join(root,'large'),'Hello'.repeat(1700000));
   await fs.symlink(path.join(root,'src/a.txt'),path.join(root,'link'));
-  let result = await search('test','hello');
+  let completed = false;
+  const progress = [];
+  let result = await search('test','hello',false, snapshot => {
+   assert.equal(completed, false, 'matches arrive before search completes');
+   progress.push(snapshot);
+  });
+  completed = true;
+  assert.ok(progress.length > 0, 'text search streams matches');
+  assert.equal(progress[0].items[0].path, 'src/a.txt');
+  assert.equal(progress[0].items[0].matches.length, 4);
+  const fileProgress = [];
+  await service.exports.searchFiles('test', 'a.txt', snapshot => fileProgress.push(snapshot));
+  assert.ok(fileProgress.length > 0, 'file search streams matches');
+  assert.equal(fileProgress[0].items[0].path, 'src/a.txt');
   assert.equal(result.items.length,1);
   assert.equal(result.items[0].matches.length,4);
   assert.equal(result.items[0].matches[3].column,3);

@@ -63,10 +63,10 @@ export default function CasualSuggestions({ active, sessionId, groups, projects 
     finally { setImageBusy(false); }
   };
   const rows = {
-    chat: chat && <button key="chat" type="button" disabled={disabled} onClick={() => onContinue(chat.id)}><FiMessageSquare aria-hidden="true" /><span><strong>Continue {chat.title || chat.name || 'your last chat'}</strong><small>Last opened chat</small></span></button>,
-    workspace: workspace && <button key="workspace" type="button" disabled={disabled} onClick={() => onWorkspace(workspace.id)}><FiFolder aria-hidden="true" /><span><strong>Continue working on {workspace.name}</strong><small>Last workspace</small></span></button>,
-    task: run && <button key="task" type="button" disabled={disabled} onClick={() => run.sessionId ? onContinue(run.sessionId) : onTask?.(run)} title={run.status === 'completed' ? undefined : runExplanation(run)}><StatusIcon aria-hidden="true" data-status={run.status} /><span><strong>{run.name}</strong><small><span data-status={run.status}>{status}</span> · {formatDateTime(run.finishedAt ?? run.scheduledFor)}</small></span></button>,
-    image: data.image && <button key="image" type="button" disabled={disabled || imageBusy} onClick={stageImage}><FiImage aria-hidden="true" /><span><strong>Generate an image</strong><small>{data.image.name} · {data.image.modelId}</small></span></button>,
+    chat: chat && <button className="sk-hover-surface" key="chat" type="button" disabled={disabled} onClick={() => onContinue(chat.id)}><FiMessageSquare aria-hidden="true" /><span><strong>Continue {chat.title || chat.name || 'your last chat'}</strong><small>Last opened chat</small></span></button>,
+    workspace: workspace && <button className="sk-hover-surface" key="workspace" type="button" disabled={disabled} onClick={() => onWorkspace(workspace.id)}><FiFolder aria-hidden="true" /><span><strong>Continue working on {workspace.name}</strong><small>Last workspace</small></span></button>,
+    task: run && <button className="sk-hover-surface" key="task" type="button" disabled={disabled} onClick={() => run.sessionId ? onContinue(run.sessionId) : onTask?.(run)} title={run.status === 'completed' ? undefined : runExplanation(run)}><StatusIcon aria-hidden="true" data-status={run.status} /><span><strong>{run.name}</strong><small><span data-status={run.status}>{status}</span> · {formatDateTime(run.finishedAt ?? run.scheduledFor)}</small></span></button>,
+    image: data.image && <button className="sk-hover-surface" key="image" type="button" disabled={disabled || imageBusy} onClick={stageImage}><FiImage aria-hidden="true" /><span><strong>Generate an image</strong><small>{data.image.name} · {data.image.modelId}</small></span></button>,
   };
   return <div ref={root} className="casual-empty-suggestions" hidden={!active} data-concealed={typing} aria-label="Suggested actions">
     {visible.map(key => rows[key])}

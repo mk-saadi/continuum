@@ -24,7 +24,27 @@ async function listDirectory(projectId, relativePath = '.') {
 
 // Bounded filename/path search. Never follow directory symlinks or enter
 // repository metadata, dependencies, or generated build trees.
-async function searchFiles(projectId, query) {
+// Send the first match immediately, then bounded snapshots to avoid flooding IPC.
+function progressReporter(onProgress, items) {
+  const { setTimeout, clearTimeout } = require('node:timers');
+  let last = null, timer;
+  const publish = () => {
+    timer = undefined;
+    last = Date.now();
+    onProgress({ items: [...items].sort((a, b) => a.path.localeCompare(b.path)), truncated: false });
+  };
+  const report = () => {
+    if (typeof onProgress !== 'function') return;
+    if (last === null || Date.now() - last >= 50) {
+      clearTimeout(timer);
+      publish();
+    } else if (!timer) timer = setTimeout(publish, 50 - (Date.now() - last));
+  };
+  report.close = () => clearTimeout(timer);
+  return report;
+}
+
+async function searchFiles(projectId, query, onProgress) {
   if (typeof query !== 'string' || query.length > 256) throw new Error('Enter a file name up to 256 characters.');
   const needle = query.trim().toLowerCase();
   if (!needle) return { items: [], truncated: false };
@@ -32,27 +52,31 @@ async function searchFiles(projectId, query) {
   const ignored = new Set(['.git', 'node_modules', 'dist', 'build', '.next', '.cache', '__pycache__']);
   const pending = ['.'];
   const items = [];
+  const reportProgress = progressReporter(onProgress, items);
   let scanned = 0;
   let visited = 0;
   let truncated = false;
-  search: while (pending.length) {
-    if (++visited > 2000) { truncated = true; break; }
-    const directory = pending.shift();
-    let handle;
-    try { handle = await fs.opendir(await targetFor(projectId, directory)); }
-    catch (error) { if (directory === '.') throw error; continue; }
-    for await (const entry of handle) {
-      if (++scanned > 20000) { truncated = true; break search; }
-      if (entry.isSymbolicLink()) continue;
-      const relative = path.posix.join(directory === '.' ? '' : directory, entry.name);
-      if (entry.isDirectory()) {
-        if (!ignored.has(entry.name)) pending.push(relative);
-      } else if (entry.isFile() && relative.toLowerCase().includes(needle)) {
-        items.push({ name: entry.name, path: relative });
-        if (items.length >= 100) { truncated = true; break search; }
+  try {
+    search: while (pending.length) {
+      if (++visited > 2000) { truncated = true; break; }
+      const directory = pending.shift();
+      let handle;
+      try { handle = await fs.opendir(await targetFor(projectId, directory)); }
+      catch (error) { if (directory === '.') throw error; continue; }
+      for await (const entry of handle) {
+        if (++scanned > 20000) { truncated = true; break search; }
+        if (entry.isSymbolicLink()) continue;
+        const relative = path.posix.join(directory === '.' ? '' : directory, entry.name);
+        if (entry.isDirectory()) {
+          if (!ignored.has(entry.name)) pending.push(relative);
+        } else if (entry.isFile() && relative.toLowerCase().includes(needle)) {
+          items.push({ name: entry.name, path: relative });
+          reportProgress();
+          if (items.length >= 100) { truncated = true; break search; }
+        }
       }
     }
-  }
+  } finally { reportProgress.close(); }
   items.sort((a, b) => a.path.localeCompare(b.path));
   return { items, truncated };
 }
@@ -60,7 +84,7 @@ async function searchFiles(projectId, query) {
 // Traverse the full source tree; bound individual reads and returned matches only.
 // Aggregate byte/time budgets can miss source files behind unrelated assets.
 const TEXT_SEARCH_FILE_LIMIT = 8 * 1024 * 1024;
-async function searchText(projectId, query, matchCase = false) {
+async function searchText(projectId, query, matchCase = false, onProgress) {
   if (typeof query !== 'string' || query.length > 256 || /[\r\n]/.test(query))
     throw new Error('Enter a single-line search up to 256 characters.');
   if (typeof matchCase !== 'boolean') throw new Error('Match case must be a boolean.');
@@ -69,52 +93,58 @@ async function searchText(projectId, query, matchCase = false) {
   const ignored = new Set(['.git', 'node_modules', 'dist', 'build', 'coverage', '.next', '.nuxt', '.cache', '__pycache__', '.venv', 'venv', 'vendor', '.llm_workspace', 'release', 'release-local', '.hg', '.svn', '.idea', '.gradle', '.tox', '.mypy_cache', '.pytest_cache', '.ruff_cache', '.svelte-kit', '.output', '.parcel-cache', '.turbo']);
   const pending = ['.'];
   const items = [];
+  const reportProgress = progressReporter(onProgress, items);
   const expression = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), matchCase ? 'gu' : 'giu');
   let count = 0, skipped = 0, truncated = false;
   let directoryIndex = 0;
-  search: while (directoryIndex < pending.length) {
-    const directory = pending[directoryIndex++];
-    let handle;
-    try { handle = await fs.opendir(await targetFor(projectId, directory)); }
-    catch (error) { if (directory === '.') throw error; skipped++; continue; }
-    for await (const entry of handle) {
-      if (entry.isSymbolicLink()) continue;
-      const relative = path.posix.join(directory === '.' ? '' : directory, entry.name);
-      if (entry.isDirectory()) { if (!ignored.has(entry.name)) pending.push(relative); continue; }
-      if (!entry.isFile()) continue;
-      let file;
-      try {
-        const target = await targetFor(projectId, relative);
-        file = await fs.open(target, require('node:fs').constants.O_RDONLY | require('node:fs').constants.O_NONBLOCK | require('node:fs').constants.O_NOFOLLOW);
-        const stat = await file.stat();
-        if (!stat.isFile() || stat.size > TEXT_SEARCH_FILE_LIMIT) { skipped++; continue; }
-        const buffer = Buffer.alloc(stat.size);
-        let bytesRead = 0;
-        while (bytesRead < buffer.length) {
-          const read = await file.read(buffer, bytesRead, buffer.length - bytesRead, bytesRead);
-          if (!read.bytesRead) break;
-          bytesRead += read.bytesRead;
-        }
-        const data = buffer.subarray(0, bytesRead);
-        if (data.includes(0) || !Buffer.from(data.toString('utf8')).equals(data)) { skipped++; continue; }
-        const matches = [];
-        const lines = data.toString('utf8').split(/\r?\n/);
-        for (let index = 0; index < lines.length; index++) {
-          expression.lastIndex = 0;
-          for (const match of lines[index].matchAll(expression)) {
-            if (count === 500) { truncated = true; break; }
-            const start = Math.max(0, match.index - 80);
-            matches.push({ line: index + 1, column: match.index + 1, text: lines[index].slice(start, match.index + query.length + 160), start: match.index - start, length: match[0].length });
-            count++;
+  try {
+    search: while (directoryIndex < pending.length) {
+      const directory = pending[directoryIndex++];
+      let handle;
+      try { handle = await fs.opendir(await targetFor(projectId, directory)); }
+      catch (error) { if (directory === '.') throw error; skipped++; continue; }
+      for await (const entry of handle) {
+        if (entry.isSymbolicLink()) continue;
+        const relative = path.posix.join(directory === '.' ? '' : directory, entry.name);
+        if (entry.isDirectory()) { if (!ignored.has(entry.name)) pending.push(relative); continue; }
+        if (!entry.isFile()) continue;
+        let file;
+        try {
+          const target = await targetFor(projectId, relative);
+          file = await fs.open(target, require('node:fs').constants.O_RDONLY | require('node:fs').constants.O_NONBLOCK | require('node:fs').constants.O_NOFOLLOW);
+          const stat = await file.stat();
+          if (!stat.isFile() || stat.size > TEXT_SEARCH_FILE_LIMIT) { skipped++; continue; }
+          const buffer = Buffer.alloc(stat.size);
+          let bytesRead = 0;
+          while (bytesRead < buffer.length) {
+            const read = await file.read(buffer, bytesRead, buffer.length - bytesRead, bytesRead);
+            if (!read.bytesRead) break;
+            bytesRead += read.bytesRead;
           }
-          if (truncated) break;
-        }
-        if (matches.length) items.push({ path: relative, matches });
-        if (truncated) break search;
-      } catch { skipped++; }
-      finally { if (file) await file.close(); }
+          const data = buffer.subarray(0, bytesRead);
+          if (data.includes(0) || !Buffer.from(data.toString('utf8')).equals(data)) { skipped++; continue; }
+          const matches = [];
+          const lines = data.toString('utf8').split(/\r?\n/);
+          for (let index = 0; index < lines.length; index++) {
+            expression.lastIndex = 0;
+            for (const match of lines[index].matchAll(expression)) {
+              if (count === 500) { truncated = true; break; }
+              const start = Math.max(0, match.index - 80);
+              matches.push({ line: index + 1, column: match.index + 1, text: lines[index].slice(start, match.index + query.length + 160), start: match.index - start, length: match[0].length });
+              count++;
+            }
+            if (truncated) break;
+          }
+          if (matches.length) {
+            items.push({ path: relative, matches });
+            reportProgress();
+          }
+          if (truncated) break search;
+        } catch { skipped++; }
+        finally { if (file) await file.close(); }
+      }
     }
-  }
+  } finally { reportProgress.close(); }
   items.sort((a, b) => a.path.localeCompare(b.path));
   return { items, truncated, skipped };
 }

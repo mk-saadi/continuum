@@ -1,6 +1,7 @@
 import React, { useId } from "react";
 import { LuSparkles } from "react-icons/lu";
 import useAppearance from "../../hooks/useAppearance";
+import { RadioField } from "../FormControls";
 import { SettingsCard } from "./SettingsSection";
 
 const styles = [
@@ -16,15 +17,10 @@ export default function AppearanceSettings() {
 		<SettingsCard icon={LuSparkles} title="Visual effects">
 			<fieldset>
 				<legend className="mb-2 text-xs font-medium">UI design style</legend>
-				<div className="grid grid-cols-3 gap-2">
+				<div className="grid grid-cols-1 min-[760px]:grid-cols-3 gap-2">
 					{styles.map(({ value, label, hint }) => (
-						<label key={value} data-selected={appearance === value}
-							className="material-control material-style-choice sk-button flex cursor-pointer items-start gap-2 px-2.5 py-2 text-xs">
-							<input type="radio" name={name} value={value} checked={appearance === value}
-								onChange={() => setAppearance(value)} className="appearance-radio sk-radio mt-0.5 shrink-0 accent-[var(--accent)]" />
-							<span><span className="block font-semibold">{label}</span>
-								<span className="mt-1 block text-[10px] leading-relaxed">{hint}</span></span>
-						</label>
+                        <RadioField className="appearance-style-choice" key={value} name={name} value={value} label={label} hint={hint}
+                            checked={appearance === value} onChange={() => setAppearance(value)} />
 					))}
 				</div>
 			</fieldset>

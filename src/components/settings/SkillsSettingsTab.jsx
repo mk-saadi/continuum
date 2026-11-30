@@ -1,3 +1,5 @@
+import Tooltip from "../Tooltip.jsx";
+import { SettingsIcon as Icon } from "../SettingsIcon";
 import React, { useEffect, useState } from "react";
 import { LuSparkles } from "react-icons/lu";
 import {
@@ -42,7 +44,6 @@ export default function SkillsSettingsTab() {
 				<>
 					<SettingsButton
 						variant="primary"
-						className="primary"
 						disabled={busy}
 						tooltip="Import a .md or .zip skill file"
 						onClick={() => action(() => window.api.importSkill())}
@@ -104,13 +105,15 @@ export default function SkillsSettingsTab() {
 										)
 									}
 								/>
-								<SettingsButton
-									disabled={busy}
-									aria-label={`Delete ${skill.title}`}
-									onClick={() => action(() => window.api.deleteSkill(skill.id))}
-								>
-									Delete
-								</SettingsButton>
+                                <Tooltip content="Delete skill">
+                                    <button type="button"
+                                        className="material-orb sk-icon-button material-fill sk-fill material-control--danger flex size-7 shrink-0 items-center justify-center"
+                                        disabled={busy}
+                                        aria-label={`Delete ${skill.title}`}
+                                        onClick={() => action(() => window.api.deleteSkill(skill.id))}>
+                                        <Icon name="delete" />
+                                    </button>
+                                </Tooltip>
 							</div>
 						</li>
 					))}

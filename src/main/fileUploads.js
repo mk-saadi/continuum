@@ -103,7 +103,7 @@ async function processUploads(filePaths) {
 	}
 	const sources = filePaths.map((source) => {
 		if (typeof source === "string") return inspectFile(source);
-		const match = typeof source?.dataUrl === "string" && /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/]+={0,2})$/.exec(source.dataUrl);
+		const match = typeof source?.dataUrl === "string" && /^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/]+={0,2})$/.exec(source.dataUrl);
 		if (!match || source.dataUrl.length > Math.ceil(MAX_FILE_BYTES / 3) * 4 + 32)
 			throw new Error("Invalid image attachment. Use original PNG, JPEG, or WebP bytes.");
 		const bytes = Buffer.from(match[2], "base64");

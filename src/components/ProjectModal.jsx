@@ -1,5 +1,6 @@
 import Tooltip from "./Tooltip.jsx";
 import React, { useEffect, useRef, useState } from "react";
+import { FiX } from "react-icons/fi";
 import { createPortal } from "react-dom";
 import { TextField, TextAreaField } from "./FormControls";
 import "./projects.css";
@@ -46,7 +47,7 @@ export default function ProjectModal({ onClose, onCreate }) {
 	return createPortal(
 		<dialog
 			ref={ref}
-			className="material-dialog sk-window sk-dialog m-auto w-[min(540px,calc(100vw-32px))] max-h-[calc(100dvh-48px)] overflow-auto p-7"
+			className="create-project-modal material-dialog sk-window sk-dialog m-auto w-[min(540px,calc(100vw-32px))] max-h-[calc(100dvh-48px)] overflow-auto p-7"
 			aria-labelledby="new-project-title"
 			onCancel={(event) => {
 				event.preventDefault();
@@ -57,14 +58,17 @@ export default function ProjectModal({ onClose, onCreate }) {
 				onSubmit={submit}
 				className="grid gap-[18px]"
 			>
-				<div className="material-header sk-window-header sk-texture-grain -mx-7 -mt-7 px-7 py-5">
+				<div className="material-header sk-window-header sk-texture-grain -mx-7 -mt-7 flex items-start justify-between gap-3 px-7 py-5">
+                    <div>
 					<h2
 						id="new-project-title"
-						className="text-xl font-semibold"
+						className="text-sm font-semibold"
 					>
 						Create a project
 					</h2>
 					<p className="projects-muted mt-2">Give your work a shared goal and a place to grow.</p>
+                    </div>
+                    <button type="button" aria-label="Close create project" disabled={busy} onClick={onClose} className="create-project-close ui-secondary-button material-control sk-button flex size-7 shrink-0 cursor-pointer items-center justify-center"><FiX aria-hidden="true" /></button>
 				</div>
 				<fieldset
 					disabled={busy}
@@ -109,7 +113,7 @@ export default function ProjectModal({ onClose, onCreate }) {
 						</Tooltip>
 						<button
 							type="button"
-							className="material-control sk-button material-fill sk-fill px-3 py-2 text-xs font-medium cursor-pointer"
+							className="ui-secondary-button material-control sk-button px-3 py-2 text-xs font-medium cursor-pointer"
 							onClick={pickFolder}
 						>
 							Choose Folder
@@ -127,7 +131,7 @@ export default function ProjectModal({ onClose, onCreate }) {
 				<div className="material-footer sk-window-footer -mx-7 -mb-7 flex justify-end gap-2 px-7 py-4">
 					<button
 						type="button"
-						className="material-control sk-button material-fill sk-fill px-3 py-2 text-xs font-medium"
+						className="ui-secondary-button material-control sk-button px-3 py-2 text-xs font-medium cursor-pointer"
 						disabled={busy}
 						onClick={onClose}
 					>

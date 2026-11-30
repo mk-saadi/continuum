@@ -23,9 +23,9 @@ import {
 } from "react-icons/lu";
 
 const secondaryButton =
-	"material-control sk-button material-fill sk-fill inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 px-2.5 py-1.5 text-[11px] font-medium";
-const ghostButton = "material-orb sk-icon-button material-fill sk-fill size-7 shrink-0 cursor-pointer";
-const modelCard = "model-selector-row material-fill sk-fill relative";
+	"ui-secondary-button material-control sk-button inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 px-2.5 py-1.5 text-[11px] font-medium";
+const ghostButton = "model-modal-icon ui-secondary-button material-control sk-button flex items-center justify-center size-7 shrink-0 cursor-pointer";
+const modelCard = "model-selector-row sk-surface-panel material-fill sk-fill relative";
 const rowGrid = "grid grid-cols-[minmax(240px,1fr)_95px_125px_60px_80px_80px_65px] items-center gap-3";
 const capabilityIcons = [
 	["image", "Image input", LuEye],
@@ -449,7 +449,7 @@ export default function ModelSelectorModal({
 				event.preventDefault();
 				if (!busy) onClose();
 			}}
-			className="material-dialog sk-window sk-dialog fixed inset-0 m-auto h-[85dvh] max-h-[85dvh] w-[calc(100%-24px)] max-w-[1000px] overflow-hidden p-0"
+			className="model-selector-modal sk-surface-floating material-dialog sk-window sk-dialog fixed inset-0 m-auto h-[85dvh] max-h-[85dvh] w-[calc(100%-24px)] max-w-[1000px] overflow-hidden p-0"
 		>
 			<div className="flex h-full min-h-0 flex-col">
 				<header className="material-header sk-window-header sk-texture-grain flex shrink-0 items-center justify-between gap-3 px-4 py-4">
@@ -547,7 +547,7 @@ export default function ModelSelectorModal({
 						{error || serverError}
 					</p>
 				)}
-				<div className="min-h-0 flex-1 overflow-auto px-3 py-4">
+				<div className="model-selector-body min-h-0 flex-1 overflow-auto px-3 py-4">
 					<div className="min-w-[850px]">
 						{groups
 							.filter((group) => group.entries.length > 0)
@@ -568,7 +568,7 @@ export default function ModelSelectorModal({
 											<LuCloud aria-hidden="true" />
 										)}
 										{group.title}
-										<span className="material-badge sk-badge px-2 py-0.5 text-[10px]">
+										<span className="model-count-badge material-badge sk-badge sk-surface-inset px-2 py-0.5 text-[10px]">
 											{group.entries.length}
 										</span>
 									</h3>
@@ -1001,7 +1001,7 @@ export default function ModelSelectorModal({
 														</span>
 													</button>
 													{expanded && (
-														<div className="material-inset sk-well m-3 p-3">
+														<div className="material-inset sk-well sk-surface-inset m-3 p-3">
 															<div className="flex max-w-xl items-end gap-2">
 																<SearchableSelect
 																	className="min-w-0 flex-1"
@@ -1026,7 +1026,9 @@ export default function ModelSelectorModal({
 																	}
 																/>
 																<button
-																	className={secondaryButton}
+																	className={`${secondaryButton} size-8 p-0`}
+															aria-label="Reload models"
+															title="Reload models"
 																	type="button"
 																	disabled={providerModels?.loading}
 																	onClick={() =>
@@ -1035,9 +1037,7 @@ export default function ModelSelectorModal({
 																		})
 																	}
 																>
-																	{providerModels?.loading
-																		? "Loading…"
-																		: "Reload models"}
+																	<LuRefreshCw aria-hidden="true" size={14} className={providerModels?.loading ? "animate-spin motion-reduce:animate-none" : ""} />
 																</button>
 															</div>
 															{(favoritesByProvider[row.id] || []).length >
@@ -1205,12 +1205,12 @@ export default function ModelSelectorModal({
 								: "No local engine loaded"}
 						</span>
 						{engines.map((engine) => (
-							<Tooltip content={"Click to unload model"}>
-								<div
-									key={engine.modelPath}
-									className="material-badge sk-badge flex min-w-0 items-center gap-1 py-0.5 pr-1 pl-2 cursor-pointer"
+							<Tooltip key={engine.modelPath} content="Click to unload model">
+								<button
+									className={`${secondaryButton} min-w-0 gap-2`}
+									disabled={busy}
+									aria-label={`Unload ${engine.modelName || engine.modelPath}`}
 									type="button"
-									tabIndex={0}
 									onClick={async () => {
 										setBusy(true);
 										setError("");
@@ -1226,17 +1226,8 @@ export default function ModelSelectorModal({
 									<span className="max-w-[220px] truncate">
 										{engine.modelName || engine.modelPath}
 									</span>
-									<button
-										disabled={busy}
-										aria-label={`Unload ${engine.modelName || engine.modelPath}`}
-										className="grid size-4 shrink-0 cursor-pointer place-items-center ui-radius-round text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
-									>
-										<LuX
-											size={10}
-											aria-hidden="true"
-										/>
-									</button>
-								</div>
+									<LuX size={12} aria-hidden="true" />
+								</button>
 							</Tooltip>
 						))}
 					</div>

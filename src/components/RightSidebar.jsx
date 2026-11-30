@@ -890,9 +890,9 @@ export default function RightSidebar({
 			<div
 				className={`sidebar-frame absolute inset-y-0 right-0 flex h-full w-80 flex-col overflow-hidden transition-[translate,opacity] duration-300 ease-in-out motion-reduce:transition-none max-[900px]:shadow-xl ${open ? "translate-x-0 opacity-100" : "translate-x-full opacity-0"}`}
 			>
-				<header className="material-header sk-window-header sk-texture-grain flex shrink-0 items-center justify-between gap-3 px-4 py-4">
+				<header className="sidebar-heading material-header sk-window-header sk-texture-grain flex shrink-0 items-center justify-between gap-3 px-4 py-4">
 					<div className="flex min-w-0 items-center gap-3">
-						<span className="material-fill sk-fill grid size-9 shrink-0 place-items-center text-[var(--accent)]">
+						<span className="ui-page-heading-icon">
 							{isWorkspace ? (
 								<LuActivity
 									size={18}
@@ -909,12 +909,9 @@ export default function RightSidebar({
 							<h2 className="truncate text-sm font-semibold">
 								{isWorkspace ? "Workspace controls" : "Chat controls"}
 							</h2>
-							<p className="mt-0.5 truncate text-[11px] text-[var(--text-muted)]">
-								{isWorkspace && projectName ? `${projectName} · ` : ""}
-								{effectiveState?.source === "chat"
-									? "Chat Overridden"
-									: "Using Model Defaults"}
-							</p>
+							{isWorkspace && projectName && (
+                                <p className="mt-0.5 truncate text-[11px] text-[var(--text-muted)]">{projectName}</p>
+                            )}
 						</div>
 					</div>
 				</header>

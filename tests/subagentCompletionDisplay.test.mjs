@@ -32,6 +32,7 @@ test('a later child finishes visibly before the first child while model history 
 for (const name of ['spawn_sub_agent', 'delegate_task', 'extract_web_page_data']) {
   test(`${name} delivers a long answer intact to the parent's next model request`, async () => {
     const answer = 'ANSWER_START\n' + 'Detailed finding with file paths and rationale.\n'.repeat(1000) + 'ANSWER_END';
+    assert.equal(truncateToolOutput(answer, { nativeTool: name }), answer, 'child handoff bypasses generic output clipping');
     let requests = 0;
     await runMemoryChat({ baseUrl: 'http://fixture', modelId: 'fixture',
       messages: [{ role: 'system', content: 'Use the child findings.' }, { role: 'user', content: 'Analyze.' }],

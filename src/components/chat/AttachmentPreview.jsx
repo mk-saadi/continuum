@@ -1,7 +1,6 @@
 import Tooltip from "../Tooltip.jsx";
 import React, { useState, useEffect } from "react";
-import { FiCode, FiFile, FiFileText, FiFilm, FiImage } from "react-icons/fi";
-import { AttachmentControls } from "./AttachmentControls.jsx";
+import { FiCode, FiFile, FiFileText, FiFilm, FiImage, FiFileMinus } from "react-icons/fi";
 import { MediaGalleryProvider, useRegisterMedia } from "./MediaGallery.jsx";
 
 function displayName(filePath) {
@@ -41,9 +40,14 @@ function AttachmentCard({ attachment }) {
 	const name = attachment.name || displayName(attachment?.file_path) || "Attachment";
 	const [src,setSrc]=useState(''), [problem,setProblem]=useState('');
     useEffect(()=>{
-        let active=true; setFailed(false); setSrc('');
-        if(attachment.version_id && !attachment.omitted) window.api?.previewAttachment?.({sessionId:attachment.session_id,attachment:{id:attachment.id}}).then(result=>{if(active)setSrc(result.dataUrl || '');}).catch(error=>{if(active){setFailed(true);setProblem(error.message);}});
-        return ()=>{active=false;};
+        let active=true;
+        const refresh=()=>{
+          if(attachment.version_id && !attachment.omitted) window.api?.previewAttachment?.({sessionId:attachment.session_id,attachment:{id:attachment.id}}).then(result=>{if(active){setSrc(result.dataUrl || '');setFailed(result.unavailable === true);}}).catch(error=>{if(active){setSrc('');setFailed(true);setProblem(error.message);}});
+        };
+        setFailed(false); setSrc(''); refresh();
+        window.addEventListener('focus',refresh);
+        window.addEventListener('attachments-changed',refresh);
+        return ()=>{active=false;window.removeEventListener('focus',refresh);window.removeEventListener('attachments-changed',refresh);};
     },[attachment.version_id,attachment.omitted]);
     const registration = useRegisterMedia(media && src && !failed ? { src, video: kind === "video", title: name } : null);
     const open = async () => {
@@ -52,8 +56,15 @@ function AttachmentCard({ attachment }) {
             return;
         }
         try { await window.api?.openAttachment?.({sessionId:attachment.session_id,attachment:{id:attachment.id}}); }
-        catch(error) { setProblem(error.message); }
+        catch(error) { setProblem(error.message); setFailed(true); }
     };
+
+    if (failed || attachment.omitted) return (
+        <div role="status" className="flex min-w-0 items-center gap-2 text-xs text-[var(--text-muted)]" title={name}>
+            <FiFileMinus aria-hidden="true" className="shrink-0"/>
+            <span className="min-w-0 [overflow-wrap:anywhere]">Unavailable file · {name}</span>
+        </div>
+    );
 
     if (kind === "image") return (
         <button type="button" aria-label={`View image ${name}`} onClick={open}
@@ -89,7 +100,7 @@ function AttachmentCard({ attachment }) {
 							muted
 							playsInline
 							className="h-24 w-full cursor-zoom-in object-cover"
-							onError={() => setFailed(true)}
+							onError={() => setSrc('')}
 						/>
 						<span
 							aria-hidden="true"
@@ -99,11 +110,7 @@ function AttachmentCard({ attachment }) {
 						</span>
 					</span>
 				) : kind === "image" || kind === "video" ? (
-					<FiImage
-						size={26}
-						aria-hidden="true"
-						className="text-[var(--text-muted)]"
-					/>
+                    React.createElement(kind === "video" ? FiFilm : FiImage, { size: 26, "aria-hidden": true, className: "text-[var(--text-muted)]" })
 				) : (
 					React.createElement(KIND_ICON[kind] ?? FiFile, {
 						size: 26,
@@ -121,7 +128,7 @@ function AttachmentCard({ attachment }) {
 			</span>
 		</button>
         </Tooltip>
-        <AttachmentControls attachment={attachment} />
+
         {problem && <p role="status" className="text-[11px] text-[var(--error)]">{problem}</p>}
         </div>
 	);

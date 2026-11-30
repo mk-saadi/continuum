@@ -2,7 +2,7 @@ import Tooltip from "./Tooltip.jsx";
 import React, { useState, useRef, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { LuSlidersHorizontal, LuBrain } from "react-icons/lu";
-import { CheckboxField, SelectField } from "./FormControls";
+import { CheckboxField, SelectField, NumberField } from "./FormControls";
 import { FaBolt, FaBrain, FaCog, FaInfinity } from "react-icons/fa";
 
 // One capability-driven reasoning control. The main process resolves the saved
@@ -163,21 +163,20 @@ export function ReasoningSelector({ sessionId, modelId, activeChatProvider, disa
 				<FaCog /> Custom thinking-token budget
 			</label>
 			<div className="flex gap-1">
-				<input
+				<NumberField
 					id="reasoning-budget-custom"
 					aria-label="Custom thinking tokens"
-					type="number"
 					min={customMin}
 					max={customMax}
 					step="256"
 					value={customValue}
 					onChange={(event) => setCustomValue(event.target.value)}
-					className="material-well sk-well material-fill sk-fill min-w-0 flex-1 px-2 py-1 text-xs"
+					className="min-w-0 flex-1"
 				/>
 				<button
 					type="submit"
 					disabled={!customValid || saving}
-					className="material-primary sk-button sk-primary cursor-pointer px-3 py-1 text-xs"
+					className="ui-secondary-button material-control sk-button cursor-pointer px-3 py-1 text-xs"
 				>
 					Set
 				</button>
@@ -298,7 +297,7 @@ export function AgentSettingsPopover({
 					aria-label={allowMidRunQuestions ? "Agent Run Settings · Mid-run questions enabled" : "Agent Run Settings"}
 					aria-expanded={isOpen}
 					aria-haspopup="dialog"
-					className={`material-control sk-button material-fill sk-fill flex min-h-8 cursor-pointer items-center gap-1.5 px-2.5 py-1 text-xs ${compact ? "composer-settings-trigger" : ""}`}
+					className={`ui-secondary-button material-control sk-button flex min-h-8 cursor-pointer items-center gap-1.5 px-2.5 py-1 text-xs ${compact ? "composer-settings-trigger" : ""}`}
 				>
 					<LuSlidersHorizontal className="size-3.5 text-[var(--text-muted)]" />
 					{!compact && <span className="font-medium">Settings</span>}

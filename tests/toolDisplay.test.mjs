@@ -72,3 +72,36 @@ test('live and persisted child previews preserve source labels through the share
   assert.match(fileReadDisplay(step).continuation, /char_start 60,000/);
   assert.equal(fileReadDisplay(step).shortened, true);
 });
+
+ test('subagent summary shortening is display-only and preserves the complete source', async () => {
+  const { subagentSummaryPreview, SUBAGENT_DISPLAY_LIMIT } = await import('../src/lib/toolDisplay.mjs');
+  const answer = 'Finding. '.repeat(5000) + 'FINAL_FINDING';
+  for (const toolName of ['spawn_sub_agent', 'delegate_task', 'extract_web_page_data']) {
+    const step = { id: 'child', type: 'tool_call', toolName, status: 'complete', result: answer };
+    const [display] = compactStepsForDisplay([step]);
+    assert.equal(step.result, answer);
+    assert.equal(display.result, answer.slice(0, SUBAGENT_DISPLAY_LIMIT) + '\n[Summary truncated in chat]');
+    assert.equal(subagentSummaryPreview(display.result), display.result, 'previewing twice does not duplicate the notice');
+  }
+  assert.equal(subagentSummaryPreview('Short answer'), 'Short answer');
+ });
+
+
+test('summary previews normalize repeated and clipped truncation notices', async () => {
+  const { subagentSummaryPreview, SUBAGENT_DISPLAY_LIMIT } = await import('../src/lib/toolDisplay.mjs');
+  const notice = '[Summary truncated in chat]';
+  for (const suffix of [
+    '[Summary truncated]',
+    '[Summary truncated in chat]',
+    '[Summary truncated i]'.slice(0, -1),
+    '[Summary truncated]\n[Summary truncated in chat]',
+    '[Summary truncated i\n[Summary truncated in chat]',
+  ]) {
+    const result = subagentSummaryPreview(`Answer\n${suffix}`);
+    assert.equal(result, `Answer\n${notice}`);
+    assert.equal(subagentSummaryPreview(result), result);
+  }
+  const nearLimit = 'x'.repeat(SUBAGENT_DISPLAY_LIMIT - 10) + '\n' + notice;
+  assert.equal(subagentSummaryPreview(nearLimit), nearLimit);
+  assert.equal(subagentSummaryPreview('Discuss [Summary truncated] within a sentence.'), 'Discuss [Summary truncated] within a sentence.');
+});

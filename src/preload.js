@@ -18,7 +18,7 @@ async function stageAttachments(files, target = {}) {
       const reader = new FileReader(); reader.onload=()=>resolve(reader.result);
       reader.onerror=()=>reject(new Error('Could not read pasted image. Paste it again.')); reader.readAsDataURL(file);
     });
-    const ext = {'image/png':'.png','image/jpeg':'.jpg','image/webp':'.webp'}[file.type];
+    const ext = {'image/png':'.png','image/jpeg':'.jpg','image/webp':'.webp','image/gif':'.gif'}[file.type];
     sources.push({name:file.name?.includes('.')?file.name:ext?'pasted-image'+ext:file.name,dataUrl});
   }
   return ipcRenderer.invoke('attachment:stage', {sessionId:target.sessionId,modelId:target.modelId,
@@ -189,8 +189,13 @@ contextBridge.exposeInMainWorld('api', {
   getRecoveryChangedFiles: (sessionId, options = {}) => ipcRenderer.invoke('recovery:changed-files', { sessionId, includeCounts: options.includeCounts }),
   getWorkspaceRepository: projectId => ipcRenderer.invoke('workspace:repository-info', { projectId }),
   getWorkspaceGitStatus: projectId => ipcRenderer.invoke('workspace:git-status', { projectId }),
-  searchWorkspaceText: (projectId, query, matchCase) => ipcRenderer.invoke('workspace:search-text', { projectId, query, matchCase }),
-  searchWorkspaceFiles: (projectId, query) => ipcRenderer.invoke('workspace:search-files', { projectId, query }),
+  searchWorkspaceText: (projectId, query, matchCase, requestId) => ipcRenderer.invoke('workspace:search-text', { projectId, query, matchCase, requestId }),
+  searchWorkspaceFiles: (projectId, query, requestId) => ipcRenderer.invoke('workspace:search-files', { projectId, query, requestId }),
+  onWorkspaceSearchProgress: (callback) => {
+    const listener = (_event, data) => callback(data);
+    ipcRenderer.on('workspace:search-progress', listener);
+    return () => ipcRenderer.removeListener('workspace:search-progress', listener);
+  },
   listWorkspaceDirectory: (projectId, relativePath = '.') => ipcRenderer.invoke('workspace:list-directory', { projectId, relativePath }),
   resolveWorkspacePreviewFile: (projectId, href) => ipcRenderer.invoke('workspace:resolve-preview-file', { projectId, href }),
   revealWorkspaceFile: (projectId, relativePath) => ipcRenderer.invoke('workspace:reveal-file', { projectId, relativePath }),

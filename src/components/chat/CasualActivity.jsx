@@ -87,7 +87,7 @@ export default function CasualActivity({
 					</summary>
 					{expanded && (
 						<div
-							className="mt-2 space-y-1 border-l border-[var(--subtle-border)] pl-3 pr-1"
+							className="mt-2 flex min-w-0 flex-col gap-2 border-l border-[var(--subtle-border)] pl-3 pr-1"
 							aria-label="Activity details"
 						>
 							{activity.map((step, index) =>

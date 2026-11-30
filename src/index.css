@@ -2484,3 +2484,8 @@ html :is(button, [role="button"]):focus:not(:focus-visible) {
 html .material-tab .material-tab-label:focus-visible {
   outline: none !important;
 }
+
+/* Compact inline snippets shared by main chat and subagent transcripts. */
+.chat-inline-code {
+	padding: 1px 4px;
+}

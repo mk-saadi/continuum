@@ -1,0 +1,134 @@
+/* Chat prose stays on the canvas. Material belongs to messages and disclosures,
+   never to the composer or the hover-controlled message-action container. */
+html[data-theme][data-appearance="skeu"] .material-chat-user {
+  text-shadow: none;
+}
+html[data-theme][data-appearance="skeu"] .workspace-prompt-divider {
+  background: var(--border);
+  border-color: var(--border);
+}
+html[data-theme][data-appearance="skeu"] .chat-thought-block {
+  background: transparent;
+}
+html[data-theme][data-appearance="skeu"] .chat-thought-content {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 0;
+  color: var(--text-secondary);
+}
+html[data-theme][data-appearance="skeu"] .tool-call-card.is-expanded {
+  background: var(--sk-panel-face);
+  box-shadow: var(--sk-panel-depth);
+  border: 1px solid var(--engine-material-edge, var(--border));
+  text-shadow: none;
+}
+html[data-theme][data-appearance="skeu"] .tool-call-trigger {
+  border-radius: var(--ui-radius-control);
+}
+html[data-theme][data-appearance="skeu"] .tool-call-detail {
+  border-top-color: var(--border);
+}
+html[data-theme][data-appearance="skeu"] .tool-detail-tabs {
+  gap: 8px;
+  padding: 8px 12px 0;
+  margin-bottom: 12px;
+}
+html[data-theme][data-appearance="skeu"] .tool-detail-tabs > button[role="tab"] {
+  border: 0;
+  border-radius: var(--ui-radius-control);
+  padding: 5px 9px;
+}
+/* Solid code wells keep syntax colors and avoid grain behind glyphs. */
+html[data-theme][data-appearance="skeu"] :is(.tool-result-content, .tool-detail-raw, .chat-code-block, .assistant-table-scroll) {
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-control);
+  box-shadow: var(--sk-readout-shadow);
+}
+html[data-theme][data-appearance="skeu"] .chat-code-block > div:first-child {
+  background: var(--sk-panel-face);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .094);
+  border-bottom-color: var(--border);
+}
+html[data-theme][data-appearance="skeu"] .agent-question-panel {
+  border-color: var(--border);
+}
+
+/* Highlighted output supplies an inline transparent background. Override just
+   that background so the panel grain never sits behind result/code glyphs. */
+html[data-theme][data-appearance="skeu"] :is(.tool-result-content, .tool-detail-raw, .tool-written-file pre) {
+  background: var(--code-bg) !important;
+}
+html[data-theme][data-appearance="skeu"] :is(.tool-diff-scroll, .tool-search-preview, .tool-web-text, .tool-written-file pre) {
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-control);
+  background: var(--code-bg);
+  box-shadow: var(--sk-readout-shadow);
+}
+html[data-theme][data-appearance="skeu"] :is(.tool-search-preview, .tool-web-text) {
+  padding: 10px;
+}
+
+/* Closed tool rows and thoughts remain part of the quiet transcript. */
+html[data-theme][data-appearance="skeu"] .tool-call-card:not(.is-expanded) {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+html[data-theme][data-appearance="skeu"] .tool-call-card > .tool-call-trigger:hover {
+  background: transparent;
+  box-shadow: none;
+}
+/* Result, Arguments and Raw JSON share the same full-width content well. */
+html[data-theme][data-appearance="skeu"] .tool-detail-result {
+  padding: 0;
+}
+html[data-theme][data-appearance="skeu"] .tool-result-heading {
+  display: none;
+}
+html[data-theme][data-appearance="skeu"] .tool-call-detail .tool-result-content {
+  margin: 0;
+}
+html[data-theme][data-appearance="skeu"] .tool-detail-result > :is([role="alert"], p, .flex) {
+  padding-inline: 12px;
+}
+
+html[data-theme][data-appearance="skeu"] :is(.chat-thought-block > summary, [aria-label="Reply activity"] > summary):hover {
+  color: var(--text-muted);
+  background: transparent;
+  box-shadow: none;
+}
+
+/* Own the well at the tab-panel boundary. Every result renderer, including
+   readable MCP text and sub-agent summaries, now sits on the same surface. */
+html[data-theme][data-appearance="skeu"] .tool-call-detail > .tool-tab-content {
+  min-width: 0;
+  max-height: 360px;
+  overflow: auto;
+  padding: 12px;
+}
+/* Renderers keep syntax, scrolling and pagination, but do not create another
+   well or another layer of padding inside the shared content area. */
+html[data-theme][data-appearance="skeu"] .tool-tab-content :is(pre, .tool-result-content, .tool-detail-raw, .tool-diff-scroll, .tool-search-preview, .tool-web-text, .tool-web-findings) {
+  max-height: none !important;
+  overflow: visible !important;
+  background: transparent !important;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  margin: 0;
+  padding: 0 !important;
+}
+html[data-theme][data-appearance="skeu"] .tool-tab-content :is(.tool-detail-result, .tool-written-file),
+html[data-theme][data-appearance="skeu"] .tool-tab-content .tool-detail-result > :is([role="alert"], p, .flex) {
+  padding: 0;
+}
+
+/* The sub-agent summary also has a legacy height limit. Let the shared
+   tab panel own scrolling, including its padding, just like every renderer. */
+html[data-theme][data-appearance="skeu"] .tool-tab-content .tool-subagent-summary {
+  max-height: none;
+  overflow: visible;
+}

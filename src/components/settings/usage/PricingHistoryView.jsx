@@ -24,7 +24,7 @@ function rateRow(label, value) {
 // version, rates, and the timestamps it was actually seen at are shown as
 // recorded. "first seen"/"last seen" are observation times, not a provider's
 // published effective date, so the UI says so.
-export default function PricingHistoryView({ filters }) {
+export default function PricingHistoryView({ filters, refreshToken = 0 }) {
   const [state, setState] = useState({ rows: [], total: 0, hasMore: false });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -46,7 +46,7 @@ export default function PricingHistoryView({ filters }) {
     }).catch(cause => { if (active) setError(cause.message); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [filterKey, page]);
+  }, [filterKey, page, refreshToken]);
 
   const rows = state.rows ?? [];
   return (

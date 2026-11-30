@@ -40,8 +40,8 @@ const integerFields = [
 	],
 ];
 
-const cardClass = "material-fill sk-fill min-w-0 p-3";
-const secondaryButton = "material-control sk-button material-fill sk-fill inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 px-2.5 py-1.5 text-[11px] font-medium";
+const cardClass = "model-settings-section sk-surface-panel material-fill sk-fill min-w-0 p-3";
+const secondaryButton = "ui-secondary-button material-control sk-button inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 px-2.5 py-1.5 text-[11px] font-medium";
 
 function SectionHeading({ Icon, title, description }) {
     return (
@@ -207,7 +207,7 @@ export default function ModelSettingsModal({ model, onClose, onLoaded }) {
 				event.preventDefault();
 				if (!busy) onClose();
 			}}
-			className="material-dialog sk-window sk-dialog fixed inset-0 m-auto h-[85dvh] max-h-[85dvh] w-[calc(100%-24px)] max-w-[1000px] overflow-clip p-0"
+			className="model-settings-modal sk-surface-floating material-dialog sk-window sk-dialog fixed inset-0 m-auto h-[85dvh] max-h-[85dvh] w-[calc(100%-24px)] max-w-[1000px] overflow-clip p-0"
 		>
 			<form
 				onSubmit={submit}
@@ -237,7 +237,7 @@ export default function ModelSettingsModal({ model, onClose, onLoaded }) {
 						aria-label="Close settings"
 						onClick={onClose}
 						disabled={busy}
-						className="material-orb sk-icon-button material-fill sk-fill size-7 cursor-pointer shrink-0"
+						className="model-modal-icon ui-secondary-button material-control sk-button flex items-center justify-center size-7 cursor-pointer shrink-0"
 					>
 						<LuX
 							size={17}
@@ -246,7 +246,7 @@ export default function ModelSettingsModal({ model, onClose, onLoaded }) {
 					</button>
 				</header>
 
-				<div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-4">
+				<div className="model-settings-body min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-4">
 					<section className={`${cardClass} space-y-3`}>
 						<SectionHeading Icon={LuCpu} title="Model information" />
 						<dl className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4 text-[11px]">

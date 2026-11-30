@@ -42,7 +42,7 @@ const modelSelection = require('../src/main/subagents/modelSelection');
 const cloudProviders = require('../src/main/cloudProviders');
 const nodeHttp = require('../src/main/nodeHttpFetch');
 const webSearchTools = require('../src/main/tools/webSearch');
-const { executeSpawnSubagent, PARENT_RESULT_LIMIT, boundResultForParent } = require('../src/main/tools/subagent');
+const { executeSpawnSubagent } = require('../src/main/tools/subagent');
 const { buildSessionSystemPrompt } = require('../src/main/promptBuilder');
 const { db } = require('../src/main/db');
 const mcpManager = require('../src/main/mcpManager');
@@ -671,22 +671,10 @@ test('10. mixed lanes run in parallel and a setting change only affects the next
   }
 });
 
-test('11. the parent receives the child\'s whole bounded answer, not a fraction of it', async () => {
+test('11. the parent receives the complete child answer beyond the former handoff limit', async () => {
   clearSelection();
-  // The notice only ever applies to an answer larger than the limit; anything
-  // within it — including the child's own 6,000-character ceiling — passes
-  // through unchanged. This is the backstop, not the common path.
-  const oversized = boundResultForParent('x'.repeat(PARENT_RESULT_LIMIT + 500));
-  assert.equal(oversized.length, PARENT_RESULT_LIMIT);
-  assert.ok(oversized.endsWith('[Summary truncated]'));
-  assert.equal(boundResultForParent('a short review'), 'a short review');
-
-  // Joined with single spaces: the agent loop trims the final answer, so the
-  // stored child result is exactly this string (no trailing whitespace).
-  const full = Array(80).fill('FINDING the cloud child retains everything it produced.').join(' ');
-  // The child's own answer ceiling equals the parent limit, so a legitimate
-  // answer is delivered intact instead of being re-truncated in transit.
-  assert.ok(full.length <= PARENT_RESULT_LIMIT);
+  const full = Array(800).fill('FINDING the cloud child retains everything it produced.').join(' ') + ' END_OF_COMPLETE_ANSWER';
+  assert.ok(full.length > 20_000);
   const cloud = script([jsonResponse(full, { prompt_tokens: 10, completion_tokens: 400, total_tokens: 410 })]);
   installCloud(cloud);
   try {

@@ -193,7 +193,11 @@ window.api = {
   },
   getSpendingAttribution: async options => {
     record('getSpendingAttribution', options);
-    return { groupBy: options.groupBy, rows: attribution[options.groupBy] ?? attribution.chat };
+    const rows = attribution[options.groupBy] ?? attribution.chat;
+    const limit = options.limit ?? 25;
+    const offset = options.offset ?? 0;
+    return { groupBy: options.groupBy, rows: rows.slice(offset, offset + limit),
+      total: rows.length, limit, offset, hasMore: offset + limit < rows.length };
   },
   getSpendingRecords: async options => {
     record('getSpendingRecords', options);

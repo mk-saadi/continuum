@@ -10,7 +10,7 @@ import App from '../../src/App';
 //     that rendered for a given action.
 //   - Titlebar: a plain AppContent child, so its render count is a direct proxy
 //     for AppContent renders (as in terminalLogIsolation.ui.cjs).
-//   - MemorySettings / ModelSelectorModal: log mounts so modal propagation is
+//   - SettingsModal / ModelSelectorModal: log mounts so modal propagation is
 //     observable without depending on their internals.
 //
 // The stub `useMemoryPalace` returns a fresh object each call, so ChatInterface

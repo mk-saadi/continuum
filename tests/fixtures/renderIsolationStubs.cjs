@@ -11,7 +11,7 @@ module.exports = {
   name: 'render-isolation-stubs',
   setup(build) {
     build.onResolve(
-      { filter: /(ChatInterface\.jsx|Titlebar\.jsx|MemorySettings\.jsx|MemoryPalace\.jsx|ModelSelectorModal\.jsx|ProjectModal\.jsx|ProjectsView\.jsx|ProjectWorkspace\.jsx|useAvatarSettings|useBackgroundSettings)$/ },
+      { filter: /(ChatInterface\.jsx|Titlebar\.jsx|SettingsModal\.jsx|MemoryPalace\.jsx|ModelSelectorModal\.jsx|ProjectModal\.jsx|ProjectsView\.jsx|ProjectWorkspace\.jsx|useAvatarSettings|useBackgroundSettings)$/ },
       (args) => ({ path: args.path, namespace: 'phase4-stub' }),
     );
     build.onLoad({ filter: /.*/, namespace: 'phase4-stub' }, (args) => {
@@ -28,10 +28,10 @@ module.exports = {
         contents = `
           import React from 'react';
           export function Titlebar() { window.titlebarRenders += 1; return null; }`;
-      } else if (p.includes('MemorySettings')) {
+      } else if (p.includes('SettingsModal')) {
         contents = `
           import React from 'react';
-          export default function MemorySettings({ onClose, onChangeTheme }) {
+          export default function SettingsModal({ onClose, onChangeTheme }) {
             window.memorySettingsRenders += 1;
             return React.createElement('div', { 'data-testid': 'memory-settings' },
               React.createElement('button', { 'data-testid': 'change-theme', onClick: () => onChangeTheme && onChangeTheme('light') }),

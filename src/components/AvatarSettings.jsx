@@ -92,7 +92,7 @@ export default function AvatarSettings({ avatars, models }) {
 							onChange={(event) => upload(event)}
 							className={material ? "peer sr-only" : "block w-full cursor-pointer text-[11px] text-[var(--text-secondary)] file:mr-2 file:cursor-pointer file:ui-radius-control file:border file:border-[var(--border)] file:bg-[var(--bg-secondary)] file:px-2.5 file:py-1.5 file:text-xs file:font-medium file:text-[var(--text-primary)] hover:file:bg-[var(--surface-hover)]"}
 						/>
-						{material && <label htmlFor={globalInputId} className={`material-control sk-button material-fill sk-fill inline-flex items-center px-2.5 py-1.5 text-xs peer-focus-visible:outline-2 peer-focus-visible:outline-[var(--accent)] ${busyId !== null ? "pointer-events-none opacity-40" : ""}`}>Choose image…</label>}
+						{material && <label htmlFor={globalInputId} className={`ui-secondary-button material-control sk-button inline-flex items-center px-2.5 py-1.5 text-xs peer-focus-visible:outline-2 peer-focus-visible:outline-[var(--accent)] ${busyId !== null ? "pointer-events-none opacity-40" : ""}`}>Choose image…</label>}
 					</div>
 					<TextField
 						id="global-llm-name"
@@ -210,7 +210,7 @@ function ModelAvatarRow({ model, displayName, onNameChange, avatarUrl, busy, dis
 			/>
 			<label
 				htmlFor={inputId}
-				className={`${material ? "material-control sk-button material-fill sk-fill inline-flex items-center px-2.5 py-1.5 text-xs peer-focus-visible:outline-2 peer-focus-visible:outline-[var(--accent)]" : fileButtonClass} ${disabled || busy ? "pointer-events-none opacity-40" : ""}`}
+				className={`${material ? "ui-secondary-button material-control sk-button inline-flex items-center px-2.5 py-1.5 text-xs peer-focus-visible:outline-2 peer-focus-visible:outline-[var(--accent)]" : fileButtonClass} ${disabled || busy ? "pointer-events-none opacity-40" : ""}`}
 			>
 				{busy ? "Uploading…" : avatarUrl ? "Change" : "Upload"}
 			</label>

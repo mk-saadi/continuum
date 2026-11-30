@@ -22,7 +22,6 @@ export function AttachmentControls({ attachment, sessionId = attachment.session_
   };
   return <div className="text-[11px] text-[var(--text-muted)]" onClick={event=>event.stopPropagation()}>
     <span>{current.omitted ? 'Omitted' : current.storage_kind==='referenced' ? 'Referenced file' : 'Managed copy'}</span>
-    {current.storage_kind==='referenced' && <button type="button" disabled={disabled||busy} className="ml-2 underline" onClick={()=>act('copy')}>Keep a copy</button>}
     <button type="button" className="ml-2 underline" onClick={()=>setOpen(value=>!value)}>{open?'Hide details':'Details'}</button>
     {open && <div className="mt-1 max-w-md space-y-1 break-words" aria-label="Attachment details">
       <button type="button" onClick={async()=>{try {setStorage(await window.api.previewAttachmentCleanup());}catch(error){setProblem(error.message);}}}>Storage cleanup status</button>

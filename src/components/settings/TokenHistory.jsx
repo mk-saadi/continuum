@@ -1,10 +1,12 @@
 import { modelDisplayName } from "../../lib/modelDisplay.mjs";
+import { LuRefreshCw } from "react-icons/lu";
 import React, { useEffect, useState } from 'react';
 import TokenChart from './TokenChart';
 import { SelectField } from '../FormControls';
 import { costCoverageLabel, formatSignedUsd, formatUsd } from '../../lib/costFormat.mjs';
 import {
   SettingsButton,
+  SettingsIconButton,
   SettingsCard,
   SettingsMessage,
 } from './SettingsSection';
@@ -125,7 +127,7 @@ export default function TokenHistory({ section = 'all', includeCosts = true }) {
             </SelectField>
           ) : null}
           <div className="flex items-end">
-            <SettingsButton type="button" onClick={() => setRevision(value => value + 1)}>Refresh</SettingsButton>
+            <SettingsIconButton label="Refresh usage" tooltip="Refresh usage" icon={LuRefreshCw} className="sk-icon-button ui-radius-round" style={{ borderRadius: "var(--ui-radius-round)" }} onClick={() => setRevision(value => value + 1)} />
           </div>
         </div>
         <SettingsMessage>{error}</SettingsMessage>

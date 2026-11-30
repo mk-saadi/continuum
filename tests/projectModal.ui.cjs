@@ -6,7 +6,7 @@
 // dropped the closeProjectModal()/setProjectModalOpen(false) call it replaced.
 // The modal stayed open with busy=true forever ("Saving…"), and because busy
 // disables Cancel and blocks Escape, the only escape was refreshing the app.
-// The fix belongs in the modal (matching ModelSelectorModal/MemorySettings):
+// The fix belongs in the modal (matching ModelSelectorModal/SettingsModal):
 // onClose() runs after a successful onCreate. This harness renders a wrapper
 // that unmounts the modal on close, exactly like GlobalModals in App.jsx.
 const { app, BrowserWindow } = require('electron');

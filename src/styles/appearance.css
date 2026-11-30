@@ -234,6 +234,8 @@ html[data-appearance="flat"] {
 }
 html[data-appearance="flat"][data-theme-mode="light"] {
 	--flat-action-ink: color-mix(in srgb, var(--accent) 72%, #000000);
+	/* Opaque, palette-derived edges for surfaces; controls keep their own rims. */
+	--flat-surface-border: color-mix(in srgb, var(--text-primary) 22%, var(--surface));
 }
 html[data-appearance="flat"][data-theme] :is(
 	.material-primary,
@@ -463,11 +465,10 @@ html[data-theme][data-appearance] .sidebar-action-row {
 html[data-theme][data-appearance] .app-navigation .sidebar-action-row {
 	padding-top: 8px;
 }
-html[data-theme][data-appearance] .sidebar-action-row button,
-html[data-theme][data-appearance] .sidebar-action-row .workspace-project-label {
+html[data-theme][data-appearance] .sidebar-action-row button {
 	min-height: 32px;
 }
-html[data-appearance="flat"] .workspace-file-controls :is(button, .workspace-project-label) {
+html[data-appearance="flat"] .workspace-file-controls button {
 	border: 1px solid var(--border);
 	background: var(--surface-raised);
 }
@@ -571,6 +572,11 @@ html[data-theme][data-appearance] .editor-find-bar {
 	right: 12px;
 }
 
+html[data-theme] .tool-result-content {
+	background: transparent;
+	border: 0;
+	box-shadow: none;
+}
 .pending-interactions {
 	box-sizing: border-box;
 	overflow-anchor: none;
@@ -644,3 +650,333 @@ html[data-theme][data-appearance] :is(.ui-tab-strip button, #right-sidebar .bc-f
 html[data-theme][data-appearance] :is(.ui-tab-strip button[aria-pressed="true"], .ui-tab-strip button[aria-selected="true"], #right-sidebar .bc-filters button[aria-pressed="true"]) {
 	color: var(--flat-action-ink, var(--accent));
 }
+html[data-theme][data-appearance] .cloud-provider-tabs button {
+	flex: 0 0 auto;
+	white-space: nowrap;
+	padding-inline: 12px;
+}
+
+/* Child activity shares the main transcript canvas and semantic text hierarchy. */
+html[data-theme][data-appearance] .subagent-transcript-modal {
+ background: var(--chat-canvas);
+ color: var(--text-primary);
+ border: 1px solid var(--border);
+ border-radius: var(--ui-radius-surface);
+}
+html[data-theme][data-appearance] .subagent-transcript-modal :is(.subagent-transcript-header, .subagent-transcript-body, .subagent-transcript-footer) {
+ background: var(--chat-canvas);
+ color: var(--text-primary);
+ background-image: none;
+ box-shadow: none;
+}
+.subagent-transcript-header { border-bottom: 1px solid var(--border); }
+.subagent-transcript-footer { border-top: 1px solid var(--border); }
+.subagent-transcript-modal .workspace-prompt-divider { background: var(--border); border-color: var(--border); }
+
+html[data-theme][data-appearance] .subagent-transcript-modal .subagent-transcript-close {
+ border-radius: var(--ui-radius-round);
+}
+
+/* Model choices sit above a slightly darker, theme-derived dialog canvas. */
+html[data-theme][data-appearance] .model-selector-modal {
+ --model-selector-canvas: color-mix(in srgb, var(--surface) 94%, #000);
+ background: var(--model-selector-canvas);
+ color: var(--text-primary);
+}
+html[data-theme][data-appearance] .model-selector-modal > div > :is(header, footer) {
+ background: var(--model-selector-canvas);
+ background-image: none;
+ box-shadow: none;
+}
+html[data-theme][data-appearance] .model-selector-modal .model-selector-row {
+ background: var(--surface);
+}
+html[data-theme][data-appearance] .model-selector-modal .model-selector-row > .material-list-item {
+ background: transparent;
+ background-image: none;
+}
+html[data-theme][data-appearance] .model-selector-modal .model-selector-row > .material-list-item:is(:hover, :focus-visible) {
+ background: color-mix(in srgb, var(--text-primary) 4%, var(--surface));
+}
+html[data-theme][data-appearance] .model-selector-modal .model-selector-row > .material-list-item[aria-selected="true"] {
+ background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+}
+
+/* Match the model selector: darker canvas, lighter settings sections. */
+html[data-theme][data-appearance] .model-settings-modal {
+ --model-settings-canvas: color-mix(in srgb, var(--surface) 94%, #000);
+ background: var(--model-settings-canvas);
+ color: var(--text-primary);
+}
+html[data-theme][data-appearance] .model-settings-modal :is(.material-header, .material-footer) {
+ background: var(--model-settings-canvas);
+ background-image: none;
+ box-shadow: none;
+}
+html[data-theme][data-appearance] .model-settings-modal .model-settings-section {
+ background: var(--surface);
+}
+
+html[data-theme][data-appearance] :is(.model-selector-modal, .model-settings-modal) .model-modal-icon {
+ border-radius: var(--ui-radius-round);
+}
+
+/* Capabilities follows the same model-dialog canvas and control hierarchy. */
+html[data-theme][data-appearance] .model-capabilities-modal {
+ background: color-mix(in srgb, var(--surface) 94%, #000);
+ color: var(--text-primary);
+}
+html[data-theme][data-appearance] .model-capabilities-modal :is(.material-header, .material-footer) {
+ background: transparent;
+ background-image: none;
+ box-shadow: none;
+}
+html[data-theme][data-appearance] .model-capabilities-modal :is(.select-field-trigger, .text-field-frame) {
+ background-color: var(--surface);
+}
+html[data-theme][data-appearance] .model-capabilities-modal .model-modal-icon {
+ border-radius: var(--ui-radius-round);
+}
+
+/* Task creation/editing uses the same theme-derived modal hierarchy. */
+html[data-theme][data-appearance] .task-editor-modal {
+ --task-editor-canvas: color-mix(in srgb, var(--surface) 94%, #000);
+ background: var(--task-editor-canvas);
+ color: var(--text-primary);
+}
+html[data-theme][data-appearance] .task-editor-modal :is(.tasks-editor-header, .tasks-editor-footer) {
+ background: var(--task-editor-canvas);
+ background-image: none;
+ box-shadow: none;
+}
+html[data-theme][data-appearance] .task-editor-modal :is(.text-field-frame, .select-field-trigger, .tasks-editor-advanced) {
+ background-color: var(--surface);
+}
+html[data-theme][data-appearance] .task-editor-modal .task-editor-close {
+ border-radius: var(--ui-radius-round);
+}
+
+/* History actions share one compact dialog and theme-derived surfaces. */
+html[data-theme][data-appearance] .chat-action-modal {
+ background: color-mix(in srgb, var(--surface) 94%, #000);
+ color: var(--text-primary);
+}
+html[data-theme][data-appearance] .chat-action-modal :is(.chat-action-input, .radio-field) {
+ background: var(--surface);
+}
+html[data-theme][data-appearance] .chat-action-modal .chat-action-close {
+ border-radius: var(--ui-radius-round);
+}
+
+/* Settings shell and the first converted panel; other tab content is untouched. */
+html[data-theme][data-appearance] .settings-modal {
+ --settings-canvas: color-mix(in srgb, var(--surface) 86%, #000);
+ --settings-sidebar: color-mix(in srgb, var(--surface) 94%, #000);
+ --settings-header: color-mix(in srgb, var(--surface) 80%, #000);
+ background-color: var(--settings-canvas);
+ color: var(--text-primary);
+}
+html[data-theme][data-appearance] .settings-modal .settings-modal-header {
+ background-color: var(--settings-header);
+}
+html[data-theme][data-appearance] .settings-modal .settings-modal-nav {
+ background-color: var(--settings-sidebar);
+}
+html[data-theme][data-appearance] .settings-modal .settings-modal-section-heading {
+ background-color: var(--settings-canvas);
+}
+.settings-modal-header { border-bottom: 1px solid var(--border); }
+.settings-modal-nav { border-right: 1px solid var(--border); }
+html[data-theme][data-appearance] .settings-modal .settings-modal-close { border-radius: var(--ui-radius-round); }
+html[data-theme][data-appearance="flat"] .settings-modal .settings-modal-tab {
+ background: transparent; border: 0; box-shadow: none; color: var(--text-secondary);
+}
+html[data-theme][data-appearance="flat"] .settings-modal .settings-modal-tab:hover {
+ background: color-mix(in srgb, var(--text-primary) 4%, transparent);
+}
+html[data-theme][data-appearance="flat"] .settings-modal .settings-modal-tab[aria-selected="true"] {
+ background: color-mix(in srgb, var(--text-primary) 8%, transparent); color: var(--accent);
+}
+.settings-modal-tab[aria-selected="true"] > span:first-child { color: inherit; }
+html[data-theme][data-appearance="flat"] .settings-modal .appearance-settings :is(.radio-field, .material-theme-choice) {
+ background: transparent; border: 1px solid var(--border); box-shadow: none; color: var(--text-primary);
+}
+html[data-theme][data-appearance="flat"] .settings-modal .appearance-settings .material-theme-choice[aria-checked="true"] {
+ background: color-mix(in srgb, var(--text-primary) 5%, var(--surface));
+}
+html[data-theme][data-appearance="flat"] .settings-modal .appearance-settings :is(.radio-field, .material-theme-choice):hover {
+ background: color-mix(in srgb, var(--text-primary) 4%, var(--surface));
+}
+html[data-theme][data-appearance="flat"] .settings-modal .appearance-settings :is(.radio-field, .material-theme-choice)::before {
+ display: none;
+}
+html[data-theme][data-appearance="flat"] .settings-modal .appearance-settings :is(.radio-field, .material-theme-choice) {
+ background-image: none;
+}
+
+/* Give the scrolling Appearance canvas an explicit base below its cards. */
+html[data-theme][data-appearance] .settings-modal #settings-panel-appearance {
+ background-color: var(--settings-canvas);
+}
+
+html[data-theme][data-appearance] .settings-modal .settings-secondary-icon { border-radius: var(--ui-radius-round); }
+/* Active server switches use the palette accent without removing style-specific edges. */
+html[data-theme][data-appearance] .settings-modal .mcp-server-switch:is([aria-checked="true"], :checked) {
+ background: var(--accent);
+ border-color: var(--accent);
+}
+html[data-theme][data-appearance] .settings-modal .mcp-server-switch[aria-checked="true"] > span {
+ background: var(--on-accent);
+}
+
+html[data-theme][data-appearance] .project-skills-modal {
+ background-color: color-mix(in srgb, var(--surface) 86%, #000);
+ color: var(--text-primary);
+}
+html[data-theme][data-appearance] .project-skills-modal .sk-check-row {
+ background-color: var(--surface);
+}
+html[data-theme][data-appearance] .project-skills-modal .project-skills-close {
+ border-radius: var(--ui-radius-round);
+}
+.project-skills-modal .projects-muted { color: var(--text-muted); font-size: 11px; }
+
+/* Project overview: quiet cards and complete Flat hover boundaries. */
+html[data-theme][data-appearance] .projects-grid .project-pin { border-radius: var(--ui-radius-round); }
+html[data-theme][data-appearance="flat"] .projects-grid .project-card {
+ background: var(--window-frame);
+ box-shadow: none;
+ border: 1px solid var(--border);
+}
+html[data-theme][data-appearance="flat"] .projects-grid .project-card:is(:hover, :focus-within) {
+ border-color: color-mix(in srgb, var(--accent) 48%, var(--border));
+ box-shadow: none;
+}
+html[data-theme][data-appearance="flat"] .projects-grid .project-path {
+ background: transparent; border: 0; box-shadow: none; padding: 0;
+}
+.projects-grid .project-card-link { gap: 10px; }
+.projects-grid .project-card-goal { color: var(--text-secondary); }
+
+html[data-theme][data-appearance] .create-project-modal {
+ --create-project-canvas: color-mix(in srgb, var(--surface) 86%, #000);
+ background-color: var(--create-project-canvas);
+ color: var(--text-primary);
+}
+html[data-theme][data-appearance] .create-project-modal :is(.material-header, .material-footer) {
+ background-color: var(--create-project-canvas);
+}
+html[data-theme][data-appearance] .create-project-modal :is(.text-field-frame, .material-inset) {
+ background-color: var(--surface);
+}
+html[data-theme][data-appearance] .create-project-modal .create-project-close {
+ border-radius: var(--ui-radius-round);
+}
+
+/* Engine controls share the established page canvas and restrained Flat cards. */
+html[data-theme][data-appearance] .engine-page { background-color: var(--chat-canvas); }
+html[data-theme][data-appearance="flat"] .engine-page :is(.engine-dashboard, .engine-page-grid > .material-panel) {
+ background: var(--surface);
+ border: 1px solid var(--border);
+ box-shadow: none;
+}
+html[data-theme][data-appearance="flat"] .engine-page .engine-digital {
+ background: var(--surface);
+ border-color: color-mix(in srgb, var(--border) 60%, transparent);
+}
+
+/* Light Flat surfaces need a visible edge without changing button/tab rims.
+   Set color only: intentionally borderless sections stay borderless. */
+html[data-theme][data-appearance="flat"][data-theme-mode="light"] #right-sidebar,
+html[data-theme][data-appearance="flat"][data-theme-mode="light"] :is(
+	.material-panel, .ui-card, .material-dialog, .material-chat-composer,
+	.project-card, .engine-dashboard, .engine-digital,
+	.settings-modal-header, .settings-modal-nav, .settings-modal-content,
+	.material-header, .material-footer,
+	.app-navigation, .sidebar-section,
+	.additional-prompts, .composer-attachment,
+	.workspace-file-preview, .file-preview-toolbar, .file-editor-toolbar,
+	.markdown-body table, .markdown-body th, .markdown-body td
+) {
+	border-color: var(--flat-surface-border);
+}
+html[data-theme][data-appearance="flat"][data-theme-mode="light"] :is(
+	.text-field-frame, .number-field-frame, .material-well,
+	input.sk-field, textarea.sk-field
+):not(:focus-within):not([aria-invalid="true"]):not(:has([aria-invalid="true"])) {
+	border-color: var(--flat-surface-border);
+}
+
+/* Settings uses a darker canvas than the other pages. Give its cards and
+   structural dividers their own edge, including non-material SettingsCards. */
+html[data-theme][data-appearance="flat"][data-theme-mode="light"] .settings-modal {
+	--settings-border: color-mix(in srgb, var(--text-primary) 42%, var(--surface));
+	border-color: var(--settings-border);
+}
+/* Three successive 10% reductions for these palettes. */
+html[data-appearance="flat"][data-theme-mode="light"]:is(
+	[data-theme="ember"], [data-theme="gruvbox"],
+	[data-theme="lilac"], [data-theme="matcha"], [data-theme="midnight-light"],
+	[data-theme="mochi"], [data-theme="nord"], [data-theme="onyx"],
+	[data-theme="papaya"], [data-theme="tokyo"]
+) .settings-modal {
+	--settings-border: color-mix(in srgb, var(--text-primary) 30.618%, var(--surface));
+}
+/* Default Light needs a 20% reduction from the previous 34.02% strength. */
+html[data-appearance="flat"][data-theme-mode="light"][data-theme="light"] .settings-modal {
+	--settings-border: color-mix(in srgb, var(--text-primary) 27.216%, var(--surface));
+}
+html[data-theme][data-appearance="flat"][data-theme-mode="light"] .settings-modal :is(.settings-card, .material-panel, .ui-card) {
+	border-color: var(--settings-border);
+}
+html[data-theme][data-appearance="flat"][data-theme-mode="light"] .settings-modal .settings-modal-header {
+	border-bottom: 1px solid var(--settings-border);
+}
+html[data-theme][data-appearance="flat"][data-theme-mode="light"] .settings-modal .settings-modal-nav {
+	border-right: 1px solid var(--settings-border);
+}
+html[data-theme][data-appearance="flat"][data-theme-mode="light"] .settings-modal .settings-modal-section-heading {
+	border-bottom: 1px solid var(--settings-border);
+}
+
+/* With a file pane open, place the header fade on the transcript itself so it
+   cannot wash over the file toolbar. Sidebar fades retain their own anchors. */
+html[data-theme]:has([data-file-preview="true"]) .chat-header::after {
+  display: none;
+}
+html[data-theme] [data-file-preview="true"] .chat-conversation-body::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 28px;
+  pointer-events: none;
+  z-index: 20;
+  background: linear-gradient(to bottom, var(--chat-canvas), transparent);
+}
+html[data-theme][data-appearance] .workspace-file-preview .file-preview-close {
+  border-radius: var(--ui-radius-round);
+  padding: 0;
+  aspect-ratio: 1;
+}
+@media (forced-colors: active) {
+  html[data-theme] [data-file-preview="true"] .chat-conversation-body::before { display: none; }
+}
+
+/* Child activity has one status in the dialog header and quiet operation rows. */
+.subagent-transcript-modal [aria-label="Run status: Completed"],
+.subagent-transcript-modal .stage-failure-count,
+.subagent-transcript-modal .stage-meta { display: none; }
+.subagent-transcript-header { position: relative; z-index: 2; }
+.subagent-transcript-header::after {
+  content: "";
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 28px;
+  pointer-events: none;
+  background: linear-gradient(to bottom, var(--subagent-fade-canvas, var(--chat-canvas)), transparent);
+}
+html[data-appearance="skeu"] .subagent-transcript-modal { --subagent-fade-canvas: var(--surface); }
+.tool-detail-extra-actions { display: flex; align-items: center; gap: 8px; }
+.tool-detail-extra-actions:empty { display: none; }
+.tool-detail-extra-actions :is(nav, footer) { display: flex; align-items: center; gap: 8px; margin: 0; padding: 0; border: 0; }
+@media (forced-colors: active) { .subagent-transcript-header::after { display: none; } }

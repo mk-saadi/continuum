@@ -28,7 +28,7 @@ import { BsRobot } from "react-icons/bs";
 import { FiArrowDown, FiChevronDown, FiMessageSquare } from "react-icons/fi";
 import ChatInput from "../ChatInput";
 import { composerFileName } from "../../utils/composerAttachments.mjs";
-import { AttachmentControls, AttachmentIssues } from "../chat/AttachmentControls.jsx";
+import { FiFile, FiFilm } from "react-icons/fi";
 import { assistantLabel, resolveDisplayName, formatModelName } from "../../lib/messageIdentity.mjs";
 import { combineQuotedMessage, extractScopedSelectionText } from "../../lib/textSelection.mjs";
 import {
@@ -67,7 +67,10 @@ import {
 
 function SelectedFilePreview({ file, onRemove, onChange, disabled }) {
 	const [previewUrl, setPreviewUrl] = useState(null);
+	const isVideo = String(file.mime_type || file.type || "").startsWith("video/") || /\.(mp4|webm|mov|mkv|avi)$/i.test(file.name || "");
 	useEffect(() => {
+        setPreviewUrl(null);
+        if (!isImageAttachment(file)) return;
 		if (file.version_id) {
 			let active = true;
 			window.api
@@ -92,26 +95,20 @@ function SelectedFilePreview({ file, onRemove, onChange, disabled }) {
 		return () => URL.revokeObjectURL(url);
 	}, [file]);
 	return (
-		<div className="relative flex w-28 shrink-0 flex-col gap-1 ui-radius-control border border-[var(--border)] p-2 ">
+		<div className="composer-attachment relative flex w-28 shrink-0 flex-col gap-1 ui-radius-control border border-[var(--border)] bg-[var(--surface)] p-2">
 			{previewUrl ? (
 				<img
 					src={previewUrl}
 					alt={file.name}
-					className="h-14 w-full ui-radius-control object-contain"
+					onError={() => setPreviewUrl(null)}
+					className="h-14 w-full ui-radius-control object-cover"
 				/>
 			) : (
-				<span className="flex h-16 items-center justify-center text-xs">Text file</span>
+				<span className="flex h-14 items-center justify-center text-[var(--text-muted)]">{isVideo ? <FiFilm aria-label="Video file" className="size-6" /> : <FiFile aria-label="File" className="size-6" />}</span>
 			)}
 			<Tooltip content={file.name}>
 				<span className="truncate text-[11px]">{file.name}</span>
 			</Tooltip>
-			{file.version_id && !isImageAttachment(file) && (
-				<AttachmentControls
-					attachment={file}
-					onChange={(result) => (result ? onChange?.(result) : onRemove(false))}
-					disabled={disabled}
-				/>
-			)}
 			<button
 				type="button"
 				aria-label={`Remove ${file.name}`}
@@ -2079,6 +2076,7 @@ export function ChatInterface({
 		<WorkspacePreviewContext.Provider value={isWorkspaceChat ? openWorkspacePreview : null}>
 			<div
 				data-chat-mode={isWorkspaceChat ? "workspace" : "casual"}
+				data-file-preview={Boolean(tabActive && view === "chat" && isWorkspaceChat && selectedWorkspaceFile)}
 				className="relative flex h-full min-h-0 flex-1 overflow-hidden"
 			>
 				{toolApprovals[0] && (
@@ -2278,10 +2276,6 @@ export function ChatInterface({
 						className="chat-conversation-body relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden transition-all duration-300 ease-in-out motion-reduce:transition-none"
 					>
 						{/* bg-[var(--bg-secondary)]!  */}
-						<AttachmentIssues
-							sessionId={palace.sessionId}
-							refreshKey={historyError}
-						/>
 
 						{findOpen && view === "chat" && (
 							<ChatFindBar
@@ -2398,7 +2392,7 @@ export function ChatInterface({
 													data-message-id={msg.id}
 													className={`group flex min-w-0 flex-col transition-[opacity,transform] duration-300 starting:opacity-0 starting:translate-y-1 motion-reduce:transition-none ${
 														msg.role === "user"
-															? "max-w-[85%] self-end items-end"
+															? `${isWorkspaceChat ? "max-w-[85%]" : "max-w-[75%]"} self-end items-end`
 															: "w-full self-start items-start"
 													}`}
 												>
@@ -2640,36 +2634,6 @@ export function ChatInterface({
 								<p>Ask a question, explore an idea, or attach something.</p>
 							</div>
 						)}
-						{selectedFiles.length > 0 && (
-							<div
-								aria-label="Selected attachments"
-								className={`mx-auto mb-3 flex w-[calc(100%-2rem)] max-h-36 shrink-0 gap-2 overflow-auto border-t border-[var(--border)] py-2 ${isWorkspaceChat ? "max-w-[945px]" : "max-w-[840px]"}`}
-							>
-								{selectedFiles.map((file, index) => (
-									<SelectedFilePreview
-										key={`${file.name}-${file.lastModified}-${index}`}
-										file={file}
-										onChange={(result) =>
-											setSelectedFiles((files) =>
-												files.map((f, i) => (i === index ? result : f)),
-											)
-										}
-										disabled={streaming || loading}
-										onRemove={(revoke = true) => {
-											if (revoke && file.draft_token)
-												window.api
-													.recoverAttachment({
-														sessionId: file.session_id ?? palace.sessionId,
-														attachment: file,
-														action: "omit",
-													})
-													.catch((error) => setHistoryError(error.message));
-											setSelectedFiles((files) => files.filter((_, i) => i !== index));
-										}}
-									/>
-								))}
-							</div>
-						)}
 						{indexing && (
 							<div
 								role="status"
@@ -2808,6 +2772,37 @@ export function ChatInterface({
 							data-dragging={dragActive}
 							className={`modern-composer material-chat-composer sk-composer mx-auto relative mb-3 flex w-[calc(100%-2rem)] flex-col gap-2 px-3.5 py-2.5 max-[450px]:w-[calc(100%-1.5rem)] max-[450px]:px-2.5 max-[450px]:py-[7px] ${isWorkspaceChat ? "max-w-[945px]" : "max-w-[840px]"}`}
 						>
+						{selectedFiles.length > 0 && (
+							<div
+								aria-label="Selected attachments"
+								className="composer-attachments flex min-w-0 shrink-0 gap-2 overflow-x-auto py-1"
+							>
+								{selectedFiles.map((file, index) => (
+									<SelectedFilePreview
+										key={`${file.name}-${file.lastModified}-${index}`}
+										file={file}
+										onChange={(result) =>
+											setSelectedFiles((files) =>
+												files.map((f, i) => (i === index ? result : f)),
+											)
+										}
+										disabled={streaming || loading}
+										onRemove={(revoke = true) => {
+											if (revoke && file.draft_token)
+												window.api
+													.recoverAttachment({
+														sessionId: file.session_id ?? palace.sessionId,
+														attachment: file,
+														action: "omit",
+													})
+													.catch((error) => setHistoryError(error.message));
+											setSelectedFiles((files) => files.filter((_, i) => i !== index));
+										}}
+									/>
+								))}
+							</div>
+						)}
+
 							{dragActive && (
 								<div
 									aria-hidden="true"

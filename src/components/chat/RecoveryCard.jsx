@@ -74,7 +74,7 @@ export default function RecoveryCard({
 	const skippedCount = latest?.skipped?.length ?? 0;
 
 	return (
-		<div className="ui-card material-panel sk-panel p-3">
+		<div className="sk-surface-panel ui-card material-panel sk-panel p-3">
 			<div className="flex items-center gap-2">
 				<span
 					aria-hidden="true"

@@ -92,7 +92,7 @@ export default function WorkspaceNetworkSettings({ embedded = false } = {}) {
                 {policy === 'trusted_development' && <p>{status.operational ? 'Authorized sandbox active.' : 'No active sandbox.'}</p>}
               </div>
             }>
-              <button type="button" className="mt-2 inline-flex cursor-pointer items-center gap-1.5 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]">
+              <button type="button" className="ui-secondary-button material-control sk-button mt-2 inline-flex cursor-pointer items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium focus-visible:outline-2 focus-visible:outline-[var(--accent)]">
                 <LuInfo size={13} aria-hidden="true" /> Technical details
               </button>
             </Tooltip>}

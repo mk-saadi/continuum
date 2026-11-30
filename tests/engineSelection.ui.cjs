@@ -12,7 +12,7 @@ app.whenReady().then(async () => {
     await esbuild.build({ entryPoints: [path.join(__dirname, 'fixtures/engineSelection.jsx')], bundle: true,
       outfile: path.join(directory, 'fixture.js'), define: { 'process.env.NODE_ENV': '"test"' },
       plugins: [{ name: 'isolate-app-state', setup(build) {
-        build.onResolve({ filter: /(?:MemorySettings|TerminalLog|useAvatarSettings|MemoryPalace|ChatInterface|Titlebar)/ }, args => ({ path: args.path, namespace: 'stub' }));
+        build.onResolve({ filter: /(?:SettingsModal|TerminalLog|useAvatarSettings|MemoryPalace|ChatInterface|Titlebar)/ }, args => ({ path: args.path, namespace: 'stub' }));
         build.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: `
           export default function Stub() { return { settings: {} }; }
           export const useTerminalLog = () => ({});

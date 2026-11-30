@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
 	FiAlertTriangle,
+	FiList,
 	FiCalendar,
 	FiClock,
 	FiEdit2,
@@ -32,11 +33,11 @@ import "./tasks.css";
 
 const PAGE_SIZE = 10;
 const FILTERS = [
-	{ value: "all", label: "All" },
-	{ value: "active", label: "Scheduled" },
-	{ value: "running", label: "Active runs" },
-	{ value: "paused", label: "Paused" },
-	{ value: "attention", label: "Needs attention" },
+	{ value: "all", icon: FiList, label: "All" },
+	{ value: "active", icon: FiCalendar, label: "Scheduled" },
+	{ value: "running", icon: FiPlay, label: "Active runs" },
+	{ value: "paused", icon: FiPause, label: "Paused" },
+	{ value: "attention", icon: FiAlertTriangle, label: "Needs attention" },
 ];
 
 function useNow() {
@@ -324,7 +325,7 @@ export default function TasksView({ models = [], projects = [], onOpenRun, chatB
 				<header className="tasks-heading">
 					<div className="flex min-w-0 items-center gap-3">
 						<span
-							className="material-orb sk-icon-button tasks-heading-icon"
+							className="ui-page-heading-icon"
 							aria-hidden="true"
 						>
 							<FiCalendar size={18} />
@@ -353,7 +354,7 @@ export default function TasksView({ models = [], projects = [], onOpenRun, chatB
 					<div className="tasks-heading-actions">
 						<button
 							type="button"
-							className="material-control sk-button tasks-button"
+							className="ui-secondary-button material-control sk-button tasks-button"
 							onClick={() => setRefreshKey((key) => key + 1)}
 							disabled={loading}
 						>
@@ -400,7 +401,8 @@ export default function TasksView({ models = [], projects = [], onOpenRun, chatB
 						<h2 className="tasks-panel-title">Scheduled tasks</h2>
 						<div className="tasks-toolbar">
 							<TextField
-								frameClassName="material-well sk-well flex min-h-8 flex-1 items-center text-[var(--text-primary)]"
+								className="tasks-search"
+								frameClassName="material-well sk-well flex min-w-0 items-center text-[var(--text-primary)]"
 								type="search"
 								aria-label="Search tasks"
 								placeholder="Search tasks…"
@@ -408,20 +410,22 @@ export default function TasksView({ models = [], projects = [], onOpenRun, chatB
 								onChange={(event) => setQuery(event.target.value)}
 							/>
 							<div
-								className="tasks-filters"
+								className="tasks-filters ui-tab-strip"
 								role="group"
 								aria-label="Filter tasks"
 							>
 								{FILTERS.map((option) => (
+									<Tooltip key={option.value} content={option.label}>
 									<button
-										key={option.value}
 										type="button"
-										className="material-control sk-button tasks-filter"
+										className="tasks-filter cursor-pointer"
+										aria-label={option.label}
 										aria-pressed={filter === option.value}
 										onClick={() => setFilter(option.value)}
 									>
-										{option.label} <span className="tasks-filter-count">{filterCounts[option.value]}</span>
+										<option.icon aria-hidden="true" /> <span className="tasks-filter-count">{filterCounts[option.value]}</span>
 									</button>
+									</Tooltip>
 								))}
 							</div>
 						</div>
@@ -479,6 +483,7 @@ export default function TasksView({ models = [], projects = [], onOpenRun, chatB
 												return (
 													<tr
 														key={task.id}
+														className="sk-hover-surface"
 														data-selected={task.id === selectedId ? "true" : undefined}
 													>
 														<td>

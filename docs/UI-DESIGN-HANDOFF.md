@@ -1,8 +1,12 @@
 # Continuum UI design handoff
 
-Updated November 29, 2026. Repository: `/home/mk_saadi/projects/persona-projects/llm-electron`.
+Updated November 30, 2026. Repository: `/home/mk_saadi/projects/persona-projects/llm-electron`.
 
 This document carries the decisions from the long UI refinement conversation into a fresh chat. It describes the agreed direction and current implementation, not authorization for a redesign of unrelated areas. Read the relevant source before editing; the working tree contains many accumulated changes.
+
+## Latest Skeu continuation
+
+Read [SKEU-REDESIGN-HANDOFF.md](SKEU-REDESIGN-HANDOFF.md) for the subsequent matte Skeu redesign: surface roles, button materials, tab motion, FormControls, right sidebar, Create Task scrolling, and Usage & Costs backend pagination. It supersedes older Skeu-specific descriptions below, including the explicit input/knob focus-outline decisions. Preserve the earlier cross-appearance and layout work recorded here.
 
 ## Start here in a fresh chat
 
@@ -42,7 +46,7 @@ This document carries the decisions from the long UI refinement conversation int
 
 ### Borders and actions
 
-- Main palette `--border` definitions use 35% opacity; `--control-border` uses 25%.
+- Main palette `--border` definitions generally use 35% opacity; `--control-border` generally uses 25%. Flat light surfaces and Settings now have dedicated overrides; see the final border values below. Do not strengthen palette borders globally: the user said button and tab borders were already fine.
 - Use the semantic main border for code blocks, additional prompts, Markdown tables, sidebar command cards, and ordinary control edges where requested.
 - Flat accent actions use a restrained accent tint and accent text/icons, not a solid bright accent fill. Light themes may darken accent ink for readability.
 - Flat accent-action border treatment mixes the main border at a further 50%; the alpha compounds. Do not replace it with a bright accent outline.
@@ -136,7 +140,7 @@ Main sources: `RightSidebar.jsx`, chat card components, `backgroundCommands.css`
 ### Structure and tabs
 
 - Sidebar background matches main chat.
-- Flat sections are softly filled groups without perimeter borders or repeated separator lines. Controls inside them retain appropriate control borders.
+- Use the shared quiet card treatment, with restrained perimeter borders where the card primitive provides them. Avoid repeated internal separator lines. Controls inside cards retain appropriate control borders.
 - Workspace tabs: Activity, Agents, Context, Controls. Casual tabs: Persona, Generation, Memory.
 - Tabs are icon-only with accessible labels/tooltips. Do not restore visible text labels.
 - Casual chat has no Context tab and no reset-chat-overrides block; workspace retains relevant controls.
@@ -211,6 +215,8 @@ background: linear-gradient(to bottom, var(--chat-canvas), transparent);
 | `src/styles/neumorphism.css` | Neumorphic behavior and token aliases |
 | `src/styles/skeu-kit.css` | Skeu material/control primitives and textures |
 | `src/components/FormControls.jsx` | SelectField, CheckboxField, shared form behavior |
+| `src/components/main-app/SettingsModal.jsx` | Renamed Settings shell, navigation, tabs |
+| `src/components/settings/SettingsSection.jsx` | Shared SettingsCard, SettingsButton, SettingsIconButton |
 | `src/components/main-app/Header.jsx` | Main chat header |
 | `src/components/Sidebar.jsx` | Workspace mode tabs and bottom Projects switcher |
 | `src/components/ChatHistory.jsx` | Search/action row, history hierarchy, chat actions |
@@ -222,11 +228,118 @@ background: linear-gradient(to bottom, var(--chat-canvas), transparent);
 
 Some old comments and unused props/state may still describe earlier layouts. Verify rendered/current behavior rather than treating those comments as design decisions. Keep cleanup separate from requested visual work unless necessary.
 
+## November 30 continuation: final decisions and implementation
+
+These sections supersede earlier notes where they conflict. The user accepted the final Settings border strength and explicitly said to leave it there. Do not continue adjusting it without a new request.
+
+### Shared components and action classes
+
+- Ordinary secondary actions: `ui-secondary-button material-control sk-button` plus appropriate layout/spacing classes. Do not add `material-fill sk-fill` by habit; those are retained for intentionally muted filled controls.
+- Primary actions: `material-primary sk-button sk-primary`. Keep Send prompt, Steer agent, and meaningful form submit actions primary.
+- Icon buttons need explicit centering: `flex`/`inline-flex`, `items-center`, `justify-center`, no accidental horizontal padding. Project pin stars were fixed this way in `projects.css`.
+- Close icons use a secondary control with `--ui-radius-round`, not a square textual Close button.
+- Preserve Skeu gradients, texture, bevels, and Neumorphism depth. A previous Settings change accidentally flattened them; corrected by restricting Flat resets to `data-appearance="flat"`. Use `background-color` when changing a material's color without erasing its background image.
+- `FormControls.jsx` now exports `RadioField`, following the shared field conventions: forwarded native input ref/props, generated IDs, label/hint/icon, disabled state, and a styled native radio. Selection changes the indicator; it must not outline the whole option. Keyboard focus remains visible.
+- Export Chat and Move to Folder use this shared RadioField, not a SelectField or bespoke radio rows.
+- SelectField gained optional `triggerClassName`, used when a particular trigger needs the shared secondary appearance. Keep `bareTrigger` behavior for chat action menus.
+
+### Modal updates
+
+Modal styling primarily lives in the later scoped blocks of `appearance.css`; inspect those before changing a component's base CSS.
+
+| Component | Scope marker / behavior |
+| --- | --- |
+| ModelSelectorModal | `.model-selector-modal`; quiet canvas, rows above it, secondary auxiliary actions, round close |
+| ModelSettingsModal | `.model-settings-modal`; `.model-settings-section` surfaces; Reset/Cancel secondary, Load primary |
+| ModelCapabilitiesModal | `.model-capabilities-modal`; Reset to automatic secondary with no primary hover; Save primary |
+| TaskEditor | `.task-editor-modal`; secondary Cancel/day controls, round close, primary submit |
+| ChatHistory ActionDialog | `.chat-action-modal`; shared Rename/Export/Move/Delete/New Folder shell; compact heading and round close; secondary Cancel; destructive confirmation retains danger treatment |
+| ProjectModal | `.create-project-modal`; compact heading, round close, secondary Choose Folder/Cancel, primary Create Project |
+| ProjectSkillsCard | `.project-skills-modal`; shared CheckboxField rows, both import actions secondary, round close |
+| SubagentTranscriptModal | `.subagent-transcript-modal`; shared transcript/tool rendering, matching chat canvas, secondary controls |
+
+- Model selector/load/capabilities and task editor use a theme-derived darker canvas around lighter fields/sections (typically surface at 94% mixed with black).
+- Create Project and Manage Project Skills use their scoped canvas treatment (surface at 86% mixed with black). Do not copy a fixed color from a screenshot.
+- Subagent transcript uses the main `WorkspaceMessage`/`ToolEventCard` rendering path. Removed Jump to latest and its paused UI state; retained scroll-follow behavior. Footer only appears for relevant live/interrupted controls.
+
+### Settings rename, shell, and tabs
+
+- `src/components/main-app/MemorySettings.jsx` was renamed to `SettingsModal.jsx`; imports, component name, and fixture references were updated. Do not rename unrelated APIs such as `saveSessionMemorySettings`.
+- Dialog marker `.settings-modal`, title ID `settings-modal-title`. Current desktop size is 920px × 730px with viewport limits; sidebar `sm:w-48`.
+- Shell uses independent semantic colors:
+
+```css
+--settings-canvas: color-mix(in srgb, var(--surface) 86%, #000);
+--settings-sidebar: color-mix(in srgb, var(--surface) 94%, #000);
+--settings-header: color-mix(in srgb, var(--surface) 80%, #000);
+```
+
+- Top header, left navigation, and main canvas must remain visibly separate. Preserve material treatments in Skeu/Neumorphism.
+- Appearance UI-style choices use RadioField. Theme choices retain their existing tiles, keyboard radiogroup behavior, and subdued descriptions.
+- Appearance section cards use the same normal SettingsCard surface as Avatar & Branding. The user rejected attempts to independently brighten/flatten Appearance cards. The scrolling Appearance container explicitly uses `--settings-canvas`.
+- `SettingsCard` now adds `.settings-card` to every non-embedded card, including the non-material rendering path. This was necessary because some cards previously escaped the border rules.
+- Shared `SettingsButton` defaults to secondary. SettingsIconButton uses `.settings-secondary-icon`. Updated direct upload/revoke/provider/background actions in other tabs accordingly.
+- Cloud provider Text/Media categories and MCP Auto/Manual mode now reuse the sidebar's `ui-tab-strip material-tabbar sk-toolbar sk-texture-brushed` track and `material-tab sk-tab` buttons. Keep their text labels; the shared strip supplies quiet selected/hover fills, accent selected ink, and compact geometry. MCP remains a pressed-button group with its existing save/disabled behavior.
+- Enabled MCP switches (`.mcp-server-switch`) use `--accent` on the track; the button-based switch thumb uses `--on-accent`. This covers both switch render paths. Disabled/off states retain their meaning.
+
+### Final Flat light-theme borders — accepted, stop here
+
+The user reported other pages were fine and requested further tuning only in Settings. All rules below are scoped to Flat + `data-theme-mode="light"`; dark palettes and Skeu/Neumorphism are unchanged.
+
+- Shared non-button surfaces use `--flat-surface-border: color-mix(in srgb, var(--text-primary) 22%, var(--surface))`.
+- These surface rules cover cards/dialogs, composer, page panels, sidebars, fields, and existing structural dividers. They change border color, not the width of deliberately borderless surfaces.
+- Button/tab borders are deliberately excluded. Field focus/error styles remain independent.
+- Settings uses `--settings-border`, applied to the dialog, `.settings-card`, material panels/cards, header bottom, navigation right edge, and section-heading bottom.
+- Header bottom is an explicit `1px solid var(--settings-border)` so it cannot vanish through inherited/material border rules.
+
+Final Settings mix strengths (percentage of text-primary mixed into surface):
+
+| Light theme IDs | Strength |
+| --- | --- |
+| `light` | **27.216%** |
+| `ember`, `gruvbox`, `lilac`, `matcha`, `midnight-light`, `mochi`, `nord`, `onyx`, `papaya`, `tokyo` | **30.618%** |
+| `ayu-light`, `catppuccin-latte`, `solarized` | **42%** |
+
+- Percent reductions were relative to the previous strength, not percentage-point subtraction. Default Light received the final 20% reduction; the other listed palettes received 10%.
+- Important specificity fix: `#right-sidebar` is a separate selector, not inside the shared surface `:is(...)`. An ID inside `:is` raised specificity for every surface and overrode Settings-specific colors. Do not recombine it.
+- Do not assume theme labels equal IDs: Midnight Find Light is `midnight-light`; `midnight-find` is dark. Ember Studio Light is `ember`, Lilac Lounge Light is `lilac`, Tokyo Night Light is `tokyo`. Registry: `src/lib/themes.mjs`.
+
+### Projects and engine
+
+- All Projects and individual ProjectWorkspace share `--chat-canvas` with chat.
+- ProjectWorkspace ordinary actions (back, pagination, load/retry, save instructions, file/folder actions) use secondary styling.
+- Flat project cards use the window-frame background and normal theme border. Hover/focus-within highlights the entire perimeter, including the bottom; preserve this override against shared material bottom-edge rules.
+- Flat project paths are plain text without a separate inset box. Pin icons remain centered in their 28px controls.
+- EnginePage header/dashboard/panels align; grid gap is 16px, removed extra grid padding. Keep telemetry behavior unchanged.
+- Engine headings use primary text; endpoint and running-status labels use secondary text. Terminal severity colors use semantic tokens, without fixed palette fallbacks.
+- Speedometer digital number boxes MUST have a solid `var(--surface)` background, covering the dial behind them. A transparent version was explicitly rejected.
+
+### Composer and attachment UI
+
+- Preserve variable composer width by chat mode (casual 840px, workspace 945px maximums).
+- Attach, options/permission, and Stop controls use secondary styling. Stop icon uses `--error`. Send prompt and Steer agent retain primary styling.
+- Custom thinking budget in `AgentSettingsPopover.jsx` uses shared NumberField, with secondary Set action; no bespoke native number input.
+- Pending attachments are INSIDE `.modern-composer.material-chat-composer`, above the text input, in a horizontally scrolling `.composer-attachments` row. Do not restore the separate tray above the composer.
+- Attachment cards show a thumbnail or file-type icon, filename, and pending-removal control. Remove Details/Hide details, referenced-file labels, storage/cleanup metadata, and recovery/copy choices from this flow.
+- Sent AttachmentPreview no longer renders AttachmentControls/details. Missing files show a concise unavailable state (`FiFileMinus`). Video thumbnail failure falls back to a film icon, not a broken image.
+- Draft video attachments use an icon fallback rather than trying to display video as an image. Draft object URL/removal cleanup remains intact.
+- Attachments remain references to original paths. No automatic copying was added. Missing historical sources are reported to the model; it may use earlier written analysis while disclosing it cannot re-read the original. Do not silently reuse cached source content.
+- GIF support was discussed but **not implemented**. Current policy/backend rejects GIF/animation. Supporting animation would require decoding/sampling frames or conversion into the supported video path; do not claim the model's vision capability automatically enables raw GIF ingestion.
+
+### Other chat refinements from this continuation
+
+- ContextPanel cards now use `sidebar-section ui-card material-panel sk-panel min-w-0 p-3`, matching Agents tab cards. Context data/behavior unchanged.
+- Workspace timeline group/thought labels are compact muted text, without chevrons. Groups default collapsed; remembered user choices remain.
+- Search tool previews wrap long text, show the first five file groups, and offer a plain expand/collapse control. Preserve existing per-file match expansion.
+- `search_project_content` skips hidden directories by default; `include_hidden` opts in. Visible-directory dotfiles remain searchable; `.git`, `node_modules`, `dist`, and `build` remain excluded.
+- Casual user bubble maximum width is 75%; workspace remains 85%. Inline code vertical padding was removed, retaining 4px horizontal padding.
+- Task page filters use icons/counts and shared strip geometry. Search field sizing belongs to the outer FieldShell, not only the inner input frame. Secondary refresh/pagination controls and existing scheduling behavior remain.
+
 ## Verification and working-tree status
 
 - At handoff, many UI files are modified and `docs/FUTURE-UI-DESIGN.md` is untracked. These are accumulated changes, not disposable noise.
 - `.playwright-mcp/` contains untracked generated artifacts; do not automatically commit it.
-- No commit or push was made for the latest fade and wrapping fixes.
+- No commit or push was made for this continuation. Preserve all accumulated edits, including unrelated files. The Settings rename may appear as a deleted old file and an untracked new file until staged.
 - The latest production builds passed after both the sidebar fade and task-plan wrapping fixes. `git diff --check` passed for those edits.
 - Those last two fixes were not visually rendered in the latest turns; do not describe them as visually accepted.
 - Earlier focused checks covered appearance/theme behavior, radius tokens, menu placement, hover-only triggers, and workspace-scoped Spotlight. They do not establish that every theme/style combination has been visually accepted.
@@ -234,6 +347,17 @@ Some old comments and unused props/state may still describe earlier layouts. Ver
 - Use focused verification appropriate to the change, then stop repeating tests without a reason. A production build alone is not a visual check.
 - Do not assume a dev server is running. Verify readiness before using a browser. Temporary scripts and screenshot paths may no longer exist in a later chat.
 - Main-process changes need an app restart; renderer/CSS edits usually do not require changing main-process behavior.
+
+### Latest verification limits
+
+- Production builds and `git diff --check` passed during the major UI updates and the Settings-specific border correction.
+- After the final three small border-strength adjustments, `git diff --check` passed. No fresh build/render was run for those numeric-only adjustments; the user accepted the final result in conversation.
+- An isolated Electron Settings fixture checked computed card/header border values across all 14 light palettes. An Ayu Light screenshot was inspected after fixing specificity. This is not full live-app visual acceptance across every tab/style/theme.
+- Temporary evidence: `/tmp/settings-borders-fixed.cjs`, `/tmp/settings-light-borders-fixed.png`, `/tmp/continuum-settings-light-border-build.log`. These may disappear; do not depend on them for future verification.
+- `tests/reasoningControls.test.cjs` passed. Direct Electron execution of `tests/attachmentReferences.test.cjs` passed 15 tests.
+- Some existing UI fixtures were blocked by stale expectations/setup: Settings expected an obsolete tab count; composer attachment fixture lacked ToastProvider; subagent polling fixture had a completion-timing issue. Separate controlled rendering was used where appropriate. Do not report these as passing tests or proof of a product regression.
+- An agentTools suite run failed before the new hidden-directory assertions at an existing `.matches` access; a focused actual-function check passed. Full suite is not established green.
+- Electron rendering may need an approved execution outside the sandbox; normal sandboxed launches produced `sandbox_host_linux` errors. Do not repeatedly retry without evidence. Include complete CSS and mount-time API mocks in fixtures; misleading partial CSS renders are not acceptance evidence.
 
 ## Deferred direction
 

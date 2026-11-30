@@ -102,7 +102,7 @@ export default function NotificationSettings() {
                 onChange={e => update({ notificationSounds: { volume: Number(e.target.value) } })} />
             {[["completed", "Task completed"], ["interrupted", "Task interrupted"], ["inputRequired", "User input required"]].map(([key, label]) => (
                 <div key={key} className="mt-2 flex items-center justify-between gap-2">
-                    <SettingsCheckRow label={label} checked={prefs?.notificationSounds?.[key] ?? true} disabled={disabled}
+                    <SettingsCheckRow className="min-w-0 flex-1" label={label} checked={prefs?.notificationSounds?.[key] ?? true} disabled={disabled}
                         onChange={e => update({ notificationSounds: { [key]: e.target.checked } })} />
                     <SettingsButton aria-label={`Preview ${label.toLowerCase()} sound`}
                         disabled={disabled || prefs?.notificationSounds?.enabled === false || prefs?.notificationSounds?.[key] === false || prefs?.notificationSounds?.volume === 0}

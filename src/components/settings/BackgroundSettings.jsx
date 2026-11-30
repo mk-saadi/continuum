@@ -134,7 +134,7 @@ export default function BackgroundSettings() {
 				)
 			)}
 			<div className="mt-3 flex flex-wrap items-center gap-2">
-				<SettingsButton
+				<SettingsButton className="ui-secondary-button"
 					variant="primary"
 					disabled={busy || !window.api?.pickBackgroundImage}
 					onClick={() => run(() => window.api.pickBackgroundImage())}
@@ -142,7 +142,7 @@ export default function BackgroundSettings() {
 					{busy ? "Working…" : settings.imagePath ? "Replace image…" : "Choose image…"}
 				</SettingsButton>
 				{settings.imagePath && (
-					<SettingsButton
+					<SettingsButton className="ui-secondary-button"
 						disabled={busy}
 						onClick={() => run(() => window.api.removeBackgroundImage())}
 					>

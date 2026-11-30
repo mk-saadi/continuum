@@ -137,7 +137,7 @@ export default function ProjectWorkspace({
 		>
 			<div className="projects-content">
 				<button
-					className="material-control sk-button inline-flex items-center justify-center gap-1.5 min-h-7 px-2.5 py-1.5 cursor-pointer text-[11px] font-medium workspace-back"
+					className="ui-secondary-button material-control sk-button inline-flex items-center justify-center gap-1.5 min-h-7 px-2.5 py-1.5 cursor-pointer text-[11px] font-medium workspace-back"
 					onClick={onBack}
 				>
 					<FiArrowLeft /> All Projects
@@ -150,7 +150,7 @@ export default function ProjectWorkspace({
 						{error}{" "}
 						{!project && (
 							<button
-								className="material-control sk-button inline-flex items-center justify-center gap-1.5 min-h-7 px-2.5 py-1.5 cursor-pointer text-[11px] font-medium"
+								className="ui-secondary-button material-control sk-button inline-flex items-center justify-center gap-1.5 min-h-7 px-2.5 py-1.5 cursor-pointer text-[11px] font-medium"
 								onClick={() => setVersion((value) => value + 1)}
 							>
 								Retry
@@ -252,7 +252,7 @@ export default function ProjectWorkspace({
 											/>
 										</div>
 										{!canStartChat && (
-											<div className="workspace-model-action"><span className="projects-muted">Load a model to start chatting.</span><button className="material-control sk-button material-fill sk-fill inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-[11px] font-medium cursor-pointer" disabled={busy || chatDisabled} onClick={openModelSelector}>Load model</button></div>
+											<div className="workspace-model-action"><span className="projects-muted">Load a model to start chatting.</span><button className="ui-secondary-button material-control sk-button inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-[11px] font-medium cursor-pointer" disabled={busy || chatDisabled} onClick={openModelSelector}>Load model</button></div>
 										)}
 									</section>
 									<section className="material-panel sk-panel project-panel">
@@ -265,7 +265,7 @@ export default function ProjectWorkspace({
 											{filteredChats.length ? (
 												visibleChats.map((chat) => (
 													<button
-														className="material-list-item sk-list-row project-chat disabled:opacity-40"
+														className="material-list-item sk-list-row sk-hover-surface project-chat disabled:opacity-40"
 														disabled={chatDisabled || busy}
 														key={chat.id}
 														onClick={() => onLoadChat(chat.id)}
@@ -296,7 +296,7 @@ export default function ProjectWorkspace({
 														{filteredChats.length} chats
 													</span>
 													<button
-														className="material-control sk-button material-fill sk-fill inline-flex items-center justify-center gap-1.5 min-h-7 px-2.5 py-1.5 cursor-pointer text-[11px] font-medium"
+														className="ui-secondary-button material-control sk-button inline-flex items-center justify-center gap-1.5 min-h-7 px-2.5 py-1.5 cursor-pointer text-[11px] font-medium"
 														disabled={currentPage === 1}
 														onClick={() => setChatPage(currentPage - 1)}
 													>
@@ -306,7 +306,7 @@ export default function ProjectWorkspace({
 														Page {currentPage} of {pageCount}
 													</span>
 													<button
-														className="material-control sk-button material-fill sk-fill inline-flex items-center justify-center gap-1.5 min-h-7 px-2.5 py-1.5 cursor-pointer text-[11px] font-medium"
+														className="ui-secondary-button material-control sk-button inline-flex items-center justify-center gap-1.5 min-h-7 px-2.5 py-1.5 cursor-pointer text-[11px] font-medium"
 														disabled={currentPage === pageCount}
 														onClick={() => setChatPage(currentPage + 1)}
 													>
@@ -358,7 +358,7 @@ export default function ProjectWorkspace({
 											/>
 											<div className="project-actions">
 												<button
-													className="material-control sk-button material-fill sk-fill inline-flex items-center justify-center gap-1.5 min-h-7 px-2.5 py-1.5 cursor-pointer text-[11px] font-medium"
+													className="ui-secondary-button material-control sk-button inline-flex items-center justify-center gap-1.5 min-h-7 px-2.5 py-1.5 cursor-pointer text-[11px] font-medium"
 													disabled={
 														busy ||
 														(instructions === (project.custom_instructions || "") && goal === (project.description || "") && name === project.name)
@@ -374,7 +374,7 @@ export default function ProjectWorkspace({
 											<LuFiles aria-hidden="true" />
 											Context files{" "}
 											<span className="projects-muted">({project.files.length})</span>
-										</h2><div className="flex gap-2"><button className="material-control sk-button material-fill sk-fill inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-[11px] font-medium cursor-pointer" disabled={busy} onClick={() => input.current.click()}>+ Add</button><button className="workspace-context-toggle" aria-label="Toggle file drop zone" aria-expanded={filesExpanded} onClick={() => setFilesExpanded(!filesExpanded)}><LuChevronRight /></button></div></div>
+										</h2><div className="flex gap-2"><button className="ui-secondary-button material-control sk-button inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-[11px] font-medium cursor-pointer" disabled={busy} onClick={() => input.current.click()}>+ Add</button><button className="workspace-context-toggle" aria-label="Toggle file drop zone" aria-expanded={filesExpanded} onClick={() => setFilesExpanded(!filesExpanded)}><LuChevronRight /></button></div></div>
 										<div
 											className="material-empty sk-empty material-fill sk-fill project-drop"
 											data-dragging={dragging}
@@ -383,7 +383,7 @@ export default function ProjectWorkspace({
 											<FiUpload className="mx-auto mb-2" />
 											<p className="projects-muted">Drop reference files here</p>
 											<button
-												className="material-control sk-button material-fill sk-fill inline-flex items-center justify-center gap-1.5 min-h-7 px-2.5 py-1.5 cursor-pointer text-[11px] font-medium mt-3"
+												className="ui-secondary-button material-control sk-button inline-flex items-center justify-center gap-1.5 min-h-7 px-2.5 py-1.5 cursor-pointer text-[11px] font-medium mt-3"
 												disabled={busy}
 												onClick={() => input.current.click()}
 											>
@@ -415,7 +415,7 @@ export default function ProjectWorkspace({
 												<FiFileText />
 												<Tooltip content={file.file_path}><span>{file.file_name}</span></Tooltip>
 												<button
-													className="material-control sk-button material-fill sk-fill inline-flex items-center justify-center gap-1.5 min-h-7 px-2.5 py-1.5 cursor-pointer text-[11px] font-medium"
+													className="ui-secondary-button material-control sk-button inline-flex items-center justify-center gap-1.5 min-h-7 px-2.5 py-1.5 cursor-pointer text-[11px] font-medium"
 													aria-label={`Remove ${file.file_name}`}
 													disabled={busy}
 													onClick={() =>
@@ -458,7 +458,7 @@ export default function ProjectWorkspace({
 											workspace context.
 										</p>
 										<button
-											className="material-control sk-button material-fill sk-fill inline-flex items-center justify-center gap-1.5 min-h-7 px-2.5 py-1.5 cursor-pointer text-[11px] font-medium mt-4"
+											className="ui-secondary-button material-control sk-button inline-flex items-center justify-center gap-1.5 min-h-7 px-2.5 py-1.5 cursor-pointer text-[11px] font-medium mt-4"
 											disabled={busy}
 											onClick={changeFolder}
 										>

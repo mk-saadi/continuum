@@ -74,7 +74,7 @@ export default function ProjectsView({ projects, loading, error, onRetry, onCrea
 						onChange={(event) => setQuery(event.target.value)}
 					/>
 					<button
-						className="material-control sk-button inline-flex items-center justify-center gap-1.5 min-h-7 px-2.5 py-1.5 cursor-pointer text-[11px] font-medium"
+						className="ui-secondary-button material-control sk-button inline-flex items-center justify-center gap-1.5 min-h-7 px-2.5 py-1.5 cursor-pointer text-[11px] font-medium"
 						aria-pressed={pinnedOnly}
 						onClick={() => setPinnedOnly(!pinnedOnly)}
 					>
@@ -89,7 +89,7 @@ export default function ProjectsView({ projects, loading, error, onRetry, onCrea
 						{error || actionError}{" "}
 						{error && (
 							<button
-								className="material-control sk-button inline-flex items-center justify-center gap-1.5 min-h-7 px-2.5 py-1.5 cursor-pointer text-[11px] font-medium"
+								className="ui-secondary-button material-control sk-button inline-flex items-center justify-center gap-1.5 min-h-7 px-2.5 py-1.5 cursor-pointer text-[11px] font-medium"
 								onClick={onRetry}
 							>
 								Retry
@@ -121,7 +121,7 @@ export default function ProjectsView({ projects, loading, error, onRetry, onCrea
 								key={project.id}
 							>
 								<button
-									className="project-card-link"
+									className="project-card-link sk-hover-surface"
 									onClick={() => onOpen(project.id)}
 								>
 									<FiFolder className="size-4 text-[var(--accent)]" />
@@ -143,7 +143,7 @@ export default function ProjectsView({ projects, loading, error, onRetry, onCrea
 									</div>
 								</button>
 								<button
-									className="material-orb sk-icon-button material-fill sk-fill project-pin cursor-pointer text-[11px] font-medium"
+									className="ui-secondary-button material-control sk-button project-pin cursor-pointer text-[11px] font-medium"
 									aria-label={`${project.is_pinned ? "Unpin" : "Pin"} ${project.name}`}
 									aria-pressed={!!project.is_pinned}
 									disabled={pinning !== null}

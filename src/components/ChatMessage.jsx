@@ -101,17 +101,17 @@ function CodeBlock({ code, language, sessionId }) {
 		}
 	}
 	return (
-		<div className="my-3 min-w-0 overflow-hidden ui-radius-control border border-[var(--border)] bg-[var(--code-bg)] text-[var(--code-text)]">
-			<div className="flex items-center justify-between border-b border-[var(--border)] px-3 py-1.5 text-[11px] text-[var(--code-muted)]">
+		<div data-sticky-header={code.replace(/\n$/, "").split("\n").length > 20 ? "true" : undefined} className="chat-code-block my-3 min-w-0 ui-radius-control border border-[var(--border)] bg-[var(--code-bg)] text-[var(--code-text)]">
+			<div className="chat-code-header flex items-center justify-between border-b border-[var(--border)] px-3 py-1.5 text-[11px] text-[var(--code-muted)]">
 				<span>{language || "text"}</span>
 				<div className="flex items-center gap-1">
-				{isHtmlLanguage(language) && <Tooltip content="Run HTML"><button type="button" onClick={() => openPreview({ kind: "html", code, sessionId })} aria-label="Run HTML" className="flex size-7 cursor-pointer items-center justify-center ui-radius-control text-[var(--code-text)] hover:bg-[var(--code-button-hover)]"><FiPlay aria-hidden="true" /></button></Tooltip>}
+				{isHtmlLanguage(language) && <Tooltip content="Run HTML"><button type="button" onClick={() => openPreview({ kind: "html", code, sessionId })} aria-label="Run HTML" className="sk-button sk-icon-button flex size-7 cursor-pointer items-center justify-center ui-radius-control text-[var(--code-text)] hover:bg-[var(--code-button-hover)]"><FiPlay aria-hidden="true" /></button></Tooltip>}
 				<Tooltip content={copied ? "Copied" : "Copy code"}>
 				<button
 					type="button"
 					onClick={copy}
 					aria-label="Copy code"
-					className="flex size-7 cursor-pointer items-center justify-center ui-radius-control text-[var(--code-text)] hover:bg-[var(--code-button-hover)]"
+					className="sk-button sk-icon-button flex size-7 cursor-pointer items-center justify-center ui-radius-control text-[var(--code-text)] hover:bg-[var(--code-button-hover)]"
 				>
 					{copied ? <FiCheck aria-hidden="true" /> : <FiCopy aria-hidden="true" />}
 				</button>
@@ -366,7 +366,7 @@ function makeComponents(isStreaming, sessionId = null) {
 			return (
 				<code
 					{...props}
-					className={`${className || ""} ui-radius-control bg-[var(--inline-code-bg)] px-1 py-0.5 font-mono text-xs text-[color:var(--inline-code-text,var(--text-primary))]`}
+					className={`${className || ""} chat-inline-code ui-radius-control bg-[var(--inline-code-bg)] font-mono text-xs text-[color:var(--inline-code-text,var(--text-primary))]`}
 				>
 					{withColorSwatches(children)}
 				</code>
@@ -534,9 +534,10 @@ const ChatMessage = React.memo(
 						/>
 					);
 				return (
-					<ToolCallBlock
+					<ToolEventCard
 						key={step.id ?? idx}
 						step={step}
+						compact
 					/>
 				);
 			}
@@ -1130,7 +1131,7 @@ export function ThinkingAccordion({ text, duration, stateKey = null }) {
 		<details
 			open={expanded}
 			onToggle={(event) => setExpanded(event.currentTarget.open)}
-			className="group/thinking mb-3 text-xs text-[var(--text-muted)] bg-white/5 py-1 ui-radius-control"
+			className="chat-thought-block group/thinking mb-3 text-xs text-[var(--text-muted)] bg-white/5 py-1 ui-radius-control"
 		>
 			<summary className="flex w-fit cursor-pointer list-none items-center gap-1.5 py-1 tabular-nums hover:text-[var(--text-primary)] [&::-webkit-details-marker]:hidden">
 				<FiChevronDown
@@ -1140,7 +1141,7 @@ export function ThinkingAccordion({ text, duration, stateKey = null }) {
 				<GiStarSwirl /> Thought{duration != null ? ` for ${duration.toFixed(1)}s` : ""}
 			</summary>
 			{expanded && (
-				<div className="mt-1 border-l-2 border-[var(--subtle-border)] py-1 pl-3 whitespace-pre-wrap break-words leading-relaxed">
+				<div className="chat-thought-content mt-1 border-l-2 border-[var(--subtle-border)] py-1 pl-3 whitespace-pre-wrap break-words leading-relaxed">
 					{text}
 				</div>
 			)}

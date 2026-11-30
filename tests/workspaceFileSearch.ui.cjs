@@ -11,11 +11,13 @@ app.whenReady().then(async () => {
    import React from 'react'; import {createRoot} from 'react-dom/client';
    import {WorkspaceFiles} from './src/components/WorkspaceFiles.jsx';
    window.searchRequests = [];
+   window.searchListeners = new Set();
    window.api = {
     getWorkspaceRepository: async () => ({available:false}),
     getWorkspaceGitStatus: async () => ({connected:false}),
     listWorkspaceDirectory: async () => ({items:[{name:'src',path:'src',directory:true}]}),
-    searchWorkspaceFiles: (project, query) => new Promise(resolve => window.searchRequests.push({query,resolve}))
+    onWorkspaceSearchProgress: callback => {window.searchListeners.add(callback); return () => window.searchListeners.delete(callback);},
+    searchWorkspaceFiles: (project, query, requestId) => new Promise(resolve => window.searchRequests.push({query,resolve,requestId}))
    };
    function Demo() { const [selected,setSelected]=React.useState(null); return <WorkspaceFiles projectId="test" projectName="Example project" selectedPath={selected} onSelect={path => {window.openedFile=path;setSelected(path)}} />; }
    createRoot(document.getElementById('root')).render(<Demo/>);
@@ -36,7 +38,14 @@ app.whenReady().then(async () => {
    check(window.searchRequests.length===0,'empty search does not scan');
    const type=text=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,text); input.dispatchEvent(new Event('input',{bubbles:true}));};
    type('app'); type('app.jsx'); await wait(300); check(window.searchRequests.length===0,'search waits before running'); await wait(260); check(window.searchRequests.length===1,'search runs after 500 ms');
+   for (const callback of window.searchListeners) callback({requestId:window.searchRequests[0].requestId,items:[{name:'partial.jsx',path:'src/partial.jsx'}]});
+   await wait();
+   check(document.querySelector('[aria-label="src/partial.jsx"]'),'partial matches visible before completion');
+   check(document.body.textContent.includes('Searching…'),'search remains active with partial matches');
    type('readme'); await wait(560);
+   for (const callback of window.searchListeners) callback({requestId:window.searchRequests[0].requestId,items:[{name:'stale.jsx',path:'src/stale.jsx'}]});
+   await wait();
+   check(!document.querySelector('[aria-label="src/stale.jsx"]'),'stale streamed matches ignored');
    window.searchRequests[1].resolve({items:[{name:'README.md',path:'docs/README.md'}]}); await wait();
    window.searchRequests[0].resolve({items:[{name:'app.jsx',path:'src/app.jsx'}]}); await wait();
    check(!document.querySelector('[aria-label="src/app.jsx"]'),'late results ignored');

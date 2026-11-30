@@ -13,7 +13,7 @@ import { splitStages, summarizeStage } from "../../lib/executionEvents.mjs";
 import AttachmentPreview, { isImageAttachment } from "./AttachmentPreview.jsx";
 import { assistantLabel, formatModelName } from "../../lib/messageIdentity.mjs";
 import { readSkillDecision } from "./PendingInteractions.jsx";
-import { LuChevronDown, LuChevronRight } from "react-icons/lu";
+import { LuChevronDown } from "react-icons/lu";
 
 // Chronological, terminal-inspired execution timeline for Workspace mode.
 //
@@ -487,7 +487,7 @@ function StageSection({ stage, messageId, pendingQuestions, isStreaming }) {
 	// Collapse choice survives virtualization (Phase 8), keyed by run + stage.
 	const [collapsed, setCollapsed] = useRowUiState(
 		messageId != null && stage?.key != null ? `stage:${messageId}:${stage.key}` : null,
-		false,
+		true,
 	);
 	const visibleEvents = stage.events.filter(hasInteractionOutcome);
 	const summary = summarizeStage({ ...stage, events: visibleEvents });
@@ -524,17 +524,11 @@ function StageSection({ stage, messageId, pendingQuestions, isStreaming }) {
 				type="button"
 				aria-expanded={!collapsed}
 				onClick={() => setCollapsed(!collapsed)}
-				className="flex w-full min-w-0 cursor-pointer items-center gap-1.5 ui-radius-control px-1 py-0.5 text-left hover:bg-[var(--surface-hover)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+				className="flex w-full min-w-0 cursor-pointer items-center gap-1.5 ui-radius-control px-0 py-0.5 text-left focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
 			>
-				<span
-					aria-hidden="true"
-					className={`shrink-0 text-[10px] text-[var(--text-muted)] transition-transform ${collapsed ? "" : "rotate-90"}`}
-				>
-					<LuChevronRight />
-				</span>
-				<span className="truncate text-xs text-[var(--text-secondary)]">{summary.title}</span>
+				<span className="truncate text-xs font-normal text-[var(--text-muted)]">{summary.title}</span>
 				{summary.failed > 0 && (
-					<span className="shrink-0 ui-radius-control bg-[var(--error)]/10 px-1.5 py-0.5 text-[10px] font-medium text-[var(--error)]">
+					<span className="stage-failure-count shrink-0 ui-radius-control bg-[var(--error)]/10 px-1.5 py-0.5 text-[10px] font-medium text-[var(--error)]">
 						{summary.failed} failed
 					</span>
 				)}
@@ -549,13 +543,13 @@ function StageSection({ stage, messageId, pendingQuestions, isStreaming }) {
 					</span>
 				)}
 				{metaParts.length > 0 && (
-					<span className="min-w-0 flex-1 truncate text-right text-[10px] tabular-nums text-[var(--text-muted)]">
+					<span className="stage-meta min-w-0 flex-1 truncate text-right text-[10px] tabular-nums text-[var(--text-muted)]">
 						{metaParts.join(" · ")}
 					</span>
 				)}
 			</button>
 			{!collapsed && (
-				<div className={`flex min-w-0 flex-col gap-[5px] ${stage.events.length > 1 ? "ml-[10px]" : ""}`}>
+				<div className="ml-4 flex min-w-0 flex-col gap-[5px] border-l border-[var(--border)] pl-1.5 mt-1">
 					{visibleEvents.map((step) => {
 						if (!step || typeof step !== "object") return null;
 						if (step.toolName === "ask_user") {
@@ -603,7 +597,7 @@ function StageThought({ thought, standalone = false }) {
 	if (!thought.content) {
 		return (
 			<p
-				className={`min-w-0 text-xs tabular-nums text-[var(--text-muted)] ${standalone ? "" : "pl-5"}`}
+				className={`min-w-0 text-xs font-normal tabular-nums text-[var(--text-muted)] ${standalone ? "" : "pl-5"}`}
 			>
 				Thought{duration && ` · ${duration}`}
 			</p>
@@ -611,13 +605,13 @@ function StageThought({ thought, standalone = false }) {
 	}
 	return (
 		<details
-			className={`group/thought min-w-0 text-xs text-[var(--text-muted)] ${standalone ? "" : "pl-5"}`}
+			className={`chat-thought-block group/thought min-w-0 text-xs font-normal text-[var(--text-muted)] ${standalone ? "" : "pl-5"}`}
 		>
-			<summary className="flex w-fit max-w-full cursor-pointer list-none items-center gap-1.5 ui-radius-control py-0.5 hover:text-[var(--text-secondary)] [&::-webkit-details-marker]:hidden">
-				<span aria-hidden="true">Thought</span>
+			<summary className="flex w-fit max-w-full cursor-pointer list-none items-center gap-1.5 ui-radius-control py-0.5 focus-visible:outline-2 focus-visible:outline-[var(--accent)] [&::-webkit-details-marker]:hidden">
+				<span>Thought</span>
 				{duration && <span className="tabular-nums">· {duration}</span>}
 			</summary>
-			<div className="whitespace-pre-wrap break-words border-l border-[var(--subtle-border)] py-1 pl-2.5 leading-relaxed">
+			<div className="chat-thought-content ml-4 whitespace-pre-wrap break-words border-l border-[var(--subtle-border)] py-1 pl-2.5 leading-relaxed">
 				{thought.content}
 			</div>
 		</details>
@@ -690,7 +684,7 @@ function UserBlock({
 		<div
 			ref={measureRef}
 			data-message-id={message.id}
-			className="group flex min-w-0 flex-col"
+			className="workspace-user-message group flex min-w-0 flex-col"
 		>
 			<p className="mb-1 font-mono text-[11px] font-semibold tracking-wide text-[var(--text-secondary)]">
 				<span aria-hidden="true" className="text-[var(--accent)]">❯</span> YOU

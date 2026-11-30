@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { FiMaximize2, FiRefreshCw, FiX } from 'react-icons/fi';
+import { FiMaximize2, FiMinimize2, FiRefreshCw, FiX } from 'react-icons/fi';
 import Tooltip from '../Tooltip.jsx';
 import './previewModal.css';
 
@@ -91,16 +91,15 @@ export default function PreviewModal({ title, onClose, onReload, children, escap
 	}, [fullView, resizing, !!tabs, onSurfaceChange]);
 
 	return createPortal(
-		<dialog ref={dialog} tabIndex={-1} autoFocus className={`material-dialog sk-window sk-dialog continuum-preview-modal${fullView ? ' is-full-view' : ''}${resizing ? ' is-resizing' : ''}`}
+		<dialog ref={dialog} tabIndex={-1} autoFocus className={`material-dialog sk-window sk-dialog sk-surface-floating continuum-preview-modal${fullView ? ' is-full-view' : ''}${resizing ? ' is-resizing' : ''}`}
 			aria-label={title} aria-modal="true" style={!fullView && size ? { width: size.width, height: size.height } : undefined}>
 			<header className="material-header sk-window-header sk-texture-grain continuum-preview-toolbar">
-				<span>{title}</span>
+				{tabs ? <nav className="continuum-preview-tabs" aria-label="Preview tabs">{tabs}</nav> : <span>{title}</span>}
 				{toolbar}
-				<Tooltip content="Reload preview"><button type="button" className="material-control sk-button material-fill sk-fill" onClick={onReload} aria-label="Reload preview"><FiRefreshCw aria-hidden="true" /></button></Tooltip>
-				<Tooltip content="Fill app viewport · Escape to return"><button type="button" className="material-control sk-button material-fill sk-fill" onClick={() => { onFullView?.(); setFullView(true); }} aria-label="Fill app viewport"><FiMaximize2 aria-hidden="true" /></button></Tooltip>
-				<Tooltip content="Close preview"><button type="button" className="material-control sk-button material-fill sk-fill" onClick={onClose} aria-label="Close preview"><FiX aria-hidden="true" /></button></Tooltip>
+				<Tooltip content="Reload preview"><button type="button" className="ui-secondary-button material-control sk-button material-fill sk-fill" onClick={onReload} aria-label="Reload preview"><FiRefreshCw aria-hidden="true" /></button></Tooltip>
+				<Tooltip content={fullView ? "Restore preview size" : "Fill app viewport · Escape to return"}><button type="button" className="ui-secondary-button material-control sk-button material-fill sk-fill" onClick={() => { if (!fullView) onFullView?.(); setFullView(value => !value); }} aria-label={fullView ? "Restore preview size" : "Fill app viewport"}>{fullView ? <FiMinimize2 aria-hidden="true" /> : <FiMaximize2 aria-hidden="true" />}</button></Tooltip>
+				<Tooltip content="Close preview"><button type="button" className="ui-secondary-button material-control sk-button material-fill sk-fill" onClick={onClose} aria-label="Close preview"><FiX aria-hidden="true" /></button></Tooltip>
 			</header>
-			{tabs && <nav className="material-header sk-toolbar continuum-preview-tabs" aria-label="Preview tabs">{tabs}</nav>}
 			<div ref={surface} className="continuum-preview-surface">{children}</div>
 			<footer className="material-footer sk-window-footer continuum-preview-footer">Drag the bottom-right corner to resize · Full view: Escape to return</footer>
 			{!fullView && <button type="button" className="continuum-preview-resize" aria-label="Resize preview"

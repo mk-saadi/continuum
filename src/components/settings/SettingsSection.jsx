@@ -1,6 +1,6 @@
 import Tooltip from "../Tooltip.jsx";
 import React, { createContext, useContext, useId } from "react";
-import { LuCheck } from "react-icons/lu";
+import { CheckboxField } from "../FormControls";
 
 // Opt in per settings subtree; unconverted tabs keep their existing materials.
 export const SettingsMaterialContext = createContext(false);
@@ -50,7 +50,7 @@ export function SettingsCard({
 	return (
 		<Element
 			aria-labelledby={title ? headingId : undefined}
-			className={`${embedded ? "settings-embedded-section" : material ? "material-panel sk-panel p-3" : settingsCard} ${className}`}
+			className={`${embedded ? "settings-embedded-section" : `settings-card ${material ? "material-panel sk-panel p-3" : settingsCard}`} ${className}`}
 			{...rest}
 		>
 			{hasHeader && (
@@ -97,7 +97,7 @@ export function SettingsButton({ variant = "secondary", className = "", type = "
 		<Tooltip content={tooltip}>
 			<button
 				type={type}
-				className={`${buttonBase} ${material ? `${materialClasses} material-fill sk-fill px-2.5 py-1.5 font-medium` : buttonVariants[variant] || buttonVariants.secondary} ${className}`}
+				className={`${buttonBase} ${variant === "secondary" ? "ui-secondary-button material-control sk-button px-2.5 py-1.5 font-medium" : material ? `${materialClasses} material-fill sk-fill px-2.5 py-1.5 font-medium` : `${variant === "primary" ? "material-primary sk-button sk-primary " : ""}${buttonVariants[variant] || buttonVariants.secondary}`} ${className}`}
 				{...props}
 			/>
 		</Tooltip>
@@ -105,13 +105,12 @@ export function SettingsButton({ variant = "secondary", className = "", type = "
 }
 
 export function SettingsIconButton({ label, icon: Icon, size = 16, className = "", tooltip, ...props }) {
-	const material = useContext(SettingsMaterialContext);
 	return (
 		<Tooltip content={tooltip}>
 			<button
 				type="button"
 				aria-label={label}
-				className={`${material ? "material-orb sk-icon-button material-fill sk-fill flex size-7 shrink-0 items-center justify-center" : "flex size-7 shrink-0 cursor-pointer items-center justify-center ui-radius-control text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] active:translate-y-0.5 focus-visible:outline-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-40"} ${className}`}
+				className={`settings-secondary-icon ui-secondary-button material-control sk-button flex size-7 shrink-0 cursor-pointer items-center justify-center focus-visible:outline-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-40 ${className}`}
 				{...props}
 			>
 				{Icon ? <Icon size={size} aria-hidden="true" /> : null}
@@ -160,52 +159,9 @@ export function SettingsEmpty({ children, className = "" }) {
 
 // A compact checkbox row for use inside a card. CheckboxField is its
 // standalone sibling: this one has no card frame of its own.
-export function SettingsCheckRow({
-	label,
-	hint,
-	id: suppliedId,
-	disabled,
-	className = "",
-	...inputProps
-}) {
-	const material = useContext(SettingsMaterialContext);
-	const generatedId = useId();
-	const id = suppliedId || generatedId;
-	return (
-		<label
-			htmlFor={id}
-			// Anchor the visually hidden input to its row so focusing it cannot
-			// scroll the outer dialog past its header and contents.
-			className={`relative group flex cursor-pointer items-start gap-3 ui-radius-control px-2 py-1.5 transition-colors hover:bg-[var(--surface-hover)] ${
-				disabled ? "cursor-not-allowed opacity-50" : ""
-			} ${className}`}
-		>
-			<input
-				{...inputProps}
-				id={id}
-				type="checkbox"
-				disabled={disabled}
-				className="sk-checkbox peer sr-only"
-			/>
-			<span
-				aria-hidden="true"
-				className={material ? "material-checkbox sk-checkbox-face mt-0.5 grid size-4 shrink-0 place-items-center" : "mt-0.5 grid size-4 shrink-0 place-items-center ui-radius-small border border-[var(--control-border)] bg-[var(--input)] text-transparent transition-colors peer-checked:border-[var(--accent)] peer-checked:bg-[var(--accent)] peer-checked:text-[var(--on-accent)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--accent)]"}
-			>
-				<LuCheck
-					size={12}
-					strokeWidth={3}
-				/>
-			</span>
-			<span className="min-w-0">
-				<span className="block text-xs font-medium text-[var(--text-primary)]">{label}</span>
-				{hint && (
-					<span className="mt-0.5 block text-[11px] leading-relaxed text-[var(--text-muted)]">
-						{hint}
-					</span>
-				)}
-			</span>
-		</label>
-	);
+export function SettingsCheckRow(props) {
+ const material = useContext(SettingsMaterialContext);
+ return <CheckboxField {...props} compact material={material} />;
 }
 
 // A status dot plus label, matching the sidebar's status vocabulary.

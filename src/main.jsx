@@ -1,6 +1,7 @@
 import React from "react";
 import PreviewHost from "./components/chat/PreviewHost.jsx";
 import { applyTheme } from "./lib/themes.mjs";
+import { initializeTabMotion } from "./lib/tabMotion.mjs";
 import { initializeAppearance } from "./lib/appearance.mjs";
 import ReactDOM from "react-dom/client";
 const desktopMascot = new URLSearchParams(window.location.search).get('desktopMascot') === '1';
@@ -15,9 +16,15 @@ import { ToastProvider } from "react-toast-master";
 import "react-toast-master/dist/style.css";
 import "./styles/skeu-kit.css";
 import "./styles/skeu.css";
+import "./styles/skeu-surfaces.css";
+import "./styles/skeu-buttons.css";
+import "./styles/skeu-chat.css";
 import "./styles/neumorphism.css";
+import "./styles/tab-motion.css";
+import "./styles/skeu-form-controls.css";
 
 initializeAppearance();
+if (!desktopMascot) initializeTabMotion();
 try { applyTheme(document.documentElement, localStorage.getItem("theme") || "dark"); }
 catch { applyTheme(document.documentElement, "dark"); }
 

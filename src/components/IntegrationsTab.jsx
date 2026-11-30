@@ -131,7 +131,7 @@ export default function IntegrationsTab({
 					>
 						<div className="flex items-start gap-3 p-3">
 							{isSkeu ? (
-								<input type="checkbox" role="switch" className="sk-switch mt-0.5 shrink-0"
+								<input type="checkbox" role="switch" className="mcp-server-switch sk-switch mt-0.5 shrink-0"
 									aria-label={`Enable server ${name}`} checked={enabled} disabled={busy}
 									onChange={event => onServerToggle(name, event.target.checked)} />
 							) : (<button
@@ -144,8 +144,8 @@ export default function IntegrationsTab({
 								onClick={() => onServerToggle(name, !enabled)}
 								className={
 									material
-										? "material-control sk-button material-fill sk-fill relative mt-0.5 h-5 w-9 shrink-0"
-										: `relative mt-0.5 h-5 w-9 shrink-0 cursor-pointer ui-radius-round transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-40 ${enabled ? "bg-[var(--accent)]" : "bg-[var(--surface-hover)] ring-1 ring-inset ring-[var(--control-border)]"}`
+										? "mcp-server-switch material-control sk-button relative mt-0.5 h-5 w-9 shrink-0 cursor-pointer"
+										: `mcp-server-switch relative mt-0.5 h-5 w-9 shrink-0 cursor-pointer ui-radius-round transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-40 ${enabled ? "bg-[var(--accent)]" : "bg-[var(--surface-hover)] ring-1 ring-inset ring-[var(--control-border)]"}`
 								}
 							>
 								<span

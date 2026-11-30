@@ -4,7 +4,7 @@ export const INVALID_IMAGE_NOTICE = '[System: Attached image buffer was invalid/
 // too, because a correct base64 alphabet and file signature do not prove validity.
 export function validateImageDataUrl(value, decodeImage) {
   if (typeof value !== 'string') return null;
-  const match = /^data:image\/(png|jpeg|webp);base64,([\s\S]*)$/i.exec(value.trim());
+  const match = /^data:image\/(png|jpeg|webp|gif);base64,([\s\S]*)$/i.exec(value.trim());
   if (!match) return null;
   const base64 = match[2].replace(/\s/g, '');
   if (!base64 || base64.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(base64)) return null;
@@ -17,6 +17,7 @@ export function validateImageDataUrl(value, decodeImage) {
     const ascii = (offset, text) => at(offset, Array.from(text, char => char.charCodeAt(0)));
     if (mime === 'png' && !(bytes.length >= 45 && at(0, [137, 80, 78, 71, 13, 10, 26, 10]) &&
       ascii(12, 'IHDR') && at(bytes.length - 12, [0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130]))) return null;
+    if (mime === 'gif' && !(bytes.length >= 14 && (ascii(0, 'GIF87a') || ascii(0, 'GIF89a')) && bytes[bytes.length - 1] === 59)) return null;
     if (mime === 'jpeg' && !(bytes.length >= 4 && at(0, [255, 216]) && at(bytes.length - 2, [255, 217]))) return null;
     if (mime === 'webp' && !(bytes.length >= 20 && ascii(0, 'RIFF') && ascii(8, 'WEBP') &&
       ['VP8 ', 'VP8L', 'VP8X'].some(chunk => ascii(12, chunk)) &&

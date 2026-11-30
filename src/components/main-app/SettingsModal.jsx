@@ -121,7 +121,7 @@ const tabs = [
 
 
 
-const panelClass = "min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-4 text-sm sm:px-6";
+const panelClass = "settings-modal-content min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-4 text-sm sm:px-6";
 
 // A settings panel is mounted only after its tab has been opened once, and it
 // stays mounted afterwards so its local form state survives a tab switch.
@@ -159,7 +159,7 @@ function LazyPanel({ id, visited, children, ...rest }) {
 	);
 }
 
-function MemorySettings({
+function SettingsModal({
 	initialTab = DEFAULT_SETTINGS_TAB,
 	palace,
 	onClose,
@@ -268,24 +268,18 @@ function MemorySettings({
 	return (
 		<dialog
 			ref={dialog}
-			aria-labelledby="memory-settings-title"
-			className="material-dialog sk-window sk-dialog m-auto overflow-hidden p-0"
-			style={{
-				width: "min(920px, calc(100vw - 32px))",
-				maxWidth: "none",
-				height: "min(730px, calc(100dvh - 32px))",
-				maxHeight: "none",
-			}}
+			aria-labelledby="settings-modal-title"
+			className="settings-modal sk-surface-floating material-dialog sk-window sk-dialog fixed inset-0 m-auto h-[85dvh] max-h-[85dvh] w-[calc(100%-24px)] max-w-[1000px] overflow-hidden p-0"
 			onCancel={(event) => {
 				event.preventDefault();
 				onClose();
 			}}
 		>
 			<div className="flex h-full min-h-0 flex-col">
-				<header className="material-header sk-window-header sk-texture-grain flex shrink-0 items-center justify-between px-5 py-4 sm:px-6">
+				<header className="settings-modal-header material-header sk-window-header sk-texture-grain flex shrink-0 items-center justify-between px-5 py-4 sm:px-6">
 					<div>
 						<h2
-							id="memory-settings-title"
+							id="settings-modal-title"
 							className="text-base font-bold"
 						>
 							Settings
@@ -294,7 +288,7 @@ function MemorySettings({
 					</div>
 					<button
 						type="button"
-						className="material-orb sk-icon-button material-fill sk-fill flex size-7 shrink-0 items-center justify-center cursor-pointer"
+						className="settings-modal-close ui-secondary-button material-control sk-button flex size-7 shrink-0 items-center justify-center cursor-pointer"
 						aria-label="Close settings"
 						onClick={onClose}
 						autoFocus
@@ -308,7 +302,7 @@ function MemorySettings({
 						role="tablist"
 						aria-label="Settings sections"
 						aria-orientation="vertical"
-						className="material-navigation sk-sidebar flex shrink-0 gap-1.5 overflow-x-auto px-3 py-3 sm:w-56 sm:flex-col sm:overflow-y-auto sm:px-3 sm:py-5"
+						className="settings-modal-nav material-navigation sk-sidebar flex shrink-0 gap-1.5 overflow-x-auto px-3 py-3 sm:w-56 sm:flex-col sm:overflow-y-auto sm:px-3 sm:py-5"
 					>
 						{tabs.map(({ id, label, group, icon: Icon }, index) => (
 							<React.Fragment key={id}>
@@ -331,13 +325,13 @@ function MemorySettings({
 									tabIndex={tab === id ? 0 : -1}
 									onKeyDown={(event) => onTabKey(event, index)}
 									onClick={() => selectTab(id)}
-									className={`sk-nav-item ${tab === id ? "material-control sk-button material-fill sk-fill" : "cursor-pointer ui-radius-surface border border-transparent bg-transparent text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--accent)]"} flex shrink-0 items-center gap-3 px-3 py-2 text-left text-xs font-medium sm:w-full`}
+									className={`settings-modal-tab sk-nav-item ${tab === id ? "material-control sk-button material-fill sk-fill" : "bg-transparent text-[var(--text-secondary)] hover:bg-[var(--surface-hover)]"} flex shrink-0 cursor-pointer items-center gap-2 ui-radius-control px-3 py-2 text-left text-xs font-medium focus-visible:outline-2 focus-visible:outline-[var(--accent)] sm:w-full`}
 								>
 									<span
 										aria-hidden="true"
-										className={`grid size-7 shrink-0 place-items-center text-base ${tab === id ? "text-current" : "text-[var(--text-muted)]"}`}
+										className={`grid size-5 shrink-0 place-items-center text-sm ${tab === id ? "text-current" : "text-[var(--text-muted)]"}`}
 									>
-										<Icon size={17} />
+										<Icon size={15} />
 									</span>
 									<span className="whitespace-nowrap">{label}</span>
 								</button>
@@ -349,7 +343,7 @@ function MemorySettings({
 					</nav>
 
 					<div className="flex min-h-0 min-w-0 flex-1 flex-col">
-						<div className="material-header material-section-header sk-section-header shrink-0 px-5 py-4 sm:px-6">
+						<div className="settings-modal-section-heading material-header material-section-header sk-section-header shrink-0 px-5 py-4 sm:px-6">
 							<h3 className="text-sm font-semibold">{activeTab.label}</h3>
 							<p className="mt-0.5 text-[11px] leading-relaxed text-[var(--text-muted)]">
 								{activeTab.description}
@@ -427,7 +421,7 @@ function MemorySettings({
 																			{option.label}
 																		</span>
 																		<span
-																			className={`theme-choice-description mt-0.5 block text-[11px] leading-relaxed ${selected ? "text-[var(--on-accent)]" : "text-[var(--text-muted)]"}`}
+																			className={`theme-choice-description mt-0.5 block text-[11px] leading-relaxed text-[var(--text-muted)]`}
 																		>
 																			{option.description}
 																		</span>
@@ -614,4 +608,4 @@ function MemorySettings({
 // The shell republishes the memory palace object whenever it publishes a new
 // context reading. Memoizing on stable props keeps those updates from
 // rebuilding the entire settings tree.
-export default React.memo(MemorySettings);
+export default React.memo(SettingsModal);

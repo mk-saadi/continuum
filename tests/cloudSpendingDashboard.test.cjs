@@ -262,6 +262,32 @@ try {
   assert.equal(byModel.rows.filter(row => row.modelId === 'claude-sonnet-5').length, 2);
   assert.throws(() => dashboard.getAttribution({ ...june, groupBy: 'message' }, now), /Invalid attribution grouping/);
 
+  // Attribution pages are bounded in SQLite, with global spend ordering.
+  for (const groupBy of ['chat', 'workspace', 'agent', 'provider', 'model']) {
+    const complete = dashboard.getAttribution({ ...june, groupBy, limit: 100 }, now);
+    const paged = [];
+    for (let offset = 0; offset < complete.total; offset += 2) {
+      const result = dashboard.getAttribution({ ...june, groupBy, limit: 2, offset }, now);
+      assert.equal(result.total, complete.total);
+      assert.equal(result.limit, 2);
+      assert.equal(result.offset, offset);
+      assert.ok(result.rows.length <= 2);
+      assert.equal(result.hasMore, offset + result.rows.length < result.total);
+      paged.push(...result.rows);
+    }
+    assert.deepEqual(paged, complete.rows);
+    assert.equal(new Set(paged.map(row => row.key)).size, complete.total);
+    const beyond = dashboard.getAttribution({ ...june, groupBy, offset: 100 }, now);
+    assert.deepEqual(beyond.rows, []);
+    assert.equal(beyond.total, complete.total);
+    assert.equal(beyond.hasMore, false);
+  }
+  assert.throws(() => dashboard.getAttribution({ ...june, limit: 101 }, now), /Limit/);
+  assert.throws(() => dashboard.getAttribution({ ...june, offset: -1 }, now), /offset/);
+  const filteredAttribution = dashboard.getAttribution({ ...june, providerId: 'openai-p', limit: 1 }, now);
+  assert.equal(filteredAttribution.total, 2);
+  assert.equal(filteredAttribution.rows.length, 1);
+
   // 13. Records are paginated in SQLite and include both execution kinds.
   const page1 = dashboard.getRecords({ ...june, limit: 2, offset: 0 }, now);
   const page2 = dashboard.getRecords({ ...june, limit: 2, offset: 2 }, now);
@@ -370,6 +396,21 @@ try {
   assert.ok(cloudOnly.filterOptions.models.every(row => row.providerId !== 'local'));
   assert.ok(cloudOnly.filterOptions.providers.every(row => row.providerId !== 'local'));
   assert.ok(cloudOnly.timeline.every(row => row.localTurns === 0));
+
+  const insertGroup = db.prepare(`INSERT INTO token_usage
+    (turn_id, chat_id, timestamp, prompt_tokens, completion_tokens, provider, cost_total)
+    VALUES (?, ?, '2026-05-01T00:00:00Z', 100, 10, 'pagination-p', ?)`);
+  db.transaction(() => {
+    for (let index = 0; index < 31; index += 1) {
+      insertGroup.run(`page-turn-${index}`, `page-chat-${index}`, index);
+    }
+  })();
+  const attributionPages = [0, 10, 20, 30].map(offset =>
+    dashboard.getAttribution({ range: 'all', providerId: 'pagination-p', limit: 10, offset }, now));
+  assert.deepEqual(attributionPages.map(result => result.rows.length), [10, 10, 10, 1]);
+  assert.ok(attributionPages.every(result => result.total === 31));
+  assert.deepEqual(attributionPages.flatMap(result => result.rows.map(row => row.combinedSpend)),
+    Array.from({ length: 31 }, (_, index) => 30 - index));
 
   // 21. The renderer bridge and main-process handlers are registered together.
   const preload = fs.readFileSync(path.join(__dirname, '../src/preload.js'), 'utf8');

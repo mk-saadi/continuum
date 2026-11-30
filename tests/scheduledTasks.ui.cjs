@@ -325,14 +325,23 @@ app.whenReady().then(async () => {
       setValue(runtime, '45'); await wait();
       check(runtime.value === '45', 'positive runtime is configurable');
       setValue(runtime, '0'); await wait();
-      setValue(field('Task name'), 'Nightly digest');
+      setValue(field('Task name'), '');
       setValue(field('Instructions'), 'Write a short digest of the day.');
-      setValue(field('Timezone'), 'Not/AZone');
-      button('Create task', dialog()).click(); await wait(120);
-      check(text().includes('Choose a valid IANA timezone.'), 'validation errors are shown');
+      dialog().querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); await wait(120);
+      check(text().includes('Check the highlighted fields.'), 'validation errors are shown');
       check(window.calls.create.length === 0, 'invalid form never reaches IPC');
 
-      setValue(field('Timezone'), 'UTC');
+      setValue(field('Task name'), 'Nightly digest');
+      field('Timezone').scrollIntoView({ block: 'center' }); await wait();
+      field('Timezone').click(); await wait();
+      const zoneMenu = dialog().querySelector('[role="listbox"][aria-label="Timezone"]');
+      check(!!zoneMenu && zoneMenu.querySelectorAll('[role="option"]').length > 100, 'timezone dropdown shows worldwide options without filtering to the current zone');
+      const zoneSearch = zoneMenu.querySelector('input');
+      setValue(zoneSearch, 'China'); await wait();
+      const china = [...zoneMenu.querySelectorAll('[role="option"]')].find(node => node.textContent.includes('Asia/Shanghai'));
+      check(!!china, 'China search finds Shanghai');
+      china.click(); await wait();
+      check(field('Timezone').textContent.includes('Asia/Shanghai'), 'chosen timezone is displayed');
       selectValue('once');
       await wait();
       setValue(field('Date'), '2026-02-03');
@@ -343,7 +352,7 @@ app.whenReady().then(async () => {
       const created = window.calls.create[0];
       check(!!created, 'create reaches IPC');
       check(created.name === 'Nightly digest' && created.prompt === 'Write a short digest of the day.', 'name and prompt sent');
-      check(created.schedule && created.schedule.type === 'once' && created.schedule.at === Date.UTC(2026, 1, 3, 21, 30), 'one-time schedule converted from the task timezone');
+      check(created.schedule && created.schedule.type === 'once' && created.timezone === 'Asia/Shanghai' && created.schedule.at === Date.UTC(2026, 1, 3, 13, 30), 'one-time schedule converted from the task timezone');
       check(created.model && created.model.kind === 'local' && created.model.modelPath === '/models/alpha.gguf', 'model sent as a backend reference');
       check(created.permissionMode === 'read_only', 'safe default permission mode');
       check(created.projectId === null && Array.isArray(created.fallback) && created.fallback.length === 0, 'optional fields default cleanly');

@@ -114,38 +114,72 @@ export function isValidTimezone(timezone) {
 	}
 }
 
-export function timezoneOptions() {
+export function timezoneOptions(currentTimezone) {
 	const fallback = [
 		'UTC',
 		'Africa/Cairo',
+		'Africa/Lagos',
+		'Africa/Nairobi',
+		'Africa/Casablanca',
 		'Africa/Johannesburg',
+		'America/Anchorage',
+		'America/Argentina/Buenos_Aires',
+		'America/Bogota',
 		'America/Chicago',
 		'America/Denver',
 		'America/Los_Angeles',
 		'America/New_York',
 		'America/Sao_Paulo',
+		'America/Mexico_City',
+		'America/Phoenix',
+		'America/St_Johns',
+		'America/Toronto',
+		'America/Vancouver',
+		'Asia/Bangkok',
+		'Asia/Dhaka',
 		'Asia/Dubai',
+		'Asia/Hong_Kong',
+		'Asia/Jakarta',
+		'Asia/Jerusalem',
+		'Asia/Karachi',
+		'Asia/Kathmandu',
 		'Asia/Kolkata',
+		'Asia/Manila',
+		'Asia/Riyadh',
+		'Asia/Seoul',
 		'Asia/Shanghai',
+		'Asia/Taipei',
+		'Asia/Tehran',
 		'Asia/Singapore',
 		'Asia/Tokyo',
+		'Australia/Adelaide',
+		'Australia/Brisbane',
+		'Australia/Darwin',
+		'Australia/Perth',
 		'Australia/Sydney',
 		'Europe/Berlin',
+		'Europe/Istanbul',
 		'Europe/London',
+		'Europe/Moscow',
 		'Europe/Paris',
 		'Pacific/Auckland',
+		'Pacific/Fiji',
+		'Pacific/Honolulu',
+		'Pacific/Guam',
+		'Pacific/Pago_Pago',
+		'Pacific/Tongatapu',
 	];
+	// Keep UTC, the detected zone, and saved aliases selectable even when Intl's
+	// canonical list omits them (for example UTC or Asia/Kolkata).
+	let supported = [];
 	try {
-		const supported = Intl.supportedValuesOf?.('timeZone');
-		if (Array.isArray(supported) && supported.length) {
-			return [...new Set([systemTimezone(), ...supported])].sort((left, right) =>
-				left.localeCompare(right),
-			);
-		}
+		supported = Intl.supportedValuesOf?.('timeZone') ?? [];
 	} catch {
-		/* Fall through to the curated list. */
+		/* Older runtimes use the curated worldwide fallback. */
 	}
-	return [...new Set([systemTimezone(), ...fallback])];
+	return [...new Set([systemTimezone(), currentTimezone, ...fallback, ...supported])]
+		.filter(isValidTimezone)
+		.sort((left, right) => left.localeCompare(right));
 }
 
 // ---------------------------------------------------------------------------

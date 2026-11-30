@@ -22,6 +22,8 @@ import {
 	runStatusTone,
 	summarize,
 	taskState,
+	timezoneOptions,
+	systemTimezone,
 	wallTimeEpoch,
 	wallTimeToInstant,
 } from '../src/lib/scheduledTasks.mjs';
@@ -453,4 +455,31 @@ test('dependency drafts round-trip, require a predecessor and stay waiting witho
    assert.equal(result.payload.budget, null);
  }
  assert.equal(buildTaskPayload({ ...base, maxRunMinutes: '45' }, { now: NOW }).payload.budget.maxWallClockMs, 45 * 60_000);
+});
+
+
+test('timezone options include worldwide zones, UTC and saved aliases', () => {
+ const zones = timezoneOptions('US/Eastern');
+ for (const zone of ['UTC', systemTimezone(), 'Asia/Shanghai', 'Asia/Dhaka', 'Asia/Kolkata', 'US/Eastern', 'Pacific/Auckland', 'America/New_York']) assert.ok(zones.includes(zone), zone);
+ assert.equal(new Set(zones).size, zones.length);
+ assert.ok(zones.every(isValidTimezone));
+ const original = Intl.supportedValuesOf;
+ try {
+   Intl.supportedValuesOf = undefined;
+   const fallback = timezoneOptions();
+   for (const zone of ['Asia/Shanghai', 'Asia/Kathmandu', 'Africa/Lagos', 'America/Los_Angeles', 'Australia/Adelaide', 'Europe/London']) assert.ok(fallback.includes(zone), zone);
+ } finally { Intl.supportedValuesOf = original; }
+});
+
+test('selected timezone survives save and drives recurring and one-time execution', () => {
+ const base = { ...draftFromTask(null, NOW), name: 'China task', prompt: 'Briefing', modelId: localModel.id, timezone: 'Asia/Shanghai', startDate: '2026-01-10', atTime: '09:00' };
+ const daily = buildTaskPayload(base, { now: NOW });
+ assert.equal(daily.ok, true);
+ const normalized = scheduleCalc.normalizeSchedule(daily.payload.schedule, { timezone: daily.payload.timezone, now: NOW });
+ assert.equal(scheduleCalc.computeNextOccurrence(normalized, daily.payload.timezone, NOW), Date.UTC(2026, 0, 11, 1));
+ const once = buildTaskPayload({ ...base, scheduleType: 'once', onceDate: '2026-01-11', onceTime: '09:00' }, { now: NOW });
+ assert.equal(once.payload.schedule.at, Date.UTC(2026, 0, 11, 1));
+ const edited = buildTaskPayload({ ...draftFromTask(makeTask(), NOW), timezone: 'Asia/Shanghai' }, { existing: makeTask(), now: NOW });
+ assert.equal(edited.payload.timezone, 'Asia/Shanghai');
+ assert.equal(edited.payload.schedule.atTime, '09:00');
 });

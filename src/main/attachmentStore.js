@@ -276,7 +276,14 @@ async function preview(file,sessionId) {
   checkSession(sessionId);
   const row=authorize(file,sessionId);
   if(row.omitted) throw error('ATTACHMENT_OMITTED',row.name,'This attachment was explicitly omitted.');
-  const data=await verified(version(row.version_id));
+  let data;
+  try { data=await verified(version(row.version_id)); }
+  catch(cause) {
+    // Referenced files may be moved or deleted by their owner. A missing
+    // thumbnail is normal preview state, not a rejected Electron IPC call.
+    if(cause.code==='ATTACHMENT_MISSING') return {dataUrl:null,unavailable:true};
+    throw cause;
+  }
   const stillOwned=authorize(file,sessionId);
   if(stillOwned.omitted || stillOwned.version_id!==row.version_id) throw error('ATTACHMENT_CHANGED',row.name,'The attachment grant changed during preview.');
   return { dataUrl:/^(image|video)\//.test(row.mime_type)?`data:${row.mime_type};base64,${data.bytes.toString('base64')}`:null };

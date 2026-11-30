@@ -473,10 +473,10 @@ function registerIpcHandlers({
 			require("./workspaceExplorer").repositoryInfo(projectId),
 		"workspace:git-status": ({ projectId } = {}) =>
 			require("./workspaceExplorer").gitStatus(projectId),
-		"workspace:search-text": ({ projectId, query, matchCase } = {}) =>
-			require("./workspaceExplorer").searchText(projectId, query, matchCase),
-		"workspace:search-files": ({ projectId, query } = {}) =>
-			require("./workspaceExplorer").searchFiles(projectId, query),
+		"workspace:search-text": ({ projectId, query, matchCase } = {}, onProgress) =>
+			require("./workspaceExplorer").searchText(projectId, query, matchCase, onProgress),
+		"workspace:search-files": ({ projectId, query } = {}, onProgress) =>
+			require("./workspaceExplorer").searchFiles(projectId, query, onProgress),
 		"workspace:list-directory": ({ projectId, relativePath } = {}) =>
 			require("./workspaceExplorer").listDirectory(projectId, relativePath),
 		"workspace:resolve-preview-file": ({ projectId, href } = {}) =>
@@ -1639,6 +1639,12 @@ function registerIpcHandlers({
                         record => { if (!event.sender.isDestroyed() && isTrustedSender(event)) event.sender.send('workspace:compaction-activity', record); },
 					); } finally { dispatcher.close(); }
 				}
+                if (channel === 'workspace:search-text' || channel === 'workspace:search-files') {
+                    return handler(payload, data => {
+                        if (typeof payload?.requestId === 'string' && !event.sender.isDestroyed() && isTrustedSender(event))
+                            event.sender.send('workspace:search-progress', { requestId: payload.requestId, ...data });
+                    });
+                }
 				if (channel === "session:trigger-compression") {
 					return handler(payload, (result) => {
 						if (!event.sender.isDestroyed() && isTrustedSender(event)) {

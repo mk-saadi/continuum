@@ -1,0 +1,435 @@
+/* Panels share the approved matte Skeu housing. Controls retain their own materials. */
+html[data-appearance="skeu"] :is(.ui-page-heading-icon, .projects-page .project-heading-icon) {
+  border: 1px solid color-mix(in srgb, var(--text-primary) 16%, var(--surface));
+  border-radius: var(--ui-radius-surface);
+  background: linear-gradient(150deg, color-mix(in srgb, var(--surface) 94%, white), var(--surface));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .1), inset 0 -1px 0 rgb(0 0 0 / .08);
+}
+html[data-appearance="skeu"][data-theme-mode="light"] :is(.ui-page-heading-icon, .projects-page .project-heading-icon) {
+  background: linear-gradient(150deg, color-mix(in srgb, var(--surface) 96%, white), color-mix(in srgb, var(--surface) 97%, var(--text-primary)));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .5), inset 0 -1px 0 rgb(0 0 0 / .04);
+}
+html[data-appearance="skeu"] :is(.engine-dashboard, .engine-page-grid > .material-panel, .tasks-page .tasks-table-scroll, .tasks-page .tasks-results, .tasks-page .tasks-empty, .sk-surface-panel, :where(#right-sidebar) .sidebar-content .material-panel, :where(.app-navigation) .history-section, :where(.workspace-file-preview) .ui-control-tray, :where(.projects-page) :is(.project-card, .project-empty), :where(.project-workspace) .project-panel, .material-chat-user, .tool-call-card.is-expanded, .agent-question-panel, .interaction-outcome-record, .chat-code-block > div:first-child, :where(.settings-modal) :is(.settings-card, .material-panel)) { border-color: var(--border); --engine-material-grain: url("../assets/textures/skeu-matte-grain.png"); --sk-panel-face: var(--engine-material-grain) repeat, linear-gradient(160deg, color-mix(in srgb, var(--surface) 94%, white), var(--surface)); --sk-panel-depth: inset 0 1px 0 #ffffff18, 0 2px 0 var(--sk-foot), 0 4px 10px #0003; background: var(--sk-panel-face); box-shadow: var(--sk-panel-depth); }
+
+html[data-appearance="skeu"][data-theme-mode="light"] :is(.engine-dashboard, .engine-page-grid > .material-panel, .tasks-page .tasks-table-scroll, .tasks-page .tasks-results, .tasks-page .tasks-empty, .sk-surface-panel, :where(#right-sidebar) .sidebar-content .material-panel, :where(.app-navigation) .history-section, :where(.workspace-file-preview) .ui-control-tray, :where(.projects-page) :is(.project-card, .project-empty), :where(.project-workspace) .project-panel, .material-chat-user, .tool-call-card.is-expanded, .agent-question-panel, .interaction-outcome-record, .chat-code-block > div:first-child, :where(.settings-modal) :is(.settings-card, .material-panel)) {
+  --engine-material-edge: color-mix(in srgb, var(--text-primary) 18%, var(--surface));
+  --engine-material-highlight: color-mix(in srgb, var(--surface) 55%, white);
+  border-color: var(--engine-material-edge);
+  --sk-panel-face: var(--engine-material-grain) repeat, linear-gradient(160deg, color-mix(in srgb, var(--surface) 94%, white), color-mix(in srgb, var(--surface) 97%, var(--text-primary)));
+  --sk-panel-depth: inset 0 1px 0 var(--engine-material-highlight), 0 1px 0 color-mix(in srgb, var(--surface) 86%, var(--text-primary)), 0 3px 8px rgb(0 0 0 / .07);
+  background: var(--sk-panel-face);
+  box-shadow: var(--sk-panel-depth);
+}
+
+/* Opt in on interactive rows/cards; translucent lighting preserves the housing
+   beneath it. This class adds no geometry, movement, or control semantics. */
+html[data-appearance="skeu"] .sk-hover-surface {
+  --sk-hover-top: rgb(255 255 255 / .045);
+  --sk-hover-bottom: rgb(255 255 255 / .012);
+  --sk-hover-highlight: rgb(255 255 255 / .081);
+  --sk-hover-shade: rgb(0 0 0 / .12);
+  transition: background-color 120ms ease, box-shadow 120ms ease;
+}
+html[data-appearance="skeu"][data-theme-mode="light"] .sk-hover-surface {
+  --sk-hover-top: rgb(0 0 0 / .012);
+  --sk-hover-bottom: rgb(0 0 0 / .035);
+  --sk-hover-highlight: rgb(255 255 255 / .4);
+  --sk-hover-shade: rgb(0 0 0 / .07);
+}
+@media (hover: hover) {
+  html[data-appearance="skeu"] .sk-hover-surface:where(:not(:disabled, [aria-disabled="true"])):hover {
+    background: linear-gradient(to bottom, var(--sk-hover-top), var(--sk-hover-bottom));
+    box-shadow: inset 0 1px 0 var(--sk-hover-highlight), inset 0 -1px 0 var(--sk-hover-shade);
+  }
+  /* Selected rows retain their semantic selection fill beneath the lighting. */
+  html[data-appearance="skeu"] .sk-hover-surface[data-selected="true"]:hover { background-color: var(--active-chat); }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-appearance="skeu"] .sk-hover-surface { transition: none; }
+}
+
+/* Floating shells and inset groups belong to the same matte material family. */
+html[data-theme][data-appearance="skeu"] :is(.sk-surface-floating, :where(.app-navigation) .sidebar-project-menu) {
+  --sk-floating-edge: color-mix(in srgb, var(--surface) 78%, var(--text-primary));
+  border: 1px solid var(--sk-floating-edge);
+  border-radius: var(--ui-radius-surface);
+  background: url("../assets/textures/skeu-matte-grain.png") repeat, linear-gradient(160deg, color-mix(in srgb, var(--surface) 94%, white), var(--surface));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .09), 0 12px 36px rgb(0 0 0 / .3), 0 2px 6px rgb(0 0 0 / .16);
+}
+html[data-theme][data-appearance="skeu"] :is(.sk-surface-inset, :where(#right-sidebar) .sk-list, :where(.app-navigation) :is(.sk-list, .workspace-tree-well, .workspace-search-results), :where(.project-workspace) :is(.sk-list, .project-drop, .workspace-skills-list, .workspace-settings-content), .additional-prompts) {
+  border: 1px solid color-mix(in srgb, var(--surface) 86%, var(--text-primary));
+  border-radius: var(--ui-radius-surface);
+  background: color-mix(in srgb, var(--surface) 94%, black);
+  box-shadow: inset 0 1px 3px rgb(0 0 0 / .184), 0 1px 0 rgb(255 255 255 / .04);
+}
+html[data-theme][data-appearance="skeu"][data-theme-mode="light"] :is(.sk-surface-floating, :where(.app-navigation) .sidebar-project-menu) {
+  background: url("../assets/textures/skeu-matte-grain.png") repeat, linear-gradient(160deg, color-mix(in srgb, var(--surface) 94%, white), color-mix(in srgb, var(--surface) 97%, var(--text-primary)));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .5), 0 12px 36px rgb(0 0 0 / .12), 0 2px 6px rgb(0 0 0 / .06);
+}
+html[data-theme][data-appearance="skeu"][data-theme-mode="light"] :is(.sk-surface-inset, :where(#right-sidebar) .sk-list, :where(.app-navigation) :is(.sk-list, .workspace-tree-well, .workspace-search-results), :where(.project-workspace) :is(.sk-list, .project-drop, .workspace-skills-list, .workspace-settings-content), .additional-prompts) {
+  background: color-mix(in srgb, var(--surface) 98%, var(--text-primary));
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / .08625), 0 1px 0 rgb(255 255 255 / .4);
+}
+html[data-theme][data-appearance="skeu"] .task-editor-modal :is(.tasks-editor-header, .tasks-editor-footer),
+html[data-theme][data-appearance="skeu"] .subagent-transcript-modal :is(.subagent-transcript-header, .subagent-transcript-footer),
+html[data-theme][data-appearance="skeu"] .continuum-preview-modal :is(.continuum-preview-toolbar, .continuum-preview-footer, .continuum-preview-tabs),
+html[data-theme][data-appearance="skeu"] .project-skills-modal :is(.project-skills-header, .project-skills-footer) {
+  background: transparent;
+  box-shadow: none;
+  border-color: var(--sk-floating-edge);
+}
+html[data-theme][data-appearance="skeu"] .task-editor-modal .tasks-editor-body,
+html[data-theme][data-appearance="skeu"] .subagent-transcript-modal .subagent-transcript-body {
+  background: var(--surface);
+}
+
+/* Shared segmented tabs: recessed track, secondary-key selection, quiet hover.
+   The selected material is shared in skeu-buttons.css and moved by tab-motion. */
+html[data-theme][data-appearance="skeu"] :is(.ui-tab-strip, #right-sidebar .bc-filters) {
+  --sk-tab-top: color-mix(in srgb, var(--surface) 92%, white);
+  --sk-tab-bottom: color-mix(in srgb, var(--surface) 96%, black);
+  --sk-tab-highlight: rgb(255 255 255 / .1);
+  --sk-tab-shade: rgb(0 0 0 / .22);
+  --sk-tab-hover: rgb(255 255 255 / .035);
+  border-color: color-mix(in srgb, var(--surface) 85%, var(--text-primary));
+  background: color-mix(in srgb, var(--chat-canvas) 65%, var(--surface));
+  box-shadow: inset 0 2px 4px rgb(0 0 0 / .44), 0 1px 0 #ffffff18;
+}
+html[data-theme][data-appearance="skeu"][data-theme-mode="light"] :is(.ui-tab-strip, #right-sidebar .bc-filters) {
+  --sk-tab-top: color-mix(in srgb, var(--surface) 94%, white);
+  --sk-tab-bottom: color-mix(in srgb, var(--surface) 97%, var(--text-primary));
+  --sk-tab-highlight: rgb(255 255 255 / .55);
+  --sk-tab-shade: rgb(0 0 0 / .1);
+  --sk-tab-hover: rgb(0 0 0 / .025);
+  background: color-mix(in srgb, var(--surface) 96%, var(--text-primary));
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / .099), 0 1px 0 color-mix(in srgb, var(--surface) 55%, white);
+}
+html[data-theme][data-appearance="skeu"] .ui-tab-strip::before { display: none; }
+html[data-theme][data-appearance="skeu"] :is(.ui-tab-strip button, #right-sidebar .bc-filters button) {
+  background: transparent;
+  box-shadow: none;
+  text-shadow: none;
+  transition: background-color 120ms ease, box-shadow 120ms ease;
+}
+@media (hover: hover) {
+  html[data-theme][data-appearance="skeu"] :is(.ui-tab-strip button, #right-sidebar .bc-filters button):where(:not(:disabled, [aria-disabled="true"])):hover {
+    background: linear-gradient(to bottom, var(--sk-tab-hover), transparent);
+    box-shadow: inset 0 1px 0 var(--sk-tab-highlight);
+  }
+}
+html[data-theme][data-appearance="skeu"] :is(.ui-tab-strip button[aria-selected="true"], .ui-tab-strip button[aria-pressed="true"], #right-sidebar .bc-filters button[aria-pressed="true"]) {
+  color: var(--accent);
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-theme][data-appearance="skeu"] :is(.ui-tab-strip button, #right-sidebar .bc-filters button) { transition: none; }
+}
+
+/* The sidebar header stays on the quiet canvas, without a textured housing. */
+html[data-theme][data-appearance="skeu"] #right-sidebar .sidebar-heading {
+ background: var(--chat-canvas);
+ border: 0;
+ box-shadow: none;
+ padding-block: 12px;
+}
+html[data-theme][data-appearance="skeu"] #right-sidebar .sidebar-heading::before { display: none; }
+
+/* Nested command records retain their semantic status borders. */
+html[data-theme][data-appearance="skeu"] #right-sidebar .bc-command {
+ background: color-mix(in srgb, var(--surface) 94%, black);
+ box-shadow: inset 0 1px 2px rgb(0 0 0 / .14);
+}
+html[data-theme][data-appearance="skeu"][data-theme-mode="light"] #right-sidebar .bc-command {
+ background: color-mix(in srgb, var(--surface) 98%, var(--text-primary));
+ box-shadow: inset 0 1px 2px rgb(0 0 0 / .075);
+}
+
+/* Left navigation uses the same panel / inner-well hierarchy as the right.
+   All overrides stay scoped to Skeu; Flat and Neumorphism retain their layouts. */
+html[data-theme][data-appearance="skeu"] .app-navigation .ui-control-tray {
+  /* Shared tray selector includes an ID; keep this reset local to Skeu. */
+  border-color: transparent !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+html[data-theme][data-appearance="skeu"] .app-navigation .history-folder > button {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  text-shadow: none;
+}
+html[data-theme][data-appearance="skeu"] .app-navigation .history-chat-row {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+html[data-theme][data-appearance="skeu"] .app-navigation :is(.history-chat-row[aria-current="true"], .workspace-file-row[aria-current="true"]) {
+  background-color: var(--active-chat, var(--surface-hover));
+  color: var(--accent);
+}
+html[data-theme][data-appearance="skeu"] .app-navigation :is(.workspace-tree-well, .workspace-search-results) {
+  margin: 6px 12px 12px;
+  min-height: 0;
+}
+html[data-theme][data-appearance="skeu"] .app-navigation .workspace-search-controls {
+  border: 0;
+}
+
+html[data-theme][data-appearance="skeu"] .app-navigation .workspace-text-group {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+html[data-theme][data-appearance="skeu"] .app-navigation .workspace-text-file {
+  background: transparent;
+  border-bottom: 0;
+}
+
+@media (hover: hover) {
+  html[data-theme][data-appearance="skeu"] .app-navigation .sk-hover-surface:where(:not(:disabled, [aria-disabled="true"])):hover {
+    background-image: linear-gradient(to bottom, var(--sk-hover-top), var(--sk-hover-bottom));
+    box-shadow: inset 0 1px 0 var(--sk-hover-highlight), inset 0 -1px 0 var(--sk-hover-shade);
+  }
+}
+
+/* The shared tray rule carries an ID selector. Keep this material override
+   local to file toolbars while reusing the panel's light/dark face and depth. */
+html[data-theme][data-appearance="skeu"] .workspace-file-preview .ui-control-tray {
+  background: var(--sk-panel-face) !important;
+  box-shadow: var(--sk-panel-depth) !important;
+  border-color: var(--engine-material-edge, var(--border)) !important;
+}
+
+
+/* All Projects shares Engine / Tasks housings; suppress the former satin
+   overlay and stacked card foot in every interaction state. */
+html[data-theme][data-appearance="skeu"] .projects-page .project-card::before {
+  display: none;
+}
+html[data-theme][data-appearance="skeu"] .projects-page .project-card:is(:hover, :focus-within) {
+  background: var(--sk-panel-face);
+  border-color: var(--engine-material-edge, var(--border));
+  box-shadow: var(--sk-panel-depth);
+  transform: none;
+}
+html[data-theme][data-appearance="skeu"] .projects-page .project-path {
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-control);
+  background: var(--surface);
+  box-shadow: var(--sk-readout-shadow);
+  text-shadow: none;
+}
+html[data-theme][data-appearance="skeu"] .projects-page .project-heading-icon {
+  width: 42px;
+  height: 42px;
+  color: var(--accent);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* Single-workspace panels use the same matte housing and recessed groups. */
+html[data-theme][data-appearance="skeu"] .project-workspace .project-composer {
+  background: transparent;
+  text-shadow: none;
+}
+html[data-theme][data-appearance="skeu"] .project-workspace :is(.project-chat, .workspace-skill, .project-file) {
+  border-bottom: 0;
+}
+html[data-theme][data-appearance="skeu"] .project-workspace .project-chat {
+  border-radius: var(--ui-radius-control);
+  background: transparent;
+  box-shadow: none;
+}
+html[data-theme][data-appearance="skeu"] .project-workspace :is(.workspace-skills-list, .workspace-settings-content) {
+  padding: 10px;
+}
+html[data-theme][data-appearance="skeu"] .project-workspace .workspace-settings-content {
+  margin-top: 12px;
+}
+html[data-theme][data-appearance="skeu"] .project-workspace .project-drop[data-dragging="true"] {
+  border-color: var(--accent);
+  background-color: var(--active-chat);
+}
+@media (hover: hover) {
+  html[data-theme][data-appearance="skeu"] .project-workspace .project-chat:where(:not(:disabled, [aria-disabled="true"])):hover {
+    background: linear-gradient(to bottom, var(--sk-hover-top), var(--sk-hover-bottom));
+    box-shadow: inset 0 1px 0 var(--sk-hover-highlight), inset 0 -1px 0 var(--sk-hover-shade);
+  }
+}
+
+/* Match the task editor's stationary shell around one scrolling body. */
+html[data-theme][data-appearance="skeu"] .subagent-transcript-layout {
+  min-height: 0;
+  max-height: calc(88dvh - 2px);
+  overflow: hidden;
+}
+
+/* Quiet output surface shared by Engine logs and every tool tab panel.
+   Keep grain, bevels and inset lighting out of the reading area. */
+html[data-theme][data-appearance="skeu"] .sk-surface-output {
+  background: var(--terminal);
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-control);
+  box-shadow: none;
+}
+
+/* Viewer chrome uses the floating shell's matte material; the embedded page
+   owns its own appearance and receives no app texture or overlay. */
+html[data-theme][data-appearance="skeu"] .continuum-preview-toolbar {
+  padding: 12px 16px;
+  gap: 8px;
+  font-size: 13px;
+}
+html[data-theme][data-appearance="skeu"] .continuum-preview-toolbar > span {
+  font-weight: 600;
+}
+html[data-theme][data-appearance="skeu"] .continuum-preview-toolbar button {
+  width: 32px;
+  height: 32px;
+}
+html[data-theme][data-appearance="skeu"] .continuum-preview-toolbar button[aria-label="Close preview"] {
+  border-radius: var(--ui-radius-round);
+}
+html[data-theme][data-appearance="skeu"] .continuum-preview-footer {
+  padding: 8px 28px 8px 16px;
+}
+
+/* Keep the composer inset depth and relief highlight in every state. */
+html[data-theme][data-appearance="skeu"] .material-chat-composer.modern-composer.sk-composer,
+html[data-theme][data-appearance="skeu"] .material-chat-composer.modern-composer.sk-composer:is(:hover, :focus-within) {
+  --sk-composer-edge: color-mix(in srgb, var(--surface) 86%, var(--text-primary));
+  border: 1px solid var(--sk-composer-edge);
+  border-radius: var(--ui-radius-surface);
+  background: var(--surface);
+  box-shadow: var(--sk-inset);
+  outline: none;
+}
+html[data-theme][data-appearance="skeu"][data-theme-mode="light"] .material-chat-composer.modern-composer.sk-composer,
+html[data-theme][data-appearance="skeu"][data-theme-mode="light"] .material-chat-composer.modern-composer.sk-composer:is(:hover, :focus-within) {
+  --sk-composer-edge: color-mix(in srgb, var(--surface) 88%, var(--text-primary));
+  box-shadow: var(--sk-inset);
+}
+html[data-theme][data-appearance="skeu"] .material-chat-composer.modern-composer.sk-composer:focus-within {
+  border-color: var(--sk-composer-edge);
+}
+html[data-theme][data-appearance="skeu"] .material-chat-composer.modern-composer.sk-composer::before,
+html[data-theme][data-appearance="skeu"] .material-chat-composer.modern-composer.sk-composer::after {
+  display: none;
+}
+html[data-theme][data-appearance="skeu"] .casual-empty-suggestions > .sk-hover-surface {
+  border-radius: var(--ui-radius-control);
+}
+html[data-theme][data-appearance="skeu"] .material-chat-composer.modern-composer.sk-composer:is(:focus-within, [data-generating="true"]) {
+  outline: none !important;
+}
+html[data-theme][data-appearance="skeu"] .material-chat-composer.modern-composer.sk-composer[data-dragging="true"] {
+  border-color: var(--accent);
+}
+
+html[data-theme][data-appearance="skeu"] .project-skills-body {
+  background: var(--surface);
+}
+
+/* Model dialogs share floating chrome and the same matte card material. */
+html[data-theme][data-appearance="skeu"] :is(.model-selector-modal, .model-settings-modal) :is(header, footer, .material-footer) {
+  background: transparent;
+  box-shadow: none;
+  border-color: var(--sk-floating-edge);
+}
+html[data-theme][data-appearance="skeu"] :is(.model-selector-body, .model-settings-body) {
+  background: var(--surface);
+}
+html[data-theme][data-appearance="skeu"] .model-selector-modal .model-selector-row,
+html[data-theme][data-appearance="skeu"] .model-settings-modal .model-settings-section {
+  background: var(--sk-panel-face);
+  box-shadow: var(--sk-panel-depth);
+  border-radius: var(--ui-radius-surface);
+}
+
+/* Settings uses the same floating frame and cards as the model dialogs. */
+html[data-theme][data-appearance="skeu"] .settings-modal :is(.settings-modal-header, .settings-modal-section-heading) {
+  background: transparent;
+  box-shadow: none;
+  border-color: var(--sk-floating-edge);
+}
+html[data-theme][data-appearance="skeu"] .settings-modal .settings-modal-nav {
+  background: color-mix(in srgb, var(--surface) 96%, var(--text-primary));
+  box-shadow: none;
+  border-color: var(--sk-floating-edge);
+}
+html[data-theme][data-appearance="skeu"] .settings-modal .settings-modal-content {
+  background: var(--surface);
+  box-shadow: none;
+}
+html[data-theme][data-appearance="skeu"] .settings-modal :is(.settings-card, .material-panel) {
+  background: var(--sk-panel-face);
+  box-shadow: var(--sk-panel-depth);
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-surface);
+}
+html[data-theme][data-appearance="skeu"] .settings-modal .material-inset {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-surface);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / .1);
+}
+
+html[data-theme][data-appearance="skeu"] .settings-modal {
+  --settings-canvas: var(--surface);
+}
+
+/* Background commands: matte frame, inset records and a solid output well. */
+html[data-theme][data-appearance="skeu"] .background-commands .bc-command {
+  border-inline-start: 2px solid var(--bc-color);
+}
+html[data-theme][data-appearance="skeu"] .background-commands .bc-details {
+  background: transparent;
+  border-top-color: var(--border);
+}
+html[data-theme][data-appearance="skeu"] .background-commands .bc-summary:hover {
+  background: color-mix(in srgb, var(--text-primary) 3%, transparent);
+}
+html[data-theme][data-appearance="skeu"] .background-commands .bc-filters {
+  padding: 5px;
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-control);
+}
+html[data-theme][data-appearance="skeu"] .background-commands :is(.bc-command-name, .bc-filters button) {
+  color: var(--text-primary);
+}
+
+html[data-theme][data-appearance="skeu"] .model-selector-modal .model-count-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  border-radius: var(--ui-radius-control);
+  color: var(--text-secondary);
+  text-shadow: none;
+}
+
+/* Spotlight options use quiet row lighting, including keyboard selection. */
+html[data-theme][data-appearance="skeu"] .command-spotlight :is(.material-header, .material-footer) {
+  background: transparent;
+  box-shadow: none;
+  border-color: var(--sk-floating-edge);
+}
+html[data-theme][data-appearance="skeu"] .command-spotlight #spotlight-results {
+  background: var(--surface);
+}
+html[data-theme][data-appearance="skeu"] .command-spotlight .command-option {
+  background: transparent;
+  box-shadow: none;
+  border-color: transparent;
+  color: var(--text-primary);
+  text-shadow: none;
+  transform: none;
+  filter: none;
+}
+html[data-theme][data-appearance="skeu"] .command-spotlight .command-option:is(:hover, :active, [aria-selected="true"]) {
+  background: linear-gradient(to bottom, var(--sk-hover-top), var(--sk-hover-bottom));
+  box-shadow: inset 0 1px 0 var(--sk-hover-highlight), inset 0 -1px 0 var(--sk-hover-shade);
+  border-color: transparent;
+  color: var(--text-primary);
+  transform: none;
+  filter: none;
+}

@@ -1,3 +1,4 @@
+import { LuRefreshCw } from "react-icons/lu";
 import React, { useEffect, useMemo, useState } from "react";
 import TokenHistory from "../TokenHistory";
 import AttributionView from "./AttributionView";
@@ -8,7 +9,7 @@ import ProviderBreakdownTable from "./ProviderBreakdownTable";
 import SpendingTimeline from "./SpendingTimeline";
 import { costValue, coverageLabel, savingsValue, tokenValue } from "./usageDashboardFormat.mjs";
 import { SelectField, TextField } from "../../FormControls";
-import { SettingsButton, SettingsMessage } from "../SettingsSection";
+import { SettingsButton, SettingsIconButton, SettingsMessage } from "../SettingsSection";
 
 const RANGES = [
 	{ id: "7d", label: "Last 7 days", group: "day" },
@@ -383,7 +384,7 @@ export default function UsageCostsDashboard() {
 			<div
 				role="tablist"
 				aria-label="Usage and cost sections"
-				className="flex flex-wrap gap-1 border-b border-[var(--border)]"
+				className="ui-tab-strip"
 			>
 				{TABS.map((item) => (
 					<button
@@ -409,7 +410,7 @@ export default function UsageCostsDashboard() {
 							setTab(TABS[next].id);
 							document.getElementById(`usage-costs-tab-${TABS[next].id}`)?.focus();
 						}}
-						className="material-tab sk-tab -mb-px px-3 py-2 text-xs font-medium cursor-pointer"
+						className="material-tab sk-tab px-3 py-2 text-xs font-medium cursor-pointer"
 					>
 						{item.label}
 					</button>
@@ -435,13 +436,14 @@ export default function UsageCostsDashboard() {
 						</p>
 					</div>
 					<div className="flex items-center gap-2">
-						<SettingsButton
-							type="button"
-							onClick={() => setRefreshToken((value) => value + 1)}
-							disabled={loading}
-						>
-							{loading ? "Refreshing…" : "Refresh"}
-						</SettingsButton>
+						<SettingsIconButton
+                            label={loading ? "Refreshing usage" : "Refresh usage"}
+                            tooltip="Refresh usage"
+                            icon={LuRefreshCw}
+                            className="sk-icon-button ui-radius-round" style={{ borderRadius: "var(--ui-radius-round)" }}
+                            onClick={() => setRefreshToken(value => value + 1)}
+                            disabled={loading}
+                        />
 						<SettingsButton
 							type="button"
 							onClick={resetFilters}
@@ -597,7 +599,7 @@ export default function UsageCostsDashboard() {
 						hidden={tab !== "records"}
 						tabIndex={0}
 					>
-						{tab === "records" ? <><AttributionView filters={filters} /><PricingHistoryView filters={filters} /></> : null}
+						{tab === "records" ? <><AttributionView filters={filters} refreshToken={refreshToken} /><PricingHistoryView filters={filters} refreshToken={refreshToken} /></> : null}
 					</section>
 				</>
 			) : loading && tab !== "overview" ? (

@@ -156,6 +156,7 @@ export const SelectField = forwardRef(function SelectField(
 		hint,
 		id: suppliedId,
 		className,
+		triggerClassName = "",
 		required,
 		children,
 		value,
@@ -273,8 +274,9 @@ export const SelectField = forwardRef(function SelectField(
 						aria-expanded={isOpen}
 						aria-describedby={hint ? `${id}-hint` : undefined}
 						onClick={() => (isOpen ? setIsOpen(false) : handleOpen())}
-						style={bareTrigger ? { padding: 0, background: "transparent", border: 0, boxShadow: "none", minHeight: 0, height: "100%", justifyContent: "center" } : undefined}
-						className="select-field-trigger material-control sk-button material-fill sk-fill flex min-h-8 min-w-0 cursor-pointer w-full appearance-none items-center justify-between px-2.5 py-1 text-xs text-[var(--text-primary)] disabled:cursor-not-allowed"
+						data-bare-trigger={bareTrigger || undefined}
+                            style={bareTrigger ? { padding: 0, background: "transparent", border: 0, boxShadow: "none", minHeight: 0, height: "100%", justifyContent: "center" } : undefined}
+						className={`select-field-trigger material-control sk-button material-fill sk-fill flex min-h-8 min-w-0 cursor-pointer w-full appearance-none items-center justify-between px-2.5 py-1 text-xs text-[var(--text-primary)] disabled:cursor-not-allowed ${triggerClassName}`}
 					>
 						<div className={`flex items-center gap-1.5 truncate ${iconOnly ? "" : "pr-2"}`}>
 							{icon && (
@@ -353,7 +355,7 @@ export const SelectField = forwardRef(function SelectField(
                                     disabled={opt.disabled}
                                     aria-disabled={opt.disabled || undefined}
 									aria-selected={String(opt.value) === String(value)}
-									className={`material-list-item sk-list-row ui-radius-control flex w-full cursor-pointer items-center justify-between px-2.5 py-1 my-0.5 text-left text-[12px] ${
+									className={`material-list-item sk-list-row sk-hover-surface ui-radius-control flex w-full cursor-pointer items-center justify-between px-2.5 py-1 my-0.5 text-left text-[12px] ${
 										String(opt.value) === String(value) ? "font-medium" : ""
 									}`}
 									onClick={() => {
@@ -603,7 +605,7 @@ export const SearchableSelect = forwardRef(function SearchableSelect(
 							}}
 						>
 							<div className="shrink-0 border-b border-[var(--border)] p-1.5">
-								<div className="material-well sk-well material-fill sk-fill flex items-center gap-2 px-2">
+								<div className="text-field-frame material-well sk-well material-fill sk-fill flex items-center gap-2 px-2">
 									<LuSearch
 										size={13}
 										className="shrink-0 text-[var(--text-muted)]"
@@ -659,7 +661,7 @@ export const SearchableSelect = forwardRef(function SearchableSelect(
 													pick(item.value);
 												}
 											}}
-											className={`material-list-item sk-list-row ui-radius-control group flex w-full cursor-pointer items-center justify-between px-2.5 py-1.5 my-0.5 text-left text-[11px] ${selected ? "font-medium" : ""}`}
+											className={`material-list-item sk-list-row sk-hover-surface ui-radius-control group flex w-full cursor-pointer items-center justify-between px-2.5 py-1.5 my-0.5 text-left text-[11px] ${selected ? "font-medium" : ""}`}
 										>
 											<div className="flex min-w-0 items-center gap-2 pr-1">
 												{item.icon && (
@@ -735,49 +737,47 @@ export const SearchableSelect = forwardRef(function SearchableSelect(
 });
 
 export const CheckboxField = forwardRef(function CheckboxField(
-	{ label, hint, id: suppliedId, className = "", disabled, ...inputProps },
-	ref,
+ { label, hint, id: suppliedId, className = "", disabled, compact = false, material = true, ...inputProps }, ref,
 ) {
-	const generatedId = useId();
-	const id = suppliedId || generatedId;
-	return (
-		<div className={`min-w-0 ${className}`}>
-			<label
-				htmlFor={id}
-				className={`group relative flex w-full cursor-pointer items-start gap-3 px-3 py-3 border border-[var(--border)] ui-radius-surface material-control sk-button material-fill sk-fill material-choice sk-check-row ${disabled ? "cursor-not-allowed opacity-50" : ""}`}
-			>
-				<input
-					{...inputProps}
-					id={id}
-					ref={ref}
-					type="checkbox"
-					disabled={disabled}
-					aria-describedby={hint ? `${id}-hint` : undefined}
-					className="sk-checkbox peer sr-only"
-				/>
-				<span
-					aria-hidden="true"
-					className="material-checkbox sk-checkbox-face mt-0.5 grid size-4 shrink-0 place-items-center"
-				>
-					<LuCheck
-						size={12}
-						strokeWidth={3}
-					/>
-				</span>
-				<span className="min-w-0">
-					<span className="block text-xs font-medium text-[var(--text-primary)]">{label}</span>
-					{hint && (
-						<span
-							id={`${id}-hint`}
-							className="mt-1 block text-[11px] leading-relaxed text-[var(--text-muted)]"
-						>
-							{hint}
-						</span>
-					)}
-				</span>
-			</label>
-		</div>
-	);
+ const generatedId = useId();
+ const id = suppliedId || generatedId;
+ const row = <label htmlFor={id}
+  className={`group relative flex cursor-pointer items-start gap-3 sk-check-row material-choice sk-hover-surface ${compact
+   ? `ui-radius-control px-2 py-1.5 transition-colors hover:bg-[var(--surface-hover)] ${className}`
+   : "w-full px-3 py-3 border border-[var(--border)] ui-radius-surface material-control sk-button material-fill sk-fill"} ${disabled ? "cursor-not-allowed opacity-50" : ""}`}>
+  <input {...inputProps} id={id} ref={ref} type="checkbox" disabled={disabled}
+   aria-describedby={hint ? `${id}-hint` : undefined} className="sk-checkbox peer sr-only" />
+  <span aria-hidden="true" className={material
+   ? "material-checkbox sk-checkbox-face mt-0.5 grid size-4 shrink-0 place-items-center"
+   : "sk-checkbox-face mt-0.5 grid size-4 shrink-0 place-items-center ui-radius-small border border-[var(--control-border)] bg-[var(--input)] text-transparent transition-colors peer-checked:border-[var(--accent)] peer-checked:bg-[var(--accent)] peer-checked:text-[var(--on-accent)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--accent)]"}>
+   <LuCheck size={12} strokeWidth={3} />
+  </span>
+  <span className="min-w-0">
+   <span className="block text-xs font-medium text-[var(--text-primary)]">{label}</span>
+   {hint && <span id={`${id}-hint`} className={`${compact ? "mt-0.5" : "mt-1"} block text-[11px] leading-relaxed text-[var(--text-muted)]`}>{hint}</span>}
+  </span>
+ </label>;
+ return compact ? row : <div className={`min-w-0 ${className}`}>{row}</div>;
+});
+
+// Native radio grouping/keyboard behavior, with the shared control surface.
+export const RadioField = forwardRef(function RadioField(
+ { label, hint, icon, id: suppliedId, className = "", disabled, ...inputProps }, ref,
+) {
+ const generatedId = useId();
+ const id = suppliedId || generatedId;
+ return <div className={`min-w-0 ${className}`}>
+  <label htmlFor={id} className={`radio-field material-control sk-button material-fill sk-fill flex min-w-0 items-center gap-2 ui-radius-control px-3 py-2 ${disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer"}`}>
+   <input {...inputProps} ref={ref} id={id} type="radio" disabled={disabled}
+    aria-describedby={hint ? `${id}-hint` : undefined} className="radio-field-input peer sr-only" />
+   <span aria-hidden="true" className="radio-field-face" />
+   {icon && <span aria-hidden="true" className="shrink-0 text-[var(--text-muted)]">{icon}</span>}
+   <span className="min-w-0 [overflow-wrap:anywhere]">
+    <span className="block text-xs font-medium text-[var(--text-primary)]">{label}</span>
+    {hint && <span id={`${id}-hint`} className="mt-1 block text-[11px] leading-relaxed text-[var(--text-muted)]">{hint}</span>}
+   </span>
+  </label>
+ </div>;
 });
 
 export const TextAreaField = forwardRef(function TextAreaField(

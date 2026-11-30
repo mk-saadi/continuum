@@ -11,11 +11,11 @@ import EngineDashboard from "./EngineDashboard.jsx";
 export default function EnginePage({ engines = [], serverError, active = true }) {
   const engine = engines.find(item => item.isLoaded) ?? engines[0];
   return (
-    <main className="engine-page min-h-0 flex-1 overflow-hidden" aria-label="Local engine">
+    <main className="engine-page text-[var(--text-primary)] min-h-0 flex-1 overflow-hidden" aria-label="Local engine">
       <div className="engine-page-content mx-auto flex w-full max-w-[1440px] flex-1 min-h-0 flex-col gap-4 p-4 md:p-5">
         <header className="flex shrink-0 items-center gap-3">
-          <div className="material-orb sk-icon-button flex size-11 items-center justify-center"><LuServer size={21} /></div>
-          <div><h1 className="text-xl font-semibold">Local engine</h1><p className="mt-1 text-xs text-[var(--text-secondary)]">API, logs, and runtime settings.</p></div>
+          <div className="ui-page-heading-icon" aria-hidden="true"><LuServer size={18} /></div>
+          <div><h1 className="text-xl font-semibold text-[var(--text-primary)]">Local engine</h1><p className="mt-1 text-xs text-[var(--text-secondary)]">API, logs, and runtime settings.</p></div>
         </header>
         <EngineDashboard engines={engines} active={active} />
         <SettingsMaterialContext.Provider value={true}>

@@ -134,7 +134,7 @@ test('MIME mismatches, unsupported images, corrupt pixels and animation fail wit
   const png = fixtures[1];
   await assert.rejects(uploads.processUploads([{ name: 'wrong.jpg', dataUrl: `data:image/jpeg;base64,${png.bytes.toString('base64')}` }]), /does not match/);
   await assert.rejects(inspectImage(Buffer.from('not pixels'), 'image/png'), /could not be safely decoded/);
-  await assert.rejects(inspectImage(png.bytes, 'image/gif'), /format is unsupported/);
+  await assert.rejects(inspectImage(png.bytes, 'image/gif'), /does not match/);
   const frame1 = path.join(directory, 'frame01.png'), frame2 = path.join(directory, 'frame02.png');
   fs.writeFileSync(frame1, png.bytes); fs.writeFileSync(frame2, await sharp(png.bytes).negate().png().toBuffer());
   const animation = path.join(directory, 'animated.png');
@@ -148,6 +148,34 @@ test('MIME mismatches, unsupported images, corrupt pixels and animation fail wit
   const gif = path.join(directory, 'animated.gif');
   const gifRun = spawnSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-threads', '1', '-i', path.join(directory, 'frame%02d.png'), gif], { encoding: 'utf8' });
   assert.equal(gifRun.status, 0, gifRun.stderr);
+  const gifBytes = fs.readFileSync(gif);
+  const gifInput = [{ role: 'user', content: [{ type: 'image_url', image_url: { url: `data:image/gif;base64,${gifBytes.toString('base64')}` } }] }];
+  const { prepareMediaMessages } = require('../src/main/imageAttachments');
+  for (const local of [true, false]) {
+    const delivered = await prepareMediaMessages(gifInput, { local });
+    const images = delivered[0].content.filter(part => part.type === 'image_url');
+    assert.equal(images.length, 2);
+    const pixels = [];
+    for (const image of images) {
+      assert.match(image.image_url.url, /^data:image\/png;base64,/);
+      pixels.push(await sharp(Buffer.from(image.image_url.url.split(',')[1], 'base64')).raw().toBuffer());
+    }
+    assert.notDeepEqual(pixels[0], pixels[1], 'animation must deliver distinct frames');
+    assert.match(JSON.stringify(delivered), /GIF frame 2\/2/);
+  }
+  assert.deepEqual(fs.readFileSync(gif), gifBytes);
+  const longGif = path.join(directory, 'long.gif');
+  const loopRun = spawnSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-stream_loop', '9', '-i', gif, '-frames:v', '20', longGif], { encoding: 'utf8' });
+  assert.equal(loopRun.status, 0, loopRun.stderr);
+  const longBytes = fs.readFileSync(longGif);
+  const sampled = await prepareMediaMessages([{ role: 'user', content: [{ type: 'image_url', image_url: { url: `data:image/gif;base64,${longBytes.toString('base64')}` } }] }]);
+  assert.equal(sampled[0].content.filter(part => part.type === 'image_url').length, 12);
+  assert.match(JSON.stringify(sampled), /GIF frame 20\/20/);
+  assert.match(JSON.stringify(sampled), /intermediate frames omitted/);
+  const still = await sharp(png.bytes).gif().toBuffer();
+  const single = await prepareMediaMessages([{ role: 'user', content: [{ type: 'image_url', image_url: { url: `data:image/gif;base64,${still.toString('base64')}` } }] }]);
+  assert.equal(single[0].content.filter(part => part.type === 'image_url').length, 1);
+
   const webp = await sharp(gif, { animated: true }).webp({ lossless: true }).toBuffer();
   assert.ok((await sharp(webp, { animated: true }).metadata()).pages > 1);
   await assert.rejects(inspectImage(webp, 'image/webp'), /Animated images are unsupported/);

@@ -3,10 +3,10 @@
 .engine-log-level { flex: 0 0 7ch; color: var(--accent); }
 .engine-log-message { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .engine-log-row[data-level="debug"] .engine-log-level,
-.engine-log-row[data-level="trace"] .engine-log-level { color: var(--info, #38bdf8); }
-.engine-log-row[data-level="warn"] { color: var(--warning, #d69b28); }
+.engine-log-row[data-level="trace"] .engine-log-level { color: var(--info, var(--text-secondary)); }
+.engine-log-row[data-level="warn"] { color: var(--warning); }
 .engine-log-row[data-level="warn"] .engine-log-level { color: inherit; }
-.engine-log-row[data-level="error"], .engine-log-row[data-level="fatal"] { color: var(--error, #f87171); }
+.engine-log-row[data-level="error"], .engine-log-row[data-level="fatal"] { color: var(--error); }
 .engine-log-row[data-level="error"] .engine-log-level,
 .engine-log-row[data-level="fatal"] .engine-log-level { color: inherit; }
 .model-load-track { height: 3px; overflow: hidden; border-radius: var(--ui-radius-round); background: color-mix(in srgb, var(--accent) 16%, transparent); }

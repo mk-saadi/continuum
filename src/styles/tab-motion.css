@@ -1,0 +1,33 @@
+/* The selected material slides beneath the existing buttons in every appearance. */
+html[data-theme][data-appearance] :is(.ui-tab-strip, #right-sidebar .bc-filters)[data-tab-motion] {
+  position: relative;
+  isolation: isolate;
+}
+html[data-theme][data-appearance] :is(.ui-tab-strip, #right-sidebar .bc-filters)[data-tab-motion]::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  left: 0;
+  top: 0;
+  width: var(--tab-indicator-width);
+  height: var(--tab-indicator-height);
+  transform: translate(var(--tab-indicator-x), var(--tab-indicator-y));
+  border-radius: var(--tab-indicator-radius);
+  background: var(--tab-indicator-background);
+  box-shadow: var(--tab-indicator-shadow);
+  z-index: 0;
+}
+html[data-theme][data-appearance] :is(.ui-tab-strip, #right-sidebar .bc-filters)[data-tab-ready]::after {
+  transition: transform 200ms cubic-bezier(.2,.8,.2,1), width 200ms ease, height 200ms ease;
+}
+html[data-theme][data-appearance] :is(.ui-tab-strip, #right-sidebar .bc-filters)[data-tab-motion] button {
+  position: relative;
+  z-index: 1;
+}
+html[data-theme][data-appearance] :is(.ui-tab-strip, #right-sidebar .bc-filters)[data-tab-motion]:not([data-tab-measure]) button:is([aria-selected="true"], [aria-pressed="true"]) {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-theme][data-appearance] :is(.ui-tab-strip, #right-sidebar .bc-filters)[data-tab-ready]::after { transition: none; }
+}

@@ -68,6 +68,35 @@ test('staged drafts move to a new project conversation and stay conversation-sco
   assert.equal((await store.inspect(message.attachments[0],'retarget-new')).status,'ready');
 });
 
+test('missing sent files use earlier conversation analysis without blocking or sending cached source text',async()=>{
+  const source=write('missing-history.txt','original private source content');
+  const message=await persist('missing-history',await stage(source,'missing-history'));
+  sessions.saveMessage('missing-history','assistant','Earlier analysis: the document describes a blue interface.');
+  fs.unlinkSync(source);
+  const messages=await store.withSnapshots('missing-history',[],()=>rebuildChatMessages({sessionId:'missing-history',modelId:'fixture'}));
+  const text=JSON.stringify(messages);
+  assert.match(text,/Unavailable attachment/);
+  assert.match(text,/cannot reanalyze/);
+  assert.match(text,/Earlier analysis: the document describes a blue interface/);
+  assert.doesNotMatch(text,/original private source content/);
+  assert.doesNotMatch(text,/Inspect with read_project_file/);
+  assert.throws(()=>reader.read({attachment_id:reader.reference(message.attachments[0])},'missing-history'),/missing|safely read/i);
+});
+
+test('deleted images produce an unavailable note without pixels or instructions to reread them',async()=>{
+  const {PNG_BASE64}=await import('./fixtures/visionImages.mjs');
+  const source=write('missing-image.png',Buffer.from(PNG_BASE64,'base64'));
+  const message=await persist('missing-image',await stage(source,'missing-image'));
+  fs.unlinkSync(source);
+  for (const includeImages of [true,false]) {
+    const result=await store.withSnapshots('missing-image',[],()=>messageForModel(message,{includeImages}));
+    assert.equal(typeof result.content,'string');
+    assert.match(result.content,/Unavailable attachment/);
+    assert.match(result.content,/earlier written observations/);
+    assert.doesNotMatch(result.content,/image_url|read_project_file|pixels are supplied/);
+  }
+});
+
 test('changed, replaced, missing and relinked files require explicit recovery; IDs survive',async()=>{
   const file=write('changes.txt','version one');const message=await persist('changes',await stage(file,'changes'));
   let row=message.attachments[0];const ref=reader.reference(row), asset=row.asset_id;
@@ -83,6 +112,7 @@ test('changed, replaced, missing and relinked files require explicit recovery; I
   row=await store.recover(row,'changes','accept');
   const moved=path.join(root,'moved.txt');fs.renameSync(file,moved);
   assert.equal((await store.inspect(row,'changes')).status,'ATTACHMENT_MISSING');
+  assert.deepEqual(await ipc('attachment:preview',{sessionId:'changes',attachment:{id:row.id}}),{dataUrl:null,unavailable:true});
   chosen=[moved];row=await ipc('attachment:recover',{sessionId:'changes',attachment:{id:row.id},action:'locate',selectedPath:'/not-authorized'});
   assert.equal(row.file_path,moved);assert.equal(row.id,message.attachments[0].id);
   assert.equal(reader.resolve(ref,'changes').file_path,moved);

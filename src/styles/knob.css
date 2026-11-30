@@ -16,11 +16,46 @@
 .knob-field__input:disabled { cursor: not-allowed; }
 [data-appearance="flat"] .knob-field__body { background: var(--surface); box-shadow: none; }
 [data-appearance="flat"] .knob-field__rotor span { box-shadow: none; }
-[data-appearance="skeu"] .knob-field__body { background: repeating-linear-gradient(0deg, #ffffff05 0 1px, transparent 1px 3px), linear-gradient(145deg, color-mix(in srgb, var(--surface) 75%, white), var(--surface) 60%, color-mix(in srgb, var(--surface) 75%, black)); box-shadow: inset 0 1px 1px #ffffff60, inset 0 -2px 2px #0008, 0 2px 0 var(--sk-foot), 0 5px 7px #0006; }
+/* Matte knob face and rim stay under a fixed light; only the marker rotates. */
+[data-appearance="skeu"] .knob-field__body {
+ --knob-face-top: color-mix(in srgb, var(--surface) 94%, white);
+ --knob-face-bottom: color-mix(in srgb, var(--surface) 96%, black);
+ --knob-rim-top: color-mix(in srgb, var(--surface) 86%, white);
+ --knob-rim-bottom: color-mix(in srgb, var(--surface) 88%, black);
+ --knob-rest-shadow: inset 0 1px 1px rgb(255 255 255 / .1), inset 0 -1px 1px rgb(0 0 0 / .16), 0 2px 4px rgb(0 0 0 / .26);
+ --knob-press-shadow: inset 0 1px 3px rgb(0 0 0 / .22), 0 1px 1px rgb(0 0 0 / .1);
+ border-color: transparent;
+ background: url("../assets/textures/skeu-matte-grain.png") repeat padding-box,
+  linear-gradient(145deg, var(--knob-face-top), var(--surface) 60%, var(--knob-face-bottom)) padding-box,
+  linear-gradient(145deg, var(--knob-rim-top), var(--knob-rim-bottom)) border-box;
+ box-shadow: var(--knob-rest-shadow);
+ transition: filter 120ms ease, box-shadow 90ms ease;
+}
+[data-appearance="skeu"][data-theme-mode="light"] .knob-field__body {
+ --knob-face-top: color-mix(in srgb, var(--surface) 96%, white);
+ --knob-face-bottom: color-mix(in srgb, var(--surface) 97%, var(--text-primary));
+ --knob-rim-top: color-mix(in srgb, var(--surface) 94%, var(--text-primary));
+ --knob-rim-bottom: color-mix(in srgb, var(--surface) 82%, var(--text-primary));
+ --knob-rest-shadow: inset 0 1px 1px rgb(255 255 255 / .45), inset 0 -1px 1px rgb(0 0 0 / .07), 0 2px 3px rgb(0 0 0 / .13);
+ --knob-press-shadow: inset 0 1px 2px rgb(0 0 0 / .12), 0 1px 0 rgb(255 255 255 / .3);
+}
+[data-appearance="skeu"] .knob-field__rotor span { box-shadow: 0 1px 1px rgb(0 0 0 / .18); }
+@media (hover: hover) {
+ [data-appearance="skeu"] .knob-field__dial:has(input:hover:not(:disabled)) .knob-field__body { filter: brightness(1.045); }
+}
+[data-appearance="skeu"] .knob-field__dial:has(input:active:not(:disabled)) .knob-field__body {
+ filter: brightness(.985);
+ box-shadow: var(--knob-press-shadow);
+}
+@media (prefers-reduced-motion: reduce) {
+ [data-appearance="skeu"] .knob-field__body { transition: none; }
+}
 @media (forced-colors: active) {
- .knob-field__body { background: Canvas; border-color: ButtonText; box-shadow: none; }
+ .knob-field__body, [data-appearance="skeu"] .knob-field__body { background: Canvas; border-color: ButtonText; box-shadow: none; }
  .knob-field__rotor span { background: ButtonText; box-shadow: none; }
  .knob-field__scale line, .knob-field__track { stroke: GrayText; }
  .knob-field__progress { stroke: Highlight; }
  .knob-field__dial:has(input:focus-visible) { outline-color: Highlight; }
 }
+
+[data-appearance="skeu"] .knob-field__dial:has(input:focus-visible) { outline: none; }

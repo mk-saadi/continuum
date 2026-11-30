@@ -854,6 +854,9 @@ input:disabled + .material-checkbox {
 		inset 0 1px 0 var(--material-line-soft),
 		0 1px 2px color-mix(in srgb, var(--shadow) 22%, transparent);
 }
+html[data-theme] [data-chat-mode="casual"] .material-chat-user {
+	border-color: color-mix(in srgb, var(--border) 40%, transparent);
+}
 .material-chat-composer {
 	border: none;
 	border-radius: var(--ui-radius-surface);
@@ -884,13 +887,7 @@ input:disabled + .material-checkbox {
 	user-select: text;
 }
 .material-chat-tool[data-expanded="true"] {
-	/* The transcript can share --surface, so lift expanded calls toward the
-	   theme's text color for visible separation in both light and dark palettes. */
-	background: color-mix(in srgb, var(--surface) 88%, var(--text-primary));
-}
-/* Solarized's muted foreground needs a darker fill to retain readability. */
-html[data-theme="solarized-dark"] .material-chat-tool[data-expanded="true"] {
-	background: color-mix(in srgb, var(--surface) 65%, black);
+	background: transparent;
 }
 
 /* Explicit geometry keeps the prompt separator visible above message actions. */
@@ -973,3 +970,86 @@ html[data-appearance="flat"] [data-chat-mode] .material-chat-composer:focus-with
 
 /* Appearance choices stay quiet until selected, including during hover/press.
    Preserve geometry, swatches, radio indicators, and keyboard focus outlines. */
+
+/* Radio selection lives in the circular indicator; only keyboard focus outlines the row. */
+.radio-field-face {
+ display: grid; place-items: center; width: 16px; height: 16px; flex-shrink: 0;
+ border: 1px solid var(--control-border); border-radius: var(--ui-radius-round);
+ background: var(--surface);
+}
+.radio-field-input:checked + .radio-field-face { border-color: var(--accent); }
+.radio-field-input:checked + .radio-field-face::after {
+ content: ""; width: 8px; height: 8px; border-radius: var(--ui-radius-round); background: var(--accent);
+}
+.radio-field:has(.radio-field-input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (forced-colors: active) {
+ .radio-field-face { border-color: ButtonText; }
+ .radio-field-input:checked + .radio-field-face::after { background: Highlight; forced-color-adjust: none; }
+}
+
+/* Decorative page-heading icons share spacing without a control surface. */
+.ui-page-heading-icon {
+ display: inline-flex;
+ align-items: center;
+ justify-content: center;
+ width: 42px;
+ height: 42px;
+ flex-shrink: 0;
+ color: var(--accent);
+ background: none;
+ border: 0;
+ box-shadow: none;
+}
+.ui-page-heading-icon > svg { flex-shrink: 0; }
+
+/* Code actions follow the transcript viewport, bounded by their own block.
+   The wrapper must not establish a separate overflow/scroll container. */
+.chat-code-block { overflow: visible; }
+.chat-code-header {
+  position: relative;
+  z-index: 3;
+  background: var(--code-bg);
+  border-top-left-radius: inherit;
+  border-top-right-radius: inherit;
+}
+.chat-code-block > pre {
+  border-bottom-left-radius: inherit;
+  border-bottom-right-radius: inherit;
+}
+
+/* Sticky offsets include the transcript's vertical padding so the header
+   meets the viewport edge instead of leaving code visible above it. */
+.chat-transcript-scroll { --code-header-top: -24px; }
+.chat-code-block[data-sticky-header="true"] > .chat-code-header {
+  position: sticky;
+  top: var(--code-header-top, 0px);
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+  background-color: var(--code-bg);
+}
+
+.project-skills-modal {
+  max-width: 640px;
+  padding: 0;
+  overflow: hidden;
+}
+.project-skills-modal[open] { display: flex; flex-direction: column; }
+.project-skills-header { flex-shrink: 0; padding: 20px 24px; border-bottom: 1px solid var(--border); }
+.project-skills-body { min-height: 0; max-height: 420px; overflow-y: auto; padding: 16px 24px; }
+.project-skills-footer { flex-shrink: 0; padding: 16px 24px; border-top: 1px solid var(--border); }
+
+.spotlight-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 168px;
+  padding: 24px;
+  text-align: center;
+  background: var(--surface);
+}
+.spotlight-empty-icon { width: 24px; height: 24px; margin-bottom: 4px; color: var(--text-muted); }
+.spotlight-empty strong { font-size: 13px; font-weight: 600; color: var(--text-primary); }
+.spotlight-empty p { max-width: 360px; margin: 0; font-size: 12px; line-height: 1.6; color: var(--text-muted); }
+html[data-theme][data-appearance="skeu"] .command-spotlight .spotlight-status { background: var(--surface); }

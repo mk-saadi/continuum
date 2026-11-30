@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import './engineDashboard.css';
 
 const number = value => value == null ? '—' : Math.round(value).toLocaleString();
@@ -7,13 +7,21 @@ function point(angle, radius) {
   return [100 + Math.sin(radians) * radius, 100 - Math.cos(radians) * radius];
 }
 function Speedometer({ label, value, baseMax, live = false }) {
+  const rimGradientId = `engine-rim-${useId().replace(/:/g, '')}`;
   // Fixed engineering ranges, so the scale never oscillates with small changes.
   const max = value > baseMax ? baseMax * 2 ** Math.ceil(Math.log2(value / baseMax)) : baseMax;
   const angle = -120 + Math.min(1, Math.max(0, (value ?? 0) / max)) * 240;
   return <div className="engine-instrument engine-speedometer">
     <h2>{label}</h2>
     <svg viewBox="0 0 200 174" role="img" aria-label={`${label}: ${value == null ? 'No timing data yet' : `${live ? 'Live' : 'Last'} speed ${value.toFixed(1)} tokens per second`}`}>
-      <circle className="engine-dial-rim" cx="100" cy="100" r="88" />
+      <defs>
+        <linearGradient id={rimGradientId} x1="0" y1="0" x2="1" y2="1">
+          <stop className="engine-rim-highlight" offset="0%" />
+          <stop className="engine-rim-midpoint" offset="48%" />
+          <stop className="engine-rim-shade" offset="100%" />
+        </linearGradient>
+      </defs>
+      <circle className="engine-dial-rim" style={{ '--engine-rim-gradient': `url(#${rimGradientId})` }} cx="100" cy="100" r="88" />
       <circle className="engine-dial-face" cx="100" cy="100" r="81" />
       <path className="engine-dial-track" d="M 34.18 138 A 76 76 0 1 1 165.82 138" />
       {Array.from({ length: 41 }, (_, index) => {

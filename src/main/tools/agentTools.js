@@ -175,9 +175,10 @@ const agentTools = [
 
 	define(
 		"search_project_content",
-		"Search project text files using a regex (invalid regex falls back to literal text). Returns at most 20 matching lines.",
+		"Search project text files using a regex (invalid regex falls back to literal text). Returns at most 20 matching lines. Skips hidden directories by default; set include_hidden to search them. Dependency/build directories and .git remain excluded.",
 		{
 			query: string("Regex or keyword"),
+			include_hidden: { type: "boolean", default: false, description: "Include dot-prefixed directories, such as .github. Does not override dependency/build or .git exclusions. Dotfiles in visible directories are always searchable." },
 			relative_path: string("Optional absolute or project-relative path"),
 		},
 		["query"],
@@ -861,6 +862,8 @@ async function runVerification(args, { root, signal, uncontained, sessionId, rec
 
 async function searchContent(root, args, signal) {
 	requireText(args.query, "query");
+	if (args.include_hidden !== undefined && typeof args.include_hidden !== "boolean")
+		throw new Error("include_hidden must be a boolean.");
 	let regex;
 	try {
 		regex = new RegExp(args.query);
@@ -881,6 +884,10 @@ async function searchContent(root, args, signal) {
 			return;
 		const stat = await fs.lstat(target);
 		if (stat.isSymbolicLink()) return;
+		// Check parent segments too when a file inside a hidden directory is explicitly scoped.
+		const segments = path.relative(root, target).split(path.sep);
+		const directories = stat.isDirectory() ? segments : segments.slice(0, -1);
+		if (!args.include_hidden && directories.some(part => part.startsWith(".") && part !== "..")) return;
 		if (stat.isDirectory()) {
 			for (const entry of await fs.readdir(target)) {
 				if (matches.length >= 20) break;
@@ -2128,9 +2135,34 @@ async function boundedTextForDiff(abs) {
 	}
 }
 
-// Compact changed-range evidence built from the recovery store's existing
-// bounded line diff. It intentionally omits old/new line text (no content
-// duplication) and marks truncation explicitly.
+// Bounded applied-line evidence for transcript diffs, including source coordinates.
+function editPreview(relativePath, original, updated) {
+ original = String(original ?? ''); updated = String(updated ?? '');
+ const diff = recoveryStore.diffTextLines(original, updated, 400);
+ if (!original || !updated) {
+   for (const h of diff.hunks) {
+     if (!original) { h.oldLines = []; h.oldCount = 0; }
+     if (!updated) { h.newLines = []; h.newCount = 0; }
+   }
+ }
+ const oversized = diff.hunks.some(h => h.oldLines.join('\n').length + h.newLines.join('\n').length > 32000);
+ const preview = { path: relativePath, truncated: diff.truncated || oversized,
+   hunks: oversized ? [] : diff.hunks.map(h => {
+     if (diff.truncated) return h;
+     const oldLines = original ? original.split('\n') : [], newLines = updated ? updated.split('\n') : [];
+     const before = Math.min(3, h.oldStart - 1, h.newStart - 1);
+     const after = Math.min(3, oldLines.length - (h.oldStart - 1 + h.oldCount), newLines.length - (h.newStart - 1 + h.newCount));
+     return { ...h, oldStart: h.oldStart - before, newStart: h.newStart - before,
+       oldLines: oldLines.slice(h.oldStart - 1 - before, h.oldStart - 1 + h.oldCount + after),
+       newLines: newLines.slice(h.newStart - 1 - before, h.newStart - 1 + h.newCount + after) };
+   }) };
+ if (preview.hunks.some(h => h.oldLines.join('\n').length + h.newLines.join('\n').length > 32000)) {
+   preview.hunks = []; preview.truncated = true;
+ }
+ return preview;
+}
+
+// Compact write summary remains content-free; the separate preview is bounded above.
 function compactDiffSummary(before, after, created) {
 	if (!before.available || !after.available) {
 		return { available: false, reason: !before.available ? before.reason : after.reason };
@@ -2409,7 +2441,7 @@ async function executeEditProjectFiles(root, { edits }, uncontained, recoveryCtx
             if (conflicts.length) error.message += ` Concurrent rollback conflicts preserved: ${conflicts.join(', ')}. Use the recovery checkpoint to review.`;
             throw error;
         }
-		return { success: true, edited: planned.map(({ relative_path }) => relative_path) };
+		return { success: true, edited: planned.map(({ relative_path }) => relative_path), edit_previews: planned.map(e => editPreview(e.relative_path, e.original, e.updated)) };
 	};
 	return withFileRecovery(root, {
 		chatSessionId: recoveryCtx.chatSessionId ?? null,
@@ -2578,7 +2610,7 @@ async function executeApplyPatch(root, { patch }, uncontained, recoveryCtx = {})
                 recovery_status:conflicts.length?'review-checkpoint':'rolled-back',suggested_action:'Refresh current file versions and review the retained recovery checkpoint before retrying.'};
             throw error;
         }
-        return {success:true,files:planned.map(e=>e.relative)};
+        return {success:true,files:planned.map(e=>e.relative),edit_previews:planned.map(e=>editPreview(e.relative,e.original,e.content))};
     };
 	return withFileRecovery(root, {
 		chatSessionId: recoveryCtx.chatSessionId ?? null,
@@ -3179,7 +3211,9 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
 				};
 				if (includeDiff) {
 					try {
-						result.diff = compactDiffSummary(beforeDiff, await boundedTextForDiff(target), !existed);
+						const afterDiff = await boundedTextForDiff(target);
+                        result.diff = compactDiffSummary(beforeDiff, afterDiff, !existed);
+                        if (beforeDiff.available && afterDiff.available) result.edit_previews = [editPreview(args.relative_path, beforeDiff.text ?? "", afterDiff.text ?? "")];
 					} catch {
 						result.diff = { available: false, reason: "diff_unavailable" };
 					}

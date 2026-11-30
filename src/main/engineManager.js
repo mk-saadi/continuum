@@ -101,6 +101,8 @@ const TOOL_OUTPUT_NOTICE =
 	"\n\n[SYSTEM NOTICE: Tool output exceeded context threshold (20,000 chars) and was safely truncated by Continuum Engine to prevent context overflow.]";
 
 function truncateToolOutput(toolResult, { nativeTool } = {}) {
+    // Child findings must reach the parent intact. Only the chat preview is shortened.
+    if (['spawn_sub_agent', 'delegate_task', 'extract_web_page_data'].includes(nativeTool)) return toolResult;
     const filePages = require('../lib/fileReadPage.cjs');
     const outputLimit = nativeTool === 'read_project_file' && filePages.parseFilePage(toolResult)
         ? filePages.MAX_WIRE_CHARS : TOOL_OUTPUT_LIMIT;

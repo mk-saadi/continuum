@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { buildContextTooltip } from '../lib/contextDisplay.mjs';
 import { useCompressionEvents } from '../context/CompressionEventsContext.jsx';
 
-const cardClass = 'material-panel sk-panel p-3';
+const cardClass = 'sidebar-section ui-card material-panel sk-panel min-w-0 p-3';
 const headingClass = 'text-xs font-semibold mb-2!';
 const bodyClass = 'text-[11px] leading-relaxed text-[var(--text-muted)]';
 const number = value => Number.isFinite(value) ? value.toLocaleString() : '—';

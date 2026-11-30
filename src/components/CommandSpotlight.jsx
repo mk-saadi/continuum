@@ -1,6 +1,6 @@
 import { searchMessagePage } from '../lib/spotlightMessageSearch.mjs';
 import React, { useEffect, useRef, useState } from 'react';
-import { FiArrowLeft, FiChevronRight, FiCommand, FiSearch } from 'react-icons/fi';
+import { FiArrowLeft, FiChevronRight, FiCommand, FiSearch, FiLoader } from 'react-icons/fi';
 import { useTabs } from '../context/TabContext.jsx';
 import { useLeftSidebar, useRightSidebar, useTheme, useModalActions, useModalState } from '../context/UIStateContext.jsx';
 import { getAppShortcut } from '../lib/appShortcuts.mjs';
@@ -178,7 +178,7 @@ export default function CommandSpotlight({ projects = [], models = [], engines =
   return <>
     {configuring && <ModelSettingsModal model={configuring} onClose={() => setConfiguring(null)} onLoaded={result => { onLoadedModel?.(result); setConfiguring(null); }} />}
     {open && <div className="sk-overlay fixed inset-0 z-[100] flex items-start justify-center bg-black/45 px-4 pt-[12vh]" onMouseDown={event => { if (event.target === event.currentTarget) close(); }}>
-      <section ref={panel} role="dialog" aria-modal="true" aria-label="Command spotlight" className="material-dialog sk-window sk-dialog w-full max-w-[620px] overflow-hidden text-[var(--text-primary)]" onKeyDown={event => {
+      <section ref={panel} role="dialog" aria-modal="true" aria-label="Command spotlight" className="command-spotlight sk-surface-floating material-dialog sk-window sk-dialog w-full max-w-[620px] overflow-hidden text-[var(--text-primary)]" onKeyDown={event => {
         event.stopPropagation();
         if (event.isComposing) return;
         if (event.key === 'Escape') { event.preventDefault(); step ? enter(null) : close(); }
@@ -194,10 +194,20 @@ export default function CommandSpotlight({ projects = [], models = [], engines =
       }}>
         {step && <div className="material-header sk-toolbar flex items-center gap-2 px-4 py-2 text-xs text-[var(--text-muted)]"><button type="button" aria-label="Back to commands" onClick={() => enter(null)} className="material-control sk-icon-button ui-radius-control p-1"><FiArrowLeft /></button><span>Commands / {COMMANDS.find(command => command[0] === step)?.[1]}</span></div>}
         <div className="material-header sk-window-header flex items-center gap-3 px-5 py-4"><FiSearch className="shrink-0 text-[var(--text-muted)]" /><input ref={input} role="combobox" aria-label={step ? 'Search options' : 'Search commands'} aria-expanded="true" aria-controls="spotlight-results" aria-activedescendant={rows.length ? `spotlight-option-${selected}` : undefined} autoComplete="off" value={query} onChange={event => { setQuery(event.target.value); setIndex(0); if (step === 'messages') { requestRef.current++; setData([]); setCursor(null); } }} placeholder={step === 'messages' ? 'Search all saved messages…' : step ? 'Type to filter…' : 'Search commands…'} className="command-search-input w-full bg-transparent text-sm outline-none placeholder:text-[var(--text-muted)]" /><kbd className="text-[10px] text-[var(--text-muted)]">Esc</kbd></div>
-        <div className="max-h-[50vh] overflow-y-auto p-2" id="spotlight-results" role="listbox" aria-label="Commands" aria-busy={busy}>
-          {rows.map((row, position) => <button key={row.id} id={`spotlight-option-${position}`} role="option" aria-selected={position === selected} type="button" disabled={busy} onMouseEnter={() => setIndex(position)} onClick={() => execute(row)} className={`material-list-item ${position === selected ? 'sk-button' : ''} flex w-full items-center gap-3 border border-transparent ui-radius-control px-3 py-3 text-left disabled:opacity-60`}><FiCommand className={`shrink-0 ${position === selected ? 'text-current opacity-75' : 'text-[var(--text-muted)]'}`} /><span className="min-w-0 flex-1"><span className="block text-sm">{row.label}</span>{row.description && <span className={`mt-1 block truncate text-xs ${position === selected ? 'text-current opacity-75' : 'text-[var(--text-muted)]'}`}>{row.description}</span>}</span>{row.shortcut && <kbd className="text-[10px] text-[var(--text-muted)]">{row.shortcut}</kbd>}{row.next && <FiChevronRight />}</button>)}
+        <div hidden={!rows.length} className="max-h-[50vh] overflow-y-auto p-2" id="spotlight-results" role="listbox" aria-label="Commands" aria-busy={busy}>
+          {rows.map((row, position) => <button key={row.id} id={`spotlight-option-${position}`} role="option" aria-selected={position === selected} type="button" disabled={busy} onMouseEnter={() => setIndex(position)} onClick={() => execute(row)} className={`command-option material-list-item sk-hover-surface flex w-full items-center gap-3 border border-transparent ui-radius-control px-3 py-1.5 text-left disabled:opacity-60`}><FiCommand className={`shrink-0 ${position === selected ? 'text-current opacity-75' : 'text-[var(--text-muted)]'}`} /><span className="min-w-0 flex-1"><span className="block text-sm">{row.label}</span>{row.description && <span className={`mt-0.5 block truncate text-xs ${position === selected ? 'text-current opacity-75' : 'text-[var(--text-muted)]'}`}>{row.description}</span>}</span>{row.shortcut && <kbd className="text-[10px] text-[var(--text-muted)]">{row.shortcut}</kbd>}{row.next && <FiChevronRight />}</button>)}
         </div>
-        {(!rows.length || busy || error || notice || cursor) && <div className="border-t border-[var(--border)] px-5 py-3 text-xs"><div role="status" className="text-[var(--text-muted)]">{busy ? (step === 'messages' ? 'Searching all saved messages…' : 'Loading…') : notice || (!rows.length ? (step === 'messages' && !query.trim() ? 'Type a few words to search saved messages.' : 'No matching results.') : '')}</div>{error && <p role="alert" className="mt-1 text-[var(--error)]">{error}</p>}{cursor && <button type="button" disabled={busy} onClick={more} className="mt-2 underline">Show more results</button>}</div>}
+        {!rows.length && <div className="spotlight-empty" role="status">
+          {busy ? <FiLoader className="spotlight-empty-icon animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <FiSearch className="spotlight-empty-icon" aria-hidden="true" />}
+          <strong>{busy ? 'Searching…' : step === 'messages' && !query.trim() ? 'Search saved messages' : 'No matching results'}</strong>
+          <p>{busy ? 'Looking for matching results.' : notice || (step === 'messages' && !query.trim() ? 'Type a few words to search across your saved conversations.' : query.trim() ? 'Try a different keyword or a shorter search.' : 'There are no available items in this section.')}</p>
+        </div>}
+        {(error || cursor || (rows.length > 0 && (busy || notice))) && <div className="spotlight-status border-t border-[var(--border)] px-5 py-3 text-xs">
+          {rows.length > 0 && (busy || notice) && <div role="status" className="text-[var(--text-muted)]">{busy ? 'Searching…' : notice}</div>}
+          {error && <p role="alert" className="text-[var(--error)]">{error}</p>}
+          {cursor && <button type="button" disabled={busy} onClick={more} className="mt-2 underline">Show more results</button>}
+        </div>}
+
         <footer className="material-footer sk-window-footer flex gap-4 px-5 py-2 text-[10px] text-[var(--text-muted)]"><span>↑ ↓ Navigate</span><span>Enter Select</span><span>Esc {step ? 'Back' : 'Close'}</span></footer>
       </section>
     </div>}

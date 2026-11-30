@@ -107,7 +107,7 @@ export default function LocalApiSettings({ embedded = false } = {}) {
 				</SettingsButton>
 			</form>
 			<div className={`${embedded ? "engine-api-endpoint" : material ? "material-inset sk-well" : "ui-radius-surface border border-[var(--border)] bg-[var(--bg-secondary)]"} mt-3 space-y-2 p-3`}>
-				<SettingsStatus active={Boolean(activePort)}>
+				<SettingsStatus active={Boolean(activePort)} className="text-[var(--text-secondary)]">
 					{activePort ? "Engine endpoint" : "Engine stopped · configured URL"}
 				</SettingsStatus>
 				<code className="block select-text break-all font-mono text-[11px] text-[var(--text-secondary)]">

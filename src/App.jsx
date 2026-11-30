@@ -8,7 +8,7 @@ import TasksView from "./components/scheduled-tasks/TasksView.jsx";
 import ProjectModal from "./components/ProjectModal";
 import PageChrome from "./components/main-app/PageChrome.jsx";
 import Header from "./components/main-app/Header.jsx";
-import MemorySettings from "./components/main-app/MemorySettings.jsx";
+import SettingsModal from "./components/main-app/SettingsModal.jsx";
 import ModelSelectorModal from "./components/main-app/ModelSelectorModal.jsx";
 import useAvatarSettings from "./hooks/useAvatarSettings";
 import React, { useState, useRef, useEffect, useCallback, useMemo, memo } from "react";
@@ -93,7 +93,7 @@ export function SettingsModalSlot({ active, palace, avatars, models, engineRunni
 	);
 	if (!modals?.settingsOpen || !active) return null;
 	return (
-		<MemorySettings
+		<SettingsModal
 			initialTab={modals.settingsTab}
 			palace={palaceView}
 			avatars={avatars}
