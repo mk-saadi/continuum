@@ -1,5 +1,7 @@
 # Continuum UI design handoff
 
+> Latest session continuation: [UI-SESSION-HANDOFF-2026-12-02.md](UI-SESSION-HANDOFF-2026-12-02.md). Read it for the subsequent chat/tool/composer/modal/Spotlight work and system-wide chart changes; it supersedes conflicting older notes about those areas.
+
 Updated November 30, 2026. Repository: `/home/mk_saadi/projects/persona-projects/llm-electron`.
 
 This document carries the decisions from the long UI refinement conversation into a fresh chat. It describes the agreed direction and current implementation, not authorization for a redesign of unrelated areas. Read the relevant source before editing; the working tree contains many accumulated changes.

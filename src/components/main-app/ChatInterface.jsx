@@ -14,7 +14,7 @@ import {
 import { reconcileMessageSnapshot } from "../../lib/messageSnapshot.mjs";
 import { useCompactionActivity } from "../../hooks/useCompactionActivity.js";
 import RightSidebar from "../RightSidebar";
-import { getSidebarMode } from "../../lib/sidebarControls.mjs";
+import { getSidebarMode, getSidebarProjectId } from "../../lib/sidebarControls.mjs";
 import AssistantAvatar from "../AssistantAvatar";
 import MessageActions from "../MessageActions.jsx";
 import ChatMessage, { MessageContextStatus } from "../ChatMessage.jsx";
@@ -644,6 +644,7 @@ export function ChatInterface({
 	// chats, the tab's project binding for fresh drafts — never the sidebar's
 	// own visibility or tab state.
 	const isWorkspaceChat = getSidebarMode(chatProjectId) === "workspace";
+	const sidebarProjectId = getSidebarProjectId(view, activeProjectId, chatProjectId);
 	// Saved panes initially have no messages while their history is in flight.
 	// Decide this synchronously; the loading effect runs after the first paint.
 	const historyPending = tabSaved && messages.length === 0 && resolvedHistorySessionId !== palace.sessionId;
@@ -2142,12 +2143,12 @@ export function ChatInterface({
 								onChat={onChat}
 								onTasks={onTasks}
 								tasksActive={view === "tasks"}
-								isWorkspace={isWorkspaceChat}
-								chatProjectId={chatProjectId}
+								isWorkspace={getSidebarMode(sidebarProjectId) === "workspace"}
+								chatProjectId={sidebarProjectId}
 								selectedFilePath={selectedWorkspaceFile}
 								onSelectFile={selectWorkspaceFile}
 								explorerActive={tabActive && view === "chat" && isSidebarOpen}
-								onNewWorkspaceChat={() => newWorkspaceChat(chatProjectId)}
+								onNewWorkspaceChat={() => newWorkspaceChat(sidebarProjectId)}
 								canStartChat={!!chatAvailable && !!selectedModel}
 								isOpen={isSidebarOpen}
 								groups={groups}

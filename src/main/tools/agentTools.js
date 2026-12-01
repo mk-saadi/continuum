@@ -121,11 +121,11 @@ const agentTools = [
 		["url", "query"],
 	),
 	define('execute_command',
-  'Run a shell command in cwd (default workspace root). Workspace Write uses the isolated sandbox; Ask for Approval reviews each invocation; Full Access permits host execution. Installation/publication require applicable approval; use git_* tools for Git mutations. Omitted background yields after 10 seconds with an ID for the same running process; false waits, true returns promptly. Use managed IDs, never nohup or shell sleeps. Completion automatically resumes the task: poll only for a dependency, and never restart a running command. No timeout by default; cancellation still applies. An ID or startup output is not completion. Output retains its beginning and error tail.', {
+  'Run a shell command in cwd (default workspace root). Workspace Write uses the isolated sandbox; Ask for Approval reviews each invocation; Full Access permits host execution. Installation/publication require applicable approval; use git_* tools for Git mutations. Omitted background yields after 10 seconds with an ID for the same running process; false waits; true gives finite jobs a one-second grace period and starts services promptly. Omit background for ordinary checks, scripts, builds and tests; use true only for services or clearly long work with useful independent work to do. Use managed IDs, never nohup or shell sleeps. Completion automatically resumes the task: poll only for a dependency, and never restart a running command. No timeout by default; cancellation still applies. An ID or startup output is not completion. Output retains its beginning and error tail.', {
     command: string('Shell command to execute'),
     cwd: string('Working directory; defaults to workspace root'),
     required_capability: { type: 'string', enum: ['x11_display'], description: 'Required runtime capability; unsupported profiles reject before launch.' },
-    background: { type: 'boolean', description: 'true: return an ID promptly; false: await completion; omitted: yield after 10 seconds in main workspace runs.' },
+    background: { type: 'boolean', description: 'Omit for ordinary commands: yield after 10 seconds. true: finite jobs wait one second before yielding; services start promptly. Use true only for services or clearly long jobs with useful independent work. false: await completion.' },
     survive_run_completion: { type: 'boolean', description: 'Keep running after the response ends; requires background:true. Default false; cancellation and lifetime limits still apply.' },
     wait_for_completion: { type: 'boolean', description: 'Default true: resume automatically on completion. false detaches an intentional service, requires background:true and survive_run_completion:true. Keep true for finite jobs.' },
     background_lifetime_ms: { type: 'integer', minimum: 1000, maximum: 86400000, description: 'Explicit background lifetime; excludes timeout_ms. Omitted means no timeout.' },
@@ -2847,13 +2847,15 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
                 } : validateAuthorization;
                 validateAuthorization();
                 const manager = require('../backgroundCommands');
-                const started = manager.start({ runId: backgroundContext.runId, sessionId, workspace: root,
+                const started = manager.start({ runId: backgroundContext.runId, sessionId, workspace: root, foregroundPending: autoYield || args.wait_for_completion !== false,
                     authorization: { mode: permissionMode, policyRevision: authorizationRevision, uncontained, approved: guardDecision.approved,
                         ...(guardDecision.executionProfile ? { executionProfile: guardDecision.executionProfile } : {}),
                         operationFingerprint: require('../advertisedTools').fingerprint([name, args]) } }, args.command, timeoutMs,
                     (commandSignal, onState, liveValidate) => runScopedCommand('execute_command', args, { root, signal: commandSignal, uncontained, sessionId,
                         recoveryRoot: project.root_path, timeoutMs, validateAuthorization: liveValidate, onState, requiredExecutionProfile, capabilityRunId: backgroundContext?.runId, timing: commandTiming }).then(value => value.result), validateBackground, persistent, args.wait_for_completion !== false, commandTiming);
-                return autoYield ? await manager.foregroundResult(started.command_id, { runId: backgroundContext.runId, sessionId, workspace: root }, require('../commandLifetimes').YIELD_MS) : started;
+                const waitMs = autoYield ? require('../commandLifetimes').YIELD_MS
+                    : args.wait_for_completion !== false ? require('../commandLifetimes').BACKGROUND_GRACE_MS : 0;
+                return waitMs ? await manager.foregroundResult(started.command_id, { runId: backgroundContext.runId, sessionId, workspace: root }, waitMs) : started;
             }
 			// Every command has a consumed, scoped grant. Workspace consent
 			// retains the bwrap sandbox; only commandUncontained selects escape.

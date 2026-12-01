@@ -1,3 +1,4 @@
+import ChatListEmpty from "./ChatListEmpty.jsx";
 import { useAppToast, useToastMessage } from "../hooks/useAppToast.jsx";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -479,13 +480,7 @@ export default function ChatHistory({
 							{expanded && (
 								<div className="material-flat sk-list mt-1 space-y-0.5 p-1">
 									{!group.sessions.length && (
-										<p className="px-8 py-2 text-xs text-[var(--text-muted)]">
-											{query
-												? "No matching chats"
-												: group.folder_name === UNASSIGNED
-													? "No chats yet"
-													: "Drop chats here"}
-										</p>
+										<ChatListEmpty compact searching={Boolean(query)} folder={group.folder_name !== UNASSIGNED} />
 									)}
 									{group.sessions.map((session) => (
 										<SessionRow choose={choose}

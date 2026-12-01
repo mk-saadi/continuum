@@ -75,7 +75,8 @@ function start(context, command, timeoutMs, operation, validate, persistent = fa
   const r = { command_id: `cmd_${randomUUID()}`, run_id: owner.runId, session_id: owner.sessionId, workspace: owner.workspace,
     authorization: context.authorization ? structuredClone(context.authorization) : null,
     serverIntent: require('./developmentServerIntent').inspect(command),
-    command_summary: command.replace(/[\x00-\x1f\x7f]/g, ' ').slice(0, 160), background: true,
+    command_summary: command.replace(/[\x00-\x1f\x7f]/g, ' ').slice(0, 160), background: context.foregroundPending ? false : true,
+    foreground_pending: !!context.foregroundPending,
     survive_run_completion: persistent, wait_for_completion: waitForCompletion, expires_at: timeoutMs == null ? null : new Date(Date.now() + timeoutMs).toISOString(),
     status: 'starting', executionStarted: false, started_at: new Date().toISOString(), timeout_ms: timeoutMs, exitCode: null,
     notification_state: 'pending', timing, controller, validate, ownerSignal: owner.signal };
@@ -159,7 +160,10 @@ async function foregroundResult(id, context, yieldMs) {
   let timer;
   try { await Promise.race([r.promise, new Promise(resolve => { timer = setTimeout(resolve, yieldMs); })]); }
   finally { clearTimeout(timer); r.foreground_pending = false; r.foreground_wait_ms = Math.round((performance.now() - waited) * 1000) / 1000; r.foreground_wait_overlaps_lifecycle = true; }
-  if (active(r)) return { ...publicRecord(r), next_action: 'Continue independent work. When you finish responding, the runtime waits without inference and resumes automatically on command completion. Do not restart or poll this command.' };
+  if (active(r)) {
+    r.background = true; save(r);
+    return { ...publicRecord(r), next_action: 'Continue independent work. When you finish responding, the runtime waits without inference and resumes automatically on command completion. Do not restart or poll this command.' };
+  }
   r.foreground_consumed = true;
   r.background = false;
   r.notification_state = 'delivered'; save(r);

@@ -1,5 +1,7 @@
 # Skeu redesign handoff
 
+> Latest session continuation: [UI-SESSION-HANDOFF-2026-12-02.md](UI-SESSION-HANDOFF-2026-12-02.md). Read it for the subsequent chat/tool/composer/modal/Spotlight work and system-wide chart changes; it supersedes conflicting older notes about those areas.
+
 Updated November 30, 2026. Repository: `/home/mk_saadi/projects/persona-projects/llm-electron`.
 
 This records the subsequent Skeu redesign from the long UI conversation. Read it alongside `UI-DESIGN-HANDOFF.md`. Where they conflict, this document supersedes older descriptions of Skeu surfaces, buttons, form fields, tabs, and focus treatment. It records current implementation and user decisions, not authorization to redesign unrelated areas.

@@ -23,6 +23,12 @@ export function getSidebarMode(chatProjectId) {
 	return chatProjectId != null ? "workspace" : "casual";
 }
 
+// Workspace pages can be browsed while a different chat remains mounted.
+// Only the chat view should take its navigation scope from that session.
+export function getSidebarProjectId(view, activeProjectId, chatProjectId) {
+	return view === "project" ? (activeProjectId ?? null) : (chatProjectId ?? null);
+}
+
 const SUB_AGENT_TOOL_NAMES = new Set([
 	"spawn_sub_agent",
 	"delegate_task",

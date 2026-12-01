@@ -1,3 +1,4 @@
+import ChatListEmpty from "./ChatListEmpty.jsx";
 import { focusComposerOnClick } from "../lib/composerFocus.mjs";
 import Tooltip from "./Tooltip.jsx";
 import React, { useEffect, useRef, useState } from "react";
@@ -278,9 +279,7 @@ export default function ProjectWorkspace({
 													</button>
 												))
 											) : (
-												<p className="projects-muted">
-													{search.trim() ? "No chats match your search." : "No conversations yet. Start with a question above."}
-												</p>
+												<ChatListEmpty searching={Boolean(search.trim())} />
 											)}
 											{filteredChats.length > pageSize && (
 												<nav

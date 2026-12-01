@@ -63,6 +63,11 @@ for (const [status, exitCode, persistent] of [['completed', 0, false], ['nonzero
     c.release({ status, exitCode, stdout: 'terminal result' });
     await run;
     assert.equal(requests, 2); assert.equal(delivered, 1);
+    const wakeMessage = transcript[1].find(m => String(m.content).includes('Runtime background command events'));
+    assert.ok(wakeMessage);
+    assert.match(wakeMessage.content, /Resume the original request/);
+    assert.match(wakeMessage.content, /handle failures or complete any remaining dependent work/);
+    assert.match(wakeMessage.content, /do not call get_command_status merely to retrieve them again/);
     assert.ok(transcript[1].some(m => String(m.content).includes(`"status":"${status}"`)));
     assert.equal(manager.status(c.id, f.context).notification_state, 'delivered');
     await manager.closeRun(f.context, { normalCompletion: true });
@@ -199,4 +204,32 @@ test('run cancellation during finalization retains completed process evidence an
   const record = manager.list(f.context.sessionId, f.context.workspace).find(row => row.command_id === started.command_id);
   assert.equal(record.status, 'completed'); assert.equal(record.exitCode, 0);
   assert.equal(record.stdout, 'already completed'); assert.equal(record.notification_state, 'undelivered');
+});
+
+test('grace period hides quick jobs and delivers their result inline without a completion event', async () => {
+  const f = fixture(); f.context.foregroundPending = true;
+  const c = command(f);
+  assert.deepEqual(manager.list(f.context.sessionId, temporary), []);
+  const result = manager.foregroundResult(c.id, f.context, 1000);
+  c.release({ status: 'completed', exitCode: 0, stdout: 'quick result' });
+  const completed = await result;
+  assert.equal(completed.background, false);
+  assert.equal(completed.stdout, 'quick result');
+  assert.deepEqual(manager.list(f.context.sessionId, temporary), []);
+  assert.deepEqual(manager.take(f.context), []);
+  await manager.closeRun(f.context, { normalCompletion: true });
+});
+test('grace period exposes a still-running job and preserves one completion notification', async () => {
+  const f = fixture(); f.context.foregroundPending = true;
+  const c = command(f);
+  const yielded = await manager.foregroundResult(c.id, f.context, 5);
+  assert.equal(yielded.background, true);
+  assert.equal(manager.list(f.context.sessionId, temporary).length, 1);
+  c.release({ status: 'completed', exitCode: 0 });
+  await manager.wait(f.context, f.controller.signal);
+  const events = manager.take(f.context);
+  assert.equal(events.length, 1);
+  manager.acknowledge(f.context, events.map(e => e.id), true);
+  assert.deepEqual(manager.take(f.context), []);
+  await manager.closeRun(f.context, { normalCompletion: true });
 });

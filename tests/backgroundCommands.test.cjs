@@ -46,11 +46,11 @@ test('schemas and strict argument validation preserve foreground bounds', async 
   assert.equal((await fixture.dispatch('execute_command', { command: 'printf foreground', background: false })).status, 'completed');
   await manager.closeRun(fixture.context);
 });
-test('real dispatcher returns promptly, captures running output, finite success/nonzero and exactly-once events', async () => {
+test('real dispatcher yields after grace, captures running output, finite success/nonzero and exactly-once events', async () => {
   const f = setup(); const started = performance.now();
   const release = path.join(workspace, 'background-start-release');
   const a = await f.dispatch('execute_command', { command: node(`const fs=require('fs');fs.writeSync(1,'START');const timer=setInterval(()=>{if(fs.existsSync(${JSON.stringify(release)})){clearInterval(timer);fs.writeSync(1,'DONE');}},10);`), background: true });
-  assert.match(a.command_id, /^cmd_/); assert.equal(a.exitCode, null); assert.ok(performance.now() - started < 200);
+  assert.match(a.command_id, /^cmd_/); assert.equal(a.exitCode, null); assert.ok(performance.now() - started >= 1000);
   assert.ok(['starting', 'running'].includes(a.status));
   let running;
   for (let i = 0; i < 200; i++) {
@@ -64,7 +64,7 @@ test('real dispatcher returns promptly, captures running output, finite success/
   const [ra, rb] = await Promise.all([terminal(a.command_id, f.context), terminal(b.command_id, f.context)]);
   assert.equal(ra.status, 'completed'); assert.equal(ra.exitCode, 0); assert.match(ra.stdout, /DONE/);
   assert.equal(rb.status, 'nonzero_exit'); assert.equal(rb.exitCode, 7);
-  const events = manager.take(f.context); assert.equal(events.length, 2); assert.deepEqual(manager.take(f.context), []);
+  const events = manager.take(f.context); assert.equal(events.length, 1); assert.deepEqual(manager.take(f.context), []);
   manager.acknowledge(f.context, events.map(e => e.id), true);
   assert.equal(manager.status(a.command_id, f.context).notification_state, 'delivered');
   assert.equal((await f.dispatch('stop_background_command', { command_id: a.command_id })).status, 'completed');
@@ -138,7 +138,7 @@ for (const cloud of [false, true]) for (const fail of [false, true]) test(`real 
     fetchImpl: async (_url, request) => {
       const messages = JSON.parse(request.body).messages;
       const index = round++;
-      if (index === 0) return sse({ tool_calls: [call('start', 'execute_command', { command: node(`setTimeout(()=>{require('fs').writeSync(1,'BUILD_RESULT');process.exit(${fail ? 8 : 0})},350)`), background: true })] });
+      if (index === 0) return sse({ tool_calls: [call('start', 'execute_command', { command: node(`setTimeout(()=>{require('fs').writeSync(1,'BUILD_RESULT');process.exit(${fail ? 8 : 0})},1500)`), background: true })] });
       if (index === 1) {
         assert.ok(messages.some(m => m.role === 'tool' && m.tool_call_id === 'start' && m.content.includes(commandId)));
         return sse({ tool_calls: [call('independent', 'list_directory', { path: '.' })] });
@@ -173,7 +173,7 @@ for (const cloud of [false, true]) for (const fail of [false, true]) test(`real 
 });
 test('completion during final response causes a bounded safe continuation', async () => {
   const f = setup(); const { runMemoryChat } = await import('../src/lib/memoryChat.mjs');
-  const started = await f.dispatch('execute_command', { command: node('setTimeout(()=>{},100)'), background: true });
+  const started = await f.dispatch('execute_command', { command: node('setTimeout(()=>{},1500)'), background: true });
   let requests = 0, queuedSteering = true;
   await runMemoryChat({ baseUrl: 'http://fixture.invalid', modelId: 'fixture', messages: [{ role: 'system', content: 'Fixture' }],
     takeCommandCompletions: () => manager.take(f.context), markCommandCompletions: (ids, ok) => manager.acknowledge(f.context, ids, ok),
@@ -256,7 +256,7 @@ test('real dev-server-like descendant is stopped and no late writer survives', a
 });
 test('notification context survives recovery and rejected transport is not delivered', async () => {
   const f = setup(); const { runMemoryChat } = await import('../src/lib/memoryChat.mjs');
-  const r = await f.dispatch('execute_command', { command: 'printf compact', background: true });
+  const r = await f.dispatch('execute_command', { command: node("setTimeout(()=>require('fs').writeSync(1,'compact'),1500)"), background: true });
   await terminal(r.command_id, f.context);
   let recovered = false;
   await assert.rejects(runMemoryChat({ baseUrl: 'http://fixture.invalid', modelId: 'fixture', messages: [{ role: 'system', content: 'Original' }],
@@ -281,9 +281,9 @@ test('measure startup, retrieval, buffers, notification size and concurrent memo
     if (record.notification_state === 'queued' && completedAt === null) completedAt = performance.now();
   };
   manager.events.on('change', listener);
-  const r = await f.dispatch('execute_command', { command: node("require('fs').writeSync(1,'RSS:'+process.memoryUsage().rss);setTimeout(()=>require('fs').writeSync(1,'MEASURED'),100)"), background: true });
+  const r = await f.dispatch('execute_command', { command: node("require('fs').writeSync(1,'RSS:'+process.memoryUsage().rss);setTimeout(()=>require('fs').writeSync(1,'MEASURED'),1500)"), background: true });
   const response_ms = performance.now() - started;
-  const second = await f.dispatch('execute_command', { command: node("require('fs').writeSync(1,'RSS:'+process.memoryUsage().rss);setTimeout(()=>{},100)"), background: true });
+  const second = await f.dispatch('execute_command', { command: node("require('fs').writeSync(1,'RSS:'+process.memoryUsage().rss);setTimeout(()=>{},1500)"), background: true });
   const startedStatus = performance.now(); manager.status(r.command_id, f.context); const status_ms = performance.now() - startedStatus;
   const outcomes = await Promise.all([terminal(r.command_id, f.context), terminal(second.command_id, f.context)]);
   const child_rss_samples_bytes = outcomes.map(r => Number(/RSS:(\d+)/.exec(r.stdout)[1]));
@@ -303,8 +303,8 @@ test('different real workspaces cannot retrieve output or receive each other’s
   await Promise.all([terminal(ra.command_id, a.context), terminal(rb.command_id, b.context)]);
   assert.equal((await b.dispatch('get_command_status', { command_id: ra.command_id })).success, false);
   assert.equal((await a.dispatch('stop_background_command', { command_id: rb.command_id })).success, false);
-  assert.deepEqual(manager.take(a.context).map(event => event.id), [ra.command_id]);
-  assert.deepEqual(manager.take(b.context).map(event => event.id), [rb.command_id]);
+  assert.equal(ra.background, false); assert.deepEqual(manager.take(a.context), []);
+  assert.equal(rb.background, false); assert.deepEqual(manager.take(b.context), []);
   await manager.closeRun(a.context); await manager.closeRun(b.context);
 });
 test('shared executor settles a pipe capture failure without crashing or fabricating success', async () => {
@@ -396,8 +396,8 @@ test('governing deadline still overrides a detached persistent lifetime', async 
     const started = await f.dispatch('execute_command', { command: node('setInterval(()=>{},100)'), background: true, survive_run_completion: true, background_lifetime_ms: 10000 });
     await delay(50);
     await manager.closeRun(f.context, { normalCompletion: true });
-    for (let i=0;i<200 && ['starting','running'].includes(manager.list(f.context.sessionId,workspace)[0].status);i++) await delay(10);
-    const ended = manager.list(f.context.sessionId,workspace)[0];
+    const ended = started;
+    assert.equal(ended.background, false);
     assert.equal(ended.status, 'agent_deadline_exceeded');
     assert.equal(ended.reason, 'agent_deadline_exceeded');
   } finally { deadline.clear(); deadlines.releaseExecutionDeadline(f.context.sessionId); }
@@ -431,7 +431,7 @@ test('real foreground/default/background results separate process time from life
     assert.equal(timing.clock, 'monotonic');
     assert.ok(timing.total_ms >= 0); assert.equal(timing.subprocess_ms, result.duration_ms);
     for (const field of ['preparation_ms', 'recovery_pre_capture_ms', 'execution_envelope_ms', 'result_assembly_ms', 'recovery_finalization_ms']) assert.ok(timing[field] >= 0, field);
-    if (args.background) {
+    if (result.background) {
       const batch = manager.take(f.context); assert.equal(batch.length, 1); assert.match(batch[0].content, /TIMED_OUTPUT/);
       manager.acknowledge(f.context, batch.map(event => event.id), true);
     } else {
@@ -463,7 +463,24 @@ test('foreground and managed background preserve equivalent worker failure facts
       assert.ok(result.recoveryCheckpointId); assert.ok(!result.error.includes('Recovery checkpoint'));
       assert.equal(result.executionStatus, 'runtime_error');
     }
-    const event = manager.take(f.context).find(event => event.id === managed.command_id);
-    assert.ok(event.content.includes('command_supervision')); assert.ok(event.content.includes('invalid worker state'));
+    assert.equal(started.background, false);
+    assert.deepEqual(manager.take(f.context), []);
+    assert.equal(manager.status(managed.command_id, f.context).notification_state, 'delivered');
   } finally {foreground.runForeground = original; await manager.closeRun(f.context);}
+});
+
+test('explicit quick background success stays inline and never publishes a background card', async () => {
+  const f = setup(); const updates = [];
+  const listener = r => { if (r.run_id === f.context.runId) updates.push(r); };
+  manager.events.on('change', listener);
+  try {
+    const result = await f.dispatch('execute_command', { command: 'printf QUICK_INLINE', background: true });
+    assert.equal(result.background, false);
+    assert.equal(result.status, 'completed');
+    assert.equal(result.stdout, 'QUICK_INLINE');
+    assert.ok(updates.length > 0);
+    assert.ok(updates.every(r => r.background === false));
+    assert.deepEqual(manager.list(f.context.sessionId, workspace), []);
+    assert.deepEqual(manager.take(f.context), []);
+  } finally { manager.events.removeListener('change', listener); }
 });

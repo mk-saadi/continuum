@@ -433,3 +433,12 @@ html[data-theme][data-appearance="skeu"] .command-spotlight .command-option:is(:
   transform: none;
   filter: none;
 }
+
+html[data-theme][data-appearance="skeu"] .create-project-modal :is(.material-header, .material-footer) {
+  background: transparent;
+  box-shadow: none;
+  border-color: var(--sk-floating-edge);
+}
+html[data-theme][data-appearance="skeu"] .create-project-modal .create-project-body {
+  background: var(--surface);
+}
