@@ -1,0 +1,810 @@
+- generic [ref=f7e2]:
+  - generic [ref=f7e3]:
+    - link "Skip to content" [ref=f7e4] [cursor=pointer]:
+      - /url: "#start-of-content"
+    - banner [ref=f7e9]:
+      - heading "Navigation Menu" [level=2] [ref=f7e10]
+      - generic [ref=f7e11]:
+        - link "Homepage" [ref=f7e14] [cursor=pointer]:
+          - /url: /
+        - generic [ref=f7e17]:
+          - navigation "Global" [ref=f7e18]:
+            - list [ref=f7e19]:
+              - listitem [ref=f7e20]:
+                - button "Products" [ref=f7e22] [cursor=pointer]
+              - listitem [ref=f7e25]:
+                - button "Developers" [ref=f7e27] [cursor=pointer]
+              - listitem [ref=f7e30]:
+                - button "Businesses" [ref=f7e32] [cursor=pointer]
+              - listitem [ref=f7e35]:
+                - button "Resources" [ref=f7e37] [cursor=pointer]
+              - listitem [ref=f7e40]:
+                - link "Pricing" [ref=f7e41] [cursor=pointer]:
+                  - /url: https://github.com/pricing
+          - generic [ref=f7e42]:
+            - button "Search or jump to, type / to search" [ref=f7e44] [cursor=pointer]:
+              - generic [ref=f7e47]:
+                - generic [ref=f7e48]: Search
+                - generic [aria-hidden] [ref=f7e49]: /
+            - generic [ref=f7e50]:
+              - link "Sign in" [ref=f7e52] [cursor=pointer]:
+                - /url: /login?return_to=https%3A%2F%2Fgithub.com%2Fdeepseek-ai%2Fdeepseek-harness
+              - link "Sign up" [ref=f7e55] [cursor=pointer]:
+                - /url: /signup?ref_cta=Sign+up&ref_loc=header+logged+out&ref_page=%2F%3Cuser-name%3E%2F%3Crepo-name%3E&source=header-repo&source_repo=deepseek-ai%2Fdeepseek-harness
+              - button "Appearance settings" [ref=f7e58] [cursor=pointer]
+  - main [ref=f7e65]:
+    - generic "Global navigation menu" [ref=f7e68]:
+      - navigation "Breadcrumbs" [ref=f7e71]:
+        - list [ref=f7e72]:
+          - listitem [ref=f7e73]:
+            - link "deepseek-ai" [ref=f7e74] [cursor=pointer]:
+              - /url: /deepseek-ai
+          - listitem [ref=f7e76]:
+            - link "deepseek-harness" [ref=f7e77] [cursor=pointer]:
+              - /url: /deepseek-ai/deepseek-harness
+      - heading "Repository navigation" [level=2] [ref=f7e80]
+      - navigation "Repository" [ref=f7e81]:
+        - list [ref=f7e82]:
+          - listitem [ref=f7e83]:
+            - link "Code" [ref=f7e84] [cursor=pointer]:
+              - /url: /deepseek-ai/deepseek-harness
+          - listitem [ref=f7e89]:
+            - link "Discussions" [ref=f7e90] [cursor=pointer]:
+              - /url: /deepseek-ai/deepseek-harness/discussions
+          - listitem [ref=f7e95]:
+            - link "Security and quality" [ref=f7e96] [cursor=pointer]:
+              - /url: /deepseek-ai/deepseek-harness/security
+          - listitem [ref=f7e101]:
+            - link "Insights" [ref=f7e102] [cursor=pointer]:
+              - /url: /deepseek-ai/deepseek-harness/insights
+    - generic [ref=f7e119]:
+      - generic [ref=f7e123]:
+        - generic [ref=f7e126]:
+          - img "deepseek-ai" [ref=f7e127]
+          - generic "deepseek-harness" [ref=f7e128]:
+            - strong [ref=f7e129]:
+              - link "deepseek-harness" [ref=f7e130] [cursor=pointer]:
+                - /url: /deepseek-ai/deepseek-harness
+          - generic [ref=f7e131]: Public
+        - list [ref=f7e133]:
+          - listitem [ref=f7e134]:
+            - link "You must be signed in to change notification settings" [ref=f7e135] [cursor=pointer]:
+              - /url: /login?return_to=%2Fdeepseek-ai%2Fdeepseek-harness
+              - generic [ref=f7e136]: Notifications
+          - listitem [ref=f7e138]:
+            - link "You must be signed in to fork a repository" [ref=f7e139] [cursor=pointer]:
+              - /url: /login?return_to=%2Fdeepseek-ai%2Fdeepseek-harness
+              - generic [ref=f7e141]:
+                - text: Fork
+                - generic [aria-hidden] [ref=f7e142]: 35.9k
+                - generic [ref=f7e143]: (35.9k)
+          - listitem [ref=f7e144]:
+            - link "Star (288k)" [ref=f7e145] [cursor=pointer]:
+              - /url: /login?return_to=%2Fdeepseek-ai%2Fdeepseek-harness
+              - generic [ref=f7e147]:
+                - text: Star
+                - generic [aria-hidden] [ref=f7e148]: 288k
+                - generic [ref=f7e149]: (288k)
+      - generic [ref=f7e150]:
+        - generic [ref=f7e153]:
+          - generic [ref=f7e154]:
+            - generic [ref=f7e155]:
+              - button "master branch" [ref=f7e157] [cursor=pointer]:
+                - generic [ref=f7e158]: master
+              - generic [ref=f7e162]:
+                - link "Branches" [ref=f7e163] [cursor=pointer]:
+                  - /url: /deepseek-ai/deepseek-harness/branches
+                - link "Tags" [ref=f7e166] [cursor=pointer]:
+                  - /url: /deepseek-ai/deepseek-harness/tags
+            - generic [ref=f7e169]:
+              - combobox "Go to file" [ref=f7e177]
+              - button "Code" [ref=f7e178] [cursor=pointer]
+          - generic [ref=f7e181]:
+            - generic [ref=f7e182]:
+              - generic [ref=f7e184]:
+                - heading "Latest commit" [level=2] [ref=f7e185]
+                - generic [ref=f7e188]:
+                  - heading "History" [level=2] [ref=f7e189]
+                  - link "28,972 Commits" [ref=f7e190] [cursor=pointer]:
+                    - /url: /deepseek-ai/deepseek-harness/commits/master/
+              - heading "Folders and files" [level=2] [ref=f7e193]
+              - table "Folders and files" [ref=f7e195]:
+                - rowgroup:
+                  - row "Name Last commit message Last commit date":
+                    - columnheader "Name"
+                    - columnheader "Last commit message"
+                    - columnheader "Last commit date"
+                - rowgroup [ref=f7e196]:
+                  - row ".agents, (Directory)" [ref=f7e197]:
+                    - cell [ref=f7e198]:
+                      - link ".agents, (Directory)" [ref=f7e205] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/tree/master/.agents
+                        - text: .agents
+                    - cell [ref=f7e206]
+                    - cell [ref=f7e208]
+                  - row ".claude, (Directory)" [ref=f7e211]:
+                    - cell [ref=f7e212]:
+                      - link ".claude, (Directory)" [ref=f7e219] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/tree/master/.claude
+                        - text: .claude
+                    - cell [ref=f7e220]
+                    - cell [ref=f7e222]
+                  - row ".github, (Directory)" [ref=f7e225]:
+                    - cell [ref=f7e226]:
+                      - link ".github, (Directory)" [ref=f7e233] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/tree/master/.github
+                        - text: .github
+                    - cell [ref=f7e234]
+                    - cell [ref=f7e236]
+                  - row "apps, (Directory)" [ref=f7e239]:
+                    - cell [ref=f7e240]:
+                      - link "apps, (Directory)" [ref=f7e247] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/tree/master/apps
+                        - text: apps
+                    - cell [ref=f7e248]
+                    - cell [ref=f7e250]
+                  - row "benchmarks, (Directory)" [ref=f7e253]:
+                    - cell [ref=f7e254]:
+                      - link "benchmarks, (Directory)" [ref=f7e261] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/tree/master/benchmarks
+                        - text: benchmarks
+                    - cell [ref=f7e262]
+                    - cell [ref=f7e264]
+                  - row "docs, (Directory)" [ref=f7e267]:
+                    - cell [ref=f7e268]:
+                      - link "docs, (Directory)" [ref=f7e275] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/tree/master/docs
+                        - text: docs
+                    - cell [ref=f7e276]
+                    - cell [ref=f7e278]
+                  - row "native, (Directory)" [ref=f7e281]:
+                    - cell [ref=f7e282]:
+                      - link "native, (Directory)" [ref=f7e289] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/tree/master/native
+                        - text: native
+                    - cell [ref=f7e290]
+                    - cell [ref=f7e292]
+                  - row "packages, (Directory)" [ref=f7e295]:
+                    - cell [ref=f7e296]:
+                      - link "packages, (Directory)" [ref=f7e303] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/tree/master/packages
+                        - text: packages
+                    - cell [ref=f7e304]
+                    - cell [ref=f7e306]
+                  - row "patches, (Directory)" [ref=f7e309]:
+                    - cell [ref=f7e310]:
+                      - link "patches, (Directory)" [ref=f7e317] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/tree/master/patches
+                        - text: patches
+                    - cell [ref=f7e318]
+                    - cell [ref=f7e320]
+                  - row "python, (Directory)" [ref=f7e323]:
+                    - cell [ref=f7e324]:
+                      - link "python, (Directory)" [ref=f7e331] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/tree/master/python
+                        - text: python
+                    - cell [ref=f7e332]
+                    - cell [ref=f7e334]
+                  - row "scripts, (Directory)" [ref=f7e337]:
+                    - cell [ref=f7e338]:
+                      - link "scripts, (Directory)" [ref=f7e345] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/tree/master/scripts
+                        - text: scripts
+                    - cell [ref=f7e346]
+                    - cell [ref=f7e348]
+                  - row "snapshots, (Directory)" [ref=f7e351]:
+                    - cell [ref=f7e352]:
+                      - link "snapshots, (Directory)" [ref=f7e359] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/tree/master/snapshots
+                        - text: snapshots
+                    - cell [ref=f7e360]
+                    - cell [ref=f7e362]
+                  - row "vendor, (Directory)" [ref=f7e365]:
+                    - cell [ref=f7e366]:
+                      - link "vendor, (Directory)" [ref=f7e373] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/tree/master/vendor
+                        - text: vendor
+                    - cell [ref=f7e374]
+                    - cell [ref=f7e376]
+                  - row "website, (Directory)" [ref=f7e379]:
+                    - cell [ref=f7e380]:
+                      - link "website, (Directory)" [ref=f7e387] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/tree/master/website
+                        - text: website
+                    - cell [ref=f7e388]
+                    - cell [ref=f7e390]
+                  - row ".editorconfig, (File)" [ref=f7e393]:
+                    - cell [ref=f7e394]:
+                      - link ".editorconfig, (File)" [ref=f7e401] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/blob/master/.editorconfig
+                        - text: .editorconfig
+                    - cell [ref=f7e402]
+                    - cell [ref=f7e404]
+                  - row ".gitattributes, (File)" [ref=f7e407]:
+                    - cell [ref=f7e408]:
+                      - link ".gitattributes, (File)" [ref=f7e415] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/blob/master/.gitattributes
+                        - text: .gitattributes
+                    - cell [ref=f7e416]
+                    - cell [ref=f7e418]
+                  - row ".gitignore, (File)" [ref=f7e421]:
+                    - cell [ref=f7e422]:
+                      - link ".gitignore, (File)" [ref=f7e429] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/blob/master/.gitignore
+                        - text: .gitignore
+                    - cell [ref=f7e430]
+                    - cell [ref=f7e432]
+                  - row ".gitlab-ci.yml, (File)" [ref=f7e435]:
+                    - cell [ref=f7e436]:
+                      - link ".gitlab-ci.yml, (File)" [ref=f7e443] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/blob/master/.gitlab-ci.yml
+                        - text: .gitlab-ci.yml
+                    - cell [ref=f7e444]
+                    - cell [ref=f7e446]
+                  - row ".jscpd.json, (File)" [ref=f7e449]:
+                    - cell [ref=f7e450]:
+                      - link ".jscpd.json, (File)" [ref=f7e457] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/blob/master/.jscpd.json
+                        - text: .jscpd.json
+                    - cell [ref=f7e458]
+                    - cell [ref=f7e460]
+                  - row ".oxlintrc.json, (File)" [ref=f7e463]:
+                    - cell [ref=f7e464]:
+                      - link ".oxlintrc.json, (File)" [ref=f7e471] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/blob/master/.oxlintrc.json
+                        - text: .oxlintrc.json
+                    - cell [ref=f7e472]
+                    - cell [ref=f7e474]
+                  - row ".oxlintrc.staged.json, (File)" [ref=f7e477]:
+                    - cell [ref=f7e478]:
+                      - link ".oxlintrc.staged.json, (File)" [ref=f7e485] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/blob/master/.oxlintrc.staged.json
+                        - text: .oxlintrc.staged.json
+                    - cell [ref=f7e486]
+                    - cell [ref=f7e488]
+                  - row ".rgignore, (File)" [ref=f7e491]:
+                    - cell [ref=f7e492]:
+                      - link ".rgignore, (File)" [ref=f7e499] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/blob/master/.rgignore
+                        - text: .rgignore
+                    - cell [ref=f7e500]
+                    - cell [ref=f7e502]
+                  - row "AGENTS.md, (File)" [ref=f7e505]:
+                    - cell [ref=f7e506]:
+                      - link "AGENTS.md, (File)" [ref=f7e513] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/blob/master/AGENTS.md
+                        - text: AGENTS.md
+                    - cell [ref=f7e514]
+                    - cell [ref=f7e516]
+                  - row "BENCHMARK.md, (File)" [ref=f7e519]:
+                    - cell [ref=f7e520]:
+                      - link "BENCHMARK.md, (File)" [ref=f7e527] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/blob/master/BENCHMARK.md
+                        - text: BENCHMARK.md
+                    - cell [ref=f7e528]
+                    - cell [ref=f7e530]
+                  - row "BRAND_GUIDELINES.i18n.yaml, (File)" [ref=f7e533]:
+                    - cell [ref=f7e534]:
+                      - link "BRAND_GUIDELINES.i18n.yaml, (File)" [ref=f7e541] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/blob/master/BRAND_GUIDELINES.i18n.yaml
+                        - text: BRAND_GUIDELINES.i18n.yaml
+                    - cell [ref=f7e542]
+                    - cell [ref=f7e544]
+                  - row "BRAND_GUIDELINES.md, (File)" [ref=f7e547]:
+                    - cell [ref=f7e548]:
+                      - link "BRAND_GUIDELINES.md, (File)" [ref=f7e555] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/blob/master/BRAND_GUIDELINES.md
+                        - text: BRAND_GUIDELINES.md
+                    - cell [ref=f7e556]
+                    - cell [ref=f7e558]
+                  - row "BRAND_GUIDELINES.zh.md, (File)" [ref=f7e561]:
+                    - cell [ref=f7e562]:
+                      - link "BRAND_GUIDELINES.zh.md, (File)" [ref=f7e569] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/blob/master/BRAND_GUIDELINES.zh.md
+                        - text: BRAND_GUIDELINES.zh.md
+                    - cell [ref=f7e570]
+                    - cell [ref=f7e572]
+                  - row "CLAUDE.md, (Symlink to file)" [ref=f7e575]:
+                    - cell [ref=f7e576]:
+                      - link "CLAUDE.md, (Symlink to file)" [ref=f7e583] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/blob/master/CLAUDE.md
+                        - text: CLAUDE.md
+                    - cell [ref=f7e584]
+                    - cell [ref=f7e586]
+                  - row "CONTRIBUTING.i18n.yaml, (File)" [ref=f7e589]:
+                    - cell [ref=f7e590]:
+                      - link "CONTRIBUTING.i18n.yaml, (File)" [ref=f7e597] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/blob/master/CONTRIBUTING.i18n.yaml
+                        - text: CONTRIBUTING.i18n.yaml
+                    - cell [ref=f7e598]
+                    - cell [ref=f7e600]
+                  - row "CONTRIBUTING.md, (File)" [ref=f7e603]:
+                    - cell [ref=f7e604]:
+                      - link "CONTRIBUTING.md, (File)" [ref=f7e611] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/blob/master/CONTRIBUTING.md
+                        - text: CONTRIBUTING.md
+                    - cell [ref=f7e612]
+                    - cell [ref=f7e614]
+                  - row "CONTRIBUTING.zh.md, (File)" [ref=f7e617]:
+                    - cell [ref=f7e618]:
+                      - link "CONTRIBUTING.zh.md, (File)" [ref=f7e625] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/blob/master/CONTRIBUTING.zh.md
+                        - text: CONTRIBUTING.zh.md
+                    - cell [ref=f7e626]
+                    - cell [ref=f7e628]
+                  - row "LICENSE, (File)" [ref=f7e631]:
+                    - cell [ref=f7e632]:
+                      - link "LICENSE, (File)" [ref=f7e639] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/blob/master/LICENSE
+                        - text: LICENSE
+                    - cell [ref=f7e640]
+                    - cell [ref=f7e642]
+                  - row "Makefile, (File)" [ref=f7e645]:
+                    - cell [ref=f7e646]:
+                      - link "Makefile, (File)" [ref=f7e653] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/blob/master/Makefile
+                        - text: Makefile
+                    - cell [ref=f7e654]
+                    - cell [ref=f7e656]
+                  - row "README.i18n.yaml, (File)" [ref=f7e659]:
+                    - cell [ref=f7e660]:
+                      - link "README.i18n.yaml, (File)" [ref=f7e667] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/blob/master/README.i18n.yaml
+                        - text: README.i18n.yaml
+                    - cell [ref=f7e668]
+                    - cell [ref=f7e670]
+                  - row "README.md, (File)" [ref=f7e673]:
+                    - cell [ref=f7e674]:
+                      - link "README.md, (File)" [ref=f7e681] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/blob/master/README.md
+                        - text: README.md
+                    - cell [ref=f7e682]
+                    - cell [ref=f7e684]
+                  - row "README.zh.md, (File)" [ref=f7e687]:
+                    - cell [ref=f7e688]:
+                      - link "README.zh.md, (File)" [ref=f7e695] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/blob/master/README.zh.md
+                        - text: README.zh.md
+                    - cell [ref=f7e696]
+                    - cell [ref=f7e698]
+                  - row "SAFETY.i18n.yaml, (File)" [ref=f7e701]:
+                    - cell [ref=f7e702]:
+                      - link "SAFETY.i18n.yaml, (File)" [ref=f7e709] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/blob/master/SAFETY.i18n.yaml
+                        - text: SAFETY.i18n.yaml
+                    - cell [ref=f7e710]
+                    - cell [ref=f7e712]
+                  - row "SAFETY.md, (File)" [ref=f7e715]:
+                    - cell [ref=f7e716]:
+                      - link "SAFETY.md, (File)" [ref=f7e723] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/blob/master/SAFETY.md
+                        - text: SAFETY.md
+                    - cell [ref=f7e724]
+                    - cell [ref=f7e726]
+                  - row "SAFETY.zh.md, (File)" [ref=f7e729]:
+                    - cell [ref=f7e730]:
+                      - link "SAFETY.zh.md, (File)" [ref=f7e737] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/blob/master/SAFETY.zh.md
+                        - text: SAFETY.zh.md
+                    - cell [ref=f7e738]
+                    - cell [ref=f7e740]
+                  - row "THIRD_PARTY_NOTICES.md, (File)" [ref=f7e743]:
+                    - cell [ref=f7e744]:
+                      - link "THIRD_PARTY_NOTICES.md, (File)" [ref=f7e751] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/blob/master/THIRD_PARTY_NOTICES.md
+                        - text: THIRD_PARTY_NOTICES.md
+                    - cell [ref=f7e752]
+                    - cell [ref=f7e754]
+                  - row "lefthook.yml, (File)" [ref=f7e757]:
+                    - cell [ref=f7e758]:
+                      - link "lefthook.yml, (File)" [ref=f7e765] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/blob/master/lefthook.yml
+                        - text: lefthook.yml
+                    - cell [ref=f7e766]
+                    - cell [ref=f7e768]
+                  - row "package.json, (File)" [ref=f7e771]:
+                    - cell [ref=f7e772]:
+                      - link "package.json, (File)" [ref=f7e779] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/blob/master/package.json
+                        - text: package.json
+                    - cell [ref=f7e780]
+                    - cell [ref=f7e782]
+                  - row "pnpm-lock.yaml, (File)" [ref=f7e785]:
+                    - cell [ref=f7e786]:
+                      - link "pnpm-lock.yaml, (File)" [ref=f7e793] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/blob/master/pnpm-lock.yaml
+                        - text: pnpm-lock.yaml
+                    - cell [ref=f7e794]
+                    - cell [ref=f7e796]
+                  - row "pnpm-workspace.yaml, (File)" [ref=f7e799]:
+                    - cell [ref=f7e800]:
+                      - link "pnpm-workspace.yaml, (File)" [ref=f7e807] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/blob/master/pnpm-workspace.yaml
+                        - text: pnpm-workspace.yaml
+                    - cell [ref=f7e808]
+                    - cell [ref=f7e810]
+                  - row "pytest.ini, (File)" [ref=f7e813]:
+                    - cell [ref=f7e814]:
+                      - link "pytest.ini, (File)" [ref=f7e821] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/blob/master/pytest.ini
+                        - text: pytest.ini
+                    - cell [ref=f7e822]
+                    - cell [ref=f7e824]
+                  - row "tsconfig.base.client.json, (File)" [ref=f7e827]:
+                    - cell [ref=f7e828]:
+                      - link "tsconfig.base.client.json, (File)" [ref=f7e835] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/blob/master/tsconfig.base.client.json
+                        - text: tsconfig.base.client.json
+                    - cell [ref=f7e836]
+                    - cell [ref=f7e838]
+                  - row "tsconfig.base.json, (File)" [ref=f7e841]:
+                    - cell [ref=f7e842]:
+                      - link "tsconfig.base.json, (File)" [ref=f7e849] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/blob/master/tsconfig.base.json
+                        - text: tsconfig.base.json
+                    - cell [ref=f7e850]
+                    - cell [ref=f7e852]
+                  - row "tsconfig.client.json, (File)" [ref=f7e855]:
+                    - cell [ref=f7e856]:
+                      - link "tsconfig.client.json, (File)" [ref=f7e863] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/blob/master/tsconfig.client.json
+                        - text: tsconfig.client.json
+                    - cell [ref=f7e864]
+                    - cell [ref=f7e866]
+                  - row "tsconfig.host.json, (File)" [ref=f7e869]:
+                    - cell [ref=f7e870]:
+                      - link "tsconfig.host.json, (File)" [ref=f7e877] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/blob/master/tsconfig.host.json
+                        - text: tsconfig.host.json
+                    - cell [ref=f7e878]
+                    - cell [ref=f7e880]
+                  - row "tsconfig.json, (File)" [ref=f7e883]:
+                    - cell [ref=f7e884]:
+                      - link "tsconfig.json, (File)" [ref=f7e891] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/blob/master/tsconfig.json
+                        - text: tsconfig.json
+                    - cell [ref=f7e892]
+                    - cell [ref=f7e894]
+                  - row "tsconfig.node.base.json, (File)" [ref=f7e897]:
+                    - cell [ref=f7e898]:
+                      - link "tsconfig.node.base.json, (File)" [ref=f7e905] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/blob/master/tsconfig.node.base.json
+                        - text: tsconfig.node.base.json
+                    - cell [ref=f7e906]
+                    - cell [ref=f7e908]
+                  - row "tsdown.config.ts, (File)" [ref=f7e911]:
+                    - cell [ref=f7e912]:
+                      - link "tsdown.config.ts, (File)" [ref=f7e919] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/blob/master/tsdown.config.ts
+                        - text: tsdown.config.ts
+                    - cell [ref=f7e920]
+                    - cell [ref=f7e922]
+                  - row "vitest.bench.config.ts, (File)" [ref=f7e925]:
+                    - cell [ref=f7e926]:
+                      - link "vitest.bench.config.ts, (File)" [ref=f7e933] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/blob/master/vitest.bench.config.ts
+                        - text: vitest.bench.config.ts
+                    - cell [ref=f7e934]
+                    - cell [ref=f7e936]
+                  - row "vitest.config.ts, (File)" [ref=f7e939]:
+                    - cell [ref=f7e940]:
+                      - link "vitest.config.ts, (File)" [ref=f7e947] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/blob/master/vitest.config.ts
+                        - text: vitest.config.ts
+                    - cell [ref=f7e948]
+                    - cell [ref=f7e950]
+                  - row "vitest.e2e.config.ts, (File)" [ref=f7e953]:
+                    - cell [ref=f7e954]:
+                      - link "vitest.e2e.config.ts, (File)" [ref=f7e961] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/blob/master/vitest.e2e.config.ts
+                        - text: vitest.e2e.config.ts
+                    - cell [ref=f7e962]
+                    - cell [ref=f7e964]
+                  - row "vitest.expected.config.ts, (File)" [ref=f7e967]:
+                    - cell [ref=f7e968]:
+                      - link "vitest.expected.config.ts, (File)" [ref=f7e975] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/blob/master/vitest.expected.config.ts
+                        - text: vitest.expected.config.ts
+                    - cell [ref=f7e976]
+                    - cell [ref=f7e978]
+                  - row "vitest.shared.ts, (File)" [ref=f7e981]:
+                    - cell [ref=f7e982]:
+                      - link "vitest.shared.ts, (File)" [ref=f7e989] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/blob/master/vitest.shared.ts
+                        - text: vitest.shared.ts
+                    - cell [ref=f7e990]
+                    - cell [ref=f7e992]
+                  - row "vitest.snapshot.config.ts, (File)" [ref=f7e995]:
+                    - cell [ref=f7e996]:
+                      - link "vitest.snapshot.config.ts, (File)" [ref=f7e1003] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/blob/master/vitest.snapshot.config.ts
+                        - text: vitest.snapshot.config.ts
+                    - cell [ref=f7e1004]
+                    - cell [ref=f7e1006]
+                  - row "vitest.web-stress.config.ts, (File)" [ref=f7e1009]:
+                    - cell [ref=f7e1010]:
+                      - link "vitest.web-stress.config.ts, (File)" [ref=f7e1017] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/blob/master/vitest.web-stress.config.ts
+                        - text: vitest.web-stress.config.ts
+                    - cell [ref=f7e1018]
+                    - cell [ref=f7e1020]
+                  - row "vitest.web.config.ts, (File)" [ref=f7e1023]:
+                    - cell [ref=f7e1024]:
+                      - link "vitest.web.config.ts, (File)" [ref=f7e1031] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/blob/master/vitest.web.config.ts
+                        - text: vitest.web.config.ts
+                    - cell [ref=f7e1032]
+                    - cell [ref=f7e1034]
+                  - row "vitest.web.perf.config.ts, (File)" [ref=f7e1037]:
+                    - cell [ref=f7e1038]:
+                      - link "vitest.web.perf.config.ts, (File)" [ref=f7e1045] [cursor=pointer]:
+                        - /url: /deepseek-ai/deepseek-harness/blob/master/vitest.web.perf.config.ts
+                        - text: vitest.web.perf.config.ts
+                    - cell [ref=f7e1046]
+                    - cell [ref=f7e1048]
+            - generic [ref=f7e1052]:
+              - generic [ref=f7e1053]:
+                - heading "Repository files navigation" [level=2] [ref=f7e1054]
+                - navigation "Repository files" [ref=f7e1055]:
+                  - list [ref=f7e1056]:
+                    - listitem [ref=f7e1057]:
+                      - link "README" [ref=f7e1058] [cursor=pointer]:
+                        - /url: "#"
+                    - listitem [ref=f7e1063]:
+                      - link "Contributing" [ref=f7e1064] [cursor=pointer]:
+                        - /url: "#"
+                    - listitem [ref=f7e1069]:
+                      - link "MIT license" [ref=f7e1070] [cursor=pointer]:
+                        - /url: "#"
+                - button "Outline" [ref=f7e1075] [cursor=pointer]
+              - article [ref=f7e1079]:
+                - generic [ref=f7e1080]:
+                  - heading "DeepSeek Harness" [level=1] [ref=f7e1081]
+                  - 'link "Permalink: DeepSeek Harness" [ref=f7e1082] [cursor=pointer]':
+                    - /url: "#deepseek-harness"
+                - paragraph [ref=f7e1085]:
+                  - text: English |
+                  - link "中文" [ref=f7e1086] [cursor=pointer]:
+                    - /url: /deepseek-ai/deepseek-harness/blob/master/README.zh.md
+                - paragraph [ref=f7e1087]:
+                  - text: DeepSeek Harness (
+                  - code [ref=f7e1088]: dsh
+                  - text: ) is an open-source agent harness developed by
+                  - link "DeepSeek AI" [ref=f7e1089] [cursor=pointer]:
+                    - /url: https://deepseek.com
+                  - text: .
+                - paragraph [ref=f7e1090]:
+                  - text: It is built on an
+                  - strong [ref=f7e1091]: everything-is-a-plugin
+                  - text: architecture and powered by
+                  - link "Cordis" [ref=f7e1092] [cursor=pointer]:
+                    - /url: https://github.com/cordiverse/cordis
+                  - text: ", whose design is described in"
+                  - link [ref=f7e1093] [cursor=pointer]:
+                    - /url: https://arxiv.org/abs/2608.25512
+                    - emphasis [ref=f7e1094]: A Programming Paradigm for Spatiotemporal Composability
+                  - text: .
+                - paragraph [ref=f7e1095]:
+                  - text: "Documentation:"
+                  - link "https://deepseek-harness.github.io/deepseek-harness/" [ref=f7e1096] [cursor=pointer]:
+                    - /url: https://deepseek-harness.github.io/deepseek-harness/
+                - generic [ref=f7e1097]:
+                  - heading "Developer preview" [level=2] [ref=f7e1098]
+                  - 'link "Permalink: Developer preview" [ref=f7e1099] [cursor=pointer]':
+                    - /url: "#developer-preview"
+                - paragraph [ref=f7e1102]:
+                  - text: DeepSeek Harness is in
+                  - emphasis [ref=f7e1103]: developer preview
+                  - text: and iterating rapidly.
+                  - strong [ref=f7e1104]: THERE WILL BE COMPATIBILITY-BREAKING CHANGES.
+                - paragraph [ref=f7e1105]:
+                  - text: Review the
+                  - link "safety notice" [ref=f7e1106] [cursor=pointer]:
+                    - /url: /deepseek-ai/deepseek-harness/blob/master/SAFETY.md
+                  - text: before running the project.
+                - generic [ref=f7e1107]:
+                  - heading "Run" [level=2] [ref=f7e1108]
+                  - 'link "Permalink: Run" [ref=f7e1109] [cursor=pointer]':
+                    - /url: "#run"
+                - generic [ref=f7e1112]:
+                  - heading [level=3] [ref=f7e1113]:
+                    - text: Run from
+                    - code [ref=f7e1114]: npm
+                  - 'link "Permalink: Run from npm" [ref=f7e1115] [cursor=pointer]':
+                    - /url: "#run-from-npm"
+                - paragraph [ref=f7e1118]:
+                  - text: Install
+                  - code [ref=f7e1119]: Node.js
+                  - text: ", then run:"
+                - generic [ref=f7e1120]:
+                  - generic [ref=f7e1121]: npx @deepseek-ai/dsh web
+                  - button "Copy code to clipboard" [ref=f7e1123] [cursor=pointer]
+                - paragraph [ref=f7e1127]:
+                  - text: The command starts the Web UI at
+                  - code [ref=f7e1128]: http://127.0.0.1:3080
+                  - text: by default and opens it in the default browser for a local launch. An SSH launch only prints the host URL because the SSH client or editor owns the local forwarded address. Pass
+                  - code [ref=f7e1129]: "--no-open"
+                  - text: to run the server without opening a browser. See
+                  - link "Web UI guide" [ref=f7e1130] [cursor=pointer]:
+                    - /url: /deepseek-ai/deepseek-harness/blob/master/docs/user/guide/index.md
+                  - text: .
+                - generic [ref=f7e1131]:
+                  - heading "Run from source" [level=3] [ref=f7e1132]
+                  - 'link "Permalink: Run from source" [ref=f7e1133] [cursor=pointer]':
+                    - /url: "#run-from-source"
+                - paragraph [ref=f7e1136]: "To run from a repository checkout:"
+                - generic [ref=f7e1137]:
+                  - generic [ref=f7e1138]: git clone https://github.com/deepseek-ai/deepseek-harness.git cd deepseek-harness pnpm install pnpm run build pnpm dsh web
+                  - button "Copy code to clipboard" [ref=f7e1140] [cursor=pointer]
+                - paragraph [ref=f7e1144]:
+                  - code [ref=f7e1145]: pnpm run build
+                  - text: prepares the repository artifacts.
+                  - code [ref=f7e1146]: pnpm dsh web
+                  - text: uses those built artifacts without rebuilding.
+                - generic [ref=f7e1147]:
+                  - heading "Community and support" [level=2] [ref=f7e1148]
+                  - 'link "Permalink: Community and support" [ref=f7e1149] [cursor=pointer]':
+                    - /url: "#community-and-support"
+                - list [ref=f7e1152]:
+                  - listitem [ref=f7e1153]:
+                    - text: Submit feedback or bug reports through
+                    - link "GitHub Discussions" [ref=f7e1154] [cursor=pointer]:
+                      - /url: https://github.com/deepseek-ai/deepseek-harness/discussions
+                    - text: .
+                  - listitem [ref=f7e1155]:
+                    - text: Add the
+                    - link [ref=f7e1156] [cursor=pointer]:
+                      - /url: https://github.com/topics/dsh-plugin
+                      - code [ref=f7e1157]: dsh-plugin
+                    - text: topic to your plugin repository for discoverability.
+                  - listitem [ref=f7e1158]:
+                    - text: Join
+                    - link "DeepSeek Harness Discord community" [ref=f7e1159] [cursor=pointer]:
+                      - /url: https://discord.gg/4MrtZUhpxg
+                    - text: .
+                - generic [ref=f7e1160]:
+                  - heading "Contributing" [level=2] [ref=f7e1161]
+                  - 'link "Permalink: Contributing" [ref=f7e1162] [cursor=pointer]':
+                    - /url: "#contributing"
+                - paragraph [ref=f7e1165]:
+                  - text: See
+                  - link "CONTRIBUTING.md" [ref=f7e1166] [cursor=pointer]:
+                    - /url: /deepseek-ai/deepseek-harness/blob/master/CONTRIBUTING.md
+                  - text: .
+                - generic [ref=f7e1167]:
+                  - heading "Development" [level=2] [ref=f7e1168]
+                  - 'link "Permalink: Development" [ref=f7e1169] [cursor=pointer]':
+                    - /url: "#development"
+                - paragraph [ref=f7e1172]:
+                  - text: Start with the
+                  - link "development guide" [ref=f7e1173] [cursor=pointer]:
+                    - /url: /deepseek-ai/deepseek-harness/blob/master/docs/development.md
+                  - text: and
+                  - link "architecture documentation" [ref=f7e1174] [cursor=pointer]:
+                    - /url: /deepseek-ai/deepseek-harness/blob/master/docs/architecture.md
+                  - text: .
+                - paragraph [ref=f7e1175]:
+                  - code [ref=f7e1176]: pnpm run dev:web
+                  - text: builds, serves, and rebuilds client bundles on source edits in one terminal, and
+                  - code [ref=f7e1177]: make help
+                  - text: lists the matching Make targets for Web and Desktop; the guide's application commands section owns the full table.
+                - paragraph [ref=f7e1178]:
+                  - text: For agents, follow
+                  - link "AGENTS.md" [ref=f7e1179] [cursor=pointer]:
+                    - /url: /deepseek-ai/deepseek-harness/blob/master/AGENTS.md
+                  - text: .
+                - generic [ref=f7e1180]:
+                  - heading "Citation" [level=2] [ref=f7e1181]
+                  - 'link "Permalink: Citation" [ref=f7e1182] [cursor=pointer]':
+                    - /url: "#citation"
+                - generic [ref=f7e1185]:
+                  - generic [ref=f7e1186]:
+                    - text: "@misc{deepseek-harness2026, title="
+                    - generic [ref=f7e1187]: "{DeepSeek Harness: Everything is a Plugin}"
+                    - text: ", author="
+                    - generic [ref=f7e1188]: "{DeepSeek-AI}"
+                    - text: ", year="
+                    - generic [ref=f7e1189]: "{2026}"
+                    - text: ", publisher="
+                    - generic [ref=f7e1190]: "{GitHub}"
+                    - text: ", howpublished="
+                    - generic [ref=f7e1191]: "{\\url{https://github.com/deepseek-ai/deepseek-harness}}"
+                    - text: ", }"
+                  - button "Copy code to clipboard" [ref=f7e1193] [cursor=pointer]
+                - generic [ref=f7e1197]:
+                  - heading "License" [level=2] [ref=f7e1198]
+                  - 'link "Permalink: License" [ref=f7e1199] [cursor=pointer]':
+                    - /url: "#license"
+                - paragraph [ref=f7e1202]:
+                  - link "MIT" [ref=f7e1203] [cursor=pointer]:
+                    - /url: /deepseek-ai/deepseek-harness/blob/master/LICENSE
+                - paragraph [ref=f7e1204]:
+                  - text: Third-party dependencies and their licenses are disclosed in
+                  - link "THIRD_PARTY_NOTICES.md" [ref=f7e1205] [cursor=pointer]:
+                    - /url: /deepseek-ai/deepseek-harness/blob/master/THIRD_PARTY_NOTICES.md
+                  - text: .
+        - generic [ref=f7e1208]:
+          - generic [ref=f7e1209]:
+            - heading "About" [level=2] [ref=f7e1210]
+            - paragraph [ref=f7e1211]: "DeepSeek Harness: Everything is a Plugin."
+            - generic "https://deepseek.com/harness" [ref=f7e1215]:
+              - link "deepseek.com/harness" [ref=f7e1216] [cursor=pointer]:
+                - /url: https://deepseek.com/harness
+            - heading "Topics" [level=3] [ref=f7e1217]
+            - generic [ref=f7e1218]:
+              - link "ai-agents" [ref=f7e1219] [cursor=pointer]:
+                - /url: /topics/ai-agents
+              - link "cordis" [ref=f7e1220] [cursor=pointer]:
+                - /url: /topics/cordis
+              - link "dsh" [ref=f7e1221] [cursor=pointer]:
+                - /url: /topics/dsh
+              - link "dsh-plugin" [ref=f7e1222] [cursor=pointer]:
+                - /url: /topics/dsh-plugin
+            - heading "Resources" [level=3] [ref=f7e1223]
+            - link "Readme" [ref=f7e1225] [cursor=pointer]:
+              - /url: "#readme-ov-file"
+            - link "MIT license" [ref=f7e1229] [cursor=pointer]:
+              - /url: "#MIT-1-ov-file"
+            - heading "Contributing" [level=3] [ref=f7e1232]
+            - link "Contributing" [ref=f7e1234] [cursor=pointer]:
+              - /url: "#contributing-ov-file"
+            - generic [ref=f7e1237]:
+              - generic [ref=f7e1238]:
+                - link "Activity" [ref=f7e1240] [cursor=pointer]:
+                  - /url: /deepseek-ai/deepseek-harness/activity
+                - link "Custom properties" [ref=f7e1244] [cursor=pointer]:
+                  - /url: /deepseek-ai/deepseek-harness/custom-properties
+              - generic [ref=f7e1247]:
+                - heading "Stars" [level=3] [ref=f7e1248]
+                - generic [ref=f7e1250]:
+                  - strong [ref=f7e1253]: 287.7k
+                  - text: stars
+                - heading "Watchers" [level=3] [ref=f7e1254]
+                - generic [ref=f7e1256]:
+                  - strong [ref=f7e1259]: 1.2k
+                  - text: watching
+                - heading "Forks" [level=3] [ref=f7e1260]
+                - link [ref=f7e1262] [cursor=pointer]:
+                  - /url: /deepseek-ai/deepseek-harness/forks
+                  - strong [ref=f7e1266]: 35.9k
+                  - text: forks
+            - link "Report repository" [ref=f7e1268] [cursor=pointer]:
+              - /url: /contact/report-content?content_url=https%3A%2F%2Fgithub.com%2Fdeepseek-ai%2Fdeepseek-harness&report=deepseek-ai+%28user%29
+          - heading "Releases" [level=2] [ref=f7e1270]
+          - heading "Contributors" [level=2] [ref=f7e1274]
+          - heading "Languages" [level=2] [ref=f7e1277]
+  - contentinfo [ref=f7e1280]:
+    - heading "Footer" [level=2] [ref=f7e1281]
+    - generic [ref=f7e1282]:
+      - generic [ref=f7e1283]:
+        - link "GitHub Homepage" [ref=f7e1284] [cursor=pointer]:
+          - /url: https://github.com
+        - generic [ref=f7e1287]: © 2026 GitHub, Inc.
+      - navigation "Footer" [ref=f7e1288]:
+        - heading "Footer navigation" [level=3] [ref=f7e1289]
+        - list "Footer navigation" [ref=f7e1290]:
+          - listitem [ref=f7e1291]:
+            - link "Terms" [ref=f7e1292] [cursor=pointer]:
+              - /url: https://docs.github.com/site-policy/github-terms/github-terms-of-service
+          - listitem [ref=f7e1293]:
+            - link "Privacy" [ref=f7e1294] [cursor=pointer]:
+              - /url: https://docs.github.com/site-policy/privacy-policies/github-privacy-statement
+          - listitem [ref=f7e1295]:
+            - link "Security" [ref=f7e1296] [cursor=pointer]:
+              - /url: https://github.com/security
+          - listitem [ref=f7e1297]:
+            - link "Status" [ref=f7e1298] [cursor=pointer]:
+              - /url: https://www.githubstatus.com/
+          - listitem [ref=f7e1299]:
+            - link "Community" [ref=f7e1300] [cursor=pointer]:
+              - /url: https://github.community/
+          - listitem [ref=f7e1301]:
+            - link "Docs" [ref=f7e1302] [cursor=pointer]:
+              - /url: https://docs.github.com/
+          - listitem [ref=f7e1303]:
+            - link "Contact" [ref=f7e1304] [cursor=pointer]:
+              - /url: https://support.github.com?tags=dotcom-footer
+          - listitem [ref=f7e1305]:
+            - button "Manage cookies" [ref=f7e1307] [cursor=pointer]
+          - listitem [ref=f7e1308]:
+            - button "Do not share my personal information" [ref=f7e1310] [cursor=pointer]

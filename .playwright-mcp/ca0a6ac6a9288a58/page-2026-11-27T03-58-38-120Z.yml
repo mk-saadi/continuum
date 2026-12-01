@@ -1,0 +1,1258 @@
+- generic [ref=f8e2]:
+  - generic [ref=f8e3]:
+    - link "Skip to content" [ref=f8e4] [cursor=pointer]:
+      - /url: "#start-of-content"
+    - banner [ref=f8e9]:
+      - heading "Navigation Menu" [level=2] [ref=f8e10]
+      - generic [ref=f8e11]:
+        - link "Homepage" [ref=f8e14] [cursor=pointer]:
+          - /url: /
+        - generic [ref=f8e17]:
+          - navigation "Global" [ref=f8e18]:
+            - list [ref=f8e19]:
+              - listitem [ref=f8e20]:
+                - button "Products" [ref=f8e22] [cursor=pointer]
+              - listitem [ref=f8e25]:
+                - button "Developers" [ref=f8e27] [cursor=pointer]
+              - listitem [ref=f8e30]:
+                - button "Businesses" [ref=f8e32] [cursor=pointer]
+              - listitem [ref=f8e35]:
+                - button "Resources" [ref=f8e37] [cursor=pointer]
+              - listitem [ref=f8e40]:
+                - link "Pricing" [ref=f8e41] [cursor=pointer]:
+                  - /url: https://github.com/pricing
+          - generic [ref=f8e42]:
+            - button "Search or jump to, type / to search" [ref=f8e44] [cursor=pointer]:
+              - generic [ref=f8e47]:
+                - generic [ref=f8e48]: Search
+                - generic [aria-hidden] [ref=f8e49]: /
+            - generic [ref=f8e50]:
+              - link "Sign in" [ref=f8e52] [cursor=pointer]:
+                - /url: /login?return_to=https%3A%2F%2Fgithub.com%2Fanomalyco%2Fopencode
+              - link "Sign up" [ref=f8e55] [cursor=pointer]:
+                - /url: /signup?ref_cta=Sign+up&ref_loc=header+logged+out&ref_page=%2F%3Cuser-name%3E%2F%3Crepo-name%3E&source=header-repo&source_repo=anomalyco%2Fopencode
+              - button "Appearance settings" [ref=f8e58] [cursor=pointer]
+  - main [ref=f8e65]:
+    - generic "Global navigation menu" [ref=f8e68]:
+      - navigation "Breadcrumbs" [ref=f8e71]:
+        - list [ref=f8e72]:
+          - listitem [ref=f8e73]:
+            - link "anomalyco" [ref=f8e74] [cursor=pointer]:
+              - /url: /anomalyco
+          - listitem [ref=f8e76]:
+            - link "opencode" [ref=f8e77] [cursor=pointer]:
+              - /url: /anomalyco/opencode
+      - heading "Repository navigation" [level=2] [ref=f8e80]
+      - navigation "Repository" [ref=f8e81]:
+        - list [ref=f8e82]:
+          - listitem [ref=f8e83]:
+            - link "Code" [ref=f8e84] [cursor=pointer]:
+              - /url: /anomalyco/opencode
+          - listitem [ref=f8e89]:
+            - link "Issues (2.8k)" [ref=f8e90] [cursor=pointer]:
+              - /url: /anomalyco/opencode/issues
+              - generic [ref=f8e95]: Issues
+              - generic [ref=f8e96]:
+                - generic [aria-hidden] [ref=f8e97]: 2.8k
+                - generic [ref=f8e98]: (2.8k)
+          - listitem [ref=f8e99]:
+            - link "Pull requests (1.3k)" [ref=f8e100] [cursor=pointer]:
+              - /url: /anomalyco/opencode/pulls
+              - generic [ref=f8e104]: Pull requests
+              - generic [ref=f8e105]:
+                - generic [aria-hidden] [ref=f8e106]: 1.3k
+                - generic [ref=f8e107]: (1.3k)
+          - listitem [ref=f8e108]:
+            - link "Actions" [ref=f8e109] [cursor=pointer]:
+              - /url: /anomalyco/opencode/actions
+          - listitem [ref=f8e114]:
+            - link "Projects" [ref=f8e115] [cursor=pointer]:
+              - /url: /anomalyco/opencode/projects
+          - listitem [ref=f8e120]:
+            - link "Security and quality (3)" [ref=f8e121] [cursor=pointer]:
+              - /url: /anomalyco/opencode/security
+              - generic [ref=f8e125]: Security and quality
+              - generic [ref=f8e126]:
+                - generic [aria-hidden] [ref=f8e127]: "3"
+                - generic [ref=f8e128]: (3)
+          - listitem [ref=f8e129]:
+            - link "Insights" [ref=f8e130] [cursor=pointer]:
+              - /url: /anomalyco/opencode/insights
+    - generic [ref=f8e147]:
+      - generic [ref=f8e151]:
+        - generic [ref=f8e154]:
+          - img "anomalyco" [ref=f8e155]
+          - generic "opencode" [ref=f8e156]:
+            - strong [ref=f8e157]:
+              - link "opencode" [ref=f8e158] [cursor=pointer]:
+                - /url: /anomalyco/opencode
+          - generic [ref=f8e159]: Public
+        - list [ref=f8e161]:
+          - listitem [ref=f8e162]:
+            - link "You must be signed in to change notification settings" [ref=f8e163] [cursor=pointer]:
+              - /url: /login?return_to=%2Fanomalyco%2Fopencode
+              - generic [ref=f8e164]: Notifications
+          - listitem [ref=f8e166]:
+            - link "You must be signed in to fork a repository" [ref=f8e167] [cursor=pointer]:
+              - /url: /login?return_to=%2Fanomalyco%2Fopencode
+              - generic [ref=f8e169]:
+                - text: Fork
+                - generic [aria-hidden] [ref=f8e170]: 31.2k
+                - generic [ref=f8e171]: (31.2k)
+          - listitem [ref=f8e172]:
+            - link "Star (229k)" [ref=f8e173] [cursor=pointer]:
+              - /url: /login?return_to=%2Fanomalyco%2Fopencode
+              - generic [ref=f8e175]:
+                - text: Star
+                - generic [aria-hidden] [ref=f8e176]: 229k
+                - generic [ref=f8e177]: (229k)
+      - generic [ref=f8e178]:
+        - generic [ref=f8e181]:
+          - generic [ref=f8e182]:
+            - generic [ref=f8e183]:
+              - button "dev branch" [ref=f8e185] [cursor=pointer]:
+                - generic [ref=f8e186]: dev
+              - generic [ref=f8e190]:
+                - link [ref=f8e191] [cursor=pointer]:
+                  - /url: /anomalyco/opencode/branches
+                  - generic [ref=f8e194]:
+                    - strong [ref=f8e195]: "2899"
+                    - text: Branches
+                - link [ref=f8e196] [cursor=pointer]:
+                  - /url: /anomalyco/opencode/tags
+                  - generic [ref=f8e199]:
+                    - strong [ref=f8e200]: "1179"
+                    - text: Tags
+            - generic [ref=f8e201]:
+              - combobox "Go to file" [ref=f8e209]
+              - button "Code" [ref=f8e210] [cursor=pointer]
+          - generic [ref=f8e213]:
+            - generic [ref=f8e214]:
+              - generic [ref=f8e216]:
+                - heading "Latest commit" [level=2] [ref=f8e217]
+                - generic [ref=f8e218]:
+                  - generic [ref=f8e220]:
+                    - link [ref=f8e221] [cursor=pointer]:
+                      - /url: /rekram1-node
+                      - img "rekram1-node" [ref=f8e222]
+                    - link "commits by rekram1-node" [ref=f8e223] [cursor=pointer]:
+                      - /url: /anomalyco/opencode/commits?author=rekram1-node
+                      - text: rekram1-node
+                  - generic [ref=f8e224]:
+                    - 'link "refactor(core): parse MCP skill entries once and type skill load fail…" [ref=f8e227] [cursor=pointer]':
+                      - /url: /anomalyco/opencode/commit/7bfda96047aea7dd28fc61dbfa7c69bea670849e
+                    - button "Open commit details" [ref=f8e228] [cursor=pointer]
+                    - button "pending" [ref=f8e231] [cursor=pointer]
+                - generic [ref=f8e234]:
+                  - generic [ref=f8e236]:
+                    - link "Commit 7bfda96" [ref=f8e237] [cursor=pointer]:
+                      - /url: /anomalyco/opencode/commit/7bfda96047aea7dd28fc61dbfa7c69bea670849e
+                      - text: 7bfda96
+                    - text: ·
+                    - generic "Nov 27, 2026, 9:57 AM GMT+6" [ref=f8e238]: Nov 27, 20261 minute ago
+                  - generic [ref=f8e239]:
+                    - heading "History" [level=2] [ref=f8e240]
+                    - link "23,466 Commits" [ref=f8e241] [cursor=pointer]:
+                      - /url: /anomalyco/opencode/commits/dev/
+              - heading "Folders and files" [level=2] [ref=f8e244]
+              - table "Folders and files" [ref=f8e246]:
+                - rowgroup:
+                  - row "Name Last commit message Last commit date":
+                    - columnheader "Name"
+                    - columnheader "Last commit message"
+                    - columnheader "Last commit date"
+                - rowgroup [ref=f8e247]:
+                  - row [ref=f8e248]:
+                    - cell [ref=f8e249]:
+                      - link ".github, (Directory)" [ref=f8e256] [cursor=pointer]:
+                        - /url: /anomalyco/opencode/tree/dev/.github
+                        - text: .github
+                    - cell [ref=f8e257]:
+                      - generic [ref=f8e259]:
+                        - 'link "chore(release): add backfill-blockmaps workflow (" [ref=f8e260] [cursor=pointer]':
+                          - /url: /anomalyco/opencode/commit/e0bf30832b6d85d81b2dd826c0598e7adeaeb9dd
+                        - link "#66403" [ref=f8e261] [cursor=pointer]:
+                          - /url: https://github.com/anomalyco/opencode/pull/66403
+                        - link ")" [ref=f8e262] [cursor=pointer]:
+                          - /url: /anomalyco/opencode/commit/e0bf30832b6d85d81b2dd826c0598e7adeaeb9dd
+                    - cell "Nov 25, 2026yesterday" [ref=f8e263]
+                  - row [ref=f8e265]:
+                    - cell [ref=f8e266]:
+                      - link ".husky, (Directory)" [ref=f8e273] [cursor=pointer]:
+                        - /url: /anomalyco/opencode/tree/dev/.husky
+                        - text: .husky
+                    - cell [ref=f8e274]:
+                      - generic [ref=f8e276]:
+                        - 'link "refactor: restrict reflective access (" [ref=f8e277] [cursor=pointer]':
+                          - /url: /anomalyco/opencode/commit/1eeaaab7a6acbbd9143af913728df7a933206412
+                        - link "#48860" [ref=f8e278] [cursor=pointer]:
+                          - /url: https://github.com/anomalyco/opencode/pull/48860
+                        - link ")" [ref=f8e279] [cursor=pointer]:
+                          - /url: /anomalyco/opencode/commit/1eeaaab7a6acbbd9143af913728df7a933206412
+                    - cell "Sep 13, 20262 months ago" [ref=f8e280]
+                  - row [ref=f8e282]:
+                    - cell [ref=f8e283]:
+                      - link ".opencode, (Directory)" [ref=f8e290] [cursor=pointer]:
+                        - /url: /anomalyco/opencode/tree/dev/.opencode
+                        - text: .opencode
+                    - cell [ref=f8e291]:
+                      - generic [ref=f8e293]:
+                        - 'link "docs: check Tab and Shift+Tab when focus behaviour changes (" [ref=f8e294] [cursor=pointer]':
+                          - /url: /anomalyco/opencode/commit/879d7dc893165cd73ad0e616453adf7fb2dd93d9
+                        - link "#66338" [ref=f8e295] [cursor=pointer]:
+                          - /url: https://github.com/anomalyco/opencode/pull/66338
+                        - link ")" [ref=f8e296] [cursor=pointer]:
+                          - /url: /anomalyco/opencode/commit/879d7dc893165cd73ad0e616453adf7fb2dd93d9
+                    - cell "Nov 25, 20262 days ago" [ref=f8e297]
+                  - row [ref=f8e299]:
+                    - cell [ref=f8e300]:
+                      - link ".vscode, (Directory)" [ref=f8e307] [cursor=pointer]:
+                        - /url: /anomalyco/opencode/tree/dev/.vscode
+                        - text: .vscode
+                    - cell [ref=f8e308]:
+                      - generic [ref=f8e310]:
+                        - 'link "docs(contributing): Add \"Setting up a Debugger\" section (" [ref=f8e311] [cursor=pointer]':
+                          - /url: /anomalyco/opencode/commit/066a876f3da55fb57e0883b22d1cf9930f08092f
+                        - link "#4421" [ref=f8e312] [cursor=pointer]:
+                          - /url: https://github.com/anomalyco/opencode/pull/4421
+                        - link ")" [ref=f8e313] [cursor=pointer]:
+                          - /url: /anomalyco/opencode/commit/066a876f3da55fb57e0883b22d1cf9930f08092f
+                    - cell "Nov 17, 2025last year" [ref=f8e314]
+                  - row [ref=f8e316]:
+                    - cell [ref=f8e317]:
+                      - link ".zed, (Directory)" [ref=f8e324] [cursor=pointer]:
+                        - /url: /anomalyco/opencode/tree/dev/.zed
+                        - text: .zed
+                    - cell [ref=f8e325]:
+                      - generic [ref=f8e327]:
+                        - 'link "app: refactor server management backend (" [ref=f8e328] [cursor=pointer]':
+                          - /url: /anomalyco/opencode/commit/1bb8574179bbf7c49a34ad0e5df522a752af08c2
+                        - link "#13813" [ref=f8e329] [cursor=pointer]:
+                          - /url: https://github.com/anomalyco/opencode/pull/13813
+                        - link ")" [ref=f8e330] [cursor=pointer]:
+                          - /url: /anomalyco/opencode/commit/1bb8574179bbf7c49a34ad0e5df522a752af08c2
+                    - cell "Feb 18, 20269 months ago" [ref=f8e331]
+                  - row [ref=f8e333]:
+                    - cell [ref=f8e334]:
+                      - link "nix, (Directory)" [ref=f8e341] [cursor=pointer]:
+                        - /url: /anomalyco/opencode/tree/dev/nix
+                        - text: nix
+                    - cell [ref=f8e342]:
+                      - generic [ref=f8e344]:
+                        - 'link "chore: update nix node_modules hashes (" [ref=f8e345] [cursor=pointer]':
+                          - /url: /anomalyco/opencode/commit/b0cda2010be9ee03ef2604a97f464d50b6246c8a
+                        - link "#65922" [ref=f8e346] [cursor=pointer]:
+                          - /url: https://github.com/anomalyco/opencode/pull/65922
+                        - link ")" [ref=f8e347] [cursor=pointer]:
+                          - /url: /anomalyco/opencode/commit/b0cda2010be9ee03ef2604a97f464d50b6246c8a
+                    - cell "Nov 24, 20262 days ago" [ref=f8e348]
+                  - row [ref=f8e350]:
+                    - cell [ref=f8e351]:
+                      - link "packages, (Directory)" [ref=f8e358] [cursor=pointer]:
+                        - /url: /anomalyco/opencode/tree/dev/packages
+                        - text: packages
+                    - cell [ref=f8e359]:
+                      - 'link "refactor(core): parse MCP skill entries once and type skill load fail…" [ref=f8e362] [cursor=pointer]':
+                        - /url: /anomalyco/opencode/commit/7bfda96047aea7dd28fc61dbfa7c69bea670849e
+                    - cell "Nov 27, 20261 minute ago" [ref=f8e363]
+                  - row [ref=f8e365]:
+                    - cell [ref=f8e366]:
+                      - link "patches, (Directory)" [ref=f8e373] [cursor=pointer]:
+                        - /url: /anomalyco/opencode/tree/dev/patches
+                        - text: patches
+                    - cell [ref=f8e374]:
+                      - 'link "fix(desktop): smooth Windows installer progress bar with live status …" [ref=f8e377] [cursor=pointer]':
+                        - /url: /anomalyco/opencode/commit/662002c55792a52f3a9ad6bb8f8426c16d03cb51
+                    - cell "Nov 26, 2026yesterday" [ref=f8e378]
+                  - row [ref=f8e380]:
+                    - cell [ref=f8e381]:
+                      - link "salesforce, (Directory)" [ref=f8e388] [cursor=pointer]:
+                        - /url: /anomalyco/opencode/tree/dev/salesforce
+                        - text: salesforce
+                    - cell [ref=f8e389]:
+                      - generic [ref=f8e391]:
+                        - 'link "chore(console): remove the old opencode.ai site (" [ref=f8e392] [cursor=pointer]':
+                          - /url: /anomalyco/opencode/commit/3efbdad965c78e2b3202d02717014d54082f1877
+                        - link "#62388" [ref=f8e393] [cursor=pointer]:
+                          - /url: https://github.com/anomalyco/opencode/pull/62388
+                        - link ")" [ref=f8e394] [cursor=pointer]:
+                          - /url: /anomalyco/opencode/commit/3efbdad965c78e2b3202d02717014d54082f1877
+                    - cell "Nov 6, 20263 weeks ago" [ref=f8e395]
+                  - row [ref=f8e397]:
+                    - cell [ref=f8e398]:
+                      - link "script, (Directory)" [ref=f8e405] [cursor=pointer]:
+                        - /url: /anomalyco/opencode/tree/dev/script
+                        - text: script
+                    - cell [ref=f8e406]:
+                      - 'link "chore(ci): tighten stale issue closing and add linked-ref/slop workfl…" [ref=f8e409] [cursor=pointer]':
+                        - /url: /anomalyco/opencode/commit/8c80aff92ba359a67fe6d2a961a76cad067b0686
+                    - cell "Nov 24, 20263 days ago" [ref=f8e410]
+                  - row [ref=f8e412]:
+                    - cell [ref=f8e413]:
+                      - link "sdks/vscode, (Directory)" [ref=f8e420] [cursor=pointer]:
+                        - /url: /anomalyco/opencode/tree/dev/sdks/vscode
+                        - text: sdks/vscode
+                    - cell [ref=f8e421]:
+                      - generic [ref=f8e423]:
+                        - 'link "release: v2.4.1 (" [ref=f8e424] [cursor=pointer]':
+                          - /url: /anomalyco/opencode/commit/472d9f8e2e11cb29d06a4fb3d07bddcf5f93a209
+                        - link "#65848" [ref=f8e425] [cursor=pointer]:
+                          - /url: https://github.com/anomalyco/opencode/pull/65848
+                        - link ")" [ref=f8e426] [cursor=pointer]:
+                          - /url: /anomalyco/opencode/commit/472d9f8e2e11cb29d06a4fb3d07bddcf5f93a209
+                    - cell "Nov 23, 20263 days ago" [ref=f8e427]
+                  - row [ref=f8e429]:
+                    - cell [ref=f8e430]:
+                      - link "services, (Directory)" [ref=f8e437] [cursor=pointer]:
+                        - /url: /anomalyco/opencode/tree/dev/services
+                        - text: services
+                    - cell [ref=f8e438]:
+                      - generic [ref=f8e440]:
+                        - 'link "fix(core): poll Console config every 5 minutes with jitter (" [ref=f8e441] [cursor=pointer]':
+                          - /url: /anomalyco/opencode/commit/18c4f551181c9de1e947212eb48283d973c84f9a
+                        - link "#66673" [ref=f8e442] [cursor=pointer]:
+                          - /url: https://github.com/anomalyco/opencode/pull/66673
+                        - link ")" [ref=f8e443] [cursor=pointer]:
+                          - /url: /anomalyco/opencode/commit/18c4f551181c9de1e947212eb48283d973c84f9a
+                    - cell "Nov 26, 20265 hours ago" [ref=f8e444]
+                  - row [ref=f8e446]:
+                    - cell [ref=f8e447]:
+                      - link "specs/v2, (Directory)" [ref=f8e454] [cursor=pointer]:
+                        - /url: /anomalyco/opencode/tree/dev/specs/v2
+                        - text: specs/v2
+                    - cell [ref=f8e455]:
+                      - 'link "feat(core): send question, answer, error and permission details in pu…" [ref=f8e458] [cursor=pointer]':
+                        - /url: /anomalyco/opencode/commit/fb4da63818dc562b53b41430eb34bd1d48eb5cfb
+                    - cell "Nov 26, 2026yesterday" [ref=f8e459]
+                  - row [ref=f8e461]:
+                    - cell [ref=f8e462]:
+                      - link ".dockerignore, (File)" [ref=f8e469] [cursor=pointer]:
+                        - /url: /anomalyco/opencode/blob/dev/.dockerignore
+                        - text: .dockerignore
+                    - cell [ref=f8e470]:
+                      - generic [ref=f8e472]:
+                        - 'link "feat: initial datalake and stats site (" [ref=f8e473] [cursor=pointer]':
+                          - /url: /anomalyco/opencode/commit/5b02ac4d33f4c83ba6cd8abd2da37c15fef6f76e
+                        - link "#28666" [ref=f8e474] [cursor=pointer]:
+                          - /url: https://github.com/anomalyco/opencode/pull/28666
+                        - link ")" [ref=f8e475] [cursor=pointer]:
+                          - /url: /anomalyco/opencode/commit/5b02ac4d33f4c83ba6cd8abd2da37c15fef6f76e
+                    - cell "May 25, 20266 months ago" [ref=f8e476]
+                  - row [ref=f8e478]:
+                    - cell [ref=f8e479]:
+                      - link ".editorconfig, (File)" [ref=f8e486] [cursor=pointer]:
+                        - /url: /anomalyco/opencode/blob/dev/.editorconfig
+                        - text: .editorconfig
+                    - cell [ref=f8e487]:
+                      - generic [ref=f8e489]:
+                        - 'link "chore: add .editorconfig (" [ref=f8e490] [cursor=pointer]':
+                          - /url: /anomalyco/opencode/commit/dd22cb2bb0e5f6ad4a45f53c7fde46ffb907ca58
+                        - link "#536" [ref=f8e491] [cursor=pointer]:
+                          - /url: https://github.com/anomalyco/opencode/pull/536
+                        - link ")" [ref=f8e492] [cursor=pointer]:
+                          - /url: /anomalyco/opencode/commit/dd22cb2bb0e5f6ad4a45f53c7fde46ffb907ca58
+                    - cell "Jun 30, 2025last year" [ref=f8e493]
+                  - row [ref=f8e495]:
+                    - cell [ref=f8e496]:
+                      - link ".gitattributes, (File)" [ref=f8e503] [cursor=pointer]:
+                        - /url: /anomalyco/opencode/blob/dev/.gitattributes
+                        - text: .gitattributes
+                    - cell [ref=f8e504]:
+                      - generic [ref=f8e506]:
+                        - 'link "fix(core): make the API skill and cd worktree tests pass on Windows (" [ref=f8e507] [cursor=pointer]':
+                          - /url: /anomalyco/opencode/commit/66d53a82d03e86bf8e01f0fd5462fd1f13891c84
+                        - link "#…" [ref=f8e508] [cursor=pointer]:
+                          - /url: https://github.com/anomalyco/opencode/pull/66115
+                    - cell "Nov 24, 20263 days ago" [ref=f8e509]
+                  - row [ref=f8e511]:
+                    - cell [ref=f8e512]:
+                      - link ".gitignore, (File)" [ref=f8e519] [cursor=pointer]:
+                        - /url: /anomalyco/opencode/blob/dev/.gitignore
+                        - text: .gitignore
+                    - cell [ref=f8e520]:
+                      - 'link "chore: move the data site off sst" [ref=f8e523] [cursor=pointer]':
+                        - /url: /anomalyco/opencode/commit/36f559b0c6cb61ebd3431d69d287809bf66acbc5
+                    - cell "Nov 11, 20262 weeks ago" [ref=f8e524]
+                  - row [ref=f8e526]:
+                    - cell [ref=f8e527]:
+                      - link ".gitleaksignore, (File)" [ref=f8e534] [cursor=pointer]:
+                        - /url: /anomalyco/opencode/blob/dev/.gitleaksignore
+                        - text: .gitleaksignore
+                    - cell [ref=f8e535]:
+                      - generic [ref=f8e537]:
+                        - link "Add native LLM core foundation (" [ref=f8e538] [cursor=pointer]:
+                          - /url: /anomalyco/opencode/commit/5bb7b2344071865886b5a0a1bb19426cc6d753c8
+                        - link "#24712" [ref=f8e539] [cursor=pointer]:
+                          - /url: https://github.com/anomalyco/opencode/pull/24712
+                        - link ")" [ref=f8e540] [cursor=pointer]:
+                          - /url: /anomalyco/opencode/commit/5bb7b2344071865886b5a0a1bb19426cc6d753c8
+                    - cell "May 8, 20266 months ago" [ref=f8e541]
+                  - row [ref=f8e543]:
+                    - cell [ref=f8e544]:
+                      - link ".oxlintrc.json, (File)" [ref=f8e551] [cursor=pointer]:
+                        - /url: /anomalyco/opencode/blob/dev/.oxlintrc.json
+                        - text: .oxlintrc.json
+                    - cell [ref=f8e552]:
+                      - generic [ref=f8e554]:
+                        - 'link "feat(cli-rs): add the native CLI and TUI (" [ref=f8e555] [cursor=pointer]':
+                          - /url: /anomalyco/opencode/commit/6b1df0cceba3ea093722fe16fb2717037b92edb1
+                        - link "#63477" [ref=f8e556] [cursor=pointer]:
+                          - /url: https://github.com/anomalyco/opencode/pull/63477
+                        - link ")" [ref=f8e557] [cursor=pointer]:
+                          - /url: /anomalyco/opencode/commit/6b1df0cceba3ea093722fe16fb2717037b92edb1
+                    - cell "Nov 21, 20265 days ago" [ref=f8e558]
+                  - row [ref=f8e560]:
+                    - cell [ref=f8e561]:
+                      - link ".prettierignore, (File)" [ref=f8e568] [cursor=pointer]:
+                        - /url: /anomalyco/opencode/blob/dev/.prettierignore
+                        - text: .prettierignore
+                    - cell [ref=f8e569]:
+                      - 'link "feat(core): generate the opencode skill''s API reference from openapi.…" [ref=f8e572] [cursor=pointer]':
+                        - /url: /anomalyco/opencode/commit/10b9adbac5ec34976f6e1df4ac3e535b34e8b296
+                    - cell "Nov 24, 20263 days ago" [ref=f8e573]
+                  - row [ref=f8e575]:
+                    - cell [ref=f8e576]:
+                      - link "AGENTS.md, (File)" [ref=f8e583] [cursor=pointer]:
+                        - /url: /anomalyco/opencode/blob/dev/AGENTS.md
+                        - text: AGENTS.md
+                    - cell [ref=f8e584]:
+                      - generic [ref=f8e586]:
+                        - 'link "fix(core): keep todo opt-in only (" [ref=f8e587] [cursor=pointer]':
+                          - /url: /anomalyco/opencode/commit/56dc95bff5f002321a12de5bbbe2783cd0c87e2a
+                        - link "#64775" [ref=f8e588] [cursor=pointer]:
+                          - /url: https://github.com/anomalyco/opencode/pull/64775
+                        - link ")" [ref=f8e589] [cursor=pointer]:
+                          - /url: /anomalyco/opencode/commit/56dc95bff5f002321a12de5bbbe2783cd0c87e2a
+                    - cell "Nov 19, 2026last week" [ref=f8e590]
+                  - row [ref=f8e592]:
+                    - cell [ref=f8e593]:
+                      - link "CHANGELOG.md, (File)" [ref=f8e600] [cursor=pointer]:
+                        - /url: /anomalyco/opencode/blob/dev/CHANGELOG.md
+                        - text: CHANGELOG.md
+                    - cell [ref=f8e601]:
+                      - generic [ref=f8e603]:
+                        - 'link "release: v2.4.1 (" [ref=f8e604] [cursor=pointer]':
+                          - /url: /anomalyco/opencode/commit/472d9f8e2e11cb29d06a4fb3d07bddcf5f93a209
+                        - link "#65848" [ref=f8e605] [cursor=pointer]:
+                          - /url: https://github.com/anomalyco/opencode/pull/65848
+                        - link ")" [ref=f8e606] [cursor=pointer]:
+                          - /url: /anomalyco/opencode/commit/472d9f8e2e11cb29d06a4fb3d07bddcf5f93a209
+                    - cell "Nov 23, 20263 days ago" [ref=f8e607]
+                  - row [ref=f8e609]:
+                    - cell [ref=f8e610]:
+                      - link "CONTRIBUTING.md, (File)" [ref=f8e617] [cursor=pointer]:
+                        - /url: /anomalyco/opencode/blob/dev/CONTRIBUTING.md
+                        - text: CONTRIBUTING.md
+                    - cell [ref=f8e618]:
+                      - generic [ref=f8e620]:
+                        - 'link "docs: match contributor Bun setup to CI (" [ref=f8e621] [cursor=pointer]':
+                          - /url: /anomalyco/opencode/commit/e5aeb2bce6789c612ef728933c7e977a1ccf4020
+                        - link "#62098" [ref=f8e622] [cursor=pointer]:
+                          - /url: https://github.com/anomalyco/opencode/pull/62098
+                        - link ")" [ref=f8e623] [cursor=pointer]:
+                          - /url: /anomalyco/opencode/commit/e5aeb2bce6789c612ef728933c7e977a1ccf4020
+                    - cell "Nov 7, 20263 weeks ago" [ref=f8e624]
+                  - row [ref=f8e626]:
+                    - cell [ref=f8e627]:
+                      - link "LICENSE, (File)" [ref=f8e634] [cursor=pointer]:
+                        - /url: /anomalyco/opencode/blob/dev/LICENSE
+                        - text: LICENSE
+                    - cell [ref=f8e635]:
+                      - 'link "docs: cleanup casing" [ref=f8e638] [cursor=pointer]':
+                        - /url: /anomalyco/opencode/commit/ef3fd5900fd33289576ea7853afacb3c2b06bf33
+                    - cell "Jun 20, 2025last year" [ref=f8e639]
+                  - row [ref=f8e641]:
+                    - cell [ref=f8e642]:
+                      - link "README.ar.md, (File)" [ref=f8e649] [cursor=pointer]:
+                        - /url: /anomalyco/opencode/blob/dev/README.ar.md
+                        - text: README.ar.md
+                    - cell [ref=f8e650]:
+                      - 'link "chore(web): move the V1 docs into services/site and remove packages/w…" [ref=f8e653] [cursor=pointer]':
+                        - /url: /anomalyco/opencode/commit/c1aa4e2753a56b9c525f0868c6e856cbb76f8470
+                    - cell "Nov 10, 20262 weeks ago" [ref=f8e654]
+                  - row [ref=f8e656]:
+                    - cell [ref=f8e657]:
+                      - link "README.bn.md, (File)" [ref=f8e664] [cursor=pointer]:
+                        - /url: /anomalyco/opencode/blob/dev/README.bn.md
+                        - text: README.bn.md
+                    - cell [ref=f8e665]:
+                      - 'link "chore(web): move the V1 docs into services/site and remove packages/w…" [ref=f8e668] [cursor=pointer]':
+                        - /url: /anomalyco/opencode/commit/c1aa4e2753a56b9c525f0868c6e856cbb76f8470
+                    - cell "Nov 10, 20262 weeks ago" [ref=f8e669]
+                  - row [ref=f8e671]:
+                    - cell [ref=f8e672]:
+                      - link "README.br.md, (File)" [ref=f8e679] [cursor=pointer]:
+                        - /url: /anomalyco/opencode/blob/dev/README.br.md
+                        - text: README.br.md
+                    - cell [ref=f8e680]:
+                      - 'link "chore(web): move the V1 docs into services/site and remove packages/w…" [ref=f8e683] [cursor=pointer]':
+                        - /url: /anomalyco/opencode/commit/c1aa4e2753a56b9c525f0868c6e856cbb76f8470
+                    - cell "Nov 10, 20262 weeks ago" [ref=f8e684]
+                  - row [ref=f8e686]:
+                    - cell [ref=f8e687]:
+                      - link "README.bs.md, (File)" [ref=f8e694] [cursor=pointer]:
+                        - /url: /anomalyco/opencode/blob/dev/README.bs.md
+                        - text: README.bs.md
+                    - cell [ref=f8e695]:
+                      - 'link "chore(web): move the V1 docs into services/site and remove packages/w…" [ref=f8e698] [cursor=pointer]':
+                        - /url: /anomalyco/opencode/commit/c1aa4e2753a56b9c525f0868c6e856cbb76f8470
+                    - cell "Nov 10, 20262 weeks ago" [ref=f8e699]
+                  - row [ref=f8e701]:
+                    - cell [ref=f8e702]:
+                      - link "README.da.md, (File)" [ref=f8e709] [cursor=pointer]:
+                        - /url: /anomalyco/opencode/blob/dev/README.da.md
+                        - text: README.da.md
+                    - cell [ref=f8e710]:
+                      - 'link "chore(web): move the V1 docs into services/site and remove packages/w…" [ref=f8e713] [cursor=pointer]':
+                        - /url: /anomalyco/opencode/commit/c1aa4e2753a56b9c525f0868c6e856cbb76f8470
+                    - cell "Nov 10, 20262 weeks ago" [ref=f8e714]
+                  - row [ref=f8e716]:
+                    - cell [ref=f8e717]:
+                      - link "README.de.md, (File)" [ref=f8e724] [cursor=pointer]:
+                        - /url: /anomalyco/opencode/blob/dev/README.de.md
+                        - text: README.de.md
+                    - cell [ref=f8e725]:
+                      - 'link "chore(web): move the V1 docs into services/site and remove packages/w…" [ref=f8e728] [cursor=pointer]':
+                        - /url: /anomalyco/opencode/commit/c1aa4e2753a56b9c525f0868c6e856cbb76f8470
+                    - cell "Nov 10, 20262 weeks ago" [ref=f8e729]
+                  - row [ref=f8e731]:
+                    - cell [ref=f8e732]:
+                      - link "README.es.md, (File)" [ref=f8e739] [cursor=pointer]:
+                        - /url: /anomalyco/opencode/blob/dev/README.es.md
+                        - text: README.es.md
+                    - cell [ref=f8e740]:
+                      - 'link "chore(web): move the V1 docs into services/site and remove packages/w…" [ref=f8e743] [cursor=pointer]':
+                        - /url: /anomalyco/opencode/commit/c1aa4e2753a56b9c525f0868c6e856cbb76f8470
+                    - cell "Nov 10, 20262 weeks ago" [ref=f8e744]
+                  - row [ref=f8e746]:
+                    - cell [ref=f8e747]:
+                      - link "README.fr.md, (File)" [ref=f8e754] [cursor=pointer]:
+                        - /url: /anomalyco/opencode/blob/dev/README.fr.md
+                        - text: README.fr.md
+                    - cell [ref=f8e755]:
+                      - 'link "chore(web): move the V1 docs into services/site and remove packages/w…" [ref=f8e758] [cursor=pointer]':
+                        - /url: /anomalyco/opencode/commit/c1aa4e2753a56b9c525f0868c6e856cbb76f8470
+                    - cell "Nov 10, 20262 weeks ago" [ref=f8e759]
+                  - row [ref=f8e761]:
+                    - cell [ref=f8e762]:
+                      - link "README.gr.md, (File)" [ref=f8e769] [cursor=pointer]:
+                        - /url: /anomalyco/opencode/blob/dev/README.gr.md
+                        - text: README.gr.md
+                    - cell [ref=f8e770]:
+                      - 'link "chore(web): move the V1 docs into services/site and remove packages/w…" [ref=f8e773] [cursor=pointer]':
+                        - /url: /anomalyco/opencode/commit/c1aa4e2753a56b9c525f0868c6e856cbb76f8470
+                    - cell "Nov 10, 20262 weeks ago" [ref=f8e774]
+                  - row [ref=f8e776]:
+                    - cell [ref=f8e777]:
+                      - link "README.it.md, (File)" [ref=f8e784] [cursor=pointer]:
+                        - /url: /anomalyco/opencode/blob/dev/README.it.md
+                        - text: README.it.md
+                    - cell [ref=f8e785]:
+                      - 'link "chore(web): move the V1 docs into services/site and remove packages/w…" [ref=f8e788] [cursor=pointer]':
+                        - /url: /anomalyco/opencode/commit/c1aa4e2753a56b9c525f0868c6e856cbb76f8470
+                    - cell "Nov 10, 20262 weeks ago" [ref=f8e789]
+                  - row [ref=f8e791]:
+                    - cell [ref=f8e792]:
+                      - link "README.ja.md, (File)" [ref=f8e799] [cursor=pointer]:
+                        - /url: /anomalyco/opencode/blob/dev/README.ja.md
+                        - text: README.ja.md
+                    - cell [ref=f8e800]:
+                      - 'link "chore(web): move the V1 docs into services/site and remove packages/w…" [ref=f8e803] [cursor=pointer]':
+                        - /url: /anomalyco/opencode/commit/c1aa4e2753a56b9c525f0868c6e856cbb76f8470
+                    - cell "Nov 10, 20262 weeks ago" [ref=f8e804]
+                  - row [ref=f8e806]:
+                    - cell [ref=f8e807]:
+                      - link "README.ko.md, (File)" [ref=f8e814] [cursor=pointer]:
+                        - /url: /anomalyco/opencode/blob/dev/README.ko.md
+                        - text: README.ko.md
+                    - cell [ref=f8e815]:
+                      - 'link "chore(web): move the V1 docs into services/site and remove packages/w…" [ref=f8e818] [cursor=pointer]':
+                        - /url: /anomalyco/opencode/commit/c1aa4e2753a56b9c525f0868c6e856cbb76f8470
+                    - cell "Nov 10, 20262 weeks ago" [ref=f8e819]
+                  - row [ref=f8e821]:
+                    - cell [ref=f8e822]:
+                      - link "README.md, (File)" [ref=f8e829] [cursor=pointer]:
+                        - /url: /anomalyco/opencode/blob/dev/README.md
+                        - text: README.md
+                    - cell [ref=f8e830]:
+                      - 'link "chore(web): move the V1 docs into services/site and remove packages/w…" [ref=f8e833] [cursor=pointer]':
+                        - /url: /anomalyco/opencode/commit/c1aa4e2753a56b9c525f0868c6e856cbb76f8470
+                    - cell "Nov 10, 20262 weeks ago" [ref=f8e834]
+                  - row [ref=f8e836]:
+                    - cell [ref=f8e837]:
+                      - link "README.no.md, (File)" [ref=f8e844] [cursor=pointer]:
+                        - /url: /anomalyco/opencode/blob/dev/README.no.md
+                        - text: README.no.md
+                    - cell [ref=f8e845]:
+                      - 'link "chore(web): move the V1 docs into services/site and remove packages/w…" [ref=f8e848] [cursor=pointer]':
+                        - /url: /anomalyco/opencode/commit/c1aa4e2753a56b9c525f0868c6e856cbb76f8470
+                    - cell "Nov 10, 20262 weeks ago" [ref=f8e849]
+                  - row [ref=f8e851]:
+                    - cell [ref=f8e852]:
+                      - link "README.pl.md, (File)" [ref=f8e859] [cursor=pointer]:
+                        - /url: /anomalyco/opencode/blob/dev/README.pl.md
+                        - text: README.pl.md
+                    - cell [ref=f8e860]:
+                      - 'link "chore(web): move the V1 docs into services/site and remove packages/w…" [ref=f8e863] [cursor=pointer]':
+                        - /url: /anomalyco/opencode/commit/c1aa4e2753a56b9c525f0868c6e856cbb76f8470
+                    - cell "Nov 10, 20262 weeks ago" [ref=f8e864]
+                  - row [ref=f8e866]:
+                    - cell [ref=f8e867]:
+                      - link "README.ru.md, (File)" [ref=f8e874] [cursor=pointer]:
+                        - /url: /anomalyco/opencode/blob/dev/README.ru.md
+                        - text: README.ru.md
+                    - cell [ref=f8e875]:
+                      - 'link "chore(web): move the V1 docs into services/site and remove packages/w…" [ref=f8e878] [cursor=pointer]':
+                        - /url: /anomalyco/opencode/commit/c1aa4e2753a56b9c525f0868c6e856cbb76f8470
+                    - cell "Nov 10, 20262 weeks ago" [ref=f8e879]
+                  - row [ref=f8e881]:
+                    - cell [ref=f8e882]:
+                      - link "README.th.md, (File)" [ref=f8e889] [cursor=pointer]:
+                        - /url: /anomalyco/opencode/blob/dev/README.th.md
+                        - text: README.th.md
+                    - cell [ref=f8e890]:
+                      - 'link "chore(web): move the V1 docs into services/site and remove packages/w…" [ref=f8e893] [cursor=pointer]':
+                        - /url: /anomalyco/opencode/commit/c1aa4e2753a56b9c525f0868c6e856cbb76f8470
+                    - cell "Nov 10, 20262 weeks ago" [ref=f8e894]
+                  - row [ref=f8e896]:
+                    - cell [ref=f8e897]:
+                      - link "README.tr.md, (File)" [ref=f8e904] [cursor=pointer]:
+                        - /url: /anomalyco/opencode/blob/dev/README.tr.md
+                        - text: README.tr.md
+                    - cell [ref=f8e905]:
+                      - 'link "chore(web): move the V1 docs into services/site and remove packages/w…" [ref=f8e908] [cursor=pointer]':
+                        - /url: /anomalyco/opencode/commit/c1aa4e2753a56b9c525f0868c6e856cbb76f8470
+                    - cell "Nov 10, 20262 weeks ago" [ref=f8e909]
+                  - row [ref=f8e911]:
+                    - cell [ref=f8e912]:
+                      - link "README.uk.md, (File)" [ref=f8e919] [cursor=pointer]:
+                        - /url: /anomalyco/opencode/blob/dev/README.uk.md
+                        - text: README.uk.md
+                    - cell [ref=f8e920]:
+                      - 'link "chore(web): move the V1 docs into services/site and remove packages/w…" [ref=f8e923] [cursor=pointer]':
+                        - /url: /anomalyco/opencode/commit/c1aa4e2753a56b9c525f0868c6e856cbb76f8470
+                    - cell "Nov 10, 20262 weeks ago" [ref=f8e924]
+                  - row [ref=f8e926]:
+                    - cell [ref=f8e927]:
+                      - link "README.vi.md, (File)" [ref=f8e934] [cursor=pointer]:
+                        - /url: /anomalyco/opencode/blob/dev/README.vi.md
+                        - text: README.vi.md
+                    - cell [ref=f8e935]:
+                      - 'link "chore(web): move the V1 docs into services/site and remove packages/w…" [ref=f8e938] [cursor=pointer]':
+                        - /url: /anomalyco/opencode/commit/c1aa4e2753a56b9c525f0868c6e856cbb76f8470
+                    - cell "Nov 10, 20262 weeks ago" [ref=f8e939]
+                  - row [ref=f8e941]:
+                    - cell [ref=f8e942]:
+                      - link "README.zh.md, (File)" [ref=f8e949] [cursor=pointer]:
+                        - /url: /anomalyco/opencode/blob/dev/README.zh.md
+                        - text: README.zh.md
+                    - cell [ref=f8e950]:
+                      - generic [ref=f8e952]:
+                        - 'link "fix: update Feishu community link (" [ref=f8e953] [cursor=pointer]':
+                          - /url: /anomalyco/opencode/commit/70c7f452a5851ef6e36077ec15d339f9271ae5fa
+                        - link "#65711" [ref=f8e954] [cursor=pointer]:
+                          - /url: https://github.com/anomalyco/opencode/pull/65711
+                        - link ")" [ref=f8e955] [cursor=pointer]:
+                          - /url: /anomalyco/opencode/commit/70c7f452a5851ef6e36077ec15d339f9271ae5fa
+                    - cell "Nov 23, 20264 days ago" [ref=f8e956]
+                  - row [ref=f8e958]:
+                    - cell [ref=f8e959]:
+                      - link "README.zht.md, (File)" [ref=f8e966] [cursor=pointer]:
+                        - /url: /anomalyco/opencode/blob/dev/README.zht.md
+                        - text: README.zht.md
+                    - cell [ref=f8e967]:
+                      - generic [ref=f8e969]:
+                        - 'link "fix: update Feishu community link (" [ref=f8e970] [cursor=pointer]':
+                          - /url: /anomalyco/opencode/commit/70c7f452a5851ef6e36077ec15d339f9271ae5fa
+                        - link "#65711" [ref=f8e971] [cursor=pointer]:
+                          - /url: https://github.com/anomalyco/opencode/pull/65711
+                        - link ")" [ref=f8e972] [cursor=pointer]:
+                          - /url: /anomalyco/opencode/commit/70c7f452a5851ef6e36077ec15d339f9271ae5fa
+                    - cell "Nov 23, 20264 days ago" [ref=f8e973]
+                  - row [ref=f8e975]:
+                    - cell [ref=f8e976]:
+                      - link "SECURITY.md, (File)" [ref=f8e983] [cursor=pointer]:
+                        - /url: /anomalyco/opencode/blob/dev/SECURITY.md
+                        - text: SECURITY.md
+                    - cell [ref=f8e984]:
+                      - 'link "docs: add policy about AI-generated security reports" [ref=f8e987] [cursor=pointer]':
+                        - /url: /anomalyco/opencode/commit/e4b548fa768a59cea7e5c8279e327d990cd36c27
+                    - cell "Feb 18, 20269 months ago" [ref=f8e988]
+                  - row [ref=f8e990]:
+                    - cell [ref=f8e991]:
+                      - link "bun.lock, (File)" [ref=f8e998] [cursor=pointer]:
+                        - /url: /anomalyco/opencode/blob/dev/bun.lock
+                        - text: bun.lock
+                    - cell [ref=f8e999]:
+                      - generic [ref=f8e1001]:
+                        - 'link "feat(app): bundle OpenMono as the default mono font (" [ref=f8e1002] [cursor=pointer]':
+                          - /url: /anomalyco/opencode/commit/b15f4e9301676df78944d2db581bc7e454a62b9f
+                        - link "#64797" [ref=f8e1003] [cursor=pointer]:
+                          - /url: https://github.com/anomalyco/opencode/pull/64797
+                        - link ")" [ref=f8e1004] [cursor=pointer]:
+                          - /url: /anomalyco/opencode/commit/b15f4e9301676df78944d2db581bc7e454a62b9f
+                    - cell "Nov 26, 20267 hours ago" [ref=f8e1005]
+                  - row [ref=f8e1007]:
+                    - cell [ref=f8e1008]:
+                      - link "bunfig.toml, (File)" [ref=f8e1015] [cursor=pointer]:
+                        - /url: /anomalyco/opencode/blob/dev/bunfig.toml
+                        - text: bunfig.toml
+                    - cell [ref=f8e1016]:
+                      - generic [ref=f8e1018]:
+                        - 'link "refactor(codemode): use the psychoscript package for the language (" [ref=f8e1019] [cursor=pointer]':
+                          - /url: /anomalyco/opencode/commit/eb2dfb2638c8d4d37af804880d89eb70440681a9
+                        - link "#6…" [ref=f8e1020] [cursor=pointer]:
+                          - /url: https://github.com/anomalyco/opencode/pull/65011
+                    - cell "Nov 20, 2026last week" [ref=f8e1021]
+                  - row [ref=f8e1023]:
+                    - cell [ref=f8e1024]:
+                      - link "flake.lock, (File)" [ref=f8e1031] [cursor=pointer]:
+                        - /url: /anomalyco/opencode/blob/dev/flake.lock
+                        - text: flake.lock
+                    - cell [ref=f8e1032]:
+                      - generic [ref=f8e1034]:
+                        - 'link "chore: update nixpkgs (" [ref=f8e1035] [cursor=pointer]':
+                          - /url: /anomalyco/opencode/commit/5ef765733530b0ac09e5d7b1243c8f03ad6865ca
+                        - link "#64700" [ref=f8e1036] [cursor=pointer]:
+                          - /url: https://github.com/anomalyco/opencode/pull/64700
+                        - link ")" [ref=f8e1037] [cursor=pointer]:
+                          - /url: /anomalyco/opencode/commit/5ef765733530b0ac09e5d7b1243c8f03ad6865ca
+                    - cell "Nov 19, 2026last week" [ref=f8e1038]
+                  - row [ref=f8e1040]:
+                    - cell [ref=f8e1041]:
+                      - link "flake.nix, (File)" [ref=f8e1048] [cursor=pointer]:
+                        - /url: /anomalyco/opencode/blob/dev/flake.nix
+                        - text: flake.nix
+                    - cell [ref=f8e1049]:
+                      - 'link "fix(nix): drop x86_64-darwin target and unblock flake eval on nixpkgs…" [ref=f8e1052] [cursor=pointer]':
+                        - /url: /anomalyco/opencode/commit/c34d09fe97530b99c4b3e8a9e79a813078146110
+                    - cell "Oct 1, 20262 months ago" [ref=f8e1053]
+                  - row [ref=f8e1055]:
+                    - cell [ref=f8e1056]:
+                      - link "install, (File)" [ref=f8e1063] [cursor=pointer]:
+                        - /url: /anomalyco/opencode/blob/dev/install
+                        - text: install
+                    - cell [ref=f8e1064]:
+                      - generic [ref=f8e1066]:
+                        - 'link "fix(install): stream curl download via stdout for confined curl (" [ref=f8e1067] [cursor=pointer]':
+                          - /url: /anomalyco/opencode/commit/8b36735d5159e02a317cb57850122adc1f507354
+                        - link "#65132" [ref=f8e1068] [cursor=pointer]:
+                          - /url: https://github.com/anomalyco/opencode/pull/65132
+                        - link ")" [ref=f8e1069] [cursor=pointer]:
+                          - /url: /anomalyco/opencode/commit/8b36735d5159e02a317cb57850122adc1f507354
+                    - cell "Nov 20, 2026last week" [ref=f8e1070]
+                  - row [ref=f8e1072]:
+                    - cell [ref=f8e1073]:
+                      - link "package.json, (File)" [ref=f8e1080] [cursor=pointer]:
+                        - /url: /anomalyco/opencode/blob/dev/package.json
+                        - text: package.json
+                    - cell [ref=f8e1081]:
+                      - generic [ref=f8e1083]:
+                        - 'link "chore: upgrade opentui v0.9.9 (" [ref=f8e1084] [cursor=pointer]':
+                          - /url: /anomalyco/opencode/commit/4ef8064939c828bbe746fcc5efb44885453c47a2
+                        - link "#65919" [ref=f8e1085] [cursor=pointer]:
+                          - /url: https://github.com/anomalyco/opencode/pull/65919
+                        - link ")" [ref=f8e1086] [cursor=pointer]:
+                          - /url: /anomalyco/opencode/commit/4ef8064939c828bbe746fcc5efb44885453c47a2
+                    - cell "Nov 23, 20263 days ago" [ref=f8e1087]
+                  - row [ref=f8e1089]:
+                    - cell [ref=f8e1090]:
+                      - link "screenshot-uk.png, (File)" [ref=f8e1097] [cursor=pointer]:
+                        - /url: /anomalyco/opencode/blob/dev/screenshot-uk.png
+                        - text: screenshot-uk.png
+                    - cell [ref=f8e1098]:
+                      - generic [ref=f8e1100]:
+                        - 'link "feat(i18n): add Ukrainian (uk) locale support (" [ref=f8e1101] [cursor=pointer]':
+                          - /url: /anomalyco/opencode/commit/cbd2620c46c90bf6c8401fb91e74fdeeddab7ee3
+                        - link "#28061" [ref=f8e1102] [cursor=pointer]:
+                          - /url: https://github.com/anomalyco/opencode/pull/28061
+                        - link ")" [ref=f8e1103] [cursor=pointer]:
+                          - /url: /anomalyco/opencode/commit/cbd2620c46c90bf6c8401fb91e74fdeeddab7ee3
+                    - cell "May 19, 20266 months ago" [ref=f8e1104]
+                  - row [ref=f8e1106]:
+                    - cell [ref=f8e1107]:
+                      - link "strobe.json, (File)" [ref=f8e1114] [cursor=pointer]:
+                        - /url: /anomalyco/opencode/blob/dev/strobe.json
+                        - text: strobe.json
+                    - cell [ref=f8e1115]:
+                      - generic [ref=f8e1117]:
+                        - 'link "refactor: run every benchmark with strobe (" [ref=f8e1118] [cursor=pointer]':
+                          - /url: /anomalyco/opencode/commit/fe046564650854594c4c5aa22270f46d9de6cace
+                        - link "#60880" [ref=f8e1119] [cursor=pointer]:
+                          - /url: https://github.com/anomalyco/opencode/pull/60880
+                        - link ")" [ref=f8e1120] [cursor=pointer]:
+                          - /url: /anomalyco/opencode/commit/fe046564650854594c4c5aa22270f46d9de6cace
+                    - cell "Nov 4, 20263 weeks ago" [ref=f8e1121]
+                  - row [ref=f8e1123]:
+                    - cell [ref=f8e1124]:
+                      - link "tsconfig.json, (File)" [ref=f8e1131] [cursor=pointer]:
+                        - /url: /anomalyco/opencode/blob/dev/tsconfig.json
+                        - text: tsconfig.json
+                    - cell [ref=f8e1132]:
+                      - generic [ref=f8e1134]:
+                        - 'link "chore: upgrade typecheck to TypeScript 7.0.2 (" [ref=f8e1135] [cursor=pointer]':
+                          - /url: /anomalyco/opencode/commit/23359e9fe693baa76cfb2b7975ce024d43bb75ec
+                        - link "#56300" [ref=f8e1136] [cursor=pointer]:
+                          - /url: https://github.com/anomalyco/opencode/pull/56300
+                        - link ")" [ref=f8e1137] [cursor=pointer]:
+                          - /url: /anomalyco/opencode/commit/23359e9fe693baa76cfb2b7975ce024d43bb75ec
+                    - cell "Oct 17, 2026last month" [ref=f8e1138]
+                  - row [ref=f8e1140]:
+                    - cell [ref=f8e1141]:
+                      - link "turbo.json, (File)" [ref=f8e1148] [cursor=pointer]:
+                        - /url: /anomalyco/opencode/blob/dev/turbo.json
+                        - text: turbo.json
+                    - cell [ref=f8e1149]:
+                      - generic [ref=f8e1151]:
+                        - 'link "ci: point turbo and docs at check-test.yml (" [ref=f8e1152] [cursor=pointer]':
+                          - /url: /anomalyco/opencode/commit/7b5bd8fdde59c1de865b04e41899342f7a9c6a49
+                        - link "#59100" [ref=f8e1153] [cursor=pointer]:
+                          - /url: https://github.com/anomalyco/opencode/pull/59100
+                        - link ")" [ref=f8e1154] [cursor=pointer]:
+                          - /url: /anomalyco/opencode/commit/7b5bd8fdde59c1de865b04e41899342f7a9c6a49
+                    - cell "Oct 25, 2026last month" [ref=f8e1155]
+            - generic [ref=f8e1158]:
+              - generic [ref=f8e1159]:
+                - heading "Repository files navigation" [level=2] [ref=f8e1160]
+                - navigation "Repository files" [ref=f8e1161]:
+                  - list [ref=f8e1162]:
+                    - listitem [ref=f8e1163]:
+                      - link "README" [ref=f8e1164] [cursor=pointer]:
+                        - /url: "#"
+                    - listitem [ref=f8e1169]:
+                      - link "Contributing" [ref=f8e1170] [cursor=pointer]:
+                        - /url: "#"
+                    - listitem [ref=f8e1175]:
+                      - link "MIT license" [ref=f8e1176] [cursor=pointer]:
+                        - /url: "#"
+                    - listitem [ref=f8e1181]:
+                      - link "Security" [ref=f8e1182] [cursor=pointer]:
+                        - /url: "#"
+                - button "Outline" [ref=f8e1187] [cursor=pointer]
+              - article [ref=f8e1191]:
+                - paragraph [ref=f8e1192]:
+                  - link [ref=f8e1193] [cursor=pointer]:
+                    - /url: https://opencode.ai
+                    - img "OpenCode logo" [ref=f8e1196]
+                - paragraph [ref=f8e1197]: The open source AI coding agent.
+                - paragraph [ref=f8e1198]:
+                  - link [ref=f8e1199] [cursor=pointer]:
+                    - /url: https://opencode.ai/discord
+                    - img "Discord" [ref=f8e1200]
+                  - link [ref=f8e1201] [cursor=pointer]:
+                    - /url: https://www.npmjs.com/package/@opencode/cli
+                    - img "npm" [ref=f8e1202]
+                  - link [ref=f8e1203] [cursor=pointer]:
+                    - /url: https://github.com/anomalyco/opencode/actions/workflows/release.yml
+                    - img "Build status" [ref=f8e1204]
+                - paragraph [ref=f8e1205]:
+                  - link "English" [ref=f8e1206] [cursor=pointer]:
+                    - /url: /anomalyco/opencode/blob/dev/README.md
+                  - text: "|"
+                  - link "简体中文" [ref=f8e1207] [cursor=pointer]:
+                    - /url: /anomalyco/opencode/blob/dev/README.zh.md
+                  - text: "|"
+                  - link "繁體中文" [ref=f8e1208] [cursor=pointer]:
+                    - /url: /anomalyco/opencode/blob/dev/README.zht.md
+                  - text: "|"
+                  - link "한국어" [ref=f8e1209] [cursor=pointer]:
+                    - /url: /anomalyco/opencode/blob/dev/README.ko.md
+                  - text: "|"
+                  - link "Deutsch" [ref=f8e1210] [cursor=pointer]:
+                    - /url: /anomalyco/opencode/blob/dev/README.de.md
+                  - text: "|"
+                  - link "Español" [ref=f8e1211] [cursor=pointer]:
+                    - /url: /anomalyco/opencode/blob/dev/README.es.md
+                  - text: "|"
+                  - link "Français" [ref=f8e1212] [cursor=pointer]:
+                    - /url: /anomalyco/opencode/blob/dev/README.fr.md
+                  - text: "|"
+                  - link "Italiano" [ref=f8e1213] [cursor=pointer]:
+                    - /url: /anomalyco/opencode/blob/dev/README.it.md
+                  - text: "|"
+                  - link "Dansk" [ref=f8e1214] [cursor=pointer]:
+                    - /url: /anomalyco/opencode/blob/dev/README.da.md
+                  - text: "|"
+                  - link "日本語" [ref=f8e1215] [cursor=pointer]:
+                    - /url: /anomalyco/opencode/blob/dev/README.ja.md
+                  - text: "|"
+                  - link "Polski" [ref=f8e1216] [cursor=pointer]:
+                    - /url: /anomalyco/opencode/blob/dev/README.pl.md
+                  - text: "|"
+                  - link "Русский" [ref=f8e1217] [cursor=pointer]:
+                    - /url: /anomalyco/opencode/blob/dev/README.ru.md
+                  - text: "|"
+                  - link "Bosanski" [ref=f8e1218] [cursor=pointer]:
+                    - /url: /anomalyco/opencode/blob/dev/README.bs.md
+                  - text: "|"
+                  - link "العربية" [ref=f8e1219] [cursor=pointer]:
+                    - /url: /anomalyco/opencode/blob/dev/README.ar.md
+                  - text: "|"
+                  - link "Norsk" [ref=f8e1220] [cursor=pointer]:
+                    - /url: /anomalyco/opencode/blob/dev/README.no.md
+                  - text: "|"
+                  - link "Português (Brasil)" [ref=f8e1221] [cursor=pointer]:
+                    - /url: /anomalyco/opencode/blob/dev/README.br.md
+                  - text: "|"
+                  - link "ไทย" [ref=f8e1222] [cursor=pointer]:
+                    - /url: /anomalyco/opencode/blob/dev/README.th.md
+                  - text: "|"
+                  - link "Türkçe" [ref=f8e1223] [cursor=pointer]:
+                    - /url: /anomalyco/opencode/blob/dev/README.tr.md
+                  - text: "|"
+                  - link "Українська" [ref=f8e1224] [cursor=pointer]:
+                    - /url: /anomalyco/opencode/blob/dev/README.uk.md
+                  - text: "|"
+                  - link "বাংলা" [ref=f8e1225] [cursor=pointer]:
+                    - /url: /anomalyco/opencode/blob/dev/README.bn.md
+                  - text: "|"
+                  - link "Ελληνικά" [ref=f8e1226] [cursor=pointer]:
+                    - /url: /anomalyco/opencode/blob/dev/README.gr.md
+                  - text: "|"
+                  - link "Tiếng Việt" [ref=f8e1227] [cursor=pointer]:
+                    - /url: /anomalyco/opencode/blob/dev/README.vi.md
+                - paragraph [ref=f8e1228]:
+                  - link [ref=f8e1229] [cursor=pointer]:
+                    - /url: https://opencode.ai
+                    - img "OpenCode Terminal UI" [ref=f8e1230]
+                - separator [ref=f8e1231]
+                - generic [ref=f8e1232]:
+                  - heading "Installation" [level=3] [ref=f8e1233]
+                  - 'link "Permalink: Installation" [ref=f8e1234] [cursor=pointer]':
+                    - /url: "#installation"
+                - generic [ref=f8e1237]:
+                  - generic [ref=f8e1238]:
+                    - generic [ref=f8e1239]: "# YOLO"
+                    - text: curl -fsSL https://opencode.ai/v2/install | bash
+                    - generic [ref=f8e1240]: "# Package managers"
+                    - text: npm i -g @opencode/cli@latest
+                    - generic [ref=f8e1241]: "# or bun/pnpm/yarn"
+                    - text: brew install anomalyco/tap/opencode-v2
+                    - generic [ref=f8e1242]: "# macOS and Linux (recommended, always up to date)"
+                    - text: brew install opencode
+                    - generic [ref=f8e1243]: "# macOS and Linux (official brew formula, updated less)"
+                    - text: sudo pacman -S opencode
+                    - generic [ref=f8e1244]: "# Arch Linux (Stable)"
+                    - text: paru -S opencode-beta
+                    - generic [ref=f8e1245]: "# Arch Linux (Latest from AUR)"
+                    - text: mise use -g opencode
+                    - generic [ref=f8e1246]: "# Any OS"
+                    - text: nix run github:anomalyco/opencode
+                    - generic [ref=f8e1247]: "# Nix"
+                  - button "Copy code to clipboard" [ref=f8e1249] [cursor=pointer]
+                - generic [ref=f8e1253]:
+                  - paragraph [ref=f8e1254]: Tip
+                  - paragraph [ref=f8e1257]: Remove versions older than 0.1.x before installing.
+                - generic [ref=f8e1258]:
+                  - heading "Desktop App (BETA)" [level=3] [ref=f8e1259]
+                  - 'link "Permalink: Desktop App (BETA)" [ref=f8e1260] [cursor=pointer]':
+                    - /url: "#desktop-app-beta"
+                - paragraph [ref=f8e1263]:
+                  - text: OpenCode is also available as a desktop application. Download it from
+                  - link "opencode.ai/download" [ref=f8e1264] [cursor=pointer]:
+                    - /url: https://opencode.ai/download
+                  - text: .
+                - table [ref=f8e1266]:
+                  - rowgroup [ref=f8e1267]:
+                    - row [ref=f8e1268]:
+                      - columnheader "Platform" [ref=f8e1269]
+                      - columnheader "Download" [ref=f8e1270]
+                  - rowgroup [ref=f8e1271]:
+                    - row [ref=f8e1272]:
+                      - cell "macOS (Apple Silicon)" [ref=f8e1273]
+                      - cell [ref=f8e1274]:
+                        - code [ref=f8e1275]: opencode-desktop-mac-arm64.dmg
+                    - row [ref=f8e1276]:
+                      - cell "macOS (Intel)" [ref=f8e1277]
+                      - cell [ref=f8e1278]:
+                        - code [ref=f8e1279]: opencode-desktop-mac-x64.dmg
+                    - row [ref=f8e1280]:
+                      - cell "Windows" [ref=f8e1281]
+                      - cell [ref=f8e1282]:
+                        - code [ref=f8e1283]: opencode-desktop-win-x64.exe
+                    - row [ref=f8e1284]:
+                      - cell "Linux" [ref=f8e1285]
+                      - cell [ref=f8e1286]:
+                        - code [ref=f8e1287]: .deb
+                        - text: ","
+                        - code [ref=f8e1288]: .rpm
+                        - text: ", or"
+                        - code [ref=f8e1289]: .AppImage
+                - generic [ref=f8e1290]:
+                  - generic [ref=f8e1291]:
+                    - generic [ref=f8e1292]: "# macOS (Homebrew)"
+                    - text: brew install --cask opencode-desktop
+                  - button "Copy code to clipboard" [ref=f8e1294] [cursor=pointer]
+                - generic [ref=f8e1298]:
+                  - heading "Installation Directory" [level=4] [ref=f8e1299]
+                  - 'link "Permalink: Installation Directory" [ref=f8e1300] [cursor=pointer]':
+                    - /url: "#installation-directory"
+                - paragraph [ref=f8e1303]:
+                  - text: The install script installs OpenCode to
+                  - code [ref=f8e1304]: $HOME/.opencode/bin
+                  - text: .
+                - generic [ref=f8e1305]:
+                  - heading "Agents" [level=3] [ref=f8e1306]
+                  - 'link "Permalink: Agents" [ref=f8e1307] [cursor=pointer]':
+                    - /url: "#agents"
+                - paragraph [ref=f8e1310]:
+                  - text: OpenCode includes two built-in agents you can switch between with the
+                  - code [ref=f8e1311]: Tab
+                  - text: key.
+                - list [ref=f8e1312]:
+                  - listitem [ref=f8e1313]:
+                    - strong [ref=f8e1314]: build
+                    - text: "- Default, full-access agent for development work"
+                  - listitem [ref=f8e1315]:
+                    - strong [ref=f8e1316]: plan
+                    - text: "- Read-only agent for analysis and code exploration"
+                    - list [ref=f8e1317]:
+                      - listitem [ref=f8e1318]: Denies file edits by default
+                      - listitem [ref=f8e1319]: Asks permission before running bash commands
+                      - listitem [ref=f8e1320]: Ideal for exploring unfamiliar codebases or planning changes
+                - paragraph [ref=f8e1321]:
+                  - text: Also included is a
+                  - strong [ref=f8e1322]: general
+                  - text: subagent for complex searches and multistep tasks. This is used internally and can be invoked using
+                  - code [ref=f8e1323]: "@general"
+                  - text: in messages.
+                - paragraph [ref=f8e1324]:
+                  - text: Learn more about
+                  - link "agents" [ref=f8e1325] [cursor=pointer]:
+                    - /url: https://opencode.ai/docs/agents
+                  - text: .
+                - generic [ref=f8e1326]:
+                  - heading "Documentation" [level=3] [ref=f8e1327]
+                  - 'link "Permalink: Documentation" [ref=f8e1328] [cursor=pointer]':
+                    - /url: "#documentation"
+                - paragraph [ref=f8e1331]:
+                  - text: For more info on how to configure OpenCode,
+                  - link [ref=f8e1332] [cursor=pointer]:
+                    - /url: https://opencode.ai/docs
+                    - strong [ref=f8e1333]: head over to our docs
+                  - text: .
+                - generic [ref=f8e1334]:
+                  - heading "Contributing" [level=3] [ref=f8e1335]
+                  - 'link "Permalink: Contributing" [ref=f8e1336] [cursor=pointer]':
+                    - /url: "#contributing"
+                - paragraph [ref=f8e1339]:
+                  - text: If you're interested in contributing to OpenCode, please read our
+                  - link "contributing docs" [ref=f8e1340] [cursor=pointer]:
+                    - /url: /anomalyco/opencode/blob/dev/CONTRIBUTING.md
+                  - text: before submitting a pull request.
+                - generic [ref=f8e1341]:
+                  - heading "Building on OpenCode" [level=3] [ref=f8e1342]
+                  - 'link "Permalink: Building on OpenCode" [ref=f8e1343] [cursor=pointer]':
+                    - /url: "#building-on-opencode"
+                - paragraph [ref=f8e1346]: If you are working on a project that's related to OpenCode and is using "opencode" as part of its name, for example "opencode-dashboard" or "opencode-mobile", please add a note to your README to clarify that it is not built by the OpenCode team and is not affiliated with us in any way.
+                - separator [ref=f8e1347]
+                - paragraph [ref=f8e1348]:
+                  - strong [ref=f8e1349]: Join our community
+                  - link "Discord" [ref=f8e1350] [cursor=pointer]:
+                    - /url: https://discord.gg/opencode
+                  - text: "|"
+                  - link "X.com" [ref=f8e1351] [cursor=pointer]:
+                    - /url: https://x.com/opencode
+        - generic [ref=f8e1354]:
+          - generic [ref=f8e1355]:
+            - heading "About" [level=2] [ref=f8e1356]
+            - paragraph [ref=f8e1357]: The open source coding agent.
+            - generic "https://opencode.ai" [ref=f8e1361]:
+              - link "opencode.ai" [ref=f8e1362] [cursor=pointer]:
+                - /url: https://opencode.ai
+            - heading "Resources" [level=3] [ref=f8e1363]
+            - link "Readme" [ref=f8e1365] [cursor=pointer]:
+              - /url: "#readme-ov-file"
+            - link "MIT license" [ref=f8e1369] [cursor=pointer]:
+              - /url: "#MIT-1-ov-file"
+            - heading "Contributing" [level=3] [ref=f8e1372]
+            - link "Contributing" [ref=f8e1374] [cursor=pointer]:
+              - /url: "#contributing-ov-file"
+            - heading "Security policy" [level=3] [ref=f8e1377]
+            - link "Security policy" [ref=f8e1379] [cursor=pointer]:
+              - /url: "#security-ov-file"
+            - generic [ref=f8e1382]:
+              - generic [ref=f8e1383]:
+                - link "Activity" [ref=f8e1385] [cursor=pointer]:
+                  - /url: /anomalyco/opencode/activity
+                - link "Custom properties" [ref=f8e1389] [cursor=pointer]:
+                  - /url: /anomalyco/opencode/custom-properties
+              - generic [ref=f8e1392]:
+                - heading "Stars" [level=3] [ref=f8e1393]
+                - generic [ref=f8e1395]:
+                  - strong [ref=f8e1398]: 229.4k
+                  - text: stars
+                - heading "Watchers" [level=3] [ref=f8e1399]
+                - generic [ref=f8e1401]:
+                  - strong [ref=f8e1404]: "878"
+                  - text: watching
+                - heading "Forks" [level=3] [ref=f8e1405]
+                - link [ref=f8e1407] [cursor=pointer]:
+                  - /url: /anomalyco/opencode/forks
+                  - strong [ref=f8e1411]: 31.2k
+                  - text: forks
+            - link "Report repository" [ref=f8e1413] [cursor=pointer]:
+              - /url: /contact/report-content?content_url=https%3A%2F%2Fgithub.com%2Fanomalyco%2Fopencode&report=anomalyco+%28user%29
+          - generic [ref=f8e1414]:
+            - heading "Releases (904)" [level=2] [ref=f8e1415]:
+              - generic [ref=f8e1416]:
+                - link "Releases" [ref=f8e1417] [cursor=pointer]:
+                  - /url: /anomalyco/opencode/releases
+                - generic [aria-hidden] [ref=f8e1418]: "904"
+                - generic [ref=f8e1419]: (904)
+            - link "v1.19.6 Latest Nov 17, 2026last week" [ref=f8e1420] [cursor=pointer]:
+              - /url: /anomalyco/opencode/releases/tag/v1.19.6
+              - generic [ref=f8e1424]:
+                - generic [ref=f8e1425]:
+                  - generic "v1.19.6" [ref=f8e1426]
+                  - generic [ref=f8e1427]: Latest
+                - generic [ref=f8e1428]: Nov 17, 2026last week
+            - link "+ 903 releases" [ref=f8e1430] [cursor=pointer]:
+              - /url: /anomalyco/opencode/releases
+          - generic [ref=f8e1431]:
+            - heading "Contributors (1,106)" [level=2] [ref=f8e1432]:
+              - generic [ref=f8e1433]:
+                - link "Contributors" [ref=f8e1434] [cursor=pointer]:
+                  - /url: /anomalyco/opencode/graphs/contributors
+                - generic [aria-hidden] [ref=f8e1435]: 1,106
+                - generic [ref=f8e1436]: (1,106)
+            - list [ref=f8e1437]:
+              - listitem [ref=f8e1438]:
+                - link [ref=f8e1439] [cursor=pointer]:
+                  - /url: /rekram1-node
+                  - img "@rekram1-node" [ref=f8e1440]
+              - listitem [ref=f8e1441]:
+                - link [ref=f8e1442] [cursor=pointer]:
+                  - /url: /thdxr
+                  - img "@thdxr" [ref=f8e1443]
+              - listitem [ref=f8e1444]:
+                - link [ref=f8e1445] [cursor=pointer]:
+                  - /url: /adamdotdevin
+                  - img "@adamdotdevin" [ref=f8e1446]
+              - listitem [ref=f8e1447]:
+                - link [ref=f8e1448] [cursor=pointer]:
+                  - /url: /apps/opencode-agent
+                  - img "@opencode-agent[bot]" [ref=f8e1449]
+              - listitem [ref=f8e1450]:
+                - link [ref=f8e1451] [cursor=pointer]:
+                  - /url: /kitlangton
+                  - img "@kitlangton" [ref=f8e1452]
+              - listitem [ref=f8e1453]:
+                - link [ref=f8e1454] [cursor=pointer]:
+                  - /url: /actions-user
+                  - img "@actions-user" [ref=f8e1455]
+              - listitem [ref=f8e1456]:
+                - link [ref=f8e1457] [cursor=pointer]:
+                  - /url: /Hona
+                  - img "@Hona" [ref=f8e1458]
+              - listitem [ref=f8e1459]:
+                - link [ref=f8e1460] [cursor=pointer]:
+                  - /url: /iamdavidhill
+                  - img "@iamdavidhill" [ref=f8e1461]
+              - listitem [ref=f8e1462]:
+                - link [ref=f8e1463] [cursor=pointer]:
+                  - /url: /Brendonovich
+                  - img "@Brendonovich" [ref=f8e1464]
+              - listitem [ref=f8e1465]:
+                - link [ref=f8e1466] [cursor=pointer]:
+                  - /url: /fwang
+                  - img "@fwang" [ref=f8e1467]
+              - listitem [ref=f8e1468]:
+                - link [ref=f8e1469] [cursor=pointer]:
+                  - /url: /jayair
+                  - img "@jayair" [ref=f8e1470]
+              - listitem [ref=f8e1471]:
+                - link [ref=f8e1472] [cursor=pointer]:
+                  - /url: /nexxeln
+                  - img "@nexxeln" [ref=f8e1473]
+              - listitem [ref=f8e1474]:
+                - link [ref=f8e1475] [cursor=pointer]:
+                  - /url: /jlongster
+                  - img "@jlongster" [ref=f8e1476]
+              - listitem [ref=f8e1477]:
+                - link [ref=f8e1478] [cursor=pointer]:
+                  - /url: /usrnk1
+                  - img "@usrnk1" [ref=f8e1479]
+            - link "+ 1,092 contributors" [ref=f8e1481] [cursor=pointer]:
+              - /url: /anomalyco/opencode/graphs/contributors
+          - generic [ref=f8e1482]:
+            - heading "Languages" [level=2] [ref=f8e1483]
+            - generic [ref=f8e1485]:
+              - 'progressbar "TypeScript: 74.4%" [ref=f8e1486]'
+              - 'progressbar "Rust: 14%" [ref=f8e1487]'
+              - 'progressbar "MDX: 8.7%" [ref=f8e1488]'
+              - 'progressbar "CSS: 2.5%" [ref=f8e1489]'
+              - 'progressbar "Luau: 0.2%" [ref=f8e1490]'
+              - 'progressbar "JavaScript: 0.1%" [ref=f8e1491]'
+              - 'progressbar "Other: 0.1%" [ref=f8e1492]'
+            - list [ref=f8e1493]:
+              - listitem [ref=f8e1494]:
+                - link "TypeScript 74.4%" [ref=f8e1495] [cursor=pointer]:
+                  - /url: /anomalyco/opencode/search?l=typescript
+                  - generic [ref=f8e1497]: TypeScript
+                  - generic [ref=f8e1498]: 74.4%
+              - listitem [ref=f8e1499]:
+                - link "Rust 14%" [ref=f8e1500] [cursor=pointer]:
+                  - /url: /anomalyco/opencode/search?l=rust
+                  - generic [ref=f8e1502]: Rust
+                  - generic [ref=f8e1503]: 14%
+              - listitem [ref=f8e1504]:
+                - link "MDX 8.7%" [ref=f8e1505] [cursor=pointer]:
+                  - /url: /anomalyco/opencode/search?l=mdx
+                  - generic [ref=f8e1507]: MDX
+                  - generic [ref=f8e1508]: 8.7%
+              - listitem [ref=f8e1509]:
+                - link "CSS 2.5%" [ref=f8e1510] [cursor=pointer]:
+                  - /url: /anomalyco/opencode/search?l=css
+                  - generic [ref=f8e1512]: CSS
+                  - generic [ref=f8e1513]: 2.5%
+              - listitem [ref=f8e1514]:
+                - link "Luau 0.2%" [ref=f8e1515] [cursor=pointer]:
+                  - /url: /anomalyco/opencode/search?l=luau
+                  - generic [ref=f8e1517]: Luau
+                  - generic [ref=f8e1518]: 0.2%
+              - listitem [ref=f8e1519]:
+                - link "JavaScript 0.1%" [ref=f8e1520] [cursor=pointer]:
+                  - /url: /anomalyco/opencode/search?l=javascript
+                  - generic [ref=f8e1522]: JavaScript
+                  - generic [ref=f8e1523]: 0.1%
+              - listitem [ref=f8e1524]:
+                - link "Other 0.1%" [ref=f8e1525] [cursor=pointer]:
+                  - /url: /anomalyco/opencode/search?l=Other
+                  - generic [ref=f8e1527]: Other
+                  - generic [ref=f8e1528]: 0.1%
+  - contentinfo [ref=f8e1530]:
+    - heading "Footer" [level=2] [ref=f8e1531]
+    - generic [ref=f8e1532]:
+      - generic [ref=f8e1533]:
+        - link "GitHub Homepage" [ref=f8e1534] [cursor=pointer]:
+          - /url: https://github.com
+        - generic [ref=f8e1537]: © 2026 GitHub, Inc.
+      - navigation "Footer" [ref=f8e1538]:
+        - heading "Footer navigation" [level=3] [ref=f8e1539]
+        - list "Footer navigation" [ref=f8e1540]:
+          - listitem [ref=f8e1541]:
+            - link "Terms" [ref=f8e1542] [cursor=pointer]:
+              - /url: https://docs.github.com/site-policy/github-terms/github-terms-of-service
+          - listitem [ref=f8e1543]:
+            - link "Privacy" [ref=f8e1544] [cursor=pointer]:
+              - /url: https://docs.github.com/site-policy/privacy-policies/github-privacy-statement
+          - listitem [ref=f8e1545]:
+            - link "Security" [ref=f8e1546] [cursor=pointer]:
+              - /url: https://github.com/security
+          - listitem [ref=f8e1547]:
+            - link "Status" [ref=f8e1548] [cursor=pointer]:
+              - /url: https://www.githubstatus.com/
+          - listitem [ref=f8e1549]:
+            - link "Community" [ref=f8e1550] [cursor=pointer]:
+              - /url: https://github.community/
+          - listitem [ref=f8e1551]:
+            - link "Docs" [ref=f8e1552] [cursor=pointer]:
+              - /url: https://docs.github.com/
+          - listitem [ref=f8e1553]:
+            - link "Contact" [ref=f8e1554] [cursor=pointer]:
+              - /url: https://support.github.com?tags=dotcom-footer
+          - listitem [ref=f8e1555]:
+            - button "Manage cookies" [ref=f8e1557] [cursor=pointer]
+          - listitem [ref=f8e1558]:
+            - button "Do not share my personal information" [ref=f8e1560] [cursor=pointer]

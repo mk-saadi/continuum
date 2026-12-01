@@ -530,6 +530,8 @@ export const WorkspaceFilePreview = React.memo(function WorkspaceFilePreview({
 	const state = loadedFile?.key === requestKey ? loadedFile.result : { loading: true };
 	const [showDiff, setShowDiff] = useState(false);
 	const [editMode, setEditMode] = useState(false);
+	const [markdownPreview, setMarkdownPreview] = useState(false);
+	useEffect(() => setMarkdownPreview(false), [projectId, path, searchLocation]);
 	useEffect(() => setEditMode(false), [projectId, path]);
 	useEffect(() => { if (searchLocation) setShowDiff(false); }, [searchLocation]);
 	const allChanges = path === WORKSPACE_CHANGES;
@@ -636,9 +638,16 @@ export const WorkspaceFilePreview = React.memo(function WorkspaceFilePreview({
 						))}
 					</div>
 				)}
+				{!allChanges && /\.(md|markdown|mdown)$/i.test(path || "") && !state.kind && !state.binary && !state.loading && !state.error && (
+					<button type="button" aria-label="Preview Markdown" aria-pressed={markdownPreview && !showDiff}
+						onClick={() => { setMarkdownPreview(value => showDiff || !value); setEditMode(false); setShowDiff(false); }}
+						className="ui-secondary-button material-control sk-button flex h-8 shrink-0 items-center justify-center gap-1 ui-radius-control px-2.5 text-[11px] cursor-pointer">
+						{markdownPreview && !showDiff ? "Source" : "Preview"}
+					</button>
+				)}
 				{!allChanges && !state.kind && !state.binary && !state.loading && !state.error && !state.truncated && (
 					<button type="button" aria-label="Edit file" aria-pressed={editMode && !showDiff}
-						onClick={() => { setEditMode(value => showDiff || !value); setShowDiff(false); }}
+						onClick={() => { setEditMode(value => showDiff || !value); setShowDiff(false); setMarkdownPreview(false); }}
 						className="ui-secondary-button material-control sk-button flex h-8 shrink-0 items-center justify-center gap-1 ui-radius-control px-2.5 text-[11px] cursor-pointer">
 						<FiEdit2 aria-hidden="true" /> Edit
 					</button>
@@ -749,6 +758,8 @@ export const WorkspaceFilePreview = React.memo(function WorkspaceFilePreview({
 						content={state.content || ""}
 						truncated={state.truncated}
 						editMode={editMode}
+						markdownPreview={markdownPreview}
+						onExitPreview={() => setMarkdownPreview(false)}
 						wrap={wrap}
 						drafts={drafts}
 						language={fileLanguage(path)}

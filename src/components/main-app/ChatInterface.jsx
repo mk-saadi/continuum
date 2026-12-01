@@ -1538,6 +1538,7 @@ export function ChatInterface({
 			abortRef.current = controller;
 			let persistedMessageId = null;
 			let assistantText = "";
+			let completedText = null;
 			activeStreamMessageIdRef.current = assistantMsg.id;
 			let lastDraftTokenUpdate = 0;
 			streamBuffer.start((text) => {
@@ -1666,6 +1667,9 @@ export function ChatInterface({
 						streamBuffer.push(delta);
 					},
 				});
+				// The completed backend response is authoritative, even when empty
+				// or when the final streamed events did not reach this renderer.
+				completedText = typeof result?.text === "string" ? result.text : null;
 				if (result?.runId) {
 					setMessages((prev) =>
 						prev.map((message) =>
@@ -1680,7 +1684,8 @@ export function ChatInterface({
 					mascotRequestFailure(palace.sessionId, assistantMsg.id, err.message);
 				}
 			} finally {
-				assistantText = streamBuffer.flush();
+				const streamedText = streamBuffer.flush();
+				assistantText = completedText ?? streamedText;
 				palace.setDraftTokens(Math.ceil(assistantText.length / 4));
 				if (prepared && (persistedMessageId || !failed || assistantText || executionSteps.length)) {
 					executionSteps = executionSteps.map((step) =>

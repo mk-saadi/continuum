@@ -1,0 +1,153 @@
+- generic [active] [ref=e1]:
+  - generic [ref=e3]:
+    - banner [ref=e4]:
+      - navigation "Main navigation" [ref=e5]:
+        - link "LM Studio" [ref=e7] [cursor=pointer]:
+          - /url: /
+        - generic [ref=e8]:
+          - generic [ref=e9]:
+            - link "Models" [ref=e10] [cursor=pointer]:
+              - /url: https://lmstudio.ai/models
+            - button "Resources" [ref=e12]
+          - link "Developers" [ref=e14] [cursor=pointer]:
+            - /url: /developers
+          - link "Pricing" [ref=e16] [cursor=pointer]:
+            - /url: /pricing
+        - generic [ref=e18]:
+          - link "Create account" [ref=e21] [cursor=pointer]:
+            - /url: /signup
+          - link "Login" [ref=e22] [cursor=pointer]:
+            - /url: https://lmstudio.ai/login
+    - main [ref=e23]:
+      - generic [ref=e24]:
+        - generic [ref=e25]:
+          - heading "The agent for your computer" [level=1] [ref=e26]
+          - paragraph [ref=e27]: Bionic is LM Studio's agent for open models.
+          - paragraph [ref=e28]: Natively local. Built for creativity, work, and code.
+          - generic [ref=e31]:
+            - link "Download LM Studio Bionic (x64)" [ref=e32] [cursor=pointer]:
+              - /url: /download/bionic/latest/linux/x64
+              - generic [ref=e33]:
+                - text: Download LM Studio Bionic
+                - generic [ref=e34]: (x64)
+            - button "Choose Linux download option" [ref=e35]
+        - img "Bionic workspace demo preview" [ref=e43]
+      - region [ref=e44]:
+        - heading "Agentic power. At your fingertips." [level=2] [ref=e46]: Agentic power.At your fingertips.
+        - generic [ref=e47]:
+          - article [ref=e48]:
+            - generic [ref=e49]:
+              - heading "An agent for work and code." [level=3] [ref=e51]
+              - generic [ref=e53]:
+                - paragraph [ref=e54]: Work with Bionic to create and edit documents. Every change is automatically saved, so you can work with your agent freely.
+                - paragraph [ref=e55]: Bionic also excels at coding tasks, automations, and computer control. Ask it for help with anything you need done.
+            - img "Bionic creating a document from a prompt" [ref=e57]
+          - article [ref=e58]:
+            - img "Bionic local voice transcription controls" [ref=e60]
+            - generic [ref=e61]:
+              - heading "Real-time voice transcription." [level=3] [ref=e63]
+              - generic [ref=e65]:
+                - paragraph [ref=e66]: Talk to Bionic naturally, and your speech gets transcribed in real time.
+                - paragraph [ref=e67]: Your voice and audio data is processed locally and never leaves your device. Supports multiple languages.
+          - article [ref=e68]:
+            - generic [ref=e69]:
+              - heading "Natively local." [level=3] [ref=e71]
+              - generic [ref=e73]:
+                - paragraph [ref=e74]: Download the latest local LLMs directly within the app and use them for simple chats or advanced agentic tasks.
+                - paragraph [ref=e75]: Powered by the LM Studio runtime, with MLX and llama.cpp under the hood.
+            - img "Local models available in LM Studio" [ref=e77]
+          - article [ref=e78]:
+            - img "Selecting frontier open models in Bionic" [ref=e80]
+            - generic [ref=e81]:
+              - heading "Explore the open frontiers." [level=3] [ref=e83]
+              - generic [ref=e85]:
+                - paragraph [ref=e86]: For your most demanding tasks, run Bionic with the latest frontier open models such as GLM 5.2, Kimi K3, and DeepSeek V4 Pro.
+                - paragraph [ref=e87]: Privacy is key to the LM Studio ethos. Our cloud services are Zero Data Retention (ZDR) across the board.
+      - region [ref=e88]:
+        - generic [ref=e89]:
+          - img "LM Studio Bionic app icon" [ref=e91]
+          - heading "Get it done with Bionic" [level=2] [ref=e93]
+          - generic [ref=e94]:
+            - generic [ref=e95]:
+              - generic [ref=e96]:
+                - link "Download LM Studio Bionic (x64)" [ref=e97] [cursor=pointer]:
+                  - /url: /download/bionic/latest/linux/x64
+                  - generic [ref=e98]:
+                    - text: Download LM Studio Bionic
+                    - generic [ref=e99]: (x64)
+                - button "Choose Linux download option" [ref=e100]
+              - link "Create account" [ref=e103] [cursor=pointer]:
+                - /url: /signup
+            - link "Explore the Bionic docs" [ref=e104] [cursor=pointer]:
+              - /url: /docs/bionic
+    - contentinfo [ref=e109]:
+      - generic [ref=e110]:
+        - generic [ref=e111]:
+          - link "LM Studio" [ref=e112] [cursor=pointer]:
+            - /url: /
+          - generic [ref=e113]:
+            - generic [ref=e114]:
+              - heading "Product" [level=2] [ref=e115]
+              - generic [ref=e116]:
+                - link "Download the app" [ref=e117] [cursor=pointer]:
+                  - /url: https://lmstudio.ai/download
+                - link "Models" [ref=e118] [cursor=pointer]:
+                  - /url: https://lmstudio.ai/models
+                - link "LM Link" [ref=e119] [cursor=pointer]:
+                  - /url: /link
+                - link "LM Studio Hub" [ref=e120] [cursor=pointer]:
+                  - /url: https://lmstudio.ai/login
+                - link "Beta Releases" [ref=e121] [cursor=pointer]:
+                  - /url: /beta-releases
+                - link "Changelog" [ref=e122] [cursor=pointer]:
+                  - /url: /changelog
+            - generic [ref=e123]:
+              - heading "Developer" [level=2] [ref=e124]
+              - generic [ref=e125]:
+                - link "Developer Docs" [ref=e126] [cursor=pointer]:
+                  - /url: /docs/developer
+                - link "lmstudio-js" [ref=e127] [cursor=pointer]:
+                  - /url: /docs/sdk
+                - link "lmstudio-python" [ref=e128] [cursor=pointer]:
+                  - /url: /docs/python
+                - link "LM Studio CLI (lms)" [ref=e129] [cursor=pointer]:
+                  - /url: /docs/cli
+                - link "llms.txt" [ref=e130] [cursor=pointer]:
+                  - /url: https://lmstudio.ai/llms.txt
+            - generic [ref=e131]:
+              - heading "Company" [level=2] [ref=e132]
+              - generic [ref=e133]:
+                - generic [ref=e134]:
+                  - link "Careers" [ref=e135] [cursor=pointer]:
+                    - /url: /careers
+                  - generic [ref=e136]: We're Hiring!
+                - generic [ref=e137]:
+                  - link "Blog" [ref=e138] [cursor=pointer]:
+                    - /url: /blog
+                  - link "RSS feed" [ref=e139] [cursor=pointer]:
+                    - /url: /rss.xml
+                - link "Enterprise Solutions" [ref=e144] [cursor=pointer]:
+                  - /url: /enterprise
+                - link "Brand Guidelines" [ref=e145] [cursor=pointer]:
+                  - /url: /brand
+                - link "Trust Center" [ref=e146] [cursor=pointer]:
+                  - /url: https://trust.lmstudio.ai
+            - generic [ref=e147]:
+              - heading "Legal" [level=2] [ref=e148]
+              - generic [ref=e149]:
+                - link "Terms" [ref=e150] [cursor=pointer]:
+                  - /url: /terms
+                - link "Privacy" [ref=e151] [cursor=pointer]:
+                  - /url: /privacy
+        - generic [ref=e152]:
+          - generic [ref=e153]: Element Labs, Inc. © 2026
+          - generic [ref=e154]:
+            - link "LinkedIn" [ref=e155] [cursor=pointer]:
+              - /url: https://linkedin.com/company/elementlabsinc
+            - link "GitHub" [ref=e156] [cursor=pointer]:
+              - /url: https://github.com/lmstudio-ai
+            - link "Discord" [ref=e157] [cursor=pointer]:
+              - /url: https://discord.gg/lmstudio
+            - link "Twitter / X" [ref=e158] [cursor=pointer]:
+              - /url: https://x.com/lmstudio
+  - alert [ref=e159]

@@ -1,0 +1,478 @@
+- generic [ref=f6e2]:
+  - generic [ref=f6e3]:
+    - link "Skip to content" [ref=f6e4] [cursor=pointer]:
+      - /url: "#start-of-content"
+    - banner [ref=f6e9]:
+      - heading "Navigation Menu" [level=2] [ref=f6e10]
+      - generic [ref=f6e11]:
+        - link "Homepage" [ref=f6e14] [cursor=pointer]:
+          - /url: /
+        - generic [ref=f6e17]:
+          - navigation "Global" [ref=f6e18]:
+            - list [ref=f6e19]:
+              - listitem [ref=f6e20]:
+                - button "Products" [ref=f6e22] [cursor=pointer]
+              - listitem [ref=f6e25]:
+                - button "Developers" [ref=f6e27] [cursor=pointer]
+              - listitem [ref=f6e30]:
+                - button "Businesses" [ref=f6e32] [cursor=pointer]
+              - listitem [ref=f6e35]:
+                - button "Resources" [ref=f6e37] [cursor=pointer]
+              - listitem [ref=f6e40]:
+                - link "Pricing" [ref=f6e41] [cursor=pointer]:
+                  - /url: https://github.com/pricing
+          - generic [ref=f6e42]:
+            - button "Search or jump to, type / to search" [ref=f6e44] [cursor=pointer]:
+              - generic [ref=f6e47]:
+                - generic [ref=f6e48]: Search
+                - generic [aria-hidden] [ref=f6e49]: /
+            - generic [ref=f6e50]:
+              - link "Sign in" [ref=f6e52] [cursor=pointer]:
+                - /url: /login?return_to=https%3A%2F%2Fgithub.com%2Fdeepseek-ai%2F
+              - link "Sign up" [ref=f6e55] [cursor=pointer]:
+                - /url: /signup?ref_cta=Sign+up&ref_loc=header+logged+out&ref_page=%2F%3Corg-login%3E&source=header
+              - button "Appearance settings" [ref=f6e58] [cursor=pointer]
+  - main [ref=f6e64]:
+    - generic [ref=f6e65]:
+      - generic [ref=f6e66]:
+        - generic [ref=f6e68]:
+          - img "@deepseek-ai" [ref=f6e70]
+          - generic [ref=f6e71]:
+            - heading "DeepSeek" [level=1] [ref=f6e72]
+            - list:
+              - listitem
+            - list [ref=f6e74]:
+              - listitem [ref=f6e75]:
+                - link "117k followers" [ref=f6e78] [cursor=pointer]:
+                  - /url: /orgs/deepseek-ai/followers
+              - listitem [ref=f6e79]:
+                - link "https://www.deepseek.com/" [ref=f6e82] [cursor=pointer]:
+                  - /url: https://www.deepseek.com/
+              - listitem [ref=f6e83]:
+                - link "service@deepseek.com" [ref=f6e86] [cursor=pointer]:
+                  - /url: mailto:service@deepseek.com
+        - navigation "Organization" [ref=f6e88]:
+          - list [ref=f6e90]:
+            - listitem [ref=f6e91]:
+              - link "Overview" [ref=f6e92] [cursor=pointer]:
+                - /url: /deepseek-ai
+            - listitem [ref=f6e95]:
+              - link "Repositories" [ref=f6e96] [cursor=pointer]:
+                - /url: /orgs/deepseek-ai/repositories
+            - listitem [ref=f6e99]:
+              - link "Projects" [ref=f6e100] [cursor=pointer]:
+                - /url: /orgs/deepseek-ai/projects
+            - listitem [ref=f6e103]:
+              - link "Packages" [ref=f6e104] [cursor=pointer]:
+                - /url: /orgs/deepseek-ai/packages
+            - listitem [ref=f6e107]:
+              - link "People" [ref=f6e108] [cursor=pointer]:
+                - /url: /orgs/deepseek-ai/people
+      - generic [ref=f6e112]:
+        - generic [ref=f6e115]:
+          - generic [ref=f6e116]:
+            - heading "Pinned Loading" [level=2] [ref=f6e117]:
+              - text: Pinned
+              - generic: Loading
+              - status
+            - list [ref=f6e119]:
+              - listitem [ref=f6e120]:
+                - generic [ref=f6e122]:
+                  - generic [ref=f6e124]:
+                    - link "deepseek-harness" [ref=f6e128] [cursor=pointer]:
+                      - /url: /deepseek-ai/deepseek-harness
+                    - text: Public
+                  - paragraph [ref=f6e129]: "DeepSeek Harness: Everything is a Plugin."
+                  - paragraph [ref=f6e130]:
+                    - generic [ref=f6e131]: TypeScript
+                    - link [ref=f6e133] [cursor=pointer]:
+                      - /url: /deepseek-ai/deepseek-harness/stargazers
+                      - img "stars" [ref=f6e134]
+                      - text: 288k
+                    - link [ref=f6e136] [cursor=pointer]:
+                      - /url: /deepseek-ai/deepseek-harness/forks
+                      - img "forks" [ref=f6e137]
+                      - text: 35.9k
+              - listitem [ref=f6e139]:
+                - generic [ref=f6e141]:
+                  - generic [ref=f6e143]:
+                    - link "deepseek-recipe" [ref=f6e147] [cursor=pointer]:
+                      - /url: /deepseek-ai/deepseek-recipe
+                    - text: Public
+                  - paragraph [ref=f6e148]
+                  - paragraph [ref=f6e149]:
+                    - generic [ref=f6e150]: Rust
+                    - link [ref=f6e152] [cursor=pointer]:
+                      - /url: /deepseek-ai/deepseek-recipe/stargazers
+                      - img "stars" [ref=f6e153]
+                      - text: 2.9k
+                    - link [ref=f6e155] [cursor=pointer]:
+                      - /url: /deepseek-ai/deepseek-recipe/forks
+                      - img "forks" [ref=f6e156]
+                      - text: "463"
+              - listitem [ref=f6e158]:
+                - generic [ref=f6e160]:
+                  - generic [ref=f6e162]:
+                    - link "DeepInfer" [ref=f6e166] [cursor=pointer]:
+                      - /url: /deepseek-ai/DeepInfer
+                    - text: Public
+                  - paragraph [ref=f6e167]: "DeepInfer: High-performance, large-scale inference framework for DeepSeek models"
+                  - paragraph [ref=f6e168]:
+                    - generic [ref=f6e169]: Python
+                    - link [ref=f6e171] [cursor=pointer]:
+                      - /url: /deepseek-ai/DeepInfer/stargazers
+                      - img "stars" [ref=f6e172]
+                      - text: 26.4k
+                    - link [ref=f6e174] [cursor=pointer]:
+                      - /url: /deepseek-ai/DeepInfer/forks
+                      - img "forks" [ref=f6e175]
+                      - text: 3.3k
+          - generic [ref=f6e178]:
+            - heading "Repositories" [level=3] [ref=f6e179]
+            - search [ref=f6e184]:
+              - generic [ref=f6e185]:
+                - generic [ref=f6e186]:
+                  - searchbox "Find a repository…" [ref=f6e187]
+                  - generic: Loading
+                - generic [ref=f6e191]:
+                  - group [ref=f6e192]:
+                    - button "Type" [ref=f6e193] [cursor=pointer]
+                  - group [ref=f6e195]:
+                    - button "Language" [ref=f6e196] [cursor=pointer]
+                  - group [ref=f6e198]:
+                    - button "Sort" [ref=f6e199] [cursor=pointer]
+            - generic [ref=f6e202]:
+              - generic [ref=f6e203]: Showing 10 of 47 repositories
+              - generic [ref=f6e204]:
+                - list [ref=f6e205]:
+                  - listitem [ref=f6e206]:
+                    - generic [ref=f6e207]:
+                      - generic [ref=f6e208]:
+                        - generic [ref=f6e209]:
+                          - link "3FS" [ref=f6e210] [cursor=pointer]:
+                            - /url: /deepseek-ai/3FS
+                          - 'generic "Label: Public" [ref=f6e211]': Public
+                          - paragraph [ref=f6e212]: A high-performance distributed file system designed to address the challenges of AI training and inference workloads.
+                        - generic:
+                          - generic:
+                            - link "deepseek-ai/3FS's past year of commit activity":
+                              - /url: /deepseek-ai/3FS/graphs/commit-activity
+                      - generic [ref=f6e213]:
+                        - generic [ref=f6e214]: C++
+                        - link "10513 stars in deepseek-ai/3FS" [ref=f6e216] [cursor=pointer]:
+                          - /url: /deepseek-ai/3FS/stargazers
+                          - text: 10,513
+                        - generic [ref=f6e219]: MIT
+                        - link "1168 forks in deepseek-ai/3FS" [ref=f6e222] [cursor=pointer]:
+                          - /url: /deepseek-ai/3FS/forks
+                          - text: 1,168
+                        - link "127 issues in deepseek-ai/3FS" [ref=f6e225] [cursor=pointer]:
+                          - /url: /deepseek-ai/3FS/issues
+                          - text: "127"
+                        - link "61 pull requests in deepseek-ai/3FS" [ref=f6e229] [cursor=pointer]:
+                          - /url: /deepseek-ai/3FS/pulls
+                          - text: "61"
+                        - generic [ref=f6e232]: Updated Nov 27, 20263 minutes ago
+                  - listitem [ref=f6e233]:
+                    - generic [ref=f6e234]:
+                      - generic [ref=f6e235]:
+                        - generic [ref=f6e236]:
+                          - link "FlashMLA" [ref=f6e237] [cursor=pointer]:
+                            - /url: /deepseek-ai/FlashMLA
+                          - 'generic "Label: Public" [ref=f6e238]': Public
+                          - paragraph [ref=f6e239]: "FlashMLA: Efficient Multi-head Latent Attention Kernels"
+                        - generic:
+                          - generic:
+                            - link "deepseek-ai/FlashMLA's past year of commit activity":
+                              - /url: /deepseek-ai/FlashMLA/graphs/commit-activity
+                      - generic [ref=f6e240]:
+                        - generic [ref=f6e241]: C++
+                        - link "13291 stars in deepseek-ai/FlashMLA" [ref=f6e243] [cursor=pointer]:
+                          - /url: /deepseek-ai/FlashMLA/stargazers
+                          - text: 13,291
+                        - generic [ref=f6e246]: MIT
+                        - link "1288 forks in deepseek-ai/FlashMLA" [ref=f6e249] [cursor=pointer]:
+                          - /url: /deepseek-ai/FlashMLA/forks
+                          - text: 1,288
+                        - link "77 issues in deepseek-ai/FlashMLA" [ref=f6e252] [cursor=pointer]:
+                          - /url: /deepseek-ai/FlashMLA/issues
+                          - text: "77"
+                        - link "65 pull requests in deepseek-ai/FlashMLA" [ref=f6e256] [cursor=pointer]:
+                          - /url: /deepseek-ai/FlashMLA/pulls
+                          - text: "65"
+                        - generic [ref=f6e259]: Updated Nov 26, 202618 hours ago
+                  - listitem [ref=f6e260]:
+                    - generic [ref=f6e261]:
+                      - generic [ref=f6e262]:
+                        - generic [ref=f6e263]:
+                          - link "DeepSelect" [ref=f6e264] [cursor=pointer]:
+                            - /url: /deepseek-ai/DeepSelect
+                          - 'generic "Label: Public" [ref=f6e265]': Public
+                          - paragraph [ref=f6e266]: "DeepSelect: TopK kernels for DeepSeek Sparse Attention (DSA) and Samplers"
+                        - generic:
+                          - generic:
+                            - link "deepseek-ai/DeepSelect's past year of commit activity":
+                              - /url: /deepseek-ai/DeepSelect/graphs/commit-activity
+                      - generic [ref=f6e267]:
+                        - generic [ref=f6e268]: C++
+                        - link "557 stars in deepseek-ai/DeepSelect" [ref=f6e270] [cursor=pointer]:
+                          - /url: /deepseek-ai/DeepSelect/stargazers
+                          - text: "557"
+                        - generic [ref=f6e273]: MIT
+                        - link "82 forks in deepseek-ai/DeepSelect" [ref=f6e276] [cursor=pointer]:
+                          - /url: /deepseek-ai/DeepSelect/forks
+                          - text: "82"
+                        - link "6 issues in deepseek-ai/DeepSelect" [ref=f6e279] [cursor=pointer]:
+                          - /url: /deepseek-ai/DeepSelect/issues
+                          - text: "6"
+                        - link "15 pull requests in deepseek-ai/DeepSelect" [ref=f6e283] [cursor=pointer]:
+                          - /url: /deepseek-ai/DeepSelect/pulls
+                          - text: "15"
+                        - generic [ref=f6e286]: Updated Nov 26, 202618 hours ago
+                  - listitem [ref=f6e287]:
+                    - generic [ref=f6e288]:
+                      - generic [ref=f6e289]:
+                        - generic [ref=f6e290]:
+                          - link "DeepGEMM" [ref=f6e291] [cursor=pointer]:
+                            - /url: /deepseek-ai/DeepGEMM
+                          - 'generic "Label: Public" [ref=f6e292]': Public
+                          - paragraph [ref=f6e293]: "DeepGEMM: clean and efficient BLAS kernel library on GPU"
+                        - generic:
+                          - generic:
+                            - link "deepseek-ai/DeepGEMM's past year of commit activity":
+                              - /url: /deepseek-ai/DeepGEMM/graphs/commit-activity
+                      - generic [ref=f6e294]:
+                        - generic [ref=f6e295]: Cuda
+                        - link "9237 stars in deepseek-ai/DeepGEMM" [ref=f6e297] [cursor=pointer]:
+                          - /url: /deepseek-ai/DeepGEMM/stargazers
+                          - text: 9,237
+                        - generic [ref=f6e300]: MIT
+                        - link "1553 forks in deepseek-ai/DeepGEMM" [ref=f6e303] [cursor=pointer]:
+                          - /url: /deepseek-ai/DeepGEMM/forks
+                          - text: 1,553
+                        - link "81 issues in deepseek-ai/DeepGEMM" [ref=f6e306] [cursor=pointer]:
+                          - /url: /deepseek-ai/DeepGEMM/issues
+                          - text: "81"
+                        - link "105 pull requests in deepseek-ai/DeepGEMM" [ref=f6e310] [cursor=pointer]:
+                          - /url: /deepseek-ai/DeepGEMM/pulls
+                          - text: "105"
+                        - generic [ref=f6e313]: Updated Nov 26, 202618 hours ago
+                  - listitem [ref=f6e314]:
+                    - generic [ref=f6e315]:
+                      - generic [ref=f6e316]:
+                        - generic [ref=f6e317]:
+                          - link "DeepGEMM-Ascend" [ref=f6e318] [cursor=pointer]:
+                            - /url: /deepseek-ai/DeepGEMM-Ascend
+                          - 'generic "Label: Public" [ref=f6e319]': Public
+                          - paragraph [ref=f6e320]: "DeepGEMM-Ascend: clean and efficient matrix multiplication kernel library for Huawei Ascend NPUs"
+                        - generic:
+                          - generic:
+                            - link "deepseek-ai/DeepGEMM-Ascend's past year of commit activity":
+                              - /url: /deepseek-ai/DeepGEMM-Ascend/graphs/commit-activity
+                      - generic [ref=f6e321]:
+                        - generic [ref=f6e322]: C++
+                        - link "650 stars in deepseek-ai/DeepGEMM-Ascend" [ref=f6e324] [cursor=pointer]:
+                          - /url: /deepseek-ai/DeepGEMM-Ascend/stargazers
+                          - text: "650"
+                        - generic [ref=f6e327]: MIT
+                        - link "93 forks in deepseek-ai/DeepGEMM-Ascend" [ref=f6e330] [cursor=pointer]:
+                          - /url: /deepseek-ai/DeepGEMM-Ascend/forks
+                          - text: "93"
+                        - link "9 issues in deepseek-ai/DeepGEMM-Ascend" [ref=f6e333] [cursor=pointer]:
+                          - /url: /deepseek-ai/DeepGEMM-Ascend/issues
+                          - text: "9"
+                        - link "19 pull requests in deepseek-ai/DeepGEMM-Ascend" [ref=f6e337] [cursor=pointer]:
+                          - /url: /deepseek-ai/DeepGEMM-Ascend/pulls
+                          - text: "19"
+                        - generic [ref=f6e340]: Updated Nov 26, 202619 hours ago
+                  - listitem [ref=f6e341]:
+                    - generic [ref=f6e342]:
+                      - generic [ref=f6e343]:
+                        - generic [ref=f6e344]:
+                          - link "chat-demo" [ref=f6e345] [cursor=pointer]:
+                            - /url: /deepseek-ai/chat-demo
+                          - 'generic "Label: Public" [ref=f6e346]': Public
+                          - paragraph [ref=f6e347]: Chat Demo
+                        - generic:
+                          - generic:
+                            - link "deepseek-ai/chat-demo's past year of commit activity":
+                              - /url: /deepseek-ai/chat-demo/graphs/commit-activity
+                      - generic [ref=f6e348]:
+                        - generic [ref=f6e349]: TypeScript
+                        - link "5491 stars in deepseek-ai/chat-demo" [ref=f6e351] [cursor=pointer]:
+                          - /url: /deepseek-ai/chat-demo/stargazers
+                          - text: 5,491
+                        - generic [ref=f6e354]: MIT
+                        - link "1319 forks in deepseek-ai/chat-demo" [ref=f6e357] [cursor=pointer]:
+                          - /url: /deepseek-ai/chat-demo/forks
+                          - text: 1,319
+                        - link "1 issue in deepseek-ai/chat-demo" [ref=f6e360] [cursor=pointer]:
+                          - /url: /deepseek-ai/chat-demo/issues
+                          - text: "1"
+                        - link "0 pull requests in deepseek-ai/chat-demo" [ref=f6e364] [cursor=pointer]:
+                          - /url: /deepseek-ai/chat-demo/pulls
+                          - text: "0"
+                        - generic [ref=f6e367]: Updated Nov 24, 20263 days ago
+                  - listitem [ref=f6e368]:
+                    - generic [ref=f6e369]:
+                      - generic [ref=f6e370]:
+                        - generic [ref=f6e371]:
+                          - link "DeepJIT" [ref=f6e372] [cursor=pointer]:
+                            - /url: /deepseek-ai/DeepJIT
+                          - 'generic "Label: Public" [ref=f6e373]': Public
+                          - paragraph [ref=f6e374]: A lightweight library for xPU kernel JIT compilation
+                        - generic:
+                          - generic:
+                            - link "deepseek-ai/DeepJIT's past year of commit activity":
+                              - /url: /deepseek-ai/DeepJIT/graphs/commit-activity
+                      - generic [ref=f6e375]:
+                        - generic [ref=f6e376]: C++
+                        - link "479 stars in deepseek-ai/DeepJIT" [ref=f6e378] [cursor=pointer]:
+                          - /url: /deepseek-ai/DeepJIT/stargazers
+                          - text: "479"
+                        - generic [ref=f6e381]: MIT
+                        - link "83 forks in deepseek-ai/DeepJIT" [ref=f6e384] [cursor=pointer]:
+                          - /url: /deepseek-ai/DeepJIT/forks
+                          - text: "83"
+                        - link "6 issues in deepseek-ai/DeepJIT" [ref=f6e387] [cursor=pointer]:
+                          - /url: /deepseek-ai/DeepJIT/issues
+                          - text: "6"
+                        - link "18 pull requests in deepseek-ai/DeepJIT" [ref=f6e391] [cursor=pointer]:
+                          - /url: /deepseek-ai/DeepJIT/pulls
+                          - text: "18"
+                        - generic [ref=f6e394]: Updated Nov 24, 20263 days ago
+                  - listitem [ref=f6e395]:
+                    - generic [ref=f6e396]:
+                      - generic [ref=f6e397]:
+                        - generic [ref=f6e398]:
+                          - link "deepseek-harness" [ref=f6e399] [cursor=pointer]:
+                            - /url: /deepseek-ai/deepseek-harness
+                          - 'generic "Label: Public" [ref=f6e400]': Public
+                          - paragraph [ref=f6e401]: "DeepSeek Harness: Everything is a Plugin."
+                        - generic:
+                          - generic:
+                            - link "deepseek-ai/deepseek-harness's past year of commit activity":
+                              - /url: /deepseek-ai/deepseek-harness/graphs/commit-activity
+                      - generic [ref=f6e402]:
+                        - generic [ref=f6e403]: TypeScript
+                        - link "287703 stars in deepseek-ai/deepseek-harness" [ref=f6e405] [cursor=pointer]:
+                          - /url: /deepseek-ai/deepseek-harness/stargazers
+                          - text: 287,703
+                        - generic [ref=f6e408]: MIT
+                        - link "35927 forks in deepseek-ai/deepseek-harness" [ref=f6e411] [cursor=pointer]:
+                          - /url: /deepseek-ai/deepseek-harness/forks
+                          - text: 35,927
+                        - link "0 issues in deepseek-ai/deepseek-harness" [ref=f6e414] [cursor=pointer]:
+                          - /url: /deepseek-ai/deepseek-harness/issues
+                          - text: "0"
+                        - link "0 pull requests in deepseek-ai/deepseek-harness" [ref=f6e418] [cursor=pointer]:
+                          - /url: /deepseek-ai/deepseek-harness/pulls
+                          - text: "0"
+                        - generic [ref=f6e421]: Updated Nov 22, 20265 days ago
+                  - listitem [ref=f6e422]:
+                    - generic [ref=f6e423]:
+                      - generic [ref=f6e424]:
+                        - generic [ref=f6e425]:
+                          - link "DeepEP" [ref=f6e426] [cursor=pointer]:
+                            - /url: /deepseek-ai/DeepEP
+                          - 'generic "Label: Public" [ref=f6e427]': Public
+                          - paragraph [ref=f6e428]: "DeepEP: an efficient expert-parallel communication library"
+                        - generic:
+                          - generic:
+                            - link "deepseek-ai/DeepEP's past year of commit activity":
+                              - /url: /deepseek-ai/DeepEP/graphs/commit-activity
+                      - generic [ref=f6e429]:
+                        - generic [ref=f6e430]: Cuda
+                        - link "10477 stars in deepseek-ai/DeepEP" [ref=f6e432] [cursor=pointer]:
+                          - /url: /deepseek-ai/DeepEP/stargazers
+                          - text: 10,477
+                        - generic [ref=f6e435]: MIT
+                        - link "1572 forks in deepseek-ai/DeepEP" [ref=f6e438] [cursor=pointer]:
+                          - /url: /deepseek-ai/DeepEP/forks
+                          - text: 1,572
+                        - link "183 issues in deepseek-ai/DeepEP" [ref=f6e441] [cursor=pointer]:
+                          - /url: /deepseek-ai/DeepEP/issues
+                          - text: "183"
+                        - link "149 pull requests in deepseek-ai/DeepEP" [ref=f6e445] [cursor=pointer]:
+                          - /url: /deepseek-ai/DeepEP/pulls
+                          - text: "149"
+                        - generic [ref=f6e448]: Updated Nov 20, 2026last week
+                  - listitem [ref=f6e449]:
+                    - generic [ref=f6e450]:
+                      - generic [ref=f6e451]:
+                        - generic [ref=f6e452]:
+                          - link "DeepInfer" [ref=f6e453] [cursor=pointer]:
+                            - /url: /deepseek-ai/DeepInfer
+                          - 'generic "Label: Public" [ref=f6e454]': Public
+                          - paragraph [ref=f6e455]: "DeepInfer: High-performance, large-scale inference framework for DeepSeek models"
+                        - generic:
+                          - generic:
+                            - link "deepseek-ai/DeepInfer's past year of commit activity":
+                              - /url: /deepseek-ai/DeepInfer/graphs/commit-activity
+                      - generic [ref=f6e456]:
+                        - generic [ref=f6e457]: Python
+                        - link "26398 stars in deepseek-ai/DeepInfer" [ref=f6e459] [cursor=pointer]:
+                          - /url: /deepseek-ai/DeepInfer/stargazers
+                          - text: 26,398
+                        - generic [ref=f6e462]: Apache-2.0
+                        - link "3263 forks in deepseek-ai/DeepInfer" [ref=f6e465] [cursor=pointer]:
+                          - /url: /deepseek-ai/DeepInfer/forks
+                          - text: 3,263
+                        - link "26 issues in deepseek-ai/DeepInfer" [ref=f6e468] [cursor=pointer]:
+                          - /url: /deepseek-ai/DeepInfer/issues
+                          - text: "26"
+                        - link "243 pull requests in deepseek-ai/DeepInfer" [ref=f6e472] [cursor=pointer]:
+                          - /url: /deepseek-ai/DeepInfer/pulls
+                          - text: "243"
+                        - generic [ref=f6e475]: Updated Nov 19, 2026last week
+                - link "View all repositories" [ref=f6e477] [cursor=pointer]:
+                  - /url: /orgs/deepseek-ai/repositories?type=all
+        - generic [ref=f6e479]:
+          - generic [ref=f6e482]:
+            - link [ref=f6e483] [cursor=pointer]:
+              - /url: /orgs/deepseek-ai/people
+              - heading "People" [level=4] [ref=f6e484]
+            - link [ref=f6e486] [cursor=pointer]:
+              - /url: /zdaxie
+              - img "@zdaxie" [ref=f6e487]
+          - generic [ref=f6e490]:
+            - heading "Top languages" [level=4] [ref=f6e491]
+            - paragraph [ref=f6e492]: Loading…
+          - generic [ref=f6e495]:
+            - heading "Most used topics" [level=4] [ref=f6e496]
+            - paragraph [ref=f6e497]: Loading…
+  - contentinfo [ref=f6e498]:
+    - heading "Footer" [level=2] [ref=f6e499]
+    - generic [ref=f6e500]:
+      - generic [ref=f6e501]:
+        - link "GitHub Homepage" [ref=f6e502] [cursor=pointer]:
+          - /url: https://github.com
+        - generic [ref=f6e505]: © 2026 GitHub, Inc.
+      - navigation "Footer" [ref=f6e506]:
+        - heading "Footer navigation" [level=3] [ref=f6e507]
+        - list "Footer navigation" [ref=f6e508]:
+          - listitem [ref=f6e509]:
+            - link "Terms" [ref=f6e510] [cursor=pointer]:
+              - /url: https://docs.github.com/site-policy/github-terms/github-terms-of-service
+          - listitem [ref=f6e511]:
+            - link "Privacy" [ref=f6e512] [cursor=pointer]:
+              - /url: https://docs.github.com/site-policy/privacy-policies/github-privacy-statement
+          - listitem [ref=f6e513]:
+            - link "Security" [ref=f6e514] [cursor=pointer]:
+              - /url: https://github.com/security
+          - listitem [ref=f6e515]:
+            - link "Status" [ref=f6e516] [cursor=pointer]:
+              - /url: https://www.githubstatus.com/
+          - listitem [ref=f6e517]:
+            - link "Community" [ref=f6e518] [cursor=pointer]:
+              - /url: https://github.community/
+          - listitem [ref=f6e519]:
+            - link "Docs" [ref=f6e520] [cursor=pointer]:
+              - /url: https://docs.github.com/
+          - listitem [ref=f6e521]:
+            - link "Contact" [ref=f6e522] [cursor=pointer]:
+              - /url: https://support.github.com?tags=dotcom-footer
+          - listitem [ref=f6e523]:
+            - button "Manage cookies" [ref=f6e525] [cursor=pointer]
+          - listitem [ref=f6e526]:
+            - button "Do not share my personal information" [ref=f6e528] [cursor=pointer]

@@ -53,3 +53,14 @@
   -webkit-text-fill-color: HighlightText;
  }
 }
+
+.file-code-surface.is-markdown-preview {
+ background: var(--chat-canvas, var(--surface));
+ color: var(--text-primary);
+ font-family: var(--font-sans, sans-serif);
+ font-size: 14px;
+ line-height: 1.65;
+}
+.file-markdown-preview { padding: 16px 20px; min-width: 0; overflow-wrap: anywhere; }
+.file-markdown-code { min-width: 0; overflow-x: auto; margin: 12px 0; }
+.file-markdown-preview img { max-width: 100%; }

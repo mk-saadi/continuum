@@ -1,0 +1,39 @@
+/* Chart colors and geometry belong to the renderer, independently of UI style. */
+.interactive-chart {
+  --chart-series-1: #2563eb;
+  --chart-series-2: #d97706;
+  --chart-series-3: #0d9488;
+  --chart-series-4: #9333ea;
+  --chart-series-5: #db2777;
+  --chart-series-6: #65a30d;
+  --chart-series-7: #dc2626;
+  --chart-series-8: #0891b2;
+  --chart-positive: #059669;
+  --chart-negative: #dc2626;
+}
+html[data-theme-mode="dark"] .interactive-chart {
+  --chart-series-1: #60a5fa;
+  --chart-series-2: #fbbf24;
+  --chart-series-3: #2dd4bf;
+  --chart-series-4: #c084fc;
+  --chart-series-5: #f472b6;
+  --chart-series-6: #a3e635;
+  --chart-series-7: #fb7185;
+  --chart-series-8: #22d3ee;
+  --chart-positive: #34d399;
+  --chart-negative: #fb7185;
+}
+.chart-plot { height: 320px; }
+.chart-plot-radial { height: clamp(340px, 45vw, 440px); }
+.interactive-chart .recharts-polar-angle-axis-tick text { fill: var(--text-secondary); font-size: 12px; }
+.interactive-chart .recharts-polar-radius-axis-tick text { fill: var(--text-secondary); }
+/* Keep chart keyboard interaction, without rings around SVG shapes/canvas.
+   Legend buttons sit outside the plot and retain their own focus treatment. */
+.interactive-chart .chart-plot:is(:focus, :focus-visible),
+.interactive-chart .chart-plot :is(:focus, :focus-visible) {
+  outline: none !important;
+}
+@media (max-width: 480px) {
+  .chart-plot { height: 280px; }
+  .chart-plot-radial { height: 340px; }
+}

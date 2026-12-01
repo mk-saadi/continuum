@@ -1,6 +1,8 @@
 import React, { useMemo, useRef, useState, useEffect, useLayoutEffect } from "react";
 import { FiSearch, FiRotateCcw, FiRotateCw } from "react-icons/fi";
 import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { syntaxTheme } from "../lib/syntaxTheme.mjs";
 import "./workspaceFileEditor.css";
 import FileSelectionMenu from "./FileSelectionMenu.jsx";
@@ -57,6 +59,23 @@ const HighlightedCode = React.memo(function HighlightedCode({ text, language, wr
 		</SyntaxHighlighter>
 	);
 });
+const MarkdownPreview = React.memo(function MarkdownPreview({ text }) {
+	return <div className="assistant-markdown file-markdown-preview">
+		<ReactMarkdown skipHtml remarkPlugins={[remarkGfm]} components={{
+			table: ({ children }) => <div className="assistant-table-scroll"><table className="assistant-table">{children}</table></div>,
+			pre: ({ children }) => <div className="file-markdown-code">{children}</div>,
+			code: ({ className, children, node, ...props }) => {
+				const language = /language-([\w-]+)/.exec(className || "")?.[1];
+				if (!language && !String(children).includes("\n")) return <code className={className} {...props}>{children}</code>;
+				return <SyntaxHighlighter language={language || "text"} style={syntaxTheme}
+					customStyle={{ margin: 0, background: "var(--code-bg)", fontSize: "12px" }}>
+					{String(children).replace(/\n$/, "")}
+				</SyntaxHighlighter>;
+			},
+			a: ({ node, ...props }) => <a {...props} target="_blank" rel="noopener noreferrer" />,
+		}}>{text}</ReactMarkdown>
+	</div>;
+});
 const MAX_FIND_MATCHES = 500;
 const HISTORY_BUDGET = 4 * 1024 * 1024;
 function retainHistory(entries) {
@@ -77,6 +96,8 @@ export default function WorkspaceFileEditor({
 	content,
 	truncated,
 	editMode = false,
+	markdownPreview = false,
+	onExitPreview,
 	wrap,
 	drafts,
 	language = "text",
@@ -145,7 +166,7 @@ export default function WorkspaceFileEditor({
 	}, [query, history.text]);
 	useEffect(() => {
 		const root = paint.current;
-		if (!root || !CSS.highlights || !finding || !matches.length) return;
+		if (markdownPreview || !root || !CSS.highlights || !finding || !matches.length) return;
 		const ranges = [];
 		const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
 			acceptNode: (node) =>
@@ -212,7 +233,7 @@ export default function WorkspaceFileEditor({
 			CSS.highlights.delete(id + "-active");
 			style.remove();
 		};
-	}, [matches, active, finding, query, editing, history.text, language, wrap]);
+	}, [matches, active, finding, query, editing, history.text, language, wrap, markdownPreview]);
 	function syncScroll() {
 		if (paint.current && editor.current) {
 			paint.current.style.transform = `translate(${-editor.current.scrollLeft}px, ${-editor.current.scrollTop}px)`;
@@ -279,6 +300,7 @@ export default function WorkspaceFileEditor({
 		}
 	}
 	function find() {
+		onExitPreview?.();
 		setFinding(true);
 	}
 	return (
@@ -349,7 +371,7 @@ export default function WorkspaceFileEditor({
 				text={history.text}
 				path={path}
 				dirty={dirty}
-				onAddToChat={onAddToChat}
+				onAddToChat={markdownPreview ? undefined : onAddToChat}
 			/>
 			{error && (
 				<p
@@ -360,7 +382,7 @@ export default function WorkspaceFileEditor({
 				</p>
 			)}
 			<div className="relative flex min-h-0 flex-1 flex-col">
-				{finding && (
+				{finding && !markdownPreview && (
 					<ChatFindBar
 						label="Find in file"
 						className="ui-control-tray editor-find-bar"
@@ -378,11 +400,12 @@ export default function WorkspaceFileEditor({
 				)}
 				<div
 					ref={surface}
-					className={`file-code-surface ${editing ? "is-editing" : ""} ${wrap ? "is-wrapped" : ""}`}
+					className={`file-code-surface ${markdownPreview ? "is-markdown-preview" : ""} ${editing ? "is-editing" : ""} ${wrap ? "is-wrapped" : ""}`}
 				>
 					<div
 						ref={paint}
 						className="file-code-paint"
+						style={markdownPreview ? { display: "none" } : undefined}
 						aria-hidden={editing || undefined}
 					>
 						<HighlightedCode
@@ -391,6 +414,7 @@ export default function WorkspaceFileEditor({
 							wrap={wrap}
 						/>
 					</div>
+					{markdownPreview && <MarkdownPreview text={history.text} />}
 					{editing && (
 						<textarea
 							ref={editor}

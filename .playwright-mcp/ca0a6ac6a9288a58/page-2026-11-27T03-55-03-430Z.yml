@@ -1,0 +1,544 @@
+- generic [ref=f1e3]:
+  - link "Skip to content" [ref=f1e4] [cursor=pointer]:
+    - /url: "#content"
+  - text: 1 2 3 4 5 6 7 – –
+  - generic [ref=f1e5]:
+    - banner [ref=f1e6]:
+      - link "OpenCode Home" [ref=f1e7] [cursor=pointer]:
+        - /url: /
+      - navigation "Primary" [ref=f1e11]:
+        - list [ref=f1e12]:
+          - listitem [ref=f1e13]:
+            - link "Docs" [ref=f1e14] [cursor=pointer]:
+              - /url: /docs
+              - generic [aria-hidden] [ref=f1e15]:
+                - text: "["
+                - generic [ref=f1e16]: "1"
+                - text: "]"
+          - listitem [ref=f1e18]:
+            - link "Product" [ref=f1e19] [cursor=pointer]:
+              - /url: /product
+              - generic [aria-hidden] [ref=f1e20]:
+                - text: "["
+                - generic [ref=f1e21]: "2"
+                - text: "]"
+          - listitem [ref=f1e23]:
+            - link "Data" [ref=f1e24] [cursor=pointer]:
+              - /url: /data
+              - generic [aria-hidden] [ref=f1e25]:
+                - text: "["
+                - generic [ref=f1e26]: "3"
+                - text: "]"
+          - listitem [ref=f1e28]:
+            - link "Console" [ref=f1e29] [cursor=pointer]:
+              - /url: /console
+              - generic [aria-hidden] [ref=f1e30]:
+                - text: "["
+                - generic [ref=f1e31]: "4"
+                - text: "]"
+          - listitem [ref=f1e35]:
+            - link "Models" [ref=f1e36] [cursor=pointer]:
+              - /url: /console/models
+              - generic [aria-hidden] [ref=f1e37]:
+                - text: "["
+                - generic [ref=f1e38]: "5"
+                - text: "]"
+          - listitem [ref=f1e42]:
+            - link "Subscriptions" [ref=f1e43] [cursor=pointer]:
+              - /url: /console/go
+              - generic [aria-hidden] [ref=f1e44]:
+                - text: "["
+                - generic [ref=f1e45]: "6"
+                - text: "]"
+          - listitem [ref=f1e49]:
+            - link "Enterprise" [ref=f1e50] [cursor=pointer]:
+              - /url: /console/enterprise
+              - generic [aria-hidden] [ref=f1e51]:
+                - text: "["
+                - generic [ref=f1e52]: "7"
+                - text: "]"
+          - text: – –
+    - link "OpenCode on GitHub" [ref=f1e56] [cursor=pointer]:
+      - /url: https://github.com/anomalyco/opencode
+    - main [ref=f1e59]:
+      - generic [ref=f1e60]:
+        - generic [ref=f1e61]:
+          - heading "The open source coding agent" [level=1] [ref=f1e62]
+          - paragraph [ref=f1e63]: Start with free models or bring any of 200+ providers. OpenCode works on your machine, and you can use it from your desktop, the terminal, your phone or your own code.
+        - 'region "Trusted by 22M+ developers: NVIDIA, Cloudflare, Microsoft, GitHub, ByteDance, Revolut, Salesforce, Cisco, Red Hat, Intel, Adobe, IBM, SAP, Lenovo, Linear" [ref=f1e64]':
+          - paragraph [aria-hidden] [ref=f1e66]:
+            - generic [ref=f1e67]: Trusted by 22M+ devs
+        - region "Products" [ref=f1e68]:
+          - heading "Products" [level=2] [ref=f1e69]
+          - generic [ref=f1e70]:
+            - article [ref=f1e71]:
+              - link "Desktop" [ref=f1e72] [cursor=pointer]:
+                - /url: /desktop
+              - heading [level=3] [ref=f1e77]:
+                - link "Desktop" [ref=f1e78] [cursor=pointer]:
+                  - /url: /desktop
+              - paragraph [ref=f1e79]: Sessions, tabs, diffs, built-in browser, and extensions on macOS, Windows and Linux.
+              - generic [ref=f1e80]:
+                - link "Download for Linux" [ref=f1e81] [cursor=pointer]:
+                  - /url: https://opencode.ai/update/api/latest/desktop/opencode/opencode-desktop-linux-amd64.deb
+                - button "More Desktop downloads" [ref=f1e86] [cursor=pointer]
+            - article [ref=f1e89]:
+              - link "Terminal" [ref=f1e90] [cursor=pointer]:
+                - /url: /terminal
+              - heading [level=3] [ref=f1e95]:
+                - link "Terminal" [ref=f1e96] [cursor=pointer]:
+                  - /url: /terminal
+              - paragraph [ref=f1e97]: A fast terminal UI that works in any shell, editor or remote server.
+              - button "Install" [ref=f1e99] [cursor=pointer]
+            - article [ref=f1e102]:
+              - link "Mobile" [ref=f1e103] [cursor=pointer]:
+                - /url: /mobile
+              - heading [level=3] [ref=f1e108]:
+                - link "Mobile" [ref=f1e109] [cursor=pointer]:
+                  - /url: /mobile
+              - paragraph [ref=f1e110]: Start, steer and approve sessions from your phone, wherever you are.
+              - button "Download" [ref=f1e112] [cursor=pointer]
+            - article [ref=f1e115]:
+              - link "SDK" [ref=f1e116] [cursor=pointer]:
+                - /url: /sdk
+              - heading [level=3] [ref=f1e121]:
+                - link "SDK" [ref=f1e122] [cursor=pointer]:
+                  - /url: /sdk
+              - paragraph [ref=f1e123]: Drive OpenCode from your own scripts, CI jobs and tools.
+              - link "Read docs" [ref=f1e124] [cursor=pointer]:
+                - /url: /docs/build/sdk/
+        - generic [ref=f1e125]:
+          - heading "What is OpenCode?" [level=2] [ref=f1e126]
+          - generic [ref=f1e127]:
+            - paragraph [ref=f1e128]:
+              - text: OpenCode is an open source coding agent. Use it in the desktop app, in the terminal, on your phone or from your own code with the SDK.
+              - link "Read the docs" [ref=f1e129] [cursor=pointer]:
+                - /url: https://opencode.ai/docs/
+              - text: .
+            - list [ref=f1e130]:
+              - listitem [ref=f1e131]:
+                - link "Any model 200+ LLM providers through Models.dev, including local models" [ref=f1e132] [cursor=pointer]:
+                  - /url: https://opencode.ai/docs/models/
+                  - strong [ref=f1e133]:
+                    - generic [ref=f1e134]: Any model
+                  - generic [ref=f1e137]: 200+ LLM providers through Models.dev, including local models
+              - listitem [ref=f1e138]:
+                - link "Any device A desktop app, a terminal interface, a mobile app and an SDK for your tools" [ref=f1e139] [cursor=pointer]:
+                  - /url: https://opencode.ai/docs/
+                  - strong [ref=f1e140]:
+                    - generic [ref=f1e141]: Any device
+                  - generic [ref=f1e144]: A desktop app, a terminal interface, a mobile app and an SDK for your tools
+              - listitem [ref=f1e145]:
+                - link "Multi-session Start multiple agents in parallel on the same project" [ref=f1e146] [cursor=pointer]:
+                  - /url: https://opencode.ai/docs/cli/tui/#sessions
+                  - strong [ref=f1e147]: Multi-session
+                  - generic [ref=f1e150]: Start multiple agents in parallel on the same project
+              - listitem [ref=f1e151]:
+                - link "Plugins Write plugins to hook into events and extend OpenCode with your own logic" [ref=f1e152] [cursor=pointer]:
+                  - /url: https://opencode.ai/docs/plugins/
+                  - strong [ref=f1e153]: Plugins
+                  - generic [ref=f1e156]: Write plugins to hook into events and extend OpenCode with your own logic
+              - listitem [ref=f1e157]:
+                - link "MCP servers Connect local and remote MCP servers to give agents new tools" [ref=f1e158] [cursor=pointer]:
+                  - /url: https://opencode.ai/docs/mcp-servers/
+                  - strong [ref=f1e159]: MCP servers
+                  - generic [ref=f1e162]: Connect local and remote MCP servers to give agents new tools
+              - listitem [ref=f1e163]:
+                - link "Custom agents Create specialized agents with their own prompts, models and tools" [ref=f1e164] [cursor=pointer]:
+                  - /url: https://opencode.ai/docs/agents/
+                  - strong [ref=f1e165]: Custom agents
+                  - generic [ref=f1e168]: Create specialized agents with their own prompts, models and tools
+              - listitem [ref=f1e169]:
+                - link "Agent skills Teach agents reusable workflows with SKILL.md files" [ref=f1e170] [cursor=pointer]:
+                  - /url: https://opencode.ai/docs/skills/
+                  - strong [ref=f1e171]: Agent skills
+                  - generic [ref=f1e174]: Teach agents reusable workflows with SKILL.md files
+              - listitem [ref=f1e175]:
+                - link "Custom commands Turn repetitive tasks into slash commands you can run anytime" [ref=f1e176] [cursor=pointer]:
+                  - /url: https://opencode.ai/docs/commands/
+                  - strong [ref=f1e177]: Custom commands
+                  - generic [ref=f1e180]: Turn repetitive tasks into slash commands you can run anytime
+              - listitem [ref=f1e181]:
+                - link "Permissions Choose which actions run automatically and which need your approval" [ref=f1e182] [cursor=pointer]:
+                  - /url: https://opencode.ai/docs/permissions/
+                  - strong [ref=f1e183]: Permissions
+                  - generic [ref=f1e186]: Choose which actions run automatically and which need your approval
+              - listitem [ref=f1e187]:
+                - link "Undo and redo Roll back recent changes to your files and conversation with /undo" [ref=f1e188] [cursor=pointer]:
+                  - /url: https://opencode.ai/docs/snapshots/
+                  - strong [ref=f1e189]: Undo and redo
+                  - generic [ref=f1e192]: Roll back recent changes to your files and conversation with /undo
+        - generic [ref=f1e193]:
+          - heading "Get started" [level=2] [ref=f1e194]
+          - generic [ref=f1e195]:
+            - paragraph [ref=f1e196]:
+              - text: The easiest way to start is to
+              - link "download OpenCode" [ref=f1e197] [cursor=pointer]:
+                - /url: /product
+              - text: and use the
+              - link "free models" [ref=f1e198] [cursor=pointer]:
+                - /url: /docs/console/models/#free-models
+              - text: . No account needed. For more, bring
+              - link "your own subscription" [ref=f1e199] [cursor=pointer]:
+                - /url: /docs/providers/
+              - text: or use
+              - link "OpenCode Go" [ref=f1e200] [cursor=pointer]:
+                - /url: /console/go
+              - text: .
+            - list [ref=f1e201]:
+              - listitem [ref=f1e202]:
+                - generic [aria-hidden] [ref=f1e203]: "01"
+                - generic [ref=f1e204]:
+                  - heading "Download" [level=3] [ref=f1e205]
+                  - paragraph [ref=f1e206]: Desktop, terminal or mobile.
+                - generic [ref=f1e208]:
+                  - link "Download for Linux" [ref=f1e209] [cursor=pointer]:
+                    - /url: https://opencode.ai/update/api/latest/desktop/opencode/opencode-desktop-linux-amd64.deb
+                  - button "More Desktop downloads" [ref=f1e214] [cursor=pointer]
+              - listitem [ref=f1e217]:
+                - generic [aria-hidden] [ref=f1e218]: "02"
+                - generic [ref=f1e219]:
+                  - heading "Use free models" [level=3] [ref=f1e220]
+                  - paragraph [ref=f1e221]: OpenCode comes with a set of free models. No account needed.
+                - link "Free models" [ref=f1e223] [cursor=pointer]:
+                  - /url: /docs/console/models/#free-models
+              - listitem [ref=f1e226]:
+                - generic [aria-hidden] [ref=f1e227]: "03"
+                - generic [ref=f1e228]:
+                  - heading "Add more models" [level=3] [ref=f1e229]
+                  - paragraph [ref=f1e230]: Bring your own subscription, or use OpenCode Go's curated models from $10/month.
+                - link "OpenCode Go" [ref=f1e232] [cursor=pointer]:
+                  - /url: /console/go
+        - generic [ref=f1e235]:
+          - heading "Bring your own subscription" [level=2] [ref=f1e236]
+          - generic [ref=f1e237]:
+            - paragraph [ref=f1e238]:
+              - text: Use the subscriptions you already have.
+              - generic [ref=f1e239]:
+                - text: Log in with ChatGPT Plus or Pro or GitHub Copilot. Or use an
+                - link "OpenCode subscription" [ref=f1e240] [cursor=pointer]:
+                  - /url: /console/go
+                - text: .
+            - list "Model providers in OpenCode's plans" [ref=f1e242]:
+              - listitem [ref=f1e243]:
+                - img "OpenAI" [ref=f1e246]
+              - listitem [ref=f1e247]:
+                - img "Google" [ref=f1e250]
+              - listitem [ref=f1e251]:
+                - img "xAI" [ref=f1e254]
+              - listitem [ref=f1e255]:
+                - img "DeepSeek" [ref=f1e258]
+              - listitem [ref=f1e259]:
+                - img "Moonshot AI" [ref=f1e262]
+              - listitem [ref=f1e263]:
+                - img "Alibaba" [ref=f1e266]
+              - listitem [ref=f1e267]:
+                - img "Z.ai" [ref=f1e270]
+              - listitem [ref=f1e271]:
+                - img "MiniMax" [ref=f1e274]
+              - listitem [ref=f1e275]:
+                - img "Mistral" [ref=f1e278]
+              - listitem [ref=f1e279]:
+                - img "Xiaomi" [ref=f1e282]
+              - listitem [ref=f1e283]:
+                - img "Meta" [ref=f1e286]
+        - generic [ref=f1e287]:
+          - heading "Bring your own tools" [level=2] [ref=f1e288]
+          - generic [ref=f1e289]:
+            - paragraph [ref=f1e290]:
+              - text: Connect the services you already use with
+              - link "MCP servers" [ref=f1e291] [cursor=pointer]:
+                - /url: https://opencode.ai/docs/mcp-servers/
+              - text: ", hook into OpenCode with"
+              - link "plugins" [ref=f1e292] [cursor=pointer]:
+                - /url: https://opencode.ai/docs/plugins/
+              - text: ", and teach agents your workflows with"
+              - link "skills" [ref=f1e293] [cursor=pointer]:
+                - /url: https://opencode.ai/docs/skills/
+              - text: .
+            - list "Services with MCP servers" [ref=f1e294]:
+              - listitem [ref=f1e295]:
+                - generic [ref=f1e296]: GitHub
+              - listitem [ref=f1e300]:
+                - generic [ref=f1e301]: Linear
+              - listitem [ref=f1e305]:
+                - generic [ref=f1e306]: Figma
+              - listitem [ref=f1e310]:
+                - generic [ref=f1e311]: Sentry
+              - listitem [ref=f1e315]:
+                - generic [ref=f1e316]: Notion
+              - listitem [ref=f1e320]:
+                - generic [ref=f1e321]: Slack
+              - listitem [ref=f1e325]:
+                - generic [ref=f1e326]: Supabase
+              - listitem [ref=f1e330]:
+                - generic [ref=f1e331]: Stripe
+        - generic [ref=f1e335]:
+          - heading "Open source" [level=2] [ref=f1e336]
+          - generic [ref=f1e337]:
+            - paragraph [ref=f1e338]:
+              - text: With over
+              - strong [ref=f1e339]: 220,000
+              - text: GitHub stars,
+              - strong [ref=f1e340]: 1,000+
+              - text: contributors, and over
+              - strong [ref=f1e341]: 20,000
+              - text: commits, OpenCode is used and trusted by over
+              - strong [ref=f1e342]: 22M
+              - text: developers every month.
+            - generic [ref=f1e343]:
+              - generic [ref=f1e344]:
+                - term [ref=f1e345]: GitHub stars
+                - definition [ref=f1e346]:
+                  - img "229K" [ref=f1e347]:
+                    - generic [ref=f1e349]: "2"
+                    - generic [ref=f1e352]: "2"
+                    - generic [ref=f1e355]: "9"
+                    - generic [aria-hidden] [ref=f1e357]: K
+              - generic [ref=f1e358]:
+                - term [ref=f1e359]: Contributors
+                - definition [ref=f1e360]:
+                  - img "1K+" [ref=f1e361]:
+                    - generic [ref=f1e363]: "1"
+                    - generic [aria-hidden] [ref=f1e365]: K
+                    - generic [aria-hidden] [ref=f1e366]: +
+              - generic [ref=f1e367]:
+                - term [ref=f1e368]: Monthly devs
+                - definition [ref=f1e369]:
+                  - img "22M" [ref=f1e370]:
+                    - generic [ref=f1e372]: "2"
+                    - generic [ref=f1e375]: "2"
+                    - generic [aria-hidden] [ref=f1e377]: M
+            - generic [ref=f1e378]:
+              - heading "OpenCode contributors" [level=3] [ref=f1e379]
+              - list "OpenCode contributors" [ref=f1e380]:
+                - listitem [ref=f1e381]:
+                  - link "thdxr's commits to OpenCode (opens in a new tab)" [ref=f1e382] [cursor=pointer]:
+                    - /url: https://github.com/anomalyco/opencode/commits?author=thdxr
+                - listitem [ref=f1e384]:
+                  - link "jayair's commits to OpenCode (opens in a new tab)" [ref=f1e385] [cursor=pointer]:
+                    - /url: https://github.com/anomalyco/opencode/commits?author=jayair
+                - listitem [ref=f1e387]:
+                  - link "fwang's commits to OpenCode (opens in a new tab)" [ref=f1e388] [cursor=pointer]:
+                    - /url: https://github.com/anomalyco/opencode/commits?author=fwang
+                - listitem [ref=f1e390]:
+                  - link "adamdotdevin's commits to OpenCode (opens in a new tab)" [ref=f1e391] [cursor=pointer]:
+                    - /url: https://github.com/anomalyco/opencode/commits?author=adamdotdevin
+                - listitem [ref=f1e393]:
+                  - link "iamdavidhill's commits to OpenCode (opens in a new tab)" [ref=f1e394] [cursor=pointer]:
+                    - /url: https://github.com/anomalyco/opencode/commits?author=iamdavidhill
+                - listitem [ref=f1e396]:
+                  - link "rekram1-node's commits to OpenCode (opens in a new tab)" [ref=f1e397] [cursor=pointer]:
+                    - /url: https://github.com/anomalyco/opencode/commits?author=rekram1-node
+                - listitem [ref=f1e399]:
+                  - link "kitlangton's commits to OpenCode (opens in a new tab)" [ref=f1e400] [cursor=pointer]:
+                    - /url: https://github.com/anomalyco/opencode/commits?author=kitlangton
+                - listitem [ref=f1e402]:
+                  - link "Hona's commits to OpenCode (opens in a new tab)" [ref=f1e403] [cursor=pointer]:
+                    - /url: https://github.com/anomalyco/opencode/commits?author=Hona
+                - listitem [ref=f1e405]:
+                  - link "jlongster's commits to OpenCode (opens in a new tab)" [ref=f1e406] [cursor=pointer]:
+                    - /url: https://github.com/anomalyco/opencode/commits?author=jlongster
+                - listitem [ref=f1e408]:
+                  - link "neriousy's commits to OpenCode (opens in a new tab)" [ref=f1e409] [cursor=pointer]:
+                    - /url: https://github.com/anomalyco/opencode/commits?author=neriousy
+                - listitem [ref=f1e411]:
+                  - link "simonklee's commits to OpenCode (opens in a new tab)" [ref=f1e412] [cursor=pointer]:
+                    - /url: https://github.com/anomalyco/opencode/commits?author=simonklee
+                - listitem [ref=f1e414]:
+                  - link "vimtor's commits to OpenCode (opens in a new tab)" [ref=f1e415] [cursor=pointer]:
+                    - /url: https://github.com/anomalyco/opencode/commits?author=vimtor
+                - listitem [ref=f1e417]:
+                  - link "R44VC0RP's commits to OpenCode (opens in a new tab)" [ref=f1e418] [cursor=pointer]:
+                    - /url: https://github.com/anomalyco/opencode/commits?author=R44VC0RP
+                - listitem [ref=f1e420]:
+                  - link "vaprdev's commits to OpenCode (opens in a new tab)" [ref=f1e421] [cursor=pointer]:
+                    - /url: https://github.com/anomalyco/opencode/commits?author=vaprdev
+                - listitem [ref=f1e423]:
+                  - link "Slickstef11's commits to OpenCode (opens in a new tab)" [ref=f1e424] [cursor=pointer]:
+                    - /url: https://github.com/anomalyco/opencode/commits?author=Slickstef11
+                - listitem [ref=f1e426]:
+                  - link "ludvigrask's commits to OpenCode (opens in a new tab)" [ref=f1e427] [cursor=pointer]:
+                    - /url: https://github.com/anomalyco/opencode/commits?author=ludvigrask
+                - listitem [ref=f1e429]:
+                  - link "huliardila33's commits to OpenCode (opens in a new tab)" [ref=f1e430] [cursor=pointer]:
+                    - /url: https://github.com/anomalyco/opencode/commits?author=huliardila33
+                - listitem [ref=f1e432]:
+                  - link "michellebakels's commits to OpenCode (opens in a new tab)" [ref=f1e433] [cursor=pointer]:
+                    - /url: https://github.com/anomalyco/opencode/commits?author=michellebakels
+                - listitem [ref=f1e435]:
+                  - link "dbpolito's commits to OpenCode (opens in a new tab)" [ref=f1e436] [cursor=pointer]:
+                    - /url: https://github.com/anomalyco/opencode/commits?author=dbpolito
+                - listitem [ref=f1e438]:
+                  - link "timoclsn's commits to OpenCode (opens in a new tab)" [ref=f1e439] [cursor=pointer]:
+                    - /url: https://github.com/anomalyco/opencode/commits?author=timoclsn
+                - listitem [ref=f1e441]:
+                  - link "gigamonster256's commits to OpenCode (opens in a new tab)" [ref=f1e442] [cursor=pointer]:
+                    - /url: https://github.com/anomalyco/opencode/commits?author=gigamonster256
+                - listitem [ref=f1e444]:
+                  - link "alexyaroshuk's commits to OpenCode (opens in a new tab)" [ref=f1e445] [cursor=pointer]:
+                    - /url: https://github.com/anomalyco/opencode/commits?author=alexyaroshuk
+                - listitem [ref=f1e447]:
+                  - link "shantur's commits to OpenCode (opens in a new tab)" [ref=f1e448] [cursor=pointer]:
+                    - /url: https://github.com/anomalyco/opencode/commits?author=shantur
+                - listitem [ref=f1e450]:
+                  - link "goniz's commits to OpenCode (opens in a new tab)" [ref=f1e451] [cursor=pointer]:
+                    - /url: https://github.com/anomalyco/opencode/commits?author=goniz
+                - listitem [ref=f1e453]:
+                  - link "noamzbr's commits to OpenCode (opens in a new tab)" [ref=f1e454] [cursor=pointer]:
+                    - /url: https://github.com/anomalyco/opencode/commits?author=noamzbr
+                - listitem [ref=f1e456]:
+                  - link "dc85's commits to OpenCode (opens in a new tab)" [ref=f1e457] [cursor=pointer]:
+                    - /url: https://github.com/anomalyco/opencode/commits?author=dc85
+                - listitem [ref=f1e459]:
+                  - link "ezynda3's commits to OpenCode (opens in a new tab)" [ref=f1e460] [cursor=pointer]:
+                    - /url: https://github.com/anomalyco/opencode/commits?author=ezynda3
+                - listitem [ref=f1e462]:
+                  - link "yordis's commits to OpenCode (opens in a new tab)" [ref=f1e463] [cursor=pointer]:
+                    - /url: https://github.com/anomalyco/opencode/commits?author=yordis
+                - listitem [ref=f1e465]:
+                  - link "IdrisGit's commits to OpenCode (opens in a new tab)" [ref=f1e466] [cursor=pointer]:
+                    - /url: https://github.com/anomalyco/opencode/commits?author=IdrisGit
+                - listitem [ref=f1e468]:
+                  - link "Eric-Guo's commits to OpenCode (opens in a new tab)" [ref=f1e469] [cursor=pointer]:
+                    - /url: https://github.com/anomalyco/opencode/commits?author=Eric-Guo
+                - listitem [ref=f1e471]:
+                  - link "altendky's commits to OpenCode (opens in a new tab)" [ref=f1e472] [cursor=pointer]:
+                    - /url: https://github.com/anomalyco/opencode/commits?author=altendky
+                - listitem [ref=f1e474]:
+                  - link "malhashemi's commits to OpenCode (opens in a new tab)" [ref=f1e475] [cursor=pointer]:
+                    - /url: https://github.com/anomalyco/opencode/commits?author=malhashemi
+                - listitem [ref=f1e477]:
+                  - link "PhantomReactor's commits to OpenCode (opens in a new tab)" [ref=f1e478] [cursor=pointer]:
+                    - /url: https://github.com/anomalyco/opencode/commits?author=PhantomReactor
+                - listitem [ref=f1e480]:
+                  - link "roerohan's commits to OpenCode (opens in a new tab)" [ref=f1e481] [cursor=pointer]:
+                    - /url: https://github.com/anomalyco/opencode/commits?author=roerohan
+                - listitem [ref=f1e483]:
+                  - link "major's commits to OpenCode (opens in a new tab)" [ref=f1e484] [cursor=pointer]:
+                    - /url: https://github.com/anomalyco/opencode/commits?author=major
+                - listitem [ref=f1e486]:
+                  - link "Seungjun0906's commits to OpenCode (opens in a new tab)" [ref=f1e487] [cursor=pointer]:
+                    - /url: https://github.com/anomalyco/opencode/commits?author=Seungjun0906
+                - listitem [ref=f1e489]:
+                  - link "sauerdaniel's commits to OpenCode (opens in a new tab)" [ref=f1e490] [cursor=pointer]:
+                    - /url: https://github.com/anomalyco/opencode/commits?author=sauerdaniel
+                - listitem [ref=f1e492]:
+                  - link "AdiY00's commits to OpenCode (opens in a new tab)" [ref=f1e493] [cursor=pointer]:
+                    - /url: https://github.com/anomalyco/opencode/commits?author=AdiY00
+                - listitem [ref=f1e495]:
+                  - link "Jaaneek's commits to OpenCode (opens in a new tab)" [ref=f1e496] [cursor=pointer]:
+                    - /url: https://github.com/anomalyco/opencode/commits?author=Jaaneek
+                - listitem [ref=f1e498]:
+                  - link "edevil's commits to OpenCode (opens in a new tab)" [ref=f1e499] [cursor=pointer]:
+                    - /url: https://github.com/anomalyco/opencode/commits?author=edevil
+                - listitem [ref=f1e501]:
+                  - link "albingroen's commits to OpenCode (opens in a new tab)" [ref=f1e502] [cursor=pointer]:
+                    - /url: https://github.com/anomalyco/opencode/commits?author=albingroen
+                - listitem [ref=f1e504]:
+                  - link "kynnyhsap's commits to OpenCode (opens in a new tab)" [ref=f1e505] [cursor=pointer]:
+                    - /url: https://github.com/anomalyco/opencode/commits?author=kynnyhsap
+              - paragraph [ref=f1e507]:
+                - link "MIT licensed (opens in a new tab)" [ref=f1e508] [cursor=pointer]:
+                  - /url: https://github.com/anomalyco/opencode/blob/HEAD/LICENSE
+                  - text: MIT licensed
+                  - generic [ref=f1e509]: (opens in a new tab)
+                - text: . Built in the open by
+                - link "Anomaly (opens in a new tab)" [ref=f1e510] [cursor=pointer]:
+                  - /url: https://anoma.ly
+                  - text: Anomaly
+                  - generic [ref=f1e511]: (opens in a new tab)
+                - text: and
+                - link "1,102 contributors (opens in a new tab)" [ref=f1e512] [cursor=pointer]:
+                  - /url: https://github.com/anomalyco/opencode/graphs/contributors
+                  - text: 1,102 contributors
+                  - generic [ref=f1e513]: (opens in a new tab)
+                - text: .
+              - generic [ref=f1e514]:
+                - link "Star on GitHub , 229,286 stars (opens in a new tab)" [ref=f1e515] [cursor=pointer]:
+                  - /url: https://github.com/anomalyco/opencode
+                  - text: Star on GitHub
+                  - generic [aria-hidden] [ref=f1e518]: 229K
+                  - generic [ref=f1e519]: ", 229,286 stars"
+                  - generic [ref=f1e520]: (opens in a new tab)
+                - link "Contribute (opens in a new tab)" [ref=f1e521] [cursor=pointer]:
+                  - /url: https://github.com/anomalyco/opencode/blob/HEAD/CONTRIBUTING.md
+                  - text: Contribute
+                  - generic [ref=f1e524]: (opens in a new tab)
+        - generic [ref=f1e527]:
+          - heading "Console" [level=2] [ref=f1e528]
+          - heading "Everything you need for working with AI" [level=3] [ref=f1e529]
+          - paragraph [ref=f1e530]: High-quality inference for frontier and open-weight models, low-cost subscriptions with generous limits, and the tools your team needs to manage spend and collaborate effectively.
+          - link "Start for free" [ref=f1e532] [cursor=pointer]:
+            - /url: /console
+  - contentinfo [ref=f1e533]:
+    - generic [ref=f1e534]:
+      - navigation "Secondary" [ref=f1e535]:
+        - list [ref=f1e536]:
+          - listitem [ref=f1e537]:
+            - link "Community (opens in a new tab)" [ref=f1e538] [cursor=pointer]:
+              - /url: https://discord.gg/opencode
+              - generic [aria-hidden] [ref=f1e539]:
+                - text: "["
+                - generic [ref=f1e540]: "-"
+                - text: "]"
+              - text: Community
+              - generic [ref=f1e543]: (opens in a new tab)
+          - listitem [ref=f1e544]:
+            - link "Changelog" [ref=f1e545] [cursor=pointer]:
+              - /url: /changelog
+              - generic [aria-hidden] [ref=f1e546]:
+                - text: "["
+                - generic [ref=f1e547]: "-"
+                - text: "]"
+              - text: Changelog
+          - listitem [ref=f1e548]:
+            - link "Press" [ref=f1e549] [cursor=pointer]:
+              - /url: /press
+              - generic [aria-hidden] [ref=f1e550]:
+                - text: "["
+                - generic [ref=f1e551]: "-"
+                - text: "]"
+              - text: Press
+          - listitem [ref=f1e552]:
+            - link "Brand" [ref=f1e553] [cursor=pointer]:
+              - /url: /brand
+              - generic [aria-hidden] [ref=f1e554]:
+                - text: "["
+                - generic [ref=f1e555]: "-"
+                - text: "]"
+              - text: Brand
+          - listitem [ref=f1e556]:
+            - link "Legal" [ref=f1e557] [cursor=pointer]:
+              - /url: /legal
+              - generic [aria-hidden] [ref=f1e558]:
+                - text: "["
+                - generic [ref=f1e559]: "-"
+                - text: "]"
+              - text: Legal
+          - listitem [ref=f1e560]:
+            - generic [aria-hidden] [ref=f1e561]:
+              - text: "["
+              - generic [ref=f1e562]: "-"
+              - text: "]"
+            - 'button "Language: English" [ref=f1e565] [cursor=pointer]':
+              - generic [ref=f1e566]: English
+          - listitem [ref=f1e569]:
+            - 'link "Status: Degraded performance (opens in a new tab)" [ref=f1e570] [cursor=pointer]':
+              - /url: https://status.opencode.ai
+              - generic [ref=f1e576]:
+                - generic [ref=f1e577]: "Status: Degraded performance"
+                - text: Status
+              - generic [ref=f1e580]: (opens in a new tab)
+      - group "Theme and view" [ref=f1e582]:
+        - button "System theme. Switch to Light" [ref=f1e583] [cursor=pointer]
+        - link "View this page as Markdown" [ref=f1e595] [cursor=pointer]:
+          - /url: /index.md
+      - generic [ref=f1e602]:
+        - text: ©2026
+        - link "Anomaly" [ref=f1e603] [cursor=pointer]:
+          - /url: https://anoma.ly
+    - generic [ref=f1e605]:
+      - generic [ref=f1e606]: Drag a letter to move it. With the keyboard, press Space to pick up a letter, the arrow keys to move it and Space to drop it, or Alt and an arrow key to move it at once.
+      - status [ref=f1e607]
+  - status [ref=f1e609]

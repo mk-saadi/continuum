@@ -6,7 +6,6 @@ import {
 	BarChart,
 	CartesianGrid,
 	Cell,
-	Legend,
 	Line,
 	LineChart,
 	Pie,
@@ -25,22 +24,12 @@ import {
 	useYAxisScale,
 } from "recharts";
 
-const PASTEL_COLORS = ["#A8D8EA", "#F7C6D0", "#C9E4C5", "#FDE2B3", "#D4C5F0", "#B8E0D8"];
-const COLORS = PASTEL_COLORS;
+import "./interactiveChart.css";
+
+const COLORS = Array.from({ length: 8 }, (_, index) => `var(--chart-series-${index + 1})`);
 const CHART_TYPES = new Set(["bar", "line", "area", "pie", "scatter", "radar", "candlestick"]);
-
-const CANDLE_UP = "#22c55e";
-const CANDLE_DOWN = "#ef4444";
-
-function darken(hex, factor = 0.62) {
-	const match = /^#([0-9a-f]{6})$/i.exec(hex);
-	if (!match) return hex;
-	const value = parseInt(match[1], 16);
-	const r = Math.round(((value >> 16) & 255) * factor);
-	const g = Math.round(((value >> 8) & 255) * factor);
-	const b = Math.round((value & 255) * factor);
-	return `#${((r << 16) | (g << 8) | b).toString(16).padStart(6, "0")}`;
-}
+const CANDLE_UP = "var(--chart-positive)";
+const CANDLE_DOWN = "var(--chart-negative)";
 
 function prepareChart(input) {
 	if (!input || typeof input !== "object" || Array.isArray(input) || !CHART_TYPES.has(input.type)) {
@@ -196,6 +185,7 @@ export default function InteractiveChart({ data }) {
 	);
 	const tooltip = (
 		<Tooltip
+			cursor={type === "bar" || type === "candlestick" ? { fill: "var(--text-primary)", fillOpacity: 0.045, stroke: "none" } : undefined}
 			contentStyle={{
 				background: "var(--surface-raised)",
 				border: "1px solid var(--border)",
@@ -207,7 +197,7 @@ export default function InteractiveChart({ data }) {
 		/>
 	);
 	const axis = {
-		tick: { fill: "var(--text-muted)", fontSize: 11 },
+		tick: { fill: "var(--text-secondary)", fontSize: 12 },
 		axisLine: { stroke: "var(--border)" },
 		tickLine: false,
 	};
@@ -274,8 +264,10 @@ export default function InteractiveChart({ data }) {
 					dataKey={pieKey}
 					nameKey={xAxisKey}
 					cx="50%"
-					cy="45%"
-					outerRadius="70%"
+					cy="50%"
+					outerRadius="88%"
+					stroke="var(--surface)"
+					strokeWidth={2}
 					isAnimationActive
 					animationDuration={300}
 				>
@@ -287,7 +279,6 @@ export default function InteractiveChart({ data }) {
 					))}
 				</Pie>
 				{tooltip}
-				<Legend content={() => legend(pieItems)} />
 			</PieChart>
 		);
 	} else {
@@ -300,7 +291,6 @@ export default function InteractiveChart({ data }) {
 				/>
 				<YAxis {...axis} />
 				{tooltip}
-				<Legend content={() => legend(series)} />
 				{series.map((item) =>
 					type === "bar" ? (
 						<Bar
@@ -318,7 +308,7 @@ export default function InteractiveChart({ data }) {
 							type="monotone"
 							dataKey={item.key}
 							name={item.label}
-							stroke={darken(item.color)}
+							stroke={item.color}
 							strokeWidth={2}
 							dot={false}
 							activeDot={{ r: 4 }}
@@ -332,7 +322,7 @@ export default function InteractiveChart({ data }) {
 							type="monotone"
 							dataKey={item.key}
 							name={item.label}
-							stroke={darken(item.color)}
+							stroke={item.color}
 							fill={item.color}
 							fillOpacity={0.25}
 							strokeWidth={2}
@@ -351,27 +341,26 @@ export default function InteractiveChart({ data }) {
 					<XAxis type="number" dataKey={xAxisKey} {...axis} />
 					<YAxis {...axis} />
 					{tooltip}
-					<Legend content={() => legend(series)} />
 					{series.map((item) => (
 						<Scatter
 							key={item.key}
 							dataKey={item.key}
 							name={item.label}
 							fill={item.color}
-							stroke={darken(item.color)}
-							fillOpacity={0.75}
+							stroke={item.color}
+							fillOpacity={0.85}
+							hide={hidden.has(item.key)}
 							isAnimationActive
 							animationDuration={300}
 						/>
 					))}
 				</ScatterChart>
 			) : type === "radar" ? (
-				<RadarChart {...common} cx="50%" cy="50%" outerRadius="70%">
+				<RadarChart data={rows} margin={{ top: 28, right: 48, bottom: 28, left: 48 }} cx="50%" cy="50%" outerRadius="80%">
 					<PolarGrid stroke="var(--border)" />
-					<PolarAngleAxis dataKey={xAxisKey} {...axis} />
-					<PolarRadiusAxis {...axis} />
+					<PolarAngleAxis dataKey={xAxisKey} {...axis} tickSize={16} />
+					<PolarRadiusAxis angle={90} axisLine={false} tickCount={5} tick={({ x, y, payload }) => <text x={x + 8} y={y + 5} fill="var(--text-secondary)" fontSize={11} fontWeight={600} stroke="var(--surface)" strokeWidth={3} paintOrder="stroke">{payload.value}</text>} />
 					{tooltip}
-					<Legend content={() => legend(series)} />
 					{series.map((item) => (
 						<Radar
 							key={item.key}
@@ -379,7 +368,9 @@ export default function InteractiveChart({ data }) {
 							name={item.label}
 							stroke={item.color}
 							fill={item.color}
-							fillOpacity={0.3}
+							fillOpacity={0.14}
+							strokeWidth={2.5}
+							hide={hidden.has(item.key)}
 							isAnimationActive
 							animationDuration={300}
 						/>
@@ -395,12 +386,12 @@ export default function InteractiveChart({ data }) {
 	}
 
 	return (
-		<figure className="my-3 min-w-0 ui-radius-control border border-[var(--code-border)] bg-[var(--surface)] p-3 text-[var(--text-primary)]">
+		<figure data-chart-type={type} className="interactive-chart my-3 min-w-0 ui-radius-control border border-[var(--code-border)] bg-[var(--surface)] p-3 text-[var(--text-primary)]">
 			{title && <figcaption className="mb-2 text-center text-sm font-medium">{title}</figcaption>}
 			<div
 				role="group"
 				aria-label={title || `${type} chart`}
-				className="h-72 min-w-0 w-full"
+				className={`chart-plot min-w-0 w-full ${type === "pie" || type === "radar" ? "chart-plot-radial" : ""}`}
 			>
 				<ResponsiveContainer
 					width="100%"
@@ -409,6 +400,7 @@ export default function InteractiveChart({ data }) {
 					{chart}
 				</ResponsiveContainer>
 			</div>
+			{type !== "candlestick" && legend(type === "pie" ? pieItems : series)}
 		</figure>
 	);
 }

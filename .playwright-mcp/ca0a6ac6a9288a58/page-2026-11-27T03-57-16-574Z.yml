@@ -1,0 +1,7 @@
+- generic [active] [ref=f4e1]:
+  - main [ref=f4e4]:
+    - img "404" [ref=f4e5]
+    - heading "Page not found" [level=1] [ref=f4e6]
+    - link "Go home" [ref=f4e7] [cursor=pointer]:
+      - /url: /
+  - alert [ref=f4e8]

@@ -74,6 +74,12 @@ function saveMessage(sessionId, role, content, attachments = [], stats = null, t
       const existing = db.prepare("SELECT * FROM messages WHERE id = ? AND session_id = ? AND role = 'assistant'").get(messageId, sessionId);
       if (!existing) throw new Error('Assistant message not found in this session.');
       requireMutableSession(sessionId);
+      // The backend owns generated replies, including partial/interrupted ones.
+      // A renderer's streamed copy may be missing final events; acknowledging
+      // completion must never replace canonical content, steps, or metrics.
+      if (existing.run_id) {
+        return { ...withAttachments([existing])[0], estimatedTokens: existing.estimated_tokens };
+      }
       // Missing/null late metrics cannot erase previously reported values.
       // A new non-null metric (including zero) replaces that metric on this row.
       const previousStats = parseStats(existing.stats);
