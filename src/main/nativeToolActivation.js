@@ -10,6 +10,7 @@ const groups = Object.freeze({
   commands: ['execute_command', 'run_tests', 'get_command_status', 'stop_background_command'],
   git_read: ['git_status', 'git_diff', 'git_log', 'git_show', 'git_branch', 'git_blame'],
   git_write: ['git_stage', 'git_unstage', 'git_commit', 'git_create_branch', 'git_switch', 'git_sync', 'git_stash'],
+  scheduled_tasks: require('./tools/scheduledTaskTools').names,
   tasks: ['update_plan', 'get_project_plans'],
   subagents: ['spawn_sub_agent'],
   web: ['web_search', 'get_single_web_page_content', 'extract_web_page_data'],
@@ -20,7 +21,7 @@ const groups = Object.freeze({
 });
 const tool = { type: 'function', function: {
   name: 'manage_native_tools',
-  description: 'list searches authorized native capabilities by query. activate selects exact tool_names from that list, or whole groups when needed. Prefer exact tools. Schemas appear on the next request in this run; activation grants no execution permissions.',
+  description: 'Call already advertised tools directly. If an exact tool name is known, activate it directly with tool_names; no prior list call is needed. Use list only to discover unknown tools by query. Prefer exact tools over whole groups. Schemas appear on the next request in this run; activation grants no execution permissions.',
   parameters: { type: 'object', properties: {
     action: { type: 'string', enum: ['list', 'activate'] },
     query: { type: 'string', maxLength: 200, description: 'Optional intent or capability search for list.' },
@@ -54,7 +55,7 @@ function filter(tools, sessionId, modelId) {
     ...snapshot(sessionId).activatedToolGroups.flatMap(group => groups[group]),
     ...snapshot(sessionId).activatedToolNames,
   ]);
-  return tools.filter(item => ['manage_native_tools', 'find_and_prepare_mcp_tools', 'ask_user'].includes(item.function.name) || active.has(item.function.name));
+  return tools.filter(item => ['manage_native_tools', 'find_and_prepare_mcp_tools', 'ask_user', 'read_project_file'].includes(item.function.name) || active.has(item.function.name));
 }
 function manage({ action, groups: requested = [], tool_names: requestedTools = [], query }, sessionId, availableTools, runId, statusOf = () => 'unavailable') {
   if ((query !== undefined && (typeof query !== 'string' || query.length > 200)) || !['list', 'activate'].includes(action) || !Array.isArray(requested) || requested.length > Object.keys(groups).length || requested.some(group => !Object.hasOwn(groups, group)))
@@ -67,6 +68,7 @@ function manage({ action, groups: requested = [], tool_names: requestedTools = [
     files: 'List, search and read source files', editing: 'Exact replacement, atomic batch edits, patch, move and delete files',
     lsp: 'Code intelligence: definitions, references, symbols, hover and diagnostics', commands: 'Run tests and manage background commands',
     git_read: 'Inspect Git history, branches and blame (read-only alternatives to shell git commands)', git_write: 'Stage, unstage, commit, branch, switch, sync and stash (use instead of shell git add/commit/push/etc); original approvals apply',
+    scheduled_tasks: 'Create, inspect and manage local scheduled tasks, archive and restore',
     tasks: 'Retrieve and update session-owned task plans', subagents: 'Delegate research to read-only child agents',
     web: 'Search and read web pages (always advertised)', memory: 'Personal memory and conversation evidence; settings apply',
     media: 'Image generation; browser page screenshots use bundled Playwright MCP', skills: 'Use project skills or propose a skill', mcp: 'Discover and prepare external integrations',

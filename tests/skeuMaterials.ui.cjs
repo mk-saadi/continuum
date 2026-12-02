@@ -41,7 +41,7 @@ const { pathToFileURL } = require('node:url');
   }
   async function shot(name) { await page.screenshot({ path: path.join(output, name + '.png') }); }
   async function captures(screen) {
-    for (const theme of reviewThemes) for (const style of ['neumorphism', 'skeu']) {
+    for (const theme of reviewThemes) for (const style of ['flat', 'skeu']) {
       await scope(theme, style); await shot(`${screen}-${theme}-${style}`);
     }
   }
@@ -79,7 +79,7 @@ const { pathToFileURL } = require('node:url');
     }
     await captures('settings');
     // No texture can survive switching away, even though opt-in hooks remain.
-    for (const style of ['neumorphism','flat']) {
+    for (const style of ['flat']) {
       await scope('gruvbox-dark', style);
       assert.equal((await material('.sk-window-header')).texture, 'none');
     }

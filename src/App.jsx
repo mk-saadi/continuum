@@ -109,9 +109,14 @@ export function SettingsModalSlot({ active, palace, avatars, models, engineRunni
 }
 
 function AppContent() {
-	const { tabs, activeTab, activeTabId, updateTab, markTabSaved, openSessionTab, utilityPage, utilityTarget } = useTabs();
+	const { tabs, activeTab, activeTabId, updateTab, markTabSaved, openSessionTab, openUtility, utilityPage, utilityTarget } = useTabs();
 	// Stable action object: opening the project modal from the sidebar must not
 	// subscribe AppContent (or TabPane) to modal visibility changes.
+    useEffect(() => {
+      const openTask = event => { if (typeof event.detail?.taskId === 'string') openUtility('tasks', {taskId:event.detail.taskId,openDetails:true}); };
+      window.addEventListener('continuum:open-scheduled-task', openTask);
+      return () => window.removeEventListener('continuum:open-scheduled-task', openTask);
+    }, [openUtility]);
 	const modalActions = useModalActions();
 	const utilityHeaderHost = useRef(null);
 	const [projects, setProjects] = useState([]);

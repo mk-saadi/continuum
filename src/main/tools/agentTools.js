@@ -29,6 +29,7 @@ const define = (name, description, properties, required = []) => ({
 });
 const { lspTools, LSP_TOOL_NAMES, executeLspTool } = require('./lspTools');
 const agentTools = [
+  ...require('./scheduledTaskTools').definitions,
 	require('../nativeToolActivation').tool,
 	...lspTools,
 	define('find_and_prepare_mcp_tools', 'Find and prepare relevant enabled external tools in one call. Use focused server and operation keywords. Ambiguous matches return choices; disabled servers require user configuration. Read Only searches without preparation. Continue with prepared schemas in this run.', { query: { type: 'string', minLength: 1, maxLength: 500 }, limit: { type: 'integer', minimum: 1, maximum: 10 }, cursor: string('Search continuation'), server_names: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 1 } }, ['query']),
@@ -194,7 +195,7 @@ const agentTools = [
 		{
 			attachment_id: string("User attachment reference; omit paths/hashes."),
 			relative_path: string(
-				"Required unless attachment_id is supplied. Workspace file path; include it on every paginated or hashed read.",
+				"Required unless attachment_id is supplied. Workspace file path or exact absolute path to a bundled Continuum app guide; include it on every paginated or hashed read.",
 			),
 			start_line: {
 				type: "integer",
@@ -2717,6 +2718,7 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
             const snapshot = attachment.version_id ? await require('../attachmentStore').verified(require('../attachmentStore').version(attachment.version_id)) : null;
             return reader.read(args, sessionId, executionContext, mediaPolicy, snapshot);
         }
+        if (require('./scheduledTaskTools').names.includes(name)) return require('./scheduledTaskTools').execute(name, args, { sessionId, project, permissionMode, engine });
         const commandExecution = require('../nativeExecutionPolicy').isCommand(name);
         if (require('../nativeExecutionPolicy').isProtected(name)) require('../nativeExecutionPolicy').consume(guardDecision, {
             name, args, sessionId, project, mode: permissionMode,
@@ -2801,7 +2803,9 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
 		// has no database project of its own). It is honored only for read-only
 		// tools: writes and commands keep resolving their root from the session
 		// project, so this override can never redirect a mutation.
-		const root = readingFiles ? path.resolve(rootPath ?? project?.root_path ?? process.cwd())
+        const guideRoot = name === 'read_project_file' && !Object.hasOwn(args, 'attachment_id')
+            ? await require('../appGuide').readRoot(args.relative_path) : null;
+		const root = readingFiles ? (guideRoot || path.resolve(rootPath ?? project?.root_path ?? process.cwd()))
 			: await fs.realpath(project?.root_path ?? (uncontained ? process.cwd() : sessionRoot(sessionId)));
 		if (!readingFiles && !(await fs.stat(root)).isDirectory()) throw new Error("Project root is not a directory.");
         validateAuthorization();

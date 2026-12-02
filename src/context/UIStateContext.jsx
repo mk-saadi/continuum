@@ -60,7 +60,7 @@ export function UIStateProvider({ children }) {
 	const [rightOpen, setRightOpen] = useState(() => readBool("rightSidebarOpen"));
 	const [theme, setTheme] = useState(readTheme);
 	const [settingsOpen, setSettingsOpen] = useState(false);
-	const [settingsTab, setSettingsTab] = useState("appearance");
+	const [settingsTab, setSettingsTab] = useState("general");
 	const [modelSelectorOpen, setModelSelectorOpen] = useState(false);
 	const [projectModalOpen, setProjectModalOpen] = useState(false);
 
@@ -109,7 +109,7 @@ export function UIStateProvider({ children }) {
 	const modalActions = useMemo(
 		() => ({
 			openSettings: (tab) => {
-				setSettingsTab(typeof tab === "string" ? tab : "appearance");
+				setSettingsTab(typeof tab === "string" ? tab : "general");
 				setSettingsOpen(true);
 			},
 			closeSettings: () => setSettingsOpen(false),

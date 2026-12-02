@@ -126,7 +126,7 @@ html:not([data-appearance="skeu"]) .appearance-radio:focus-visible {
 
 /* The chat header shares the transcript canvas and softly masks scrolling text. */
 html[data-theme] {
-	--chat-canvas: var(--neu-material, var(--surface));
+	--chat-canvas: var(--surface);
 }
 html[data-theme="ayu-dark"] {
 	--chat-canvas: var(--bg-primary);

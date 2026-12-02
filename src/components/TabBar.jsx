@@ -6,6 +6,7 @@ import { LuCalendar, LuServer, LuX } from "react-icons/lu";
 import { getTabTypeIcon } from "../lib/tabIcons.mjs";
 import Tooltip from "./Tooltip.jsx";
 import "../styles/agent-activity.css";
+import "./tabBar.css";
 import { getTabTitle } from "../lib/tabTitle.mjs";
 
 export default function TabBar({ projects = [] }) {
@@ -74,16 +75,16 @@ export default function TabBar({ projects = [] }) {
 		return () => window.removeEventListener("keydown", handleKeyDown);
 	}, [activeTab?.modelId, activeTabId, tabs.length, openTab, closeTab, closeAllTabs, cycleTab, utilityPage]);
 	return (
-        <div className="material-tabbar sk-toolbar sk-texture-brushed flex h-8 shrink-0 min-w-0">
-          <div className="flex shrink-0 items-center gap-1 border-r border-[var(--border)] px-2" aria-label="App pages">
+        <div className="app-tabbar material-tabbar sk-toolbar flex h-8 shrink-0 min-w-0">
+          <div className="app-tabbar-utilities flex shrink-0 items-center gap-1 border-r border-[var(--border)] px-2" aria-label="App pages">
             {[["tasks", "Tasks", LuCalendar], ["engine", "Engine", LuServer]].map(([id, label, Icon]) => (
-              <Tooltip key={id} content={label} placement="bottom"><button type="button" aria-label={label} aria-current={utilityPage === id ? "page" : undefined} onClick={() => openUtility(id)} className={`material-tab sk-tab flex h-7 w-9 items-center justify-center cursor-pointer ${utilityPage === id ? "text-[var(--accent)]" : ""}`} data-active={utilityPage === id}><Icon size={15} /></button></Tooltip>
+              <Tooltip key={id} content={label} placement="bottom"><button type="button" aria-label={label} aria-current={utilityPage === id ? "page" : undefined} onClick={() => openUtility(id)} className={`app-utility-tab flex h-7 w-9 items-center justify-center cursor-pointer ${utilityPage === id ? "text-[var(--accent)]" : ""}`} data-active={utilityPage === id}><Icon size={15} /></button></Tooltip>
             ))}
           </div>
 		<nav
 			ref={tabBar}
 			aria-label="Chat tabs"
-			className="material-tabbar sk-toolbar sk-texture-brushed flex h-8 min-w-0 flex-1 items-end gap-1 overflow-x-auto px-2"
+			className="app-tab-strip material-tabbar sk-toolbar flex h-full min-w-0 flex-1 items-center gap-1 overflow-x-auto px-2"
 			onDragOver={(event) => {
 				if (dragIdRef.current == null) return;
 				event.preventDefault();
@@ -135,7 +136,7 @@ export default function TabBar({ projects = [] }) {
 							/* setData is required by some browsers; failures still drag. */
 						}
 					}}
-					className="material-tab sk-tab group flex max-w-48 min-w-32 cursor-grab items-center gap-2 px-2 py-1 text-xs select-none active:cursor-grabbing"
+					className="app-page-tab group flex max-w-48 min-w-32 cursor-grab items-center gap-2 px-2 py-1 text-xs select-none active:cursor-grabbing"
 					onAuxClick={(event) => {
 						if (event.button === 1) {
 							event.preventDefault();
@@ -177,6 +178,7 @@ export default function TabBar({ projects = [] }) {
 							<span className={`truncate ${tab.status === "generating" ? "agent-processing-text" : ""}`}>{title}</span>
 						</button>
 					</Tooltip>
+          <Tooltip content={`Close ${title}`} placement="bottom">
 					<button
 						type="button"
 						onClick={(event) => { event.stopPropagation(); closeTab(tab.id); }}
@@ -185,6 +187,7 @@ export default function TabBar({ projects = [] }) {
 					>
 						<LuX />
 					</button>
+          </Tooltip>
 				</div>
 				</React.Fragment>
 			);
@@ -195,16 +198,14 @@ export default function TabBar({ projects = [] }) {
 					className="h-6 w-[2px] shrink-0 self-center ui-radius-round bg-[var(--accent)]"
 				/>
 			)}
-			<Tooltip content="New chat tab">
 				<button
 					type="button"
 					onClick={() => openTab(activeTab?.modelId || "")}
 					aria-label="New chat tab"
-					className="material-orb sk-icon-button material-fill sk-fill mb-0.5 size-7 shrink-0 cursor-pointer"
+					className="app-new-tab ui-secondary-button material-control sk-button size-7 shrink-0 cursor-pointer"
 				>
 					✦
 				</button>
-			</Tooltip>
 		</nav>
         </div>
 	);

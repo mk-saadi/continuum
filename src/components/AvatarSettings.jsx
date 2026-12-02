@@ -1,7 +1,6 @@
 import Tooltip from "./Tooltip.jsx";
 import React, { useContext, useId, useState } from "react";
 import { LuImages, LuUserRound } from "react-icons/lu";
-import ModelProfileSettings from "./ModelProfileSettings";
 import { TextField } from "./FormControls";
 import { optimizeImage } from "../utils/imageUtils.mjs";
 import {
@@ -124,7 +123,7 @@ export default function AvatarSettings({ avatars, models }) {
 			<SettingsCard
 				icon={LuImages}
 				title="Model profiles"
-				description="Manage each model’s name, avatar, memory, prompt, and sampling in one place. Blank names use the global name, then the model filename."
+				description="Manage each model’s name and avatar. Blank names use the global name, then the model filename."
 			>
 				{!models.length ? (
 					<SettingsEmpty>No scanned models available.</SettingsEmpty>
@@ -222,9 +221,6 @@ function ModelAvatarRow({ model, displayName, onNameChange, avatarUrl, busy, dis
 					Remove
 				</SettingsButton>
 			)}
-			<div className="w-full min-w-0">
-				<ModelProfileSettings samplingControl="knob" modelPath={model.modelPath || model.path || model.id} nested />
-			</div>
 		</li>
 	);
 }

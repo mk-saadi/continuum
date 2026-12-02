@@ -1,9 +1,10 @@
 import "./toolCalls.css";
 import { ToolContentActionContext } from "./ToolContentActions.jsx";
 import { editPreviews, searchGroups, webToolView } from "../../lib/toolPresentation.mjs";
-import { EditPreview, SearchPreview, WrittenFilePreview, ToolOutputText, WebToolPreview } from "./ToolResultViews.jsx";
+import { ScheduledTaskConfirmation, EditPreview, SearchPreview, WrittenFilePreview, ToolOutputText, WebToolPreview } from "./ToolResultViews.jsx";
 import { readableToolResult } from "../../lib/readableToolResult.mjs";
 import Tooltip from "../Tooltip.jsx";
+import { validateImageDataUrl } from "../../lib/imageValidation.mjs";
 import SavedToolRule from '../SavedToolRule';
 import ToolImagePreview from './ToolImagePreview.jsx';
 import React, { useMemo, useState, useId, useEffect, useRef } from "react";
@@ -292,7 +293,7 @@ function rowMeta(step, kind, classification, outcome, testSummary, editStats) {
 	if (
 		(kind === "read" || kind === "search") &&
 		classification.key === "success" &&
-		!isImageOnlyResult(step)
+		!isImageOnlyResult(step) && !step.toolImages?.length
 	) {
         const fileRead = fileReadDisplay(step);
         if (fileRead) return {
@@ -331,6 +332,10 @@ function ToolEventRow({ step, compact, defaultExpanded, timeline }) {
 		stepStateKey ? `${stepStateKey}:user-expanded` : null,
 		null,
 	);
+  const [imageExpanded, setImageExpanded] = useRowUiState(
+    stepStateKey ? `${stepStateKey}:image-expanded` : null, true,
+  );
+  const imagePreviewId = useId();
 	const [transcriptOpen, setTranscriptOpen] = useRowUiState(
 		stepStateKey ? `${stepStateKey}:transcript` : null,
 		false,
@@ -340,6 +345,9 @@ function ToolEventRow({ step, compact, defaultExpanded, timeline }) {
 	const { summary, paths } = summarizeStep(step);
 	const kind = toolKind(step);
 	const verb = toolVerb(step);
+  const hasReadImage = useMemo(() => kind === "read" && classification.key === "success" &&
+    Array.isArray(step.toolImages) && step.toolImages.some(src => validateImageDataUrl(src)),
+    [kind, classification.key, step.toolImages]);
 	const running = classification.key === "running";
 	const failed = classification.key === "failed";
 	const blocked = classification.key === "blocked";
@@ -383,7 +391,7 @@ function ToolEventRow({ step, compact, defaultExpanded, timeline }) {
 	// pasted report stands alone.
 	const detail = readableError ? "" : failed || blocked || cancelled ? failureDetail(step) : "";
 
-	const Trigger = rowOnly ? "div" : "button";
+	const Trigger = rowOnly && !hasReadImage ? "div" : "button";
 
 	return (
 		<div
@@ -395,24 +403,30 @@ function ToolEventRow({ step, compact, defaultExpanded, timeline }) {
 		>
             <SavedToolRule rule={step.savedRule} />
 			<Trigger
-				type={rowOnly ? undefined : "button"}
-				aria-expanded={rowOnly ? undefined : expanded}
+				type={rowOnly && !hasReadImage ? undefined : "button"}
+				aria-expanded={hasReadImage ? imageExpanded : rowOnly ? undefined : expanded}
+        aria-controls={hasReadImage ? imagePreviewId : undefined}
 				onClick={(event) => {
+					if (hasReadImage) { setImageExpanded(!imageExpanded); return; }
 					if (rowOnly) return;
 					const selection = window.getSelection();
 					if (event.detail > 0 && selection && !selection.isCollapsed && event.currentTarget.contains(selection.anchorNode)) return;
 					setUserExpanded(!expanded);
 				}}
-				className={`tool-call-trigger ${rowOnly ? "cursor-default" : "cursor-pointer"} focus-visible:outline-2 focus-visible:outline-[var(--accent)]`}
+				className={`tool-call-trigger ${rowOnly && !hasReadImage ? "cursor-default" : "cursor-pointer"} focus-visible:outline-2 focus-visible:outline-[var(--accent)]`}
 			>
 				<StatusIcon tone={classification.tone} />
 				<Tooltip content={step.toolName}><strong className="tool-call-title">{verb}</strong></Tooltip>
-				<span className="tool-call-summary" title={summary}>{summary}</span>
+				<Tooltip content={summary}><span className="tool-call-summary">{summary}</span></Tooltip>
 				<span className="tool-call-meta">{meta?.text}{meta && typeof step.durationMs === 'number' ? ' · ' : ''}{typeof step.durationMs === 'number' ? `${(step.durationMs/1000).toFixed(1)}s` : ''}</span>
 				{step.serverName && !["native", "playwright-native"].includes(step.serverName) && <span className="tool-call-server">{step.serverName}</span>}
-				{!rowOnly && <FiChevronRight aria-hidden="true" className={`tool-call-chevron ${expanded?'rotate-90':''}`} />}
+				{(!rowOnly || hasReadImage) && <FiChevronRight aria-hidden="true" className={`tool-call-chevron ${(hasReadImage ? imageExpanded : expanded) ? 'rotate-90' : ''}`} />}
 			</Trigger>
-			{resultVisible && <ToolImagePreview images={step.toolImages} />}
+			{hasReadImage ? (
+        <div id={imagePreviewId} hidden={!imageExpanded}>
+          {imageExpanded && <ToolImagePreview images={step.toolImages} compact />}
+        </div>
+      ) : resultVisible && <ToolImagePreview images={step.toolImages} />}
 			{expanded && (
 				<div
 					className="tool-call-detail"
@@ -441,6 +455,7 @@ function ToolEventRow({ step, compact, defaultExpanded, timeline }) {
             <ToolOutputText className="tool-detail-raw tool-result-content">{rawToolData(step.result ?? step.error ?? '')}</ToolOutputText>
           </div> : detailTab !== 'result' && <ToolOutputText className="tool-detail-raw tool-result-content">{rawToolData(detailTab==='arguments'?step.args:step.result ?? step.error ?? '')}</ToolOutputText>}
           {resultVisible && <div className="tool-detail-result space-y-2.5">
+            <ScheduledTaskConfirmation result={step.result} />
 
 			{isSubagent && typeof step.childSessionId === "string" && step.childSessionId && (
 				<SubagentLimitBadge childSessionId={step.childSessionId} />

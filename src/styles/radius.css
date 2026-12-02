@@ -10,14 +10,6 @@
 	--ui-radius-pill: var(--ui-radius-round);
 }
 
-/* Neumorphic geometry leaves structural circles and positioning untouched. */
-html[data-appearance="neumorphism"] {
-    --ui-radius-small: var(--ui-radius-control);
-    --ui-radius-control: 16px;
-    --ui-radius-surface: 20px;
-    --ui-radius-pill: var(--ui-radius-round);
-}
-
 html[data-appearance="flat"] {
 	--ui-radius-small: var(--ui-radius-control);
 	--ui-radius-control: 4px;

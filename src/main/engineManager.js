@@ -600,8 +600,8 @@ function failedToolReason(output, toolName = "") {
 			return failedToolReason(JSON.parse(output), toolName);
 		} catch {
 			if (/(?:^|\n)\s*error\s*:|SUBAGENT_FETCH_ERROR/i.test(output)) return "A tool call failed.";
-			if (/\b(?:ENOENT|no such file or directory|file not found|path does not exist)\b/i.test(output))
-				return "A file path was not found.";
+			if (/\b(?:ENOENT|FILE_NOT_FOUND|no such file or directory|file not found|path does not exist)\b/i.test(output))
+				return "File not found.";
 			if (/\b(?:execution blocked|permission denied|approval denied|rejected call)\b/i.test(output))
 				return "A tool call was rejected.";
 			return null;
@@ -611,6 +611,7 @@ function failedToolReason(output, toolName = "") {
 	if (Array.isArray(output))
 		return output.map((item) => failedToolReason(item, toolName)).find(Boolean) ?? null;
 	if (isIntentionalCommandStop(output)) return null;
+	if (output.code === "FILE_NOT_FOUND") return "File not found.";
 	if (toolName === 'run_tests' && output.executionStatus === 'completed') {
         if (output.verificationState === 'inconclusive') return null;
         if (output.verificationState === 'failed') return 'Test verification failed; command execution completed.';
@@ -627,8 +628,8 @@ function failedToolReason(output, toolName = "") {
     }
 	if (output.isError === true || output.success === false) {
 		const detail = String(output.error ?? output.message ?? "");
-		if (/\b(?:ENOENT|no such file or directory|file not found|path does not exist)\b/i.test(detail))
-			return "A file path was not found.";
+		if (/\b(?:ENOENT|FILE_NOT_FOUND|no such file or directory|file not found|path does not exist)\b/i.test(detail))
+			return "File not found.";
 		if (/\b(?:execution blocked|permission denied|approval denied|rejected)\b/i.test(detail))
 			return "A tool call was rejected.";
 		return /(?:command|shell|execute)/i.test(toolName)

@@ -21,7 +21,7 @@ import PreviewHost from './src/components/chat/PreviewHost.jsx';
 import LinkPopover from './src/components/chat/LinkPopover.jsx';
 import BackgroundCommandCard from './src/components/chat/BackgroundCommandCard.jsx';
 import {openPreview} from './src/lib/previewRequests.mjs';
-import './src/styles/shared-ui.css';import './src/styles/appearance.css';import './src/styles/skeu-kit.css';import './src/styles/skeu.css';import './src/styles/neumorphism.css';
+import './src/styles/shared-ui.css';import './src/styles/appearance.css';import './src/styles/skeu-kit.css';import './src/styles/skeu.css';
 const code='<h1>HTML tab</h1><input aria-label="HTML draft"><button id="counter" onclick="this.textContent=Number(this.textContent)+1">0</button>';
 createRoot(document.getElementById('root')).render(<ToastProvider><button onClick={()=>openPreview({kind:'html',code,sessionId:'a'})}>Run HTML fixture</button><button onClick={()=>openPreview({kind:'local',url:window.fixtureProjectUrl,sessionId:'b'})}>Other workspace</button><aside style={{position:'absolute',right:0,top:0,width:400}}><h2>Workspace controls</h2><BackgroundCommandCard sessionId="a"/></aside><LinkPopover href={location.origin+'/settings?from=chat#section'} sessionId="a">Sandbox project link</LinkPopover><PreviewHost/></ToastProvider>);`, resolveDir: process.cwd(), loader: 'jsx' }, bundle: true, outfile: join(dir, 'app.js'), jsx: 'automatic' });
     const themeFile = (await readdir('dist/assets')).find(name => /^index-.*\.css$/.test(name));

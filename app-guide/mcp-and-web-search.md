@@ -1,0 +1,30 @@
+# MCP integrations and web search
+
+## Connect a server
+
+**Settings → MCP Integrations → Add MCP server.** Choose **Connection Type**:
+
+- **Local Process:** enter Server Name, Command, and Args. The required executable/runtime must be installed and reachable.
+- **Remote URL:** enter Server Name, URL, and Headers where authentication requires them.
+
+The form labels remote connections using the current UI; underlying MCP transport support includes SSE and Streamable HTTP. Advanced definitions can be edited through **Raw JSON editor → MCP Configuration JSON → Save JSON**. Invalid JSON reports an error; do not discard the draft or existing working configuration without reason. Never ask the user to paste secret headers into chat.
+
+Configuration changes hot-reload. Server switches control connections, expandable tool lists control individual tools, and **Enable All / Disable All** changes tool permission switches. Disabling a server preserves its per-tool choices. Deleting a server removes its configuration.
+
+## Auto versus Manual
+
+**MCP tool management mode → Auto (dynamic AI)** lets the assistant dynamically enable MCP servers as needed to reduce baseline prompt overhead. **Manual (user control)** limits it to explicitly enabled tools and disables AI server management. Tool availability and action approval are separate concerns.
+
+## Default web search
+
+**Settings → MCP Integrations → Default web search → Search provider.** Choose **Native DuckDuckGo (default)** or an enabled configured MCP server. This applies to workspace and casual chats starting with the next message. The assistant chooses among enabled tools for searching, summarizing, and reading pages.
+
+A selected MCP provider exposes its enabled tools under their existing approval rules. In Manual mode, keep the selected server and tools enabled. If the chosen provider is unavailable, the assistant reports the problem rather than silently switching to DuckDuckGo.
+
+## Browser tools and failures
+
+Native Playwright support uses compatible browser assets. Initial browser setup may need a download; Linux may require Chromium system libraries. Connection failure can come from missing executables/assets, authentication, networking, transport mismatch, or server errors. Read the specific status/error before diagnosing it.
+
+A configured server can have no discovered tools. Enabling the server, discovering its tools, enabling relevant tools, and authorizing a particular action are distinct steps. Do not direct users to the old Memory Palace/Server Config tab layout described in older docs.
+
+Sources: src/components/settings/McpSettingsTab.jsx; src/components/IntegrationsTab.jsx; src/components/ServerConfigTab.jsx; MCP.md (transport/lifecycle details only).

@@ -55,6 +55,7 @@ const EXPECTED = {
   pause: 'scheduled-task:pause',
   resume: 'scheduled-task:resume',
   delete: 'scheduled-task:delete',
+  archive: 'scheduled-task:archive', restore: 'scheduled-task:restore', changeNext: 'scheduled-task:change-next', preview: 'scheduled-task:preview',
   runNow: 'scheduled-task:run-now',
   cancel: 'scheduled-task:cancel',
 };

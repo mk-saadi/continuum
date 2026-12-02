@@ -62,12 +62,12 @@ export default function TaskResults({ tasks, selectedId, onSelectTask, status, o
 						const task = taskById.get(run.taskId);
 						const canOpen = Boolean(run.sessionId && run.finishedAt && onOpenRun);
 						const content = <>
-							<div className="tasks-result-title"><strong>{task?.name ?? "Deleted task"}</strong>{canOpen && <FiExternalLink aria-hidden="true" />}</div>
+							<div className="tasks-result-title"><strong>{task?.name ?? run.taskSnapshot?.name ?? "Deleted task"}</strong>{canOpen && <FiExternalLink aria-hidden="true" />}</div>
 							<div className="tasks-result-meta"><StatusChip status={run.status} /><span>{formatDateTime(run.scheduledFor)}</span><span>{formatDuration(run.startedAt, run.finishedAt)}</span></div>
 							{run.status !== "completed" && <span className="tasks-muted tasks-block">{runExplanation(run)}</span>}
 							{!canOpen && <span className="tasks-muted">No saved chat</span>}
 						</>;
-						return canOpen ? <button type="button" key={run.id} data-run-id={run.id} data-highlighted={run.id === initialRunId || undefined} className="tasks-result-row sk-hover-surface" disabled={chatBusy} onClick={() => onOpenRun(run.sessionId)} aria-label={`Open chat for ${task?.name ?? "Deleted task"}, ${formatDateTime(run.scheduledFor)}`}>{content}</button>
+						return canOpen ? <button type="button" key={run.id} data-run-id={run.id} data-highlighted={run.id === initialRunId || undefined} className="tasks-result-row sk-hover-surface" disabled={chatBusy} onClick={() => onOpenRun(run.sessionId)} aria-label={`Open chat for ${task?.name ?? run.taskSnapshot?.name ?? "Deleted task"}, ${formatDateTime(run.scheduledFor)}`}>{content}</button>
 							: <div key={run.id} data-run-id={run.id} data-highlighted={run.id === initialRunId || undefined} className="tasks-result-row">{content}</div>;
 					})}
 				</section>)}

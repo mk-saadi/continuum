@@ -161,6 +161,20 @@ test('scheduled-task IPC rejects untrusted senders', async () => {
   );
 });
 
+test('task archive, restore, next-run controls and previews cross the IPC bridge', async () => {
+  const task = await invoke('scheduled-task:create', {...taskInput(), name:'Lifecycle IPC'});
+  const preview = await invoke('scheduled-task:preview', {schedule:task.schedule,timezone:task.timezone});
+  assert.equal(preview.occurrences.length,3);
+  const skipped = await invoke('scheduled-task:change-next', {id:task.id,action:'skip'});
+  assert.ok(skipped.nextRunAt>task.nextRunAt);
+  const archived = await invoke('scheduled-task:archive', {id:task.id});
+  assert.ok(archived.archivedAt);
+  assert.equal((await invoke('scheduled-task:list',{})).some(item=>item.id===task.id),false);
+  const restored = await invoke('scheduled-task:restore',{id:task.id});
+  assert.equal(restored.enabled,false);
+  assert.equal(restored.archivedAt,null);
+});
+
 test('disposal detaches scheduler event forwarding and removes handlers', async () => {
   const before = trustedSender.sent.filter(item => item.channel === 'scheduled-task:event').length;
   dispose();

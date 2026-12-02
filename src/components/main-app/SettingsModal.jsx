@@ -16,11 +16,12 @@ import SkillsSettingsTab from "../settings/SkillsSettingsTab";
 import GeneralSettingsTab from "../settings/GeneralSettingsTab";
 import BackgroundSettings from "../settings/BackgroundSettings";
 import AppearanceSettings from "../settings/AppearanceSettings";
-import GitIdentitySettings from "../GitIdentitySettings";
+import AgentExecutionSettings from "../settings/AgentExecutionSettings";
+import ToolPermissionsSettings from "../settings/ToolPermissionsSettings";
 import DirectorySettings from "../DirectorySettings";
 import RecoveryStorageSettings from "../settings/RecoveryStorageSettings";
 import ModelProfileSettings from "../ModelProfileSettings";
-import { CheckboxField } from "../FormControls";
+
 import {
 	SettingsMaterialContext,
 	SettingsCard,
@@ -47,78 +48,20 @@ import {
 } from "../../lib/settingsPanels.mjs";
 
 const tabs = [
-	{
-		id: "mascot",
-		group: "Preferences",
-		label: "Mascot",
-		icon: LuBot,
-		description: "Your floating Continuum companion.",
-	},
-	{
-		id: "appearance",
-		group: "Preferences",
-		label: "Appearance",
-		icon: LuPalette,
-		description: "Themes, backgrounds, and visual effects.",
-	},
-	{
-		id: "branding",
-		group: "Preferences",
-		label: "Avatar & Branding",
-		icon: LuUserRound,
-		description: "Model names, avatars, memory, prompts, and sampling overrides.",
-	},
-	{
-		id: "notifications",
-		group: "Preferences",
-		label: "Notifications",
-		icon: LuBell,
-		description: "Choose when the app alerts you.",
-	},
-	{
-		id: "models",
-		group: "AI configuration",
-		label: "Models & Generation",
-		icon: LuCpu,
-		description: "Providers, model defaults, and response behavior.",
-	},
-	{
-		id: "agents",
-		group: "AI configuration",
-		label: "Agents & Skills",
-		icon: LuBot,
-		description: "Agent execution and reusable workflows.",
-	},
-	{
-		id: "integrations",
-		group: "AI configuration",
-		label: "MCP Integrations",
-		icon: LuPlug,
-		description: "Connect and manage external tools and servers.",
-	},
-	{
-		id: "memory",
-		group: "AI configuration",
-		label: "Memory",
-		icon: LuBrain,
-		description: "Global memory defaults and saved memories.",
-	},
-	{
-		id: "storage",
-		group: "System",
-		label: "Storage & Data",
-		icon: LuHardDrive,
-		description: "File locations and token-history retention.",
-	},
-	{
-		id: "usage-costs",
-		group: "System",
-		label: "Usage & Costs",
-		icon: LuWallet,
-		description: "Local and cloud token usage, spending, and pricing evidence.",
-	},
+  { id: "general", group: "Preferences", label: "General", icon: LuHardDrive, description: "Startup, background behavior, and app information." },
+  { id: "appearance", group: "Preferences", label: "Appearance", icon: LuPalette, description: "Themes, backgrounds, and visual effects." },
+  { id: "branding", group: "Preferences", label: "Avatar & Branding", icon: LuUserRound, description: "Global and per-model names and avatars." },
+  { id: "notifications", group: "Preferences", label: "Notifications", icon: LuBell, description: "Choose when the app alerts you." },
+  { id: "mascot", group: "Preferences", label: "Mascot", icon: LuBot, description: "Your floating Continuum companion." },
+  { id: "generation", group: "AI configuration", label: "Chat & Generation", icon: LuCpu, description: "Global and per-model prompts and sampling." },
+  { id: "models", group: "AI configuration", label: "Cloud Providers", icon: LuCpu, description: "Text, image, and video provider connections." },
+  { id: "agents", group: "AI configuration", label: "Agents & Skills", icon: LuBot, description: "Sub-agent execution and reusable workflows." },
+  { id: "permissions", group: "AI configuration", label: "Tools & Permissions", icon: LuPlug, description: "Execution safeguards and runtime access." },
+  { id: "integrations", group: "AI configuration", label: "MCP Integrations", icon: LuPlug, description: "External tools, server connections, and web search." },
+  { id: "memory", group: "AI configuration", label: "Memory", icon: LuBrain, description: "Global memory defaults and saved memories." },
+  { id: "storage", group: "System", label: "Storage & Data", icon: LuHardDrive, description: "File locations and data retention." },
+  { id: "usage-costs", group: "System", label: "Usage & Costs", icon: LuWallet, description: "Token usage, spending, and pricing evidence." },
 ];
-
 
 
 const panelClass = "settings-modal-content min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-4 text-sm sm:px-6";
@@ -140,23 +83,20 @@ function LazyPanel({ id, visited, children, ...rest }) {
 			{...rest}
 		>
 			<SettingsMaterialContext.Provider
-				value={[
-					"appearance",
-					"mascot",
-					"branding",
-					"notifications",
-					"integrations",
-					"agents",
-					"storage",
-					"models",
-					"memory",
-					"usage-costs",
-				].includes(id)}
+				value={tabs.some(item => item.id === id)}
 			>
 				{shouldMountPanel(visited, id) ? children : null}
 			</SettingsMaterialContext.Provider>
 		</section>
 	);
+}
+
+function ModelOverrides({ models, section }) {
+  return <SettingsCard title="Model overrides" description="Unset model fields inherit global defaults.">
+    {models.length ? <div className="flex flex-col gap-3">{models.map(model => <ModelProfileSettings key={model.id}
+      modelPath={model.modelPath || model.path || model.id} section={section}
+      heading={model.name || model.id} samplingControl="knob" nested />)}</div> : <SettingsHint>No scanned models available.</SettingsHint>}
+  </SettingsCard>;
 }
 
 function SettingsModal({
@@ -350,6 +290,15 @@ function SettingsModal({
 							</p>
 						</div>
 
+                        <LazyPanel id="general" visited={visited} hidden={tab !== "general"}><GeneralSettingsTab /></LazyPanel>
+                        <LazyPanel id="generation" visited={visited} hidden={tab !== "generation"}>
+                          <ModelProfileSettings section="generation" />
+                          <ModelOverrides models={models} section="generation" />
+                        </LazyPanel>
+                        <LazyPanel id="permissions" visited={visited} hidden={tab !== "permissions"}>
+                          <ToolPermissionsSettings />
+                          <DirectorySettings section="runtime" />
+                        </LazyPanel>
 						<LazyPanel id="mascot" visited={visited} hidden={tab !== "mascot"}><MascotSettings active={tab === "mascot"}/></LazyPanel>
 						<LazyPanel
 							id="appearance"
@@ -467,11 +416,6 @@ function SettingsModal({
 							visited={visited}
 							hidden={tab !== "memory"}
 						>
-							<CheckboxField
-								label="Enable memory for this chat (facts & past chats)"
-								checked={palace.enabled}
-								onChange={() => palace.toggle()}
-							/>
 							<ModelProfileSettings section="memory" />
 							<MemoryTab palace={palace} />
 						</LazyPanel>
@@ -567,7 +511,6 @@ function SettingsModal({
 							hidden={tab !== "models"}
 						>
 							<CloudProviderSettings />
-							<ModelProfileSettings section="generation" />
 						</LazyPanel>
 
 						<LazyPanel
@@ -575,8 +518,7 @@ function SettingsModal({
 							visited={visited}
 							hidden={tab !== "agents"}
 						>
-							<GeneralSettingsTab />
-							<GitIdentitySettings />
+							<AgentExecutionSettings />
 							<SkillsSettingsTab />
 						</LazyPanel>
 
@@ -585,7 +527,7 @@ function SettingsModal({
 							visited={visited}
 							hidden={tab !== "storage"}
 						>
-							<DirectorySettings />
+							<DirectorySettings section="directories" />
 							<RecoveryStorageSettings />
 							<RagSettings />
 							<TokenHistory section="retention" />

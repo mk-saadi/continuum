@@ -23,7 +23,6 @@
 /* Fill the card to its bottom padding. Size containment keeps log contents
    from enlarging the grid row; the controls/available page space set its height. */
 .engine-page [aria-label="Terminal output"] { height: 0; max-height: none; min-height: 0; flex: 1; contain: size; }
-html[data-appearance="neumorphism"] .engine-page { background: var(--neu-material); }
 /* Smaller windows scroll the page as a whole, never a separate controls pane. */
 @media (max-height: 980px), (max-width: 1000px) {
   .engine-page { overflow-y: auto; }

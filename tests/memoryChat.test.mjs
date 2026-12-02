@@ -878,3 +878,15 @@ test('refreshes a single memory block at request boundaries after tool activity'
   assert.equal(JSON.stringify(requests[1].messages).split('Git author mk-saadi').length - 1, 1);
   assert.doesNotMatch(JSON.stringify(requests[1].messages), /No relevant facts|initial memory block/);
 });
+
+test('scheduled execution limits stop tool calls and turns in workspace mode', async () => {
+  for (const limits of [{maxToolCalls:1}, {maxTurns:1}]) {
+    let executions=0, requests=0;
+    await assert.rejects(runMemoryChat({...base,projectId:'workspace',executionLimits:limits,
+      executeTool:async()=>{executions++;return {success:true};},
+      fetchImpl:async()=>stream([chunk({tool_calls:[{index:0,id:`scheduled-${++requests}`,function:{name:'search_memory',arguments:'{"query":"test"}'}}]}),chunk({},'tool_calls')]),
+    }),/Scheduled task reached its/);
+    assert.equal(executions,1);
+    assert.ok(requests<=2);
+  }
+});

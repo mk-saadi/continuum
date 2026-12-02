@@ -12,7 +12,7 @@ const destinations = [
 	{ key: "appDataDirectory", title: "App Data Directory", icon: LuDatabase },
 ];
 
-export default function DirectorySettings() {
+export default function DirectorySettings({ section = "all" }) {
 	const material = useContext(SettingsMaterialContext);
 	const [config, setConfig] = useState(null);
 	const [busy, setBusy] = useState(false);
@@ -66,7 +66,7 @@ export default function DirectorySettings() {
 	}
 	return (
 		<div className="space-y-3">
-			{destinations.map(({ key, title, icon: Icon }) => (
+			{section !== "runtime" && destinations.map(({ key, title, icon: Icon }) => (
 				<SettingsCard
 					key={key}
 					icon={Icon}
@@ -94,14 +94,21 @@ export default function DirectorySettings() {
 					</div>
 				</SettingsCard>
 			))}
-			<SettingsCard
+			{section !== "directories" && <SettingsCard
 				icon={LuFolder}
 				title="Extra read-only runtime paths"
 			>
 				<p className="text-xs mb-2!">
-					Expose additional SDK or compiler installation directories to contained commands. Never
-					select a home or credentials directory.
+					Let sandboxed commands use SDKs, compilers, or runtimes installed outside your workspace.
+					For example, add /opt/my-sdk if a build cannot find that installation. Commands can read
+					and use these files, but cannot modify them through this access.
 				</p>
+                <p className="mb-2 text-xs text-[var(--text-muted)]">
+                    Applies across all workspaces and stays saved after restarting the app. This does not
+                    approve commands or change the chat’s permission mode. Leave empty unless an installed
+                    development tool is missing from the sandbox. Choose only its installation directory,
+                    not your home folder or a folder containing credentials.
+                </p>
 				{(config?.extraReadOnlyRuntimePaths ?? []).map((runtime) => (
 					<div
 						key={runtime}
@@ -148,7 +155,7 @@ export default function DirectorySettings() {
 				>
 					Add runtime directory
 				</SettingsButton>
-			</SettingsCard>
+			</SettingsCard>}
 			<SettingsMessage>{error}</SettingsMessage>
 			<dialog
 				ref={overlay}

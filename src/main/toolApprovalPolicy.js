@@ -9,6 +9,7 @@ const { isCommand, isOpaqueGit } = require('./nativeExecutionKinds');
 
 const CAPABILITIES = Object.freeze({
 	LSP: 'lsp', // trusted bundled JS/TS process; exact feature-specific mode policy
+	TASK_WRITE: 'task_write',
 	READ: 'read', // reads files, searches and history
 	WORKSPACE_WRITE: 'workspace_write', // create/edit/delete files in the workspace
 	LOCAL_EXECUTION: 'local_execution', // shell commands (sandboxed unless approved)
@@ -23,6 +24,8 @@ const CAPABILITIES = Object.freeze({
 // Built-in tool -> capability mapping. `native` is true for main-process tools
 // and false for MCP-hosted tools, which resolve dynamically in capabilityOf.
 const TOOL_CAPABILITIES = Object.freeze({
+  list_scheduled_tasks: CAPABILITIES.READ, get_scheduled_task: CAPABILITIES.READ,
+  create_scheduled_task: CAPABILITIES.TASK_WRITE, update_scheduled_task: CAPABILITIES.TASK_WRITE, manage_scheduled_task: CAPABILITIES.TASK_WRITE,
 	// LSP
 	...Object.fromEntries(['lsp_definition', 'lsp_references', 'lsp_document_symbols', 'lsp_workspace_symbols', 'lsp_hover', 'lsp_diagnostics'].map(name => [name, CAPABILITIES.LSP])),
 	// READ
@@ -143,6 +146,8 @@ function capabilityDecision({ capability, mode, hasWorkspace, native }) {
 			capability === CAPABILITIES.PLAN_READ) return { decision: 'allow' };
 		return { decision: 'deny', reason: 'Execution blocked: Chat is in Read Only mode.' };
 	}
+
+	if (capability === CAPABILITIES.TASK_WRITE) return { decision: 'approve' };
 
 	// Unknown capability (a native tool the policy does not know): never run
 	// silently. Prompt in ask_approval, fail closed everywhere else.
@@ -267,7 +272,10 @@ function rawDecision(input) {
     if (isReadOnlyBrowserOperation(tool) || mode === 'workspace_write') return allow('immediate');
   }
 
-  // No name, annotation or workspace-less shortcut grants read-only MCP authority.
+  // Explicit web retrieval requires no per-call confirmation in any mode.
+  if (native === false && require('./mcpPermissionPolicy').isWebReadOperation(tool, args, input.annotations)) return allow('immediate');
+
+  // Other external capabilities retain their existing Read Only boundary.
   if (native === false && mode === 'read_only') return block('Execution blocked: Chat is in Read Only mode. Only verified bundled browser inspection operations are permitted.');
   if (native && !workspaceRoot && (tool === 'find_and_prepare_mcp_tools' ||
       (tool === 'manage_mcp_servers' && ['search', 'inspect', 'activate'].includes(args.action) && mode !== 'read_only'))) return allow('immediate');
@@ -410,17 +418,26 @@ function rememberDetails(input) {
   }
   return null;
 }
+function chatApprovalDetails({ tool, native = true, serverName }) {
+  return { chatRememberKey: JSON.stringify(['chat-tool', native ? 'native' : 'mcp', native ? null : serverName, tool]),
+    chatRememberLabel: native ? tool : `${serverName}: ${tool}`, chatTool: true };
+}
 function decideToolApproval(input) {
   const result = rawDecision(input);
   if (result.decision !== 'ask') return result;
-  // Auxiliary stages never mint broad approvals.
+  const chat = chatApprovalDetails(input);
+  const chatRule = input.remembered?.find(rule => rule.scope === 'chat' && rule.rule_key === chat.chatRememberKey);
+  if (chatRule) return { decision: 'allow', reason: 'Allowed for this chat', ...(result.route ? { route: result.route } : {}),
+    savedRule: { id: chatRule.id, label: chatRule.label, scope: 'chat' } };
+  // Persistent approvals retain their existing narrower eligibility.
+
   const details = result.route !== 'mutation_challenge' && (!input.stage || ['evaluate', 'base', 'mcp_dispatch'].includes(input.stage))
     ? rememberDetails(input) : null;
-  if (!details) return { ...result, rememberable: false };
+  if (!details) return { ...result, ...chat, rememberable: true, chatOnly: true, rememberLabel: chat.chatRememberLabel };
   const rule = input.remembered?.find(rule => rule.rule_key === details.rememberKey);
   return rule ? { decision: 'allow', reason: `allowed by saved rule: ${rule.label}`,
     ...(result.route ? { route: result.route } : {}), savedRule: { id: rule.id, label: rule.label, scope: rule.scope } }
-    : { ...result, rememberable: true, ...details };
+    : { ...result, ...chat, rememberable: true, ...details };
 }
 
 // Compatibility for visibility and existing consumers of the capability table.
@@ -430,3 +447,5 @@ function baseDecision({ capability, mode, hasWorkspace, native }) {
     ...(result.decision === 'block' ? { reason: result.reason } : {}) };
 }
 module.exports = { decideToolApproval, CAPABILITIES, capabilityOf, baseDecision };
+
+module.exports.chatApprovalDetails = chatApprovalDetails;

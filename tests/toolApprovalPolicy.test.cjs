@@ -154,3 +154,15 @@ test('MCP annotations and explicit trust are read from the server catalog', () =
   manager.servers.get('fixture').definition.trusted = true;
   assert.deepEqual(manager.getApprovalFacts('fixture', 'read_records'), { annotations, serverTrusted: true, trustedNativePlaywright: false });
 });
+
+test('scheduled task writes have their own persistent-state permission boundary', () => {
+ for (const tool of ['create_scheduled_task','update_scheduled_task','manage_scheduled_task']) {
+  for (const workspaceRoot of [null, '/workspace']) {
+   assert.equal(decideToolApproval({tool,mode:'read_only',workspaceRoot,native:true}).decision,'block');
+   assert.equal(decideToolApproval({tool,mode:'workspace_write',workspaceRoot,native:true}).decision,'ask');
+   assert.equal(decideToolApproval({tool,mode:'ask_approval',workspaceRoot,native:true}).decision,'ask');
+   assert.equal(decideToolApproval({tool,mode:'full_access',workspaceRoot,native:true}).decision,'allow');
+  }
+ }
+ for (const tool of ['list_scheduled_tasks','get_scheduled_task']) assert.equal(decideToolApproval({tool,mode:'read_only',native:true}).decision,'allow');
+});

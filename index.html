@@ -4,12 +4,12 @@
 		<meta charset="UTF-8" />
 		<script>
 			if (new URLSearchParams(location.search).get('desktopMascot') === '1') document.documentElement.classList.add('desktop-mascot-document');
-			// Apply the saved material before styles/React paint to avoid a glass flash.
+			// Apply the saved style before paint; retired preferences migrate to Flat.
 			try {
 				const savedStyle = localStorage.getItem("appearance");
-				document.documentElement.dataset.appearance = ["neumorphism", "flat", "skeu"].includes(savedStyle) ? savedStyle : "neumorphism";
-			if (savedStyle !== null && !["neumorphism", "flat", "skeu"].includes(savedStyle)) localStorage.setItem("appearance", "neumorphism");
-			} catch { document.documentElement.dataset.appearance = "neumorphism"; }
+				document.documentElement.dataset.appearance = ["flat", "skeu"].includes(savedStyle) ? savedStyle : "flat";
+			if (savedStyle !== null && !["flat", "skeu"].includes(savedStyle)) localStorage.setItem("appearance", "flat");
+			} catch { document.documentElement.dataset.appearance = "flat"; }
 				document.documentElement.dataset.style = document.documentElement.dataset.appearance;
 		</script>
 		<meta

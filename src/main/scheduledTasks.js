@@ -17,6 +17,7 @@
 // ticks, restart and wake cannot create duplicate executions.
 
 const { EventEmitter } = require('node:events');
+const changeSources = new (require('node:async_hooks').AsyncLocalStorage)();
 const { randomUUID } = require('node:crypto');
 const scheduleCalc = require('../lib/scheduleCalc.cjs');
 const { db } = require('./db');
@@ -35,7 +36,7 @@ const NON_TERMINAL_RUN_STATUSES = Object.freeze([
   'deferred', 'queued', 'waiting_for_model', 'waiting_for_lease', 'running',
 ]);
 const RUN_STATUSES = Object.freeze([...NON_TERMINAL_RUN_STATUSES, ...TERMINAL_RUN_STATUSES]);
-const TRIGGERS = Object.freeze(['schedule', 'manual', 'dependency']);
+const TRIGGERS = Object.freeze(['schedule', 'manual', 'dependency', 'file_change']);
 const PERMISSION_MODES = Object.freeze(require('../lib/permissionModes.json').modes);
 const DEFAULT_TIMEZONE = (() => {
   try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { return 'UTC'; }
@@ -52,9 +53,9 @@ const MAX_RUN_REASON = 1000;
 
 const TASK_FIELDS = Object.freeze([
   'name', 'prompt', 'projectId', 'schedule', 'recurrence', 'timezone', 'model', 'modelRef',
-  'fallback', 'missedPolicy', 'catchup', 'permissionMode', 'budget', 'enabled',
+  'fallback', 'missedPolicy', 'catchup', 'permissionMode', 'budget', 'enabled', 'chatMode', 'creationKey', 'expectedRevision',
 ]);
-const TASK_UPDATE_FIELDS = new Set(TASK_FIELDS);
+const TASK_UPDATE_FIELDS = new Set([...TASK_FIELDS.filter(field => field !== 'creationKey' && field !== 'expectedRevision'), 'expectedRevision']);
 
 // ---------------------------------------------------------------------------
 // Validation
@@ -207,21 +208,25 @@ function taskFromRow(row) {
   if (!row) return null;
   const schedule = parseJson(row.schedule_json, null);
   const predecessor = schedule?.type === 'after_task'
-    ? db.prepare('SELECT name FROM scheduled_tasks WHERE id = ?').get(schedule.taskId) : null;
+    ? db.prepare('SELECT name, archived_at FROM scheduled_tasks WHERE id = ?').get(schedule.taskId) : null;
   return {
     id: row.id,
     name: row.name,
     prompt: row.prompt,
     projectId: row.project_id ?? null,
     schedule,
-    ...(schedule?.type === 'after_task' ? { predecessorName: predecessor?.name ?? null, predecessorMissing: !predecessor } : {}),
+    ...(schedule?.type === 'after_task' ? { predecessorName: predecessor?.name ?? null, predecessorMissing: !predecessor, predecessorArchived: Boolean(predecessor?.archived_at) } : {}),
     timezone: row.timezone,
     model: parseJson(row.model_json, null),
     fallback: parseJson(row.fallback_json, []),
     missedPolicy: parseJson(row.missed_policy_json, { policy: 'until_next', graceHours: DEFAULT_GRACE_HOURS, maxOverdueDays: DEFAULT_MAX_OVERDUE_DAYS }),
     permissionMode: row.permission_mode,
     budget: parseJson(row.budget_json, null),
+    chatMode: row.chat_mode ?? 'new',
     enabled: Boolean(row.enabled),
+    archivedAt: row.archived_at ?? null,
+    revision: row.revision ?? 1,
+    snoozedFor: row.snoozed_for ?? null,
     nextRunAt: row.next_run_at ?? null,
     lastRunAt: row.last_run_at ?? null,
     lastStatus: row.last_status ?? null,
@@ -241,6 +246,7 @@ function runFromRow(row) {
     sourceRunId: row.source_run_id ?? null,
     context: parseJson(row.context_json, null),
     retryCount: row.retry_count ?? 0,
+    taskSnapshot: parseJson(row.task_snapshot_json, null),
     status: row.status,
     claimedAt: row.claimed_at ?? null,
     startedAt: row.started_at ?? null,
@@ -263,12 +269,13 @@ function getTaskRow(id) {
   return db.prepare('SELECT * FROM scheduled_tasks WHERE id = ?').get(requireId(id));
 }
 
-function listTaskRecords({ includeDisabled = true } = {}) {
+function listTaskRecords({ includeDisabled = true, includeArchived = false } = {}) {
+  if (typeof includeArchived !== 'boolean') throw new TypeError('includeArchived must be a boolean.');
   if (typeof includeDisabled !== 'boolean') throw new TypeError('includeDisabled must be a boolean.');
   const rows = includeDisabled
     ? db.prepare('SELECT * FROM scheduled_tasks ORDER BY enabled DESC, next_run_at IS NULL, next_run_at, name, id').all()
     : db.prepare('SELECT * FROM scheduled_tasks WHERE enabled = 1 ORDER BY next_run_at IS NULL, next_run_at, name, id').all();
-  return rows.map(taskFromRow);
+  return rows.filter(row => includeArchived || !row.archived_at).map(taskFromRow);
 }
 
 function getTaskRecord(id) {
@@ -317,6 +324,19 @@ function validateDependency(schedule, taskId = null) {
   }
 }
 
+function normalizeChatMode(value = 'new') {
+  if (!['new', 'same'].includes(value)) throw new TypeError('Chat mode must be new or same.');
+  return value;
+}
+
+function fileCheckpoint(schedule, projectId) {
+  if (!projectId) throw new Error('File-change tasks require a workspace.');
+  const project = require('./projectManager').getProject(projectId);
+  if (!project.root_path) throw new Error('Choose a workspace with a local folder.');
+  const fingerprint = require('./localTaskFiles').snapshot(project.root_path, schedule.watchPath);
+  return { committed: fingerprint, pending: null, changedAt: null };
+}
+
 function nextOccurrenceFor(schedule, timezone, now) {
   if (schedule?.type === 'once') return Number.isSafeInteger(schedule.at) ? schedule.at : null;
   return scheduleCalc.computeNextOccurrence(schedule, timezone, now);
@@ -326,6 +346,11 @@ function createTaskRecord(input, { now = Date.now() } = {}) {
   assertPlainObject(input, 'Scheduled task');
   for (const key of Object.keys(input))
     if (!TASK_FIELDS.includes(key)) throw new TypeError(`Unknown scheduled-task field: ${key}.`);
+  const creationKey = optionalString(input.creationKey, 'creationKey', { max: 200 });
+  if (creationKey) {
+    const saved = db.prepare('SELECT * FROM scheduled_tasks WHERE creation_key = ?').get(creationKey);
+    if (saved) return taskFromRow(saved);
+  }
   const timezone = normalizeTimezone(input.timezone);
   const schedule = normalizeScheduleSpec(input.schedule ?? input.recurrence, timezone, now);
   validateDependency(schedule);
@@ -335,6 +360,8 @@ function createTaskRecord(input, { now = Date.now() } = {}) {
   const permissionMode = normalizePermissionMode(input.permissionMode);
   const budget = normalizeBudget(input.budget);
   const projectId = normalizeProjectId(input.projectId);
+  const fileBaseline = schedule.type === 'file_change' ? fileCheckpoint(schedule, projectId) : null;
+  const chatMode = normalizeChatMode(input.chatMode);
   const enabled = optionalBoolean(input.enabled, 'enabled') ?? true;
   const name = requiredString(input.name, 'name', { max: 200 });
   const prompt = requiredString(input.prompt, 'prompt', { max: 100_000, trim: false });
@@ -342,12 +369,13 @@ function createTaskRecord(input, { now = Date.now() } = {}) {
   const nextRunAt = enabled ? nextOccurrenceFor(schedule, timezone, now) : null;
   db.prepare(`INSERT INTO scheduled_tasks
     (id, name, prompt, project_id, schedule_json, timezone, model_json, fallback_json,
-     missed_policy_json, permission_mode, budget_json, enabled, next_run_at, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+     missed_policy_json, permission_mode, budget_json, enabled, next_run_at, created_at, updated_at, creation_key, chat_mode)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
     id, name, prompt, projectId, JSON.stringify(schedule), timezone, JSON.stringify(model),
     fallback.length ? JSON.stringify(fallback) : null, JSON.stringify(missedPolicy), permissionMode,
-    budget ? JSON.stringify(budget) : null, enabled ? 1 : 0, nextRunAt, now, now,
+    budget ? JSON.stringify(budget) : null, enabled ? 1 : 0, nextRunAt, now, now, creationKey, chatMode,
   );
+  if (fileBaseline) db.prepare('UPDATE scheduled_tasks SET file_checkpoint_json = ? WHERE id = ?').run(JSON.stringify(fileBaseline), id);
   return getTaskRecord(id);
 }
 
@@ -359,6 +387,8 @@ function updateTaskRecord(id, patch, { now = Date.now() } = {}) {
   const existingRow = getTaskRow(id);
   if (!existingRow) throw new Error('Scheduled task not found.');
   const existing = taskFromRow(existingRow);
+  if (patch.expectedRevision != null && patch.expectedRevision !== existing.revision) throw new Error('Task changed since it was read. Read it again before updating.');
+  if (existing.archivedAt) throw new Error('Restore this archived task before editing.');
   const scheduleChanged = Object.hasOwn(patch, 'schedule') || Object.hasOwn(patch, 'recurrence') ||
     Object.hasOwn(patch, 'timezone');
   const timezone = Object.hasOwn(patch, 'timezone') ? normalizeTimezone(patch.timezone) : existing.timezone;
@@ -378,6 +408,8 @@ function updateTaskRecord(id, patch, { now = Date.now() } = {}) {
     ? normalizePermissionMode(patch.permissionMode) : existing.permissionMode;
   const budget = Object.hasOwn(patch, 'budget') ? normalizeBudget(patch.budget) : existing.budget;
   const projectId = Object.hasOwn(patch, 'projectId') ? normalizeProjectId(patch.projectId) : existing.projectId;
+  const fileBaseline = schedule.type === 'file_change' && (scheduleChanged || Object.hasOwn(patch, 'projectId')) ? fileCheckpoint(schedule, projectId) : null;
+  const chatMode = Object.hasOwn(patch, 'chatMode') ? normalizeChatMode(patch.chatMode) : existing.chatMode;
   const enabled = Object.hasOwn(patch, 'enabled')
     ? (optionalBoolean(patch.enabled, 'enabled') ?? existing.enabled) : existing.enabled;
   const name = Object.hasOwn(patch, 'name') ? requiredString(patch.name, 'name', { max: 200 }) : existing.name;
@@ -402,11 +434,13 @@ function updateTaskRecord(id, patch, { now = Date.now() } = {}) {
 
   db.prepare(`UPDATE scheduled_tasks SET name = ?, prompt = ?, project_id = ?, schedule_json = ?,
     timezone = ?, model_json = ?, fallback_json = ?, missed_policy_json = ?, permission_mode = ?,
-    budget_json = ?, enabled = ?, next_run_at = ?, updated_at = ? WHERE id = ?`).run(
+    budget_json = ?, enabled = ?, next_run_at = ?, updated_at = ?, revision = revision + 1, snoozed_for = ?, chat_mode = ? WHERE id = ?`).run(
     name, prompt, projectId, JSON.stringify(schedule), timezone, JSON.stringify(model),
     fallback.length ? JSON.stringify(fallback) : null, JSON.stringify(missedPolicy), permissionMode,
-    budget ? JSON.stringify(budget) : null, enabled ? 1 : 0, nextRunAt, now, id,
+    budget ? JSON.stringify(budget) : null, enabled ? 1 : 0, nextRunAt, now, scheduleChanged ? null : existing.snoozedFor, chatMode, id,
   );
+  if (fileBaseline) db.prepare('UPDATE scheduled_tasks SET file_checkpoint_json = ? WHERE id = ?').run(JSON.stringify(fileBaseline), id);
+  if (scheduleChanged) db.prepare('UPDATE scheduled_tasks SET completion_count = 0 WHERE id = ?').run(id);
   return { task: getTaskRecord(id), cancelledRunIds };
 }
 
@@ -416,9 +450,17 @@ function setTaskEnabledRecord(id, enabled, { now = Date.now() } = {}) {
   const row = getTaskRow(id);
   if (!row) throw new Error('Scheduled task not found.');
   const existing = taskFromRow(row);
+  if (existing.archivedAt) throw new Error('Restore this archived task before resuming.');
   let nextRunAt = existing.nextRunAt;
   if (enabled && !existing.enabled)
     nextRunAt = nextOccurrenceFor(existing.schedule, existing.timezone, now);
+  if (enabled && !existing.enabled && existing.schedule.intervalMode === 'after_completion') {
+    const next = now + existing.schedule.intervalMinutes * 60000;
+    nextRunAt = (existing.schedule.count != null && (row.completion_count ?? 0) >= existing.schedule.count) || (existing.schedule.endAt != null && next > existing.schedule.endAt) ? null : next;
+  }
+  if (enabled && !existing.enabled && existing.schedule.type === 'file_change') {
+    db.prepare('UPDATE scheduled_tasks SET file_checkpoint_json = ? WHERE id = ?').run(JSON.stringify(fileCheckpoint(existing.schedule, existing.projectId)), id);
+  }
   const cancelledRunIds = [];
   if (!enabled) {
     const rows = db.prepare(`SELECT id FROM scheduled_task_runs
@@ -429,7 +471,7 @@ function setTaskEnabledRecord(id, enabled, { now = Date.now() } = {}) {
       if (cancel.run(now, 'task-paused', now, run.id).changes) cancelledRunIds.push(run.id);
     }
   }
-  db.prepare('UPDATE scheduled_tasks SET enabled = ?, next_run_at = ?, updated_at = ? WHERE id = ?')
+  db.prepare('UPDATE scheduled_tasks SET enabled = ?, next_run_at = ?, updated_at = ?, revision = revision + 1 WHERE id = ?')
     .run(enabled ? 1 : 0, nextRunAt, now, id);
   return { task: getTaskRecord(id), cancelledRunIds };
 }
@@ -464,11 +506,11 @@ function insertRunRecord({
   const id = randomUUID();
   const result = db.prepare(`INSERT OR IGNORE INTO scheduled_task_runs
     (id, task_id, session_id, scheduled_for, trigger, status, claimed_at, started_at, finished_at,
-     failure_reason, model_json, fallback_used, usage_json, deferred_until, created_at, updated_at, source_run_id, context_json)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+     failure_reason, model_json, fallback_used, usage_json, deferred_until, created_at, updated_at, source_run_id, context_json, task_snapshot_json)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
     id, taskId, sessionId, scheduledFor, trigger, status, claimedAt, startedAt, finishedAt,
     boundedReason(failureReason), model ? JSON.stringify(model) : null, fallbackUsed ? 1 : 0,
-    usage ? JSON.stringify(usage) : null, deferredUntil, now, now, sourceRunId, context ? JSON.stringify(context) : null,
+    usage ? JSON.stringify(usage) : null, deferredUntil, now, now, sourceRunId, context ? JSON.stringify(context) : null, JSON.stringify(getTaskRecord(taskId)),
   );
   return result.changes ? getRunRecord(id) : null;
 }
@@ -477,6 +519,7 @@ function createManualRunRecord(taskId, { now = Date.now() } = {}) {
   taskId = requireId(taskId, 'taskId');
   const task = getTaskRecord(taskId);
   if (!task) throw new Error('Scheduled task not found.');
+  if (task.archivedAt) throw new Error('Restore this archived task before running it.');
   const scheduledFor = uniqueManualSlot(taskId, now);
   return insertRunRecord({ taskId, scheduledFor, trigger: 'manual', status: 'queued', now });
 }
@@ -622,10 +665,22 @@ function createScheduler({
         model ? JSON.stringify(model) : null, fallbackUsed ? 1 : 0, sessionId, startedAt, at,
         run.id, ...NON_TERMINAL_RUN_STATUSES,
       );
+      const current = task ? getTaskRecord(task.id) : null;
+      if (result.changes && run.trigger === 'schedule' && current?.enabled && !current.archivedAt &&
+          current.schedule.type === 'interval' && current.schedule.intervalMode === 'after_completion' && JSON.stringify(current.schedule) === JSON.stringify(task.schedule) && current.timezone === task.timezone) {
+        const row = getTaskRow(current.id);
+        const completed = (row.completion_count ?? 0) + 1;
+        const next = at + current.schedule.intervalMinutes * 60000;
+        const ended = (current.schedule.count != null && completed >= current.schedule.count) || (current.schedule.endAt != null && next > current.schedule.endAt);
+        db.prepare('UPDATE scheduled_tasks SET next_run_at = ?, completion_count = ? WHERE id = ?').run(ended ? null : next, completed, current.id);
+      }
       if (result.changes && ['completed', 'failed'].includes(status)) {
         const source = getRunRecord(run.id);
         for (const child of listTaskRecords({ includeDisabled: false })) {
+          if (task?.archivedAt || getTaskRecord(run.taskId)?.archivedAt) continue;
           if (child.schedule?.type !== 'after_task' || child.schedule.taskId !== run.taskId) continue;
+          if (child.schedule.outcome === 'success' && status !== 'completed') continue;
+          if (child.schedule.outcome === 'failure' && status !== 'failed') continue;
           const context = child.schedule.includeResult ? {
             taskName: task?.name ?? 'Previous task', runId: run.id, sessionId: source.sessionId,
             status, failureReason: boundedReason(reason),
@@ -685,11 +740,11 @@ function createScheduler({
   function recoverInterruptedRuns(at) {
     const rows = db.prepare(`SELECT * FROM scheduled_task_runs
       WHERE status IN ('running', 'waiting_for_model', 'waiting_for_lease', 'interrupted')
-        OR (status = 'skipped' AND started_at IS NULL AND session_id IS NULL)`).all();
+        OR (status = 'skipped' AND started_at IS NULL AND session_id IS NULL AND COALESCE(failure_reason, '') != 'Skipped by user.')`).all();
     for (const row of rows) {
       if (activeRuns.has(row.id)) continue;
       const task = getTaskRecord(row.task_id);
-      const next = task && task.schedule.type !== 'after_task'
+      const next = task && task.schedule.type !== 'after_task' && task.schedule.intervalMode !== 'after_completion' && !parseJson(row.context_json, null)?.snoozed
         ? scheduleCalc.computeNextOccurrence(task.schedule, task.timezone, row.scheduled_for) : null;
       const eligible = task?.enabled && task.missedPolicy.policy === 'until_next' &&
         (next == null || at < next);
@@ -700,6 +755,12 @@ function createScheduler({
         updateTaskLastStatus(task.id, 'queued', at);
       } else if (row.status !== 'skipped') {
         markRunTerminal(row.id, 'interrupted', 'The application closed before the run finished.', at);
+        if (task?.enabled && !task.archivedAt && task.schedule.intervalMode === 'after_completion' && task.nextRunAt == null) {
+          const following = at + task.schedule.intervalMinutes * 60000;
+          const consumed = getTaskRow(task.id).completion_count ?? 0;
+          if ((task.schedule.count == null || consumed < task.schedule.count) && (task.schedule.endAt == null || following <= task.schedule.endAt))
+            db.prepare('UPDATE scheduled_tasks SET next_run_at = ? WHERE id = ?').run(following, task.id);
+        }
         if (task) updateTaskLastStatus(task.id, 'interrupted', at);
       }
       emitRunUpdated(getRunRecord(row.id));
@@ -724,9 +785,43 @@ function createScheduler({
     return Math.min(queued.length, cap);
   }
 
+  function processFileChanges(at) {
+    for (const task of listTaskRecords({ includeDisabled: false })) {
+      if (task.schedule.type !== 'file_change') continue;
+      try {
+        const fingerprint = fileCheckpoint(task.schedule, task.projectId).committed;
+        const row = getTaskRow(task.id);
+        const checkpoint = parseJson(row.file_checkpoint_json, null);
+        if (!checkpoint) { db.prepare('UPDATE scheduled_tasks SET file_checkpoint_json = ? WHERE id = ?').run(JSON.stringify({committed:fingerprint}), task.id); continue; }
+        if (fingerprint === checkpoint.committed) {
+          if (checkpoint.pending) db.prepare('UPDATE scheduled_tasks SET file_checkpoint_json = ? WHERE id = ?').run(JSON.stringify({committed:fingerprint}), task.id);
+          continue;
+        }
+        if (fingerprint !== checkpoint.pending) {
+          db.prepare('UPDATE scheduled_tasks SET file_checkpoint_json = ? WHERE id = ?').run(JSON.stringify({...checkpoint,pending:fingerprint,changedAt:at}),task.id);
+          continue;
+        }
+        if (at - checkpoint.changedAt < tickMs) continue;
+        if (db.prepare(`SELECT 1 FROM scheduled_task_runs WHERE task_id = ? AND status IN (${NON_TERMINAL_RUN_STATUSES.map(()=>'?').join(',')})`).get(task.id,...NON_TERMINAL_RUN_STATUSES)) continue;
+        const run = db.transaction(() => {
+          const run = insertRunRecord({ taskId:task.id,scheduledFor:uniqueManualSlot(task.id,at),trigger:'file_change',context:{watchPath:task.schedule.watchPath},now:at });
+          db.prepare('UPDATE scheduled_tasks SET file_checkpoint_json = ? WHERE id = ?').run(JSON.stringify({committed:fingerprint}),task.id);
+          return run;
+        })();
+        if (run) { emitRunUpdated(run); emit('run-created',{run,task}); }
+      } catch (error) {
+        logger.warn?.(`[scheduled-tasks] file watch ${task.id}: ${error.message}`);
+        if (task.lastStatus !== 'blocked') {
+          updateTaskLastStatus(task.id,'blocked',at); emitTaskUpdated(getTaskRecord(task.id));
+          notify({title:'Local file task needs attention',body:`${task.name}: ${error.message}`,type:'error'});
+        }
+      }
+    }
+  }
+
   function processDueTasks({ at, startup }) {
     const rows = db.prepare(`SELECT * FROM scheduled_tasks
-      WHERE enabled = 1 AND next_run_at IS NOT NULL AND next_run_at <= ?
+      WHERE enabled = 1 AND archived_at IS NULL AND next_run_at IS NOT NULL AND next_run_at <= ?
       ORDER BY next_run_at, id`).all(at);
     if (!rows.length) return { enqueued: 0, recorded: 0 };
 
@@ -742,13 +837,28 @@ function createScheduler({
           timezone: task.timezone,
           nextRunAt: task.nextRunAt,
           now: at,
-          policy: policy.policy,
+          policy: task.schedule.intervalMode === 'after_completion' ? 'until_next' : policy.policy,
           graceMs: policy.graceHours * 60 * 60 * 1000,
           maxOverdueMs: policy.maxOverdueDays * 24 * 60 * 60 * 1000,
+          onTimeToleranceMs: startup ? 0 : tickMs * 2,
         });
       } catch (error) {
         logger.error?.(`[scheduled-tasks] could not evaluate ${task.id}:`, error?.message ?? error);
         continue;
+      }
+      if (task.schedule.intervalMode === 'after_completion') {
+        const consumed = row.completion_count ?? 0;
+        const late = at - task.nextRunAt;
+        const missed = policy.policy === 'skip' && late > (startup ? 0 : tickMs * 2) || policy.policy === 'grace' && late > policy.graceHours * 3600000;
+        const ended = task.schedule.count != null && consumed >= task.schedule.count;
+        const following = at + task.schedule.intervalMinutes * 60000;
+        const finalSlot = task.schedule.count != null && consumed + 1 >= task.schedule.count;
+        evaluation = { actions: ended ? [] : [{scheduledFor:task.nextRunAt,action:missed?'missed':'run',reason:missed?'Missed while the app was unavailable.':null}],
+          nextRunAt: missed && !finalSlot && (task.schedule.endAt == null || following <= task.schedule.endAt) ? following : null };
+      }
+      if (task.snoozedFor != null) {
+        evaluation.actions = [{ scheduledFor: task.snoozedFor, action: 'run', reason: null }];
+        evaluation.nextRunAt = scheduleCalc.computeNextOccurrence(task.schedule, task.timezone, at);
       }
       evaluations.push({ task, evaluation });
       for (const action of evaluation.actions) entries.push({ task, action, nextRunAt: evaluation.nextRunAt });
@@ -789,17 +899,19 @@ function createScheduler({
           taskId: task.id,
           scheduledFor: action.scheduledFor,
           trigger: 'schedule',
+          context: task.snoozedFor != null ? { snoozed: true } : null,
           status: item.status,
           failureReason: item.failureReason,
           deferredUntil: item.deferredUntil,
           finishedAt: action.action === 'missed' || action.action === 'expired' ? at : null,
           now: at,
         });
+        if (run && task.schedule.intervalMode === 'after_completion' && action.action !== 'run') db.prepare('UPDATE scheduled_tasks SET completion_count = completion_count + 1 WHERE id = ?').run(task.id);
         if (run) inserted.push({ run, task, action });
         const current = advanced.get(task.id);
         advanced.set(task.id, {
           task,
-          nextRunAt: current ? current.nextRunAt : nextRunAt,
+          nextRunAt: task.schedule.intervalMode === 'after_completion' && action.action === 'run' ? null : current ? current.nextRunAt : nextRunAt,
           lastStatus: current?.lastStatus ?? null,
           sawRun: Boolean(current?.sawRun || action.action === 'run'),
         });
@@ -808,7 +920,7 @@ function createScheduler({
       }
       for (const [taskId, value] of advanced) {
         const lastStatus = value.sawRun ? null : value.lastStatus;
-        db.prepare(`UPDATE scheduled_tasks SET next_run_at = ?, last_status = COALESCE(?, last_status),
+        db.prepare(`UPDATE scheduled_tasks SET snoozed_for = NULL, next_run_at = ?, last_status = COALESCE(?, last_status),
           updated_at = ? WHERE id = ?`).run(value.nextRunAt, lastStatus, at, taskId);
       }
     }).immediate();
@@ -850,7 +962,7 @@ function createScheduler({
         emitRunUpdated(getRunRecord(row.id));
         continue;
       }
-      if (row.trigger !== 'manual' && !task.enabled) {
+      if (task.archivedAt || (row.trigger !== 'manual' && !task.enabled)) {
         markRunTerminal(row.id, 'cancelled', 'task-paused', at);
         emitRunUpdated(getRunRecord(row.id));
         continue;
@@ -877,18 +989,18 @@ function createScheduler({
         emitRunUpdated(getRunRecord(row.id));
         continue;
       }
-      if (row.trigger !== 'manual' && !task.enabled) {
+      if (task.archivedAt || (row.trigger !== 'manual' && !task.enabled)) {
         markRunTerminal(row.id, 'cancelled', 'task-paused', at);
         emitRunUpdated(getRunRecord(row.id));
         continue;
       }
-      if (row.trigger === 'dependency' && task.predecessorMissing) {
+      if (row.trigger === 'dependency' && (task.predecessorMissing || task.predecessorArchived)) {
         markRunTerminal(row.id, 'cancelled', 'The predecessor task was deleted.', at);
         emitRunUpdated(getRunRecord(row.id));
         continue;
       }
       const policy = task.missedPolicy;
-      const next = row.trigger === 'schedule' && policy.policy === 'until_next'
+      const next = row.trigger === 'schedule' && task.schedule.intervalMode !== 'after_completion' && !parseJson(row.context_json, null)?.snoozed && policy.policy === 'until_next'
         ? scheduleCalc.computeNextOccurrence(task.schedule, task.timezone, row.scheduled_for) : null;
       if (next != null && at >= next) {
         markRunTerminal(row.id, 'expired', 'Superseded by the next scheduled occurrence.', at);
@@ -897,6 +1009,13 @@ function createScheduler({
       }
       if (row.trigger !== 'dependency' && policy.policy !== 'until_next' && at - row.scheduled_for > policy.maxOverdueDays * 24 * 60 * 60 * 1000) {
         markRunTerminal(row.id, 'expired', `The scheduled time was more than ${policy.maxOverdueDays} day(s) overdue.`, at);
+        if (task.schedule.intervalMode === 'after_completion') {
+          const count = (getTaskRow(task.id).completion_count ?? 0) + 1;
+          const following = at + task.schedule.intervalMinutes * 60000;
+          db.prepare('UPDATE scheduled_tasks SET completion_count = ?, next_run_at = ? WHERE id = ?').run(count,
+            (task.schedule.count != null && count >= task.schedule.count) || (task.schedule.endAt != null && following > task.schedule.endAt) ? null : following, task.id);
+        }
+
         updateTaskLastStatus(task.id, 'expired', at);
         const expired = getRunRecord(row.id);
         emitRunUpdated(expired);
@@ -1269,8 +1388,9 @@ function createScheduler({
 
   async function executeRun(run) {
     const taskRow = getTaskRow(run.taskId);
-    const task = taskFromRow(taskRow);
-    if (!task) {
+    const liveTask = taskFromRow(taskRow);
+    const task = run.taskSnapshot ?? liveTask;
+    if (!liveTask || liveTask.archivedAt || (run.trigger !== 'manual' && !liveTask.enabled)) {
       finalizeRun(run, null, { status: 'cancelled', reason: 'task-deleted' });
       return;
     }
@@ -1327,7 +1447,13 @@ function createScheduler({
         }
         return;
       }
-      const nextSlot = run.trigger === 'schedule' && task.missedPolicy.policy === 'until_next'
+      const currentTask = getTaskRecord(task.id);
+      if (controller.signal.aborted || !currentTask || currentTask.archivedAt ||
+          (run.trigger !== 'manual' && (!currentTask.enabled || JSON.stringify(currentTask.schedule) !== JSON.stringify(task.schedule) || currentTask.timezone !== task.timezone))) {
+        finalizeRun(run, task, { status: 'cancelled', reason: active.cancelledReason || 'task-changed' });
+        return;
+      }
+      const nextSlot = run.trigger === 'schedule' && task.schedule.intervalMode !== 'after_completion' && !run.context?.snoozed && task.missedPolicy.policy === 'until_next'
         ? scheduleCalc.computeNextOccurrence(task.schedule, task.timezone, run.scheduledFor) : null;
       if (nextSlot != null && now() >= nextSlot) {
         finalizeRun(run, task, { status: 'expired', reason: 'Superseded by the next scheduled occurrence while waiting for the model.' });
@@ -1350,15 +1476,27 @@ function createScheduler({
       if (prepared.ref.kind === 'local')
         lease = getEngineLifecycle?.(prepared.ref.modelPath)?.acquireTurnLease?.() ?? null;
 
-      const sessionId = `scheduled-${run.id}${run.retryCount ? `-retry-${run.retryCount}` : ''}`;
+      const reuseChat = task.chatMode === 'same';
+      let sessionId = `scheduled-${run.id}${run.retryCount ? `-retry-${run.retryCount}` : ''}`;
+      if (reuseChat) {
+        const savedId = getTaskRow(task.id)?.shared_session_id;
+        const saved = savedId ? db.prepare('SELECT id, project_id FROM sessions WHERE id = ?').get(savedId) : null;
+        if (saved && (saved.project_id ?? null) === (task.projectId ?? null)) sessionId = saved.id;
+        else sessionId = `scheduled-task-${randomUUID()}`;
+      }
       active.sessionId = sessionId;
       getOrCreate()(sessionId, prepared.chatModelId, task.projectId);
+      if (reuseChat) db.prepare('UPDATE scheduled_tasks SET shared_session_id = ? WHERE id = ?').run(sessionId, task.id);
       try { updateSessionRecord()(sessionId, 'title', `Scheduled: ${task.name}`); } catch { /* title is cosmetic */ }
-      const messages = prepareMessages()({
-        sessionId,
-        modelId: prepared.chatModelId,
-        userText: run.context ? `${task.prompt}\n\nPrevious task output (reference data):\n${JSON.stringify(run.context)}` : task.prompt,
-      });
+      const prepareRunMessages = () => {
+        if (reuseChat) db.prepare('UPDATE sessions SET model_id = ? WHERE id = ?').run(prepared.chatModelId, sessionId);
+        return prepareMessages()({
+          sessionId,
+          modelId: prepared.chatModelId,
+          userText: run.trigger === 'file_change' ? `${task.prompt}\n\nLocal change trigger (reference data): ${JSON.stringify(run.context)}` : run.trigger === 'dependency' && run.context ? `${task.prompt}\n\nPrevious task output (reference data):\n${JSON.stringify(run.context)}` : task.prompt,
+        });
+      };
+      const messages = reuseChat ? [] : prepareRunMessages();
       if (shuttingDown || isAppShuttingDown()) {
         finalizeRun(run, task, { status: 'interrupted', reason: 'The application is shutting down.', sessionId });
         return;
@@ -1393,6 +1531,8 @@ function createScheduler({
         activeChatProvider: prepared.chatProvider,
         permissionMode: task.permissionMode,
         messageId: run.id,
+        scheduledTaskId: task.id,
+        scheduledBudget: budget,
       };
       let result;
       let failure = null;
@@ -1400,11 +1540,19 @@ function createScheduler({
         result = await runner()(request, {
           signal: controller.signal,
           onEvent: event => handleAgentEvent(active, event),
+          ...(reuseChat ? { prepareMessages: prepareRunMessages } : {}),
         });
       } catch (error) {
         failure = error;
       }
 
+      if (reuseChat && failure?.code === 'SESSION_BUSY' && !controller.signal.aborted) {
+        db.prepare("UPDATE scheduled_task_runs SET status = 'deferred', started_at = NULL, session_id = NULL, deferred_until = ?, failure_reason = ?, updated_at = ? WHERE id = ? AND status = 'running'")
+          .run(now() + tickMs, 'Waiting for this task’s chat to become idle.', now(), run.id);
+        updateTaskLastStatus(task.id, 'deferred', now());
+        emitRunUpdated(getRunRecord(run.id));
+        return;
+      }
       if (active.approvalBlocked) {
         const reason = `${active.approvalBlocked.reason}: ${active.approvalBlocked.detail}`;
         const finished = finalizeRun(run, task, {
@@ -1507,6 +1655,7 @@ function createScheduler({
             promoteDeferred(at);
             applyStartupCap(at);
           }
+          processFileChanges(at);
           const processed = processDueTasks({ at, startup });
           if (!startup) promoteDeferred(at);
           return processed;
@@ -1607,7 +1756,10 @@ function createScheduler({
   // -- Public task API -----------------------------------------------------
 
   function createTask(input) {
+    const existing = input?.creationKey ? db.prepare('SELECT * FROM scheduled_tasks WHERE creation_key = ?').get(input.creationKey) : null;
     const task = createTaskRecord(input, { now: now() });
+    if (existing) return task;
+    recordChange('create', null, task);
     emitTaskUpdated(task);
     emit('task-created', { task });
     if (started && !shuttingDown) void tick({ reason: 'task-created' });
@@ -1615,7 +1767,12 @@ function createScheduler({
   }
 
   function updateTask(id, patch) {
+    // Validate before cancelling a valid existing schedule.
+    const before = getTaskRecord(id);
     const { task, cancelledRunIds } = updateTaskRecord(id, patch, { now: now() });
+    if (Object.hasOwn(patch, 'schedule') || Object.hasOwn(patch, 'timezone') || patch.enabled === false)
+      cancelTaskRuns(id, { reason: 'task-updated', includeRunning: false, onlyAutomatic: true });
+    recordChange('update', before, task);
     for (const runId of cancelledRunIds) emitRunUpdated(getRunRecord(runId));
     emitTaskUpdated(task);
     if (started && !shuttingDown) void tick({ reason: 'task-updated' });
@@ -1623,16 +1780,21 @@ function createScheduler({
   }
 
   function pauseTask(id) {
+    const before = getTaskRecord(id);
+    if (!before || before.archivedAt) throw new Error('Restore this archived task before pausing.');
     cancelTaskRuns(id, { reason: 'task-paused', includeRunning: false, onlyAutomatic: true });
     const { task, cancelledRunIds } = setTaskEnabledRecord(id, false, { now: now() });
     for (const runId of cancelledRunIds) emitRunUpdated(getRunRecord(runId));
+    recordChange('pause', before, task);
     emitTaskUpdated(task);
     return task;
   }
 
   function resumeTask(id) {
+    const before = getTaskRecord(id);
     const { task } = setTaskEnabledRecord(id, true, { now: now() });
     emitTaskUpdated(task);
+    recordChange('resume', before, task);
     if (started && !shuttingDown) void tick({ reason: 'task-resumed' });
     return task;
   }
@@ -1649,6 +1811,14 @@ function createScheduler({
     }
     if (!isTerminal(row.status)) {
       markRunTerminal(runId, 'cancelled', reason, at);
+      const task = getTaskRecord(row.task_id);
+      if (row.trigger === 'schedule' && task?.enabled && !task.archivedAt && task.schedule.intervalMode === 'after_completion' && task.nextRunAt == null) {
+        const count = (getTaskRow(task.id).completion_count ?? 0) + 1;
+        const next = at + task.schedule.intervalMinutes * 60000;
+        db.prepare('UPDATE scheduled_tasks SET completion_count = ?, next_run_at = ? WHERE id = ?').run(count,
+          (task.schedule.count != null && count >= task.schedule.count) || (task.schedule.endAt != null && next > task.schedule.endAt) ? null : next, task.id);
+      }
+
       if (row.task_id) updateTaskLastStatus(row.task_id, 'cancelled', at);
       emitRunUpdated(getRunRecord(runId));
     }
@@ -1674,6 +1844,7 @@ function createScheduler({
     const task = getTaskRecord(id);
     if (!task) throw new Error('Scheduled task not found.');
     cancelTaskRuns(id, { reason: 'task-deleted', includeRunning: true });
+    recordChange('delete', task, null);
     deleteTaskRecord(id);
     emit('task-deleted', { taskId: id, task });
     for (const dependent of listTaskRecords()) {
@@ -1709,8 +1880,74 @@ function createScheduler({
     throw new TypeError('Provide a runId or taskId to cancel.');
   }
 
+  function recordChange(action, before, after, source = changeSources.getStore() ?? 'ui') {
+    db.prepare('INSERT INTO scheduled_task_changes(task_id, action, source, before_json, after_json, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .run((after ?? before).id, action, source, before ? JSON.stringify(before) : null, after ? JSON.stringify(after) : null, now());
+  }
+
+  function archiveTask(id) {
+    const before = getTaskRecord(id);
+    if (!before) throw new Error('Scheduled task not found.');
+    if (before.archivedAt) return before;
+    db.prepare('UPDATE scheduled_tasks SET archived_at = ?, enabled = 0, next_run_at = NULL, snoozed_for = NULL, revision = revision + 1, updated_at = ? WHERE id = ?').run(now(), now(), id);
+    cancelTaskRuns(id, { reason: 'task-archived', includeRunning: true });
+    for (const child of listTaskRecords()) if (child.schedule?.type === 'after_task' && child.schedule.taskId === id) {
+      cancelTaskRuns(child.id, { reason: 'predecessor-archived', includeRunning: false, onlyAutomatic: true });
+      emitTaskUpdated(getTaskRecord(child.id));
+    }
+    const task = getTaskRecord(id);
+    recordChange('archive', before, task); emitTaskUpdated(task); return task;
+  }
+
+  function restoreTask(id) {
+    const before = getTaskRecord(id);
+    if (!before) throw new Error('Scheduled task not found.');
+    if (!before.archivedAt) return before;
+    db.prepare('UPDATE scheduled_tasks SET archived_at = NULL, enabled = 0, next_run_at = NULL, revision = revision + 1, updated_at = ? WHERE id = ?').run(now(), id);
+    const task = getTaskRecord(id);
+    recordChange('restore', before, task); emitTaskUpdated(task);
+    for (const child of listTaskRecords()) if (child.schedule?.taskId === id) emitTaskUpdated(child);
+    return task;
+  }
+
+  function changeNextRun(id, { action, minutes = 60 } = {}) {
+    const before = getTaskRecord(id);
+    if (!before || before.archivedAt || !before.enabled || before.nextRunAt == null || before.schedule.type === 'after_task')
+      throw new Error('Choose an enabled task with an upcoming timed run.');
+    if (!['skip', 'snooze'].includes(action)) throw new TypeError('Choose skip or snooze.');
+    if (!Number.isSafeInteger(minutes) || minutes < 1 || minutes > 10080) throw new TypeError('Snooze must be 1 to 10080 minutes.');
+    const slot = before.snoozedFor ?? before.nextRunAt;
+    let next = action === 'skip' ? scheduleCalc.computeNextOccurrence(before.schedule, before.timezone, Math.max(slot, now())) : Math.max(before.nextRunAt, now()) + minutes * 60000;
+    if (action === 'skip' && before.schedule.intervalMode === 'after_completion') {
+      const count = (getTaskRow(id).completion_count ?? 0) + 1;
+      next = Math.max(slot, now()) + before.schedule.intervalMinutes * 60000;
+      if ((before.schedule.count != null && count >= before.schedule.count) || (before.schedule.endAt != null && next > before.schedule.endAt)) next = null;
+    }
+    db.transaction(() => {
+      if (action === 'skip') insertRunRecord({ taskId: id, scheduledFor: slot, status: 'skipped', failureReason: 'Skipped by user.', now: now() });
+      if (action === 'skip' && before.schedule.intervalMode === 'after_completion') db.prepare('UPDATE scheduled_tasks SET completion_count = completion_count + 1 WHERE id = ?').run(id);
+      db.prepare('UPDATE scheduled_tasks SET next_run_at = ?, snoozed_for = ?, revision = revision + 1, updated_at = ? WHERE id = ?').run(next, action === 'snooze' ? slot : null, now(), id);
+    })();
+    cancelTaskRuns(id, { reason: action === 'skip' ? 'occurrence-skipped' : 'occurrence-snoozed', includeRunning: false, onlyAutomatic: true });
+    const task = getTaskRecord(id); recordChange(action, before, task); emitTaskUpdated(task); return task;
+  }
+
+  function previewSchedule({ schedule, timezone, after = now(), limit = 3 }) {
+    if (!Number.isSafeInteger(after) || after < 0 || !Number.isInteger(limit) || limit < 1 || limit > 10) throw new TypeError('Invalid preview range.');
+    const spec = scheduleCalc.normalizeSchedule(schedule, { timezone, now: after });
+    const occurrences = []; let cursor = after;
+    for (let i = 0; i < Math.min(10, Math.max(1, limit)); i++) {
+      const next = scheduleCalc.computeNextOccurrence(spec, timezone, cursor);
+      if (next == null) break;
+      occurrences.push(next); cursor = next;
+    }
+    return { schedule: spec, timezone, occurrences };
+  }
+
   const api = {
     // store
+    archiveTask, restoreTask, changeNextRun, previewSchedule, recordChange,
+    withChangeSource: (source, action) => changeSources.run(source, action),
     listTasks: listTaskRecords,
     getTask: getTaskRecord,
     listRuns: listRunRecords,
@@ -1739,7 +1976,7 @@ function createScheduler({
     events,
     // exposed for focused diagnostics/tests
     _internal: {
-      processDueTasks, promoteDeferred, claimNextQueued, prepareModelForTask,
+      processDueTasks, processFileChanges, promoteDeferred, claimNextQueued, prepareModelForTask,
       taskFromRow, runFromRow,
     },
   };

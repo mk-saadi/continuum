@@ -133,13 +133,12 @@ function normalizeAppSettings(input = {}) {
 		input.maxConsecutiveToolFailures === undefined ? 5 : input.maxConsecutiveToolFailures;
 	const maxTotalToolFailures = input.maxTotalToolFailures === undefined ? 10 : input.maxTotalToolFailures;
 	if (
-		!Number.isInteger(maxConsecutiveToolFailures) ||
-		maxConsecutiveToolFailures < 3 ||
-		maxConsecutiveToolFailures > 10
+		!Number.isSafeInteger(maxConsecutiveToolFailures) ||
+		maxConsecutiveToolFailures < 1
 	)
-		throw new Error("Max Consecutive Tool Failures must be an integer from 3 to 10.");
-	if (!Number.isInteger(maxTotalToolFailures) || maxTotalToolFailures < 5 || maxTotalToolFailures > 25)
-		throw new Error("Max Total Tool Failures must be an integer from 5 to 25.");
+		throw new Error("Max Consecutive Tool Failures must be a positive whole number.");
+	if (!Number.isSafeInteger(maxTotalToolFailures) || maxTotalToolFailures < 1)
+		throw new Error("Max Total Tool Failures must be a positive whole number.");
 	const notificationsEnabled = input.notificationsEnabled === undefined ? true : input.notificationsEnabled;
 	const notifyOnlyWhenBackgrounded =
 		input.notifyOnlyWhenBackgrounded === undefined ? true : input.notifyOnlyWhenBackgrounded;

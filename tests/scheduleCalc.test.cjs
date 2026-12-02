@@ -119,3 +119,41 @@ test('latest-only recovery respects DST, sparse recurrence and the exact next sl
   assert.equal(schedule.computeLatestOccurrence(sparse, TZ_UTC, day(2026, 1, 1)), day(2020, 1, 1, 9));
   assert.equal(schedule.computeLatestOccurrence({ ...spec, endAt: day(2021, 1, 1, 9) }, TZ_UTC, day(2026, 1, 1)), day(2021, 1, 1, 9));
 });
+
+test('elapsed intervals stay anchored through DST and respect count/end', () => {
+  const spec = { type: 'interval', intervalMinutes: 60, startAt: day(2026, 3, 8, 6), count: 3 };
+  assert.equal(schedule.computeNextOccurrence(spec, TZ_NY, day(2026,3,8,6)), day(2026,3,8,7));
+  assert.equal(schedule.computeNextOccurrence(spec, TZ_NY, day(2026,3,8,8)), null);
+  assert.equal(schedule.computeLatestOccurrence(spec, TZ_NY, day(2026,3,9)), day(2026,3,8,8));
+});
+
+test('multi-time daily and alternate weeks use local calendar days', () => {
+  const daily = { type:'daily', times:['09:00','18:00'], startAt:day(2026,1,1), count:3 };
+  assert.equal(schedule.computeNextOccurrence(daily, 'Asia/Shanghai', day(2026,1,1,2)), day(2026,1,1,10));
+  assert.equal(schedule.computeLatestOccurrence(daily, 'Asia/Shanghai', day(2026,1,8)), day(2026,1,2,1));
+  assert.equal(schedule.computeNextOccurrence(daily, 'Asia/Shanghai', day(2026,1,2,1)), null);
+  const weekly = { type:'weekly', intervalWeeks:2, weekdays:[1], atTime:'09:00', startAt:day(2026,1,5) };
+  assert.equal(schedule.computeNextOccurrence(weekly, 'UTC', day(2026,1,5,10)), day(2026,1,19,9));
+});
+
+test('monthly dates skip missing dates and last-day/nth-weekday handle month boundaries', () => {
+  const spec = { type:'monthly', monthDay:31, atTime:'09:00', startAt:day(2026,1,1) };
+  assert.equal(schedule.computeNextOccurrence(spec, 'UTC', day(2026,1,31,10)), day(2026,3,31,9));
+  assert.equal(schedule.computeNextOccurrence({...spec,monthMode:'last_day'}, 'UTC', day(2026,1,31,10)), day(2026,2,28,9));
+  assert.equal(schedule.computeNextOccurrence({...spec,monthMode:'nth_weekday',weekday:5,ordinal:-1}, 'UTC', day(2026,1,31)), day(2026,2,27,9));
+  assert.equal(schedule.computeLatestOccurrence({...spec,monthMode:'last_day'}, 'UTC', day(2026,3,1)), day(2026,2,28,9));
+});
+
+test('skip policy tolerates normal polling latency but never catches up an old run', () => {
+  const spec = { type:'daily',atTime:'09:00',startAt:day(2026,1,1) };
+  const input = {schedule:spec,timezone:'UTC',nextRunAt:day(2026,1,10,9),now:day(2026,1,10,9)+15000,policy:'skip'};
+  assert.equal(schedule.evaluateMissedOccurrences({...input,onTimeToleranceMs:60000}).actions[0].action,'run');
+  assert.equal(schedule.evaluateMissedOccurrences(input).actions[0].action,'missed');
+});
+
+test('an interval with an implicit anchor and count one still has one future execution', () => {
+ const now=day(2026,1,10,12);
+ const spec=schedule.normalizeSchedule({type:'interval',intervalMinutes:60,count:1},{timezone:'UTC',now});
+ assert.equal(schedule.computeNextOccurrence(spec,'UTC',now),now+3600000);
+ assert.equal(schedule.computeNextOccurrence(spec,'UTC',now+3600000),null);
+});

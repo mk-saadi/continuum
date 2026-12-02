@@ -276,14 +276,14 @@ function requestToolApproval({ controller, sender, requestId, sessionId, name, a
     const contexts = require('./lspExecutionContext');
     const revision = contexts.revision(sessionId);
     const projectId = require('./db').isInitialized?.() ? sessionProject(sessionId)?.id : null;
-    const rememberable = Boolean(policy?.rememberable && (projectId || policy.casualTerminal) && sessionId);
+    const rememberable = Boolean(policy?.rememberable && (projectId || policy.casualTerminal || policy.chatTool) && sessionId);
     const approvalId = require('node:crypto').randomUUID();
     let untrack = () => {};
     const finish = choice => {
       if (!controller.toolApprovals?.has(approvalId)) return;
       let result = choice === true || choice === 'allow';
       if (['chat', 'project'].includes(choice)) {
-        if (!rememberable || contexts.revision(sessionId) !== revision) throw new Error('This approval cannot be remembered.');
+        if (!rememberable || (choice === 'project' && policy?.chatOnly) || contexts.revision(sessionId) !== revision) throw new Error('This approval cannot be remembered.');
         result = rules.save({ projectId, sessionId, tool: name, policy, choice, pendingEntry: entry });
       }
       controller.toolApprovals.delete(approvalId);
@@ -301,7 +301,7 @@ function requestToolApproval({ controller, sender, requestId, sessionId, name, a
     controller.signal.addEventListener('abort', stop, { once: true });
     if (controller.signal.aborted || sender.isDestroyed()) return stop();
     sender.send('engine:request-tool-approval', { requestId, sessionId, approvalId, name, args,
-      casualTerminal: Boolean(policy?.casualTerminal), rememberable, ...(rememberable ? { rememberLabel: policy.rememberLabel } : {}) });
+      casualTerminal: Boolean(policy?.casualTerminal), chatOnly: Boolean(policy?.chatOnly), rememberable, ...(rememberable ? { rememberLabel: policy.rememberLabel } : {}) });
   });
 }
 
@@ -541,7 +541,11 @@ async function guardTool(options) {
  const permissionMode = sessionId ? contexts.currentMode(sessionId, options.permissionMode) : options.permissionMode;
  const handler = options.requestApproval;
  if (handler) options.requestApproval = async payload => {
-  const allowed = await handler(payload);
+  const identity = require('./toolApprovalPolicy').chatApprovalDetails({tool:options.name, native:options.native, serverName:options.serverName});
+  const rows = require('./rememberedToolRules').list(options.project?.id, sessionId);
+  if (rows.some(rule => rule.scope === 'chat' && rule.rule_key === identity.chatRememberKey)) return true;
+  const allowed = await handler({...payload, policy: {...identity, rememberable:true, chatOnly:true,
+    rememberLabel:identity.chatRememberLabel, ...payload.policy}});
   options.signal?.throwIfAborted();
   if (require('./rememberedToolRules').consumeReceipt(allowed)) {
    if (contexts.revision(sessionId) !== allowed.revision) return false;

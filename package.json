@@ -62,6 +62,8 @@
 		},
 		"files": [
 			"dist/**/*",
+			"APP_GUIDE.md",
+			"app-guide/*.md",
 			"assets/continuum-notification.png",
 			"main.js",
 			"src/main/**/*.js",

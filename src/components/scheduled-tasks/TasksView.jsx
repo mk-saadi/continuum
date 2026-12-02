@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
 	FiAlertTriangle,
+	FiArchive,
+	FiSkipForward,
 	FiList,
 	FiCalendar,
 	FiClock,
@@ -17,6 +19,7 @@ import { TextField, SelectField } from "../FormControls";
 import { StatusChip } from "./TaskDetails.jsx";
 import Tooltip from "../Tooltip.jsx";
 import TaskEditor from "./TaskEditor.jsx";
+import TaskActionDialog from "./TaskActionDialog.jsx";
 import TaskResults from "./TaskResults.jsx";
 import {
 	activeRunFor,
@@ -37,6 +40,7 @@ const FILTERS = [
 	{ value: "active", icon: FiCalendar, label: "Scheduled" },
 	{ value: "running", icon: FiPlay, label: "Active runs" },
 	{ value: "paused", icon: FiPause, label: "Paused" },
+	{ value: "archived", icon: FiArchive, label: "Archived" },
 	{ value: "attention", icon: FiAlertTriangle, label: "Needs attention" },
 ];
 
@@ -131,6 +135,7 @@ export default function TasksView({ models = [], projects = [], onOpenRun, chatB
 	const [mobileView, setMobileView] = useState(initialRun ? "results" : "tasks");
 	const [history, setHistory] = useState({ runs: [], total: 0, offset: 0, loading: false, error: "" });
 	const [editor, setEditor] = useState(null);
+	const [actionDialog, setActionDialog] = useState(null);
 	const [confirmDelete, setConfirmDelete] = useState(null);
 	const [deleteBusy, setDeleteBusy] = useState(false);
 	const [deleteError, setDeleteError] = useState("");
@@ -147,6 +152,7 @@ export default function TasksView({ models = [], projects = [], onOpenRun, chatB
 	useEffect(() => {
 		if (!initialRun) return;
 		setSelectedId(initialRun.taskId);
+        if (initialRun.openDetails) { setFilter("all"); setActionDialog({taskId:initialRun.taskId,mode:"details"}); }
 		setResultStatus("all");
 		setMobileView("results");
 	}, [initialRun]);
@@ -168,7 +174,7 @@ export default function TasksView({ models = [], projects = [], onOpenRun, chatB
 			setError("");
 			try {
 				const [list, recent] = await Promise.all([
-					api.list({}),
+					api.list({ includeArchived: true }),
 					api.history({ limit: 50 }),
 				]);
 				setData({
@@ -290,7 +296,7 @@ export default function TasksView({ models = [], projects = [], onOpenRun, chatB
 
 	const saveTask = async (payload, task) => {
 		if (!api) throw new Error("Scheduled tasks are not available in this build.");
-		if (task) await api.update(task.id, payload);
+		if (task) await api.update(task.id, { ...payload, expectedRevision: task.revision });
 		else await api.create(payload);
 		setEditor(null);
 		notify(task ? "Task updated." : "Task created.", "success");
@@ -495,12 +501,12 @@ export default function TasksView({ models = [], projects = [], onOpenRun, chatB
 															>
 																{task.name}
 															</button>
-															<span className="tasks-muted tasks-block tasks-clamp">
-																{describeRepeatShort(task)} · {modelLabel(models, task.model)}
+															<span className="tasks-muted tasks-block tasks-clamp" title={`${describeRepeatShort(task)} · ${task.timezone} · ${modelLabel(models, task.model)}`}>
+																{describeRepeatShort(task)} · {task.timezone} · {modelLabel(models, task.model)}
 															</span>
 														</td>
 														<td>
-															<span>{next.detail || next.text}</span>
+															<span title={`${next.text} · ${task.timezone}`}>{next.detail || next.text}</span>
 
 														</td>
 														<td>
@@ -517,14 +523,27 @@ export default function TasksView({ models = [], projects = [], onOpenRun, chatB
 																triggerLabel="•••"
 																hideChevron
 																items={[
-																	{ value: "run", label: "Run now", icon: <FiPlay />, disabled: busy === `run:${task.id}` },
-																	{ value: "pause", label: task.enabled ? "Pause" : "Resume", icon: task.enabled ? <FiPause /> : <FiPlay />, disabled: busy === `pause:${task.id}` },
-																	...(activeRun ? [{ value: "cancel", label: "Cancel run", icon: <FiX />, disabled: busy === `cancel:${task.id}` }] : []),
-																	{ value: "edit", label: "Edit", icon: <FiEdit2 /> },
-																	{ value: "delete", label: "Delete", icon: <FiTrash2 /> },
-																]}
+  { value: 'details', label: 'View details', icon: <FiInfo /> },
+  ...(task.archivedAt ? [{ value: 'restore', label: 'Restore', icon: <FiRefreshCw /> }] : [
+    { value: 'run', label: 'Run now', icon: <FiPlay />, disabled: Boolean(busy) },
+    { value: 'pause', label: task.enabled ? 'Pause' : 'Resume', icon: task.enabled ? <FiPause /> : <FiPlay />, disabled: Boolean(busy) },
+    ...(activeRun ? [{ value: 'cancel', label: 'Cancel run', icon: <FiX /> }] : []),
+    { value: 'edit', label: 'Edit', icon: <FiEdit2 /> },
+    ...(task.enabled && task.nextRunAt != null && !activeRun ? [
+      { value: 'skip', label: 'Skip next run', icon: <FiSkipForward /> },
+      { value: 'snooze', label: 'Snooze next run…', icon: <FiClock /> },
+    ] : []),
+    { value: 'archive', label: 'Archive', icon: <FiArchive />, disabled: Boolean(busy) },
+  ]),
+  { value: 'delete', label: 'Delete', icon: <FiTrash2 /> },
+]}
 																onChange={({ target: { value } }) => {
-																	if (value === "run") act(`run:${task.id}`, () => api.runNow(task.id), `“${task.name}” was queued and starts as soon as it is this task's turn.`);
+																	if (value === 'details') setActionDialog({ taskId: task.id, mode: 'details' });
+if (value === 'archive') act(`archive:${task.id}`, () => api.archive(task.id), 'Task archived. Pending and active runs were cancelled.');
+if (value === 'restore') act(`restore:${task.id}`, () => api.restore(task.id), 'Task restored, paused.');
+if (value === 'skip') act(`skip:${task.id}`, () => api.changeNext(task.id, { action: 'skip' }), 'Next run skipped.');
+if (value === 'snooze') setActionDialog({ taskId: task.id, mode: 'snooze' });
+if (value === "run") act(`run:${task.id}`, () => api.runNow(task.id), `“${task.name}” was queued and starts as soon as it is this task's turn.`);
 																	if (value === "pause") act(`pause:${task.id}`, () => task.enabled ? api.pause(task.id) : api.resume(task.id), task.enabled ? "Task paused." : "Task resumed.");
 																	if (value === "cancel" && activeRun) act(`cancel:${task.id}`, () => api.cancel({ runId: activeRun.id }), "Run cancelled.");
 																	if (value === "edit") setEditor({ task });
@@ -553,6 +572,9 @@ export default function TasksView({ models = [], projects = [], onOpenRun, chatB
 				</div>
 			</div>
 
+            {actionDialog && data.tasks.find(task => task.id === actionDialog.taskId) && <TaskActionDialog
+              task={data.tasks.find(task => task.id === actionDialog.taskId)} mode={actionDialog.mode} models={models}
+              onClose={() => setActionDialog(null)} onSnooze={async minutes => { await api.changeNext(actionDialog.taskId, {action:'snooze',minutes}); await refreshAll(); notify('Next run snoozed.', 'success'); }} />}
 			{editor && (
 				<TaskEditor
 					key={editor.task?.id ?? "new"}

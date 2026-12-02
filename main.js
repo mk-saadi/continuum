@@ -287,6 +287,7 @@ function createWindow() {
 		mainWindow.loadFile(path.join(__dirname, "dist", "index.html"));
 	}
 
+	require("./src/main/localTaskBackground").attach(mainWindow);
 	mainWindow.on("closed", () => {
 		desktopMascot?.dispose();
 		desktopMascot = null;
@@ -1158,6 +1159,10 @@ if (hasSingleInstanceLock)
 	// startup tick runs immediately and then repeats every 30 seconds; a
 	// resume event forces another tick so sleep is treated exactly like a
 	// closed laptop. The scheduler never needs a live window.
+    require('./src/main/localTaskBackground').initialize(() => {
+      if (!mainWindow || mainWindow.isDestroyed()) createWindow();
+      mainWindow.show(); mainWindow.focus();
+    });
 	scheduledTaskScheduler.start().catch(error =>
 		console.error("Scheduled-task scheduler failed to start:", error));
 	powerMonitor.on("suspend", () => {
@@ -1177,7 +1182,9 @@ if (hasSingleInstanceLock)
 	app.on("activate", () => {
 		if (BrowserWindow.getAllWindows().length === 0) {
 			createWindow();
-		}
+		} else if (mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.show(); mainWindow.focus();
+        }
 	});
 });
 

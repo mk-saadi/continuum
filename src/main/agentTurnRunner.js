@@ -49,7 +49,7 @@ function createHeadlessAdapter({ onEvent = () => {} } = {}) {
  * @param {AbortSignal} [options.signal] - cancels the turn
  * @returns {Promise<Object>} the handler result ({ text, stats, executionSteps, ... })
  */
-async function runAgentTurn(request, { onEvent = () => {}, signal = null } = {}) {
+async function runAgentTurn(request, { onEvent = () => {}, signal = null, prepareMessages = null } = {}) {
   const handler = registeredChatHandler;
   if (typeof handler !== 'function')
     throw Object.assign(new Error('Agent turn runner is not registered.'), { code: 'AGENT_RUNNER_UNAVAILABLE' });
@@ -59,6 +59,8 @@ async function runAgentTurn(request, { onEvent = () => {}, signal = null } = {})
     throw Object.assign(new Error('Agent turn cancelled before it started.'), { name: 'AbortError', code: 'ABORT_ERR' });
 
   const { sender, notify, emitActivity } = createHeadlessAdapter({ onEvent });
+  sender.scheduledBudget = request.scheduledBudget ?? {};
+  if (typeof prepareMessages === 'function') sender.prepareScheduledMessages = prepareMessages;
   const abort = () => sender.emit('destroyed');
   if (signal) signal.addEventListener('abort', abort, { once: true });
 

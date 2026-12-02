@@ -1,4 +1,4 @@
-/* Shared activity treatment across Flat, Skeu and Neumorphism. */
+/* Shared activity treatment across Flat and Skeu. */
 .agent-processing-text {
   display: inline-block;
   color: var(--text-secondary);

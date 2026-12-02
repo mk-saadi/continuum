@@ -905,3 +905,208 @@ test('positive runtime aborts and fails a run at its configured deadline', async
   assert.match(store.getRunRecord(run.id).failureReason, /60 second budget/);
   assert.throws(() => makeTask({ budget: { maxWallClockMs: -1 } }), /maxWallClockMs/);
 });
+
+test('archive and restore are durable, reject manual runs, and preserve definitions and history', async () => {
+  const scheduler = store.createScheduler({ now:()=>clock });
+  const task = scheduler.createTask({name:'Archive me',prompt:'Test',timezone:'UTC',schedule:{type:'daily',atTime:'09:00'},model:{kind:'local',modelPath:'/models/a.gguf'}});
+  const run = store.insertRunRecord({taskId:task.id,scheduledFor:BASE-1000,status:'waiting_for_model',now:clock});
+  const archived = scheduler.archiveTask(task.id);
+  assert.equal(archived.enabled,false);
+  assert.ok(archived.archivedAt);
+  assert.equal(scheduler.getRun(run.id).status,'cancelled');
+  assert.equal(scheduler.listTasks().some(item=>item.id===task.id),false);
+  assert.equal(scheduler.listTasks({includeArchived:true}).length,1);
+  assert.throws(()=>scheduler.runNow(task.id),/Restore/);
+  assert.throws(()=>scheduler.resumeTask(task.id),/Restore/);
+  const restored = scheduler.restoreTask(task.id);
+  assert.equal(restored.enabled,false);
+  assert.equal(restored.nextRunAt,null);
+  assert.equal(restored.prompt,'Test');
+  assert.equal(scheduler.getRun(run.id).taskSnapshot.name,'Archive me');
+  scheduler.resumeTask(task.id);
+  assert.ok(scheduler.getTask(task.id).nextRunAt>BASE);
+});
+
+test('skip survives restart recovery and snooze executes once beyond the following occurrence', async () => {
+  const scheduler = store.createScheduler({now:()=>clock});
+  const task = makeTask({schedule:{type:'interval',intervalMinutes:60,startAt:BASE+HOUR},missedPolicy:{policy:'until_next'}});
+  const original = task.nextRunAt;
+  const skipped = scheduler.changeNextRun(task.id,{action:'skip'});
+  assert.equal(skipped.nextRunAt,original+HOUR);
+  await scheduler.forceTick('test');
+  assert.equal(scheduler.listRuns({taskId:task.id}).runs.find(run=>run.scheduledFor===original).status,'skipped');
+  const snoozed = scheduler.changeNextRun(task.id,{action:'snooze',minutes:180});
+  assert.equal(snoozed.snoozedFor,skipped.nextRunAt);
+  clock=snoozed.nextRunAt;
+  scheduler._internal.processDueTasks({at:clock,startup:false});
+  const claimed = scheduler._internal.claimNextQueued(clock);
+  assert.equal(claimed.scheduledFor,skipped.nextRunAt);
+  assert.equal(claimed.context.snoozed,true);
+  assert.equal(scheduler.getTask(task.id).nextRunAt,clock+HOUR);
+});
+
+test('task creation retries are idempotent and stale revisions cannot overwrite edits', () => {
+  const scheduler = store.createScheduler({now:()=>clock});
+  const input = {name:'Retry',prompt:'Test',timezone:'UTC',schedule:{type:'once',at:BASE+HOUR},model:{kind:'local',modelPath:'/models/a.gguf'},creationKey:'request-123'};
+  const task=scheduler.createTask(input);
+  assert.equal(scheduler.createTask(input).id,task.id);
+  assert.equal(scheduler.listTasks().length,1);
+  const edited=scheduler.updateTask(task.id,{name:'Edited',expectedRevision:task.revision});
+  assert.equal(edited.revision,task.revision+1);
+  assert.throws(()=>scheduler.updateTask(task.id,{name:'Stale',expectedRevision:task.revision}),/changed/);
+  assert.equal(scheduler.getTask(task.id).name,'Edited');
+});
+
+test('archiving while a model prepares cancels the run before agent execution', async () => {
+  const task=makeTask(); let preparing=false, release;
+  const preparation=new Promise(resolve=>{release=resolve;});
+  const {scheduler,calls}=makeScheduler({getEngineConfig:()=>null,launchModel:async()=>{preparing=true;await preparation;return {success:true};}, modelReadyWaitMs:1000});
+  const run=scheduler.runNow(task.id);
+  await waitFor(()=>preparing);
+  scheduler.archiveTask(task.id); release();
+  await scheduler.waitForIdle();
+  assert.equal(scheduler.getRun(run.id).status,'cancelled');
+  assert.equal(calls.some(call=>call.type==='run'),false);
+});
+
+test('agent tools use the live task service, preserve revisions and reject unattended mutations', () => {
+  const tools=require('../src/main/tools/scheduledTaskTools');
+  const scheduler=store.createScheduler({now:()=>clock});
+  const unregister=tools.registerService(scheduler);
+  const context={sessionId:null,project:null,permissionMode:'full_access',engine:{provider:'local',modelId:'/models/a.gguf'}};
+  try {
+    const input={name:'Agent task',prompt:'Briefing',timezone:'Asia/Shanghai',schedule:{type:'daily',atTime:'09:00'},creationKey:'tool-request'};
+    const saved=tools.execute('create_scheduled_task',input,context);
+    assert.equal(tools.execute('create_scheduled_task',input,context).task.id,saved.task.id);
+    const id=saved.task.id;
+    assert.equal(tools.execute('get_scheduled_task',{id},context).nextRuns.length,3);
+    assert.throws(()=>tools.execute('update_scheduled_task',{id,expectedRevision:saved.task.revision,patch:{permissionMode:'workspace_write'}},{...context,permissionMode:'read_only'}),/permission/);
+    const edited=tools.execute('update_scheduled_task',{id,expectedRevision:saved.task.revision,patch:{name:'Renamed'}},context);
+    assert.throws(()=>tools.execute('manage_scheduled_task',{id,expectedRevision:saved.task.revision,action:'delete'},context),/changed/);
+    const archived=tools.execute('manage_scheduled_task',{id,expectedRevision:edited.task.revision,action:'archive'},context);
+    assert.equal(archived.nextRuns.length,0);
+    assert.equal(tools.execute('list_scheduled_tasks',{},context).total,0);
+    assert.equal(tools.execute('list_scheduled_tasks',{includeArchived:true},context).total,1);
+    assert.throws(()=>tools.execute('get_scheduled_task',{id},{...context,project:{id:'another-workspace'}}),/not found/);
+    store.insertRunRecord({taskId:id,scheduledFor:BASE,status:'running',sessionId:'scheduled-child',now:BASE});
+    assert.throws(()=>tools.execute('create_scheduled_task',{...input,creationKey:'another'},{...context,sessionId:'scheduled-child'}),/interactive/);
+    assert.ok(db.prepare("SELECT 1 FROM scheduled_task_changes WHERE task_id = ? AND source LIKE 'chat:%'").get(id));
+  } finally {unregister();}
+});
+
+test('completion-relative intervals wait for completion and count actual scheduled slots', async () => {
+ const task=makeTask({schedule:{type:'interval',intervalMinutes:60,intervalMode:'after_completion',count:2,startAt:BASE+HOUR}});
+ let executions=0;
+ const {scheduler}=makeScheduler({runAgentTurn:async()=>{executions++;clock+=3*HOUR;return {text:'done',message:{status:'completed'}}}});
+ clock=task.nextRunAt;
+ await scheduler.tick({awaitDrain:true});
+ assert.equal(executions,1);
+ assert.equal(scheduler.getTask(task.id).nextRunAt,clock+HOUR);
+ clock+=HOUR;
+ await scheduler.tick({awaitDrain:true});
+ assert.equal(executions,2);
+ assert.equal(scheduler.getTask(task.id).nextRunAt,null);
+});
+
+test('local file triggers persist checkpoints, debounce changes, and never enqueue unchanged work', () => {
+ const root=fs.mkdtempSync(path.join(directory,'watch-'));
+ fs.mkdirSync(path.join(root,'notes'));
+ fs.writeFileSync(path.join(root,'notes','a.txt'),'first');
+ const project=require('../src/main/projectManager').createProject({name:'Watch project',root_path:root});
+ const scheduler=store.createScheduler({now:()=>clock});
+ const task=makeTask({projectId:project.id,schedule:{type:'file_change',watchPath:'notes'}});
+ scheduler._internal.processFileChanges(clock);
+ assert.equal(scheduler.listRuns({taskId:task.id}).total,0);
+ fs.writeFileSync(path.join(root,'notes','a.txt'),'changed contents');
+ scheduler._internal.processFileChanges(clock);
+ assert.equal(scheduler.listRuns({taskId:task.id}).total,0);
+ clock+=30000;scheduler._internal.processFileChanges(clock);
+ assert.equal(scheduler.listRuns({taskId:task.id}).total,1);
+ const restarted=store.createScheduler({now:()=>clock});
+ clock+=30000;restarted._internal.processFileChanges(clock);
+ assert.equal(restarted.listRuns({taskId:task.id}).total,1);
+ db.prepare("UPDATE scheduled_task_runs SET status='completed' WHERE task_id = ?").run(task.id);
+ fs.writeFileSync(path.join(root,'notes','.ignored'),'hidden');
+ clock+=30000;restarted._internal.processFileChanges(clock);
+ clock+=30000;restarted._internal.processFileChanges(clock);
+ assert.equal(restarted.listRuns({taskId:task.id}).total,1);
+ assert.throws(()=>makeTask({projectId:project.id,schedule:{type:'file_change',watchPath:'../outside'}}),/inside/);
+ fs.symlinkSync(os.tmpdir(),path.join(root,'linked'));
+ assert.throws(()=>makeTask({projectId:project.id,schedule:{type:'file_change',watchPath:'linked'}}),/symbolic/);
+ restarted.archiveTask(task.id);
+ fs.writeFileSync(path.join(root,'notes','a.txt'),'archived change');
+ clock+=30000;restarted._internal.processFileChanges(clock);
+ assert.equal(restarted.listRuns({taskId:task.id}).total,1);
+});
+
+test('dependency outcome selects success and failure branches independently', async () => {
+ const parent=makeTask({name:'Branch parent'});
+ const success=makeTask({schedule:{type:'after_task',taskId:parent.id,outcome:'success'}});
+ const failure=makeTask({schedule:{type:'after_task',taskId:parent.id,outcome:'failure'}});
+ const {scheduler}=makeScheduler({runAgentTurn:async request=>{
+  if(request.displayName==='Scheduled: Branch parent')throw new Error('Parent failure');
+  return {text:'done',message:{status:'completed'}};
+ }});
+ const run=scheduler.runNow(parent.id);await scheduler.waitForIdle();
+ assert.equal(scheduler.getRun(run.id).status,'failed');
+ assert.equal(scheduler.listRuns({taskId:success.id}).total,0);
+ assert.equal(scheduler.listRuns({taskId:failure.id}).total,1);
+});
+
+test('same-chat tasks append instructions and retain replies across runs and scheduler restarts', async () => {
+ const sessions=require('../src/main/sessionManager');
+ const transcripts=[];
+ const options={getOrCreateSession:sessions.getOrCreateSession,updateSession:sessions.updateSession,
+  prepareChatMessages:({sessionId,userText})=>{sessions.saveMessage(sessionId,'user',userText);return sessions.getActiveMessages(sessionId).map(({role,content})=>({role,content}));},
+  runAgentTurn:async(request,options)=>{const messages=options.prepareMessages?options.prepareMessages():request.messages;transcripts.push(messages);sessions.saveMessage(request.sessionId,'assistant','Saved reply');return {text:'Saved reply',message:{status:'completed'}};}};
+ const task=makeTask({chatMode:'same'});
+ let scheduler=makeScheduler(options).scheduler;
+ const first=scheduler.runNow(task.id);await scheduler.waitForIdle();
+ scheduler=makeScheduler(options).scheduler;
+ const second=scheduler.runNow(task.id);await scheduler.waitForIdle();
+ const id=scheduler.getRun(first.id).sessionId;
+ assert.equal(scheduler.getRun(second.id).sessionId,id);
+ assert.deepEqual(transcripts[1].map(message=>message.role),['user','assistant','user']);
+ assert.equal(transcripts[1][2].content,task.prompt);
+ const other=makeTask({chatMode:'same'});const third=scheduler.runNow(other.id);await scheduler.waitForIdle();
+ assert.notEqual(scheduler.getRun(third.id).sessionId,id);
+ db.prepare('DELETE FROM sessions WHERE id = ?').run(id);
+ const replacement=scheduler.runNow(task.id);await scheduler.waitForIdle();
+ assert.notEqual(scheduler.getRun(replacement.id).sessionId,id);
+ assert.deepEqual(transcripts.at(-1).map(message=>message.role),['user']);
+});
+
+test('same-chat busy runs defer before appending a task message', async () => {
+ const sessions=require('../src/main/sessionManager');let prepared=0;
+ const {scheduler}=makeScheduler({getOrCreateSession:sessions.getOrCreateSession,
+  prepareChatMessages:()=>{prepared++;return []},
+  runAgentTurn:async()=>{throw Object.assign(new Error('busy'),{code:'SESSION_BUSY'})}});
+ const task=makeTask({chatMode:'same'}),run=scheduler.runNow(task.id);await scheduler.waitForIdle();
+ assert.equal(scheduler.getRun(run.id).status,'deferred');
+ assert.equal(prepared,0);
+});
+
+test('chat mode validation and updates preserve existing new-chat behavior', async () => {
+ assert.throws(()=>makeTask({chatMode:'bad'}),/Chat mode/);
+ const {scheduler}=makeScheduler();const task=makeTask();
+ assert.equal(task.chatMode,'new');
+ const first=scheduler.runNow(task.id);await scheduler.waitForIdle();const second=scheduler.runNow(task.id);await scheduler.waitForIdle();
+ assert.notEqual(scheduler.getRun(first.id).sessionId,scheduler.getRun(second.id).sessionId);
+ const updated=scheduler.updateTask(task.id,{chatMode:'same',expectedRevision:task.revision});
+ assert.equal(updated.chatMode,'same');assert.equal(updated.nextRunAt,task.nextRunAt);
+});
+
+test('a task cannot carry its shared conversation into a different workspace', async () => {
+ const sessions=require('../src/main/sessionManager');
+ const manager=require('../src/main/projectManager');
+ const firstProject=manager.createProject({name:'First chat workspace'}),secondProject=manager.createProject({name:'Second chat workspace'});
+ const {scheduler}=makeScheduler({getOrCreateSession:sessions.getOrCreateSession,
+  prepareChatMessages:()=>[],runAgentTurn:async(request,options)=>{options.prepareMessages();return {text:'done',message:{status:'completed'}}}});
+ const task=makeTask({chatMode:'same',projectId:firstProject.id});
+ const first=scheduler.runNow(task.id);await scheduler.waitForIdle();
+ scheduler.updateTask(task.id,{projectId:secondProject.id});
+ const second=scheduler.runNow(task.id);await scheduler.waitForIdle();
+ const firstId=scheduler.getRun(first.id).sessionId,secondId=scheduler.getRun(second.id).sessionId;
+ assert.notEqual(firstId,secondId);
+ assert.equal(db.prepare('SELECT project_id FROM sessions WHERE id = ?').get(secondId).project_id,secondProject.id);
+});

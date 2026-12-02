@@ -144,7 +144,7 @@ html[data-theme][data-appearance="skeu"][data-theme-mode="light"] #right-sidebar
 }
 
 /* Left navigation uses the same panel / inner-well hierarchy as the right.
-   All overrides stay scoped to Skeu; Flat and Neumorphism retain their layouts. */
+   All overrides stay scoped to Skeu; Flat retains its layout. */
 html[data-theme][data-appearance="skeu"] .app-navigation .ui-control-tray {
   /* Shared tray selector includes an ID; keep this reset local to Skeu. */
   border-color: transparent !important;

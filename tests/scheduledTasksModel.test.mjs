@@ -23,6 +23,7 @@ import {
 	summarize,
 	taskState,
 	timezoneOptions,
+	timezoneOffsetLabel,
 	systemTimezone,
 	wallTimeEpoch,
 	wallTimeToInstant,
@@ -200,6 +201,7 @@ test('a new task payload uses backend field names and safe defaults', () => {
 	const payload = result.payload;
 	assert.deepEqual(Object.keys(payload).sort(), [
 		'budget',
+		'chatMode',
 		'enabled',
 		'fallback',
 		'missedPolicy',
@@ -483,3 +485,53 @@ test('selected timezone survives save and drives recurring and one-time executio
  assert.equal(edited.payload.timezone, 'Asia/Shanghai');
  assert.equal(edited.payload.schedule.atTime, '09:00');
 });
+
+test('archive filtering excludes archived tasks from ordinary lists and paused counts', () => {
+ const archived=makeTask({id:'archived',enabled:false,archivedAt:NOW});
+ const normal=makeTask();
+ assert.equal(filterTasks([normal,archived],[],{filter:'all'}).length,1);
+ assert.equal(filterTasks([normal,archived],[],{filter:'paused'}).length,0);
+ assert.deepEqual(filterTasks([normal,archived],[],{filter:'archived'}).map(task=>task.id),['archived']);
+ assert.equal(nextRunSummary(archived,NOW).text,'Archived');
+});
+
+test('new recurrence drafts preserve all schedule fields and revision guards', () => {
+ for (const schedule of [
+  {type:'interval',intervalMinutes:120,atTime:'09:00',startAt:NOW,count:4},
+  {type:'weekly',intervalWeeks:2,weekdays:[1,5],atTime:'09:00',startAt:NOW},
+  {type:'monthly',monthMode:'last_day',monthDay:1,atTime:'09:00',startAt:NOW},
+  {type:'monthly',monthMode:'nth_weekday',monthDay:1,weekday:5,ordinal:-1,atTime:'09:00',startAt:NOW},
+  {type:'daily',atTime:'09:00',times:['09:00','18:00'],startAt:NOW,endAt:NOW+30*DAY,count:10},
+ ]) {
+  const task=makeTask({schedule,revision:3});
+  const unchanged=buildTaskPayload(draftFromTask(task,{now:NOW}),{existing:task,now:NOW});
+  assert.equal(unchanged.unchanged,true,JSON.stringify(schedule));
+  const changed=buildTaskPayload({...draftFromTask(task,{now:NOW}),name:'New name'},{existing:task,now:NOW});
+  assert.equal(changed.payload.expectedRevision,3);
+  assert.equal(changed.payload.schedule,undefined);
+ }
+});
+
+
+test('per-task chat mode defaults to new, persists same, and edits without changing the schedule', () => {
+ const draft={...draftFromTask(null,{now:NOW}),name:'Reusable',prompt:'Update',modelId:localModel.id};
+ assert.equal(draft.chatMode,'new');
+ assert.equal(buildTaskPayload({...draft,chatMode:'same'},{now:NOW}).payload.chatMode,'same');
+ const task=makeTask({chatMode:'same',revision:2});
+ assert.equal(draftFromTask(task,{now:NOW}).chatMode,'same');
+ assert.equal(buildTaskPayload(draftFromTask(task,{now:NOW}),{existing:task,now:NOW}).unchanged,true);
+ const edited=buildTaskPayload({...draftFromTask(task,{now:NOW}),chatMode:'new'},{existing:task,now:NOW});
+ assert.equal(edited.payload.chatMode,'new');assert.equal(edited.payload.schedule,undefined);
+ assert.equal(buildTaskPayload({...draft,chatMode:'invalid'},{now:NOW}).ok,false);
+});
+
+ test('timezone offset labels include fractional offsets and seasonal daylight saving', () => {
+  const winter = Date.parse('2026-01-15T12:00:00Z');
+  const summer = Date.parse('2026-07-15T12:00:00Z');
+  assert.equal(timezoneOffsetLabel('Asia/Dhaka', winter), 'UTC+0600');
+  assert.equal(timezoneOffsetLabel('Asia/Kolkata', winter), 'UTC+0530');
+  assert.equal(timezoneOffsetLabel('Asia/Kathmandu', winter), 'UTC+0545');
+  assert.equal(timezoneOffsetLabel('America/New_York', winter), 'UTC-0500');
+  assert.equal(timezoneOffsetLabel('America/New_York', summer), 'UTC-0400');
+  assert.equal(timezoneOffsetLabel('UTC', winter), 'UTC+0000');
+ });

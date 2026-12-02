@@ -25,8 +25,8 @@ app.whenReady().then(async () => {
       };
       function Fixture(){const [session,setSession]=useState('a');window.switchSession=setSession;return <BackgroundCommandCard sessionId={session}/>;}
       createRoot(document.getElementById('root')).render(<ToastProvider><Fixture/></ToastProvider>);
-    `, loader: 'jsx', resolveDir: process.cwd() }, bundle: true, outfile: path.join(directory, 'fixture.js') });
-    await fs.writeFile(path.join(directory, 'index.html'), '<div id="root"></div><script src="fixture.js"></script>');
+    `, loader: 'jsx', resolveDir: process.cwd() }, bundle: true, loader: { '.png': 'dataurl' }, outfile: path.join(directory, 'fixture.js') });
+    await fs.writeFile(path.join(directory, 'index.html'), '<link rel="stylesheet" href="fixture.css"><style>:root{--text:#ddd;--text-muted:#999;--surface:#181c21;--border:#444;--accent:#eab45b;--success:#aad65a;--error:#ef6666;--ui-radius-control:6px}body{background:#10151b;width:310px;margin:12px;font-family:Arial}</style><div id="root"></div><script src="fixture.js"></script>');
     await window.loadFile(path.join(directory, 'index.html'));
     await window.webContents.executeJavaScript(`(async()=>{
       const wait=()=>new Promise(r=>setTimeout(r,50));
@@ -73,12 +73,22 @@ app.whenReady().then(async () => {
       check(metadata.textContent.includes('Lifecycle10s'),'total lifecycle details');
       check(metadata.textContent.includes('Process runner20ms'),'process time kept separate');
       window.pushBackground({sessionId:'timing-fixture',record:{command_id:'timed',command_summary:'printf evidence',status:'cancelled',reason:'user_stopped',notification_state:'delivered'}}); await wait();
-      check(document.body.textContent.includes('Stopped'),'intentional stop shown');
+      check(document.body.textContent.includes('Cancelled'),'intentional stop shown');
       check(!document.querySelector('.bc-failed'),'stop not a failure');
       window.pushBackground({sessionId:'timing-fixture',record:{command_id:'timed',command_summary:'printf evidence',status:'nonzero_exit',exitCode:7,notification_state:'delivered'}}); await wait();
       check(document.querySelector('.bc-failed'),'genuine failure shown');
+      check(document.querySelector('.bc-state').textContent.includes('Command failed · exit 7'),'nonzero exit label');
+      check(document.querySelectorAll('.bc-filters button').length===6,'six filters maximum');
+      window.pushBackground({sessionId:'timing-fixture',record:{command_id:'timed',command_summary:'python3 slow_build.py --fail',status:'nonzero_exit',exitCode:7,stderr:'BUILD_FAILED: controlled experiment',notification_state:'delivered'}}); await wait();
+      check(document.querySelector('.bc-summary .bc-failure-excerpt')?.textContent==='BUILD_FAILED: controlled experiment','failure reason visible while collapsed');
+      window.pushBackground({sessionId:'timing-fixture',record:{command_id:'timed',command_summary:'build',status:'timed_out',notification_state:'delivered'}}); await wait();
+      check(document.querySelector('.bc-timed_out .bc-state')?.textContent.includes('Timed out'),'timeout distinguished');
+      document.querySelector('[aria-label="Timed out (1)"]').click(); await wait();
+      check(document.querySelectorAll('.bc-command').length===1,'timeout filter works');
+      document.querySelector('[aria-label="All (1)"]').click(); await wait();
       const failure='networkExecutionWorker.py: packaged payload differs from current source';
       window.pushBackground({sessionId:'timing-fixture',record:{command_id:'timed',command_summary:'npm run dev',status:'spawn_failed',error:failure,causes:[{type:'Error',message:failure},{type:'Error',message:'Additional worker detail'}],notification_state:'delivered'}}); await wait();
+      check(document.querySelector('.bc-state').textContent.includes('Couldn’t start command'),'startup failure distinguished');
       const errors=[...document.querySelectorAll('.bc-error')].map(node=>node.textContent);
       check(errors.filter(message=>message.includes(failure)).length===1,'main failure displayed once');
       check(errors.includes('Error: Additional worker detail'),'distinct cause retained');

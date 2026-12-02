@@ -86,6 +86,21 @@ const SCHEMA = `
   );
   CREATE INDEX IF NOT EXISTS idx_project_files_project ON project_files(project_id);
 
+  CREATE TABLE IF NOT EXISTS chat_tool_rules (
+    id TEXT PRIMARY KEY NOT NULL,
+    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    project_id TEXT,
+    tool TEXT NOT NULL,
+    rule_key TEXT NOT NULL,
+    label TEXT NOT NULL,
+    use_count INTEGER NOT NULL DEFAULT 0,
+    last_used_at TEXT,
+    UNIQUE(session_id, rule_key)
+  );
+  CREATE TRIGGER IF NOT EXISTS chat_tool_rules_cap BEFORE INSERT ON chat_tool_rules
+    WHEN (SELECT COUNT(*) FROM chat_tool_rules WHERE session_id = NEW.session_id) >= 200
+    AND NOT EXISTS (SELECT 1 FROM chat_tool_rules WHERE session_id = NEW.session_id AND rule_key = NEW.rule_key)
+    BEGIN SELECT RAISE(ABORT, 'Chat tool rule limit (200) reached.'); END;
   CREATE TABLE IF NOT EXISTS project_tool_rules (
     id TEXT PRIMARY KEY NOT NULL,
     project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
@@ -466,6 +481,10 @@ const SCHEMA = `
     permission_mode TEXT NOT NULL DEFAULT 'read_only',
     budget_json TEXT,
     enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+    archived_at INTEGER,
+    revision INTEGER NOT NULL DEFAULT 1,
+    creation_key TEXT,
+    snoozed_for INTEGER,
     next_run_at INTEGER,
     last_run_at INTEGER,
     last_status TEXT,
@@ -494,6 +513,7 @@ const SCHEMA = `
     fallback_used INTEGER NOT NULL DEFAULT 0 CHECK (fallback_used IN (0, 1)),
     usage_json TEXT,
     deferred_until INTEGER,
+    task_snapshot_json TEXT,
     source_run_id TEXT,
     context_json TEXT,
     retry_count INTEGER NOT NULL DEFAULT 0,
@@ -591,6 +611,7 @@ function initDatabase(directory = require("./configStore").getConfig().appDataDi
         missed_policy_json: 'TEXT', permission_mode: "TEXT NOT NULL DEFAULT 'read_only'", budget_json: 'TEXT',
         enabled: 'INTEGER NOT NULL DEFAULT 1', next_run_at: 'INTEGER', last_run_at: 'INTEGER',
         last_status: 'TEXT', created_at: 'INTEGER', updated_at: 'INTEGER',
+        chat_mode: "TEXT NOT NULL DEFAULT 'new'", shared_session_id: 'TEXT', file_checkpoint_json: 'TEXT', completion_count: 'INTEGER NOT NULL DEFAULT 0', archived_at: 'INTEGER', revision: 'INTEGER NOT NULL DEFAULT 1', creation_key: 'TEXT', snoozed_for: 'INTEGER',
       })) {
         if (!scheduledTaskColumns.has(name)) connection.exec(`ALTER TABLE scheduled_tasks ADD COLUMN ${name} ${type}`);
       }
@@ -600,10 +621,12 @@ function initDatabase(directory = require("./configStore").getConfig().appDataDi
         started_at: 'INTEGER', finished_at: 'INTEGER', failure_reason: 'TEXT', model_json: 'TEXT',
         fallback_used: 'INTEGER NOT NULL DEFAULT 0', usage_json: 'TEXT', deferred_until: 'INTEGER',
         created_at: 'INTEGER', updated_at: 'INTEGER', session_id: 'TEXT',
-        source_run_id: 'TEXT', context_json: 'TEXT', retry_count: 'INTEGER NOT NULL DEFAULT 0',
+        task_snapshot_json: 'TEXT', source_run_id: 'TEXT', context_json: 'TEXT', retry_count: 'INTEGER NOT NULL DEFAULT 0',
       })) {
         if (!scheduledRunColumns.has(name)) connection.exec(`ALTER TABLE scheduled_task_runs ADD COLUMN ${name} ${type}`);
       }
+      connection.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_scheduled_creation_key ON scheduled_tasks(creation_key) WHERE creation_key IS NOT NULL');
+      connection.exec('CREATE TABLE IF NOT EXISTS scheduled_task_changes (id INTEGER PRIMARY KEY, task_id TEXT NOT NULL, action TEXT NOT NULL, source TEXT NOT NULL, before_json TEXT, after_json TEXT, created_at INTEGER NOT NULL)');
       connection.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_scheduled_runs_source ON scheduled_task_runs(task_id, source_run_id) WHERE source_run_id IS NOT NULL');
       // Adopt latest-only recovery for existing automatic catch-up tasks. Keep
       // an explicit skip preference. This migration runs once per database.

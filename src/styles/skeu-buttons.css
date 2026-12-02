@@ -4,7 +4,8 @@
 html[data-theme][data-appearance="skeu"] :is(button:is(.sk-button, .sk-icon-button, .material-primary, .material-control), button.settings-modal-tab, .appearance-style-choice > .radio-field, label.ui-secondary-button.sk-button[for]):not(.material-tab, .sk-tab, [role="tab"]:not(.settings-modal-tab), [data-bare-trigger="true"]),
 html[data-theme][data-appearance="skeu"] :is(.ui-tab-strip, #right-sidebar .bc-filters) button:is([aria-selected="true"], [aria-pressed="true"]),
 html[data-theme][data-appearance="skeu"] .tool-detail-tabs > button[role="tab"][aria-selected="true"],
-html[data-theme][data-appearance="skeu"] .continuum-preview-tab.is-selected {
+html[data-theme][data-appearance="skeu"] .continuum-preview-tab.is-selected,
+html[data-theme][data-appearance="skeu"] :is(.app-page-tab, .app-utility-tab)[data-active="true"] {
   --sk-key-material: var(--surface-raised, var(--surface));
   --sk-key-ink: var(--text-primary);
   --sk-key-highlight: rgb(255 255 255 / .06);
@@ -18,7 +19,8 @@ html[data-theme][data-appearance="skeu"] .continuum-preview-tab.is-selected {
 html[data-theme][data-appearance="skeu"] :is(button:is(.sk-button, .sk-icon-button, .material-primary, .material-control), button.settings-modal-tab, .appearance-style-choice > .radio-field, label.ui-secondary-button.sk-button[for]):not(.material-tab, .sk-tab, [role="tab"]:not(.settings-modal-tab), [data-bare-trigger="true"]):is(*, :hover, :active),
 html[data-theme][data-appearance="skeu"] :is(.ui-tab-strip, #right-sidebar .bc-filters) button:is([aria-selected="true"], [aria-pressed="true"]):is(*, :hover, :active),
 html[data-theme][data-appearance="skeu"] .tool-detail-tabs > button[role="tab"][aria-selected="true"]:is(*, :hover, :active),
-html[data-theme][data-appearance="skeu"] .continuum-preview-tab.is-selected {
+html[data-theme][data-appearance="skeu"] .continuum-preview-tab.is-selected,
+html[data-theme][data-appearance="skeu"] :is(.app-page-tab, .app-utility-tab)[data-active="true"] {
   border-color: var(--sk-key-border, color-mix(in srgb, var(--sk-key-material) 92%, black));
   background: url("../assets/textures/skeu-matte-grain.png") repeat, linear-gradient(145deg, rgb(255 255 255 / .016), transparent 55%, rgb(0 0 0 / .024)), var(--sk-key-material);
   color: var(--sk-key-ink);
@@ -42,7 +44,8 @@ html[data-theme][data-appearance="skeu"][data-theme-mode="light"] :is(button:is(
 html[data-theme][data-appearance="skeu"][data-theme-mode="light"] :is(button:is(.sk-button, .sk-icon-button, .material-primary, .material-control), button.settings-modal-tab, .appearance-style-choice > .radio-field, label.ui-secondary-button.sk-button[for]):not(.material-tab, .sk-tab, [role="tab"]:not(.settings-modal-tab), [data-bare-trigger="true"], .sk-primary, .material-primary, [aria-pressed="true"], [aria-selected="true"], [data-selected="true"]),
 html[data-theme][data-appearance="skeu"][data-theme-mode="light"] :is(.ui-tab-strip, #right-sidebar .bc-filters) button:is([aria-selected="true"], [aria-pressed="true"]),
 html[data-theme][data-appearance="skeu"][data-theme-mode="light"] .tool-detail-tabs > button[role="tab"][aria-selected="true"] ,
-html[data-theme][data-appearance="skeu"][data-theme-mode="light"] .continuum-preview-tab.is-selected {
+html[data-theme][data-appearance="skeu"][data-theme-mode="light"] .continuum-preview-tab.is-selected ,
+html[data-theme][data-appearance="skeu"][data-theme-mode="light"] :is(.app-page-tab, .app-utility-tab)[data-active="true"] {
   --sk-key-border: color-mix(in srgb, var(--sk-key-material) 96%, black);
   --sk-key-highlight: rgb(255 255 255 / .18);
   --sk-key-left: rgb(255 255 255 / .05);

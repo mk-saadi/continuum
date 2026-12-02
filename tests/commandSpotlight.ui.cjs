@@ -59,11 +59,10 @@ app.whenReady().then(async () => {
     await new Promise(resolve=>setTimeout(resolve,400));
     const visible = await browser.webContents.executeJavaScript(`!!document.querySelector('[role="dialog"]')`);
     if (!visible) throw new Error('Spotlight not visible for visual inspection');
-    for (const mode of ['flat','neumorphism','skeu']) {
+    for (const mode of ['flat','skeu']) {
       const material = await browser.webContents.executeJavaScript(`window.setSpotlightAppearance(${JSON.stringify(mode)});new Promise(resolve=>setTimeout(()=>{const panel=document.querySelector('[aria-label="Command spotlight"]');const styles=getComputedStyle(panel);const row=getComputedStyle(panel.querySelector('[aria-selected="true"]'));const inactive=getComputedStyle(panel.querySelector('[aria-selected="false"]'));resolve({inactiveImage:inactive.backgroundImage,inactiveShadow:inactive.boxShadow,inactiveFill:inactive.backgroundColor,image:styles.backgroundImage,blur:styles.backdropFilter,shadow:styles.boxShadow,rowImage:row.backgroundImage})},100))`);
       if (material.inactiveImage!=='none'||material.inactiveShadow!=='none'||material.inactiveFill!=='rgba(0, 0, 0, 0)') throw new Error('Inactive rows must be plain: '+JSON.stringify(material));
       if (mode==='flat' && (material.image!=='none'||material.blur!=='none'||material.shadow!=='none')) throw new Error('Flat spotlight must remove glass, gradients and elevation: '+JSON.stringify(material));
-      if (mode==='neumorphism' && (material.image!=='none'||material.blur!=='none'||material.shadow==='none')) throw new Error('Neumorphism spotlight must use solid raised material: '+JSON.stringify(material));
       if (mode==='skeu' && (material.image==='none'||material.blur!=='none'||material.rowImage==='none')) throw new Error('Skeu spotlight must use opaque textured surfaces and buttons: '+JSON.stringify(material));
       await fs.writeFile('/tmp/continuum-spotlight-'+mode+'.png',(await browser.capturePage()).toPNG());
     }

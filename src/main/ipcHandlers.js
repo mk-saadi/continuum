@@ -178,6 +178,7 @@ function registerIpcHandlers({
 		if (!instance) throw new Error('Scheduled tasks are not available.');
 		return instance;
 	};
+    const unregisterTaskTools = require('./tools/scheduledTaskTools').registerService(getScheduledTasks?.());
 	const context = () => ({ ...mcpManager.getStatus(), ...getToolContext(mcpManager.getTools(null)) });
 	const broadcast = () => {
 		for (const sender of subscribers) {
@@ -239,6 +240,8 @@ function registerIpcHandlers({
         // validated again in scheduledTasks before touching SQLite; these
         // handlers only shuttle data and never trust a renderer-supplied id
         // for anything except lookup.
+        "local-task-background:get": () => require('./localTaskBackground').read(),
+        "local-task-background:save": patch => require('./localTaskBackground').save(patch),
         "scheduled-task:list": input => scheduledTasks().listTasks(input ?? {}),
         "scheduled-task:get": ({ id } = {}) => {
             const task = scheduledTasks().getTask(id);
@@ -252,6 +255,10 @@ function registerIpcHandlers({
         "scheduled-task:resume": ({ id } = {}) => scheduledTasks().resumeTask(id),
         "scheduled-task:delete": ({ id } = {}) => scheduledTasks().deleteTask(id),
         "scheduled-task:run-now": ({ id } = {}) => scheduledTasks().runNow(id),
+        "scheduled-task:archive": ({ id } = {}) => scheduledTasks().archiveTask(id),
+        "scheduled-task:restore": ({ id } = {}) => scheduledTasks().restoreTask(id),
+        "scheduled-task:change-next": ({ id, ...options } = {}) => scheduledTasks().changeNextRun(id, options),
+        "scheduled-task:preview": input => scheduledTasks().previewSchedule(input),
         "scheduled-task:cancel": input => scheduledTasks().cancelRun(input ?? {}),
         "scheduled-task:subscribe": (_input, _notify, sender) => {
             if (!sender || sender.isDestroyed()) throw new Error('Invalid scheduled-task subscriber.');
@@ -607,7 +614,7 @@ function registerIpcHandlers({
 		},
 		"engine:chat": async ({ requestId, modelId, messages, sessionId, displayName, modelName, activeChatProvider, permissionMode, messageId = requestId }, notify, sender, emitActivity = () => {}) => {
             if (sessionId) require('./sessionDeletion').assertAvailable(sessionId);
-            if (sessionId) {
+            if (sessionId && !sender.prepareScheduledMessages) {
                 const stored = require('./sessionManager').getActiveMessages(sessionId);
                 if (stored.length) messages = rebuildChatMessages({ sessionId, modelId,
                     excludeMessageIds: stored.some(message => message.id === messageId && message.role === 'assistant') ? [messageId] : [],
@@ -648,7 +655,7 @@ function registerIpcHandlers({
             const capturedDisplayName = displayName ?? (typeof modelName === "string" && modelName.trim() ? modelName : modelId).split(/[\\/]/).pop().replace(/\.gguf$/i, "");
 			const streamKey = sessionId || `request:${requestId}`;
 			if (standaloneDelegation || activeStreams.has(streamKey) || requests.get(sender)?.has(requestId))
-				throw new Error('This session is already running.');
+				throw Object.assign(new Error('This session is already running.'), { code: 'SESSION_BUSY' });
 			const controller = new AbortController();
 			// The run id is minted in the main process. It is the only handle a
 			// steering submission may target; the renderer learns it from the
@@ -703,6 +710,7 @@ function registerIpcHandlers({
             const finishEngineRequest = cloud ? undefined : beginEngineRequest?.(modelId);
 			let turnLease = null;
 			try {
+                if (sender.prepareScheduledMessages) messages = sender.prepareScheduledMessages();
                 // A local turn holds the model for its whole duration — every
                 // generation and every tool call. Cloud turns never touch the
                 // local engine, so they do not take a lease.
@@ -764,6 +772,7 @@ function registerIpcHandlers({
                     const commandAvailable = availableTools.some(tool => tool.function.name === 'execute_command');
                     const filterTools = toolList => toolList.filter(tool => {
                         const name = tool.function.name;
+                        if (sender.scheduledBudget && ['create_scheduled_task', 'update_scheduled_task', 'manage_scheduled_task'].includes(name)) return false;
                         // The legacy delegate/extract runners stay local-only; spawn_sub_agent
                         // (the Step 1-7 tool) is available to cloud chats too, because its
                         // child model is resolved independently of the chat's model.
@@ -789,6 +798,7 @@ function registerIpcHandlers({
                 const taskPermissionRevision = require('./lspExecutionContext').revision(sessionId);
                 const initialPlanRevision = usageProjectId ? getWorkspacePlan(sessionId)?.revision : null;
 				const text = await runMemoryChat({
+                    executionLimits: sender.scheduledBudget ?? null,
                     refreshMemoryContext: history => buildSessionSystemPrompt({ sessionId, modelId, delegationAvailable,
                         userText: require('./memoryRetrieval').activityQuery(currentUserText, history) }),
                     getTaskState: usageProjectId ? () => {
@@ -1600,6 +1610,7 @@ function registerIpcHandlers({
 		unregisterChatTurnHandler();
 		mcpManager.off("changed", broadcast);
 		subscribers.clear();
+        unregisterTaskTools();
 		scheduledTaskEvents?.off?.('event', forwardScheduledTaskEvent);
 		scheduledSubscribers.clear();
 		for (const active of requests.values()) for (const controller of active.values()) controller.abort(cancellationReason('ipc-disposed'));

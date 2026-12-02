@@ -57,3 +57,13 @@ test('an unregistered runner fails clearly instead of silently doing nothing', a
   unregister();
   await assert.rejects(runAgentTurn({ requestId: 'turn-4' }), { code: 'AGENT_RUNNER_UNAVAILABLE' });
 });
+
+test('scheduled message preparation is a trusted callback for the owning chat handler', async () => {
+ let prepared=0;
+ registerChatTurnHandler(async(request,_notify,sender)=>{
+  assert.equal(typeof sender.prepareScheduledMessages,'function');
+  return {messages:sender.prepareScheduledMessages()};
+ });
+ const result=await runAgentTurn({requestId:'same-chat',messages:[]},{prepareMessages:()=>{prepared++;return [{role:'user',content:'Next task run'}]}});
+ assert.equal(prepared,1);assert.equal(result.messages[0].content,'Next task run');
+});

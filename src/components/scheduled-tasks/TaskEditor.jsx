@@ -8,13 +8,20 @@ import {
 	MISSED_POLICY_LABELS,
 	WEEKDAY_LONG,
 	buildTaskPayload,
+	scheduleFromDraft,
 	draftFromTask,
-	modelLabel,
 	timezoneOptions,
+	timezoneOffsetLabel,
 } from "../../lib/scheduledTasks.mjs";
+import SchedulePreview from "./SchedulePreview.jsx";
+import TaskModelSelect from "./TaskModelSelect.jsx";
 import "./tasks.css";
 
 const SCHEDULE_TYPES = [
+	{ value: "file_change", label: "When local files change" },
+	{ value: "interval", label: "Every N minutes or hours" },
+	{ value: "weekly", label: "Every N weeks" },
+	{ value: "monthly", label: "Every month" },
 	{ value: "after_task", label: "After another task finishes" },
 	{ value: "once", label: "One time" },
 	{ value: "daily", label: "Every day" },
@@ -27,27 +34,12 @@ const MISSED_OPTIONS = ["until_next", "grace", "skip", "catch_up"].map((value) =
 	label: MISSED_POLICY_LABELS[value],
 }));
 
-// The stored model must always be selectable, even after it was uninstalled or
-// its provider was removed, so editing can never silently rewrite it.
-function modelOptions(models, currentId, placeholder) {
-	const options = (Array.isArray(models) ? models : [])
-		.filter((model) => model?.id)
-		.map((model) => ({ value: model.id, label: model.name || model.id }));
-	if (currentId && !options.some((option) => option.value === currentId)) {
-		options.unshift({
-			value: currentId,
-			label: `${modelLabel([], currentId)} (currently saved)`,
-		});
-	}
-	return [{ value: "", label: placeholder }, ...options];
-}
-
 export default function TaskEditor({ task = null, tasks = [], models = [], projects = [], onClose, onSave }) {
 	const dialogRef = useRef(null);
 	const [draft, setDraft] = useState(() => draftFromTask(task));
 	const zones = useMemo(() => timezoneOptions(draft.timezone).map((zone) => ({
 		value: zone,
-		label: zone,
+		label: `${zone} · ${timezoneOffsetLabel(zone)}`,
 		description: zone === "Asia/Shanghai" ? "China · Beijing, Shanghai" : undefined,
 	})), [draft.timezone]);
 	const [errors, setErrors] = useState({});
@@ -132,12 +124,14 @@ export default function TaskEditor({ task = null, tasks = [], models = [], proje
 
 	const predecessorOptions = [
 		{ value: "", label: "Choose a task" },
-		...tasks.filter((item) => item.id !== task?.id).map((item) => ({ value: item.id, label: item.name })),
+		...tasks.filter((item) => item.id !== task?.id && !item.archivedAt).map((item) => ({ value: item.id, label: item.name })),
 	];
 	if (draft.predecessorId && !predecessorOptions.some(item => item.value === draft.predecessorId))
 		predecessorOptions.push({ value: draft.predecessorId, label: "Predecessor deleted — choose another task" });
 	const isDependency = draft.scheduleType === "after_task";
 	const isOnce = draft.scheduleType === "once";
+	const isFileChange = draft.scheduleType === "file_change";
+	const preview = scheduleFromDraft(draft);
 	return createPortal(
 		<dialog
 			ref={dialogRef}
@@ -201,9 +195,13 @@ export default function TaskEditor({ task = null, tasks = [], models = [], proje
 							rows={5}
 							value={draft.prompt}
 							placeholder="Summarize yesterday's changes and list anything that needs my attention."
-							hint={withError('prompt', "This is sent as the first message of a fresh scheduled chat.")}
+							hint={withError('prompt', "These instructions are sent each time the task runs.")}
 							onChange={(event) => update({ prompt: event.target.value })}
 						/>
+                        <SelectField label="Chat for each run" value={draft.chatMode}
+                          items={[{value:'new',label:'Start a new chat every time'}, {value:'same',label:'Use the same chat for this task'}]}
+                          hint={withError('chatMode', draft.chatMode === 'same' ? 'Each run adds these instructions to this task’s chat and continues with its previous conversation. If that chat is deleted, a new one is created.' : 'Each run starts its own chat with no conversation from earlier runs.')}
+                          onChange={event=>update({chatMode:event.target.value})} />
 					</section>
 
 					<section
@@ -219,7 +217,7 @@ export default function TaskEditor({ task = null, tasks = [], models = [], proje
 								hint={withError('scheduleType', undefined)}
 								onChange={(event) => updateSchedule({ scheduleType: event.target.value })}
 							/>
-							{!isDependency && (
+							{!isDependency && !isFileChange && (
 								<SearchableSelect
 									label="Timezone"
 									items={zones}
@@ -240,6 +238,7 @@ export default function TaskEditor({ task = null, tasks = [], models = [], proje
 									hint={withError('predecessorId', "Runs once after each success or failure, including manual runs. Cancelled, interrupted, or skipped runs do not trigger it.")}
 									onChange={(event) => updateSchedule({ predecessorId: event.target.value })}
 								/>
+                                <SelectField label="Run after" value={draft.outcome} items={[{value:'either',label:'Success or failure'}, {value:'success',label:'Success only'}, {value:'failure',label:'Failure only'}]} onChange={event => updateSchedule({outcome:event.target.value})} />
 								<CheckboxField
 									label="Include the previous task’s result and failure details"
 									checked={draft.includeResult}
@@ -247,7 +246,9 @@ export default function TaskEditor({ task = null, tasks = [], models = [], proje
 									onChange={(event) => updateSchedule({ includeResult: event.target.checked })}
 								/>
 							</>
-						) : isOnce ? (
+						) : isFileChange ? (
+                            <><SelectField label="Workspace to monitor" items={projectOptions} value={draft.projectId} hint={withError('projectId')} onChange={event=>update({projectId:event.target.value})} /><TextField label="File or folder (relative to workspace)" value={draft.watchPath} placeholder="notes" hint={withError('watchPath','Checked locally every 30 seconds. Changes must remain stable for one check. Hidden folders, build output and symbolic links are excluded; choose up to 5000 entries.')} onChange={event=>updateSchedule({watchPath:event.target.value})} /></>
+                        ) : isOnce ? (
 							<div className="tasks-grid-2">
 								<TextField
 									label="Date"
@@ -268,6 +269,14 @@ export default function TaskEditor({ task = null, tasks = [], models = [], proje
 							</div>
 						) : (
 							<>
+                                {draft.scheduleType === 'interval' && <SelectField label="Interval timing" value={draft.intervalMode} items={[{value:'fixed',label:'Fixed elapsed intervals'}, {value:'after_completion',label:'Wait after each run finishes'}]} onChange={event=>updateSchedule({intervalMode:event.target.value})} />}
+                                {draft.scheduleType === 'interval' && <NumberField label="Repeat every (minutes)" min={1} max={525600} value={draft.intervalMinutes} hint={withError('intervalMinutes', '60 minutes = 1 hour. Fixed intervals follow elapsed time, including across daylight-saving changes.')} onChange={event => updateSchedule({intervalMinutes:event.target.value})} />}
+                                {draft.scheduleType === 'weekly' && <NumberField label="Repeat every (weeks)" min={1} max={520} value={draft.intervalWeeks} hint={withError('intervalWeeks')} onChange={event => updateSchedule({intervalWeeks:event.target.value})} />}
+                                {draft.scheduleType === 'monthly' && <>
+                                  <SelectField label="Monthly pattern" value={draft.monthMode} items={[{value:'date',label:'Day of month'}, {value:'last_day',label:'Last day of month'}, {value:'nth_weekday',label:'Weekday of month'}]} onChange={event => updateSchedule({monthMode:event.target.value})} />
+                                  {draft.monthMode === 'date' && <NumberField label="Day of month" min={1} max={31} value={draft.monthDay} hint={withError('monthDay','Months without this date are skipped.')} onChange={event => updateSchedule({monthDay:event.target.value})} />}
+                                  {draft.monthMode === 'nth_weekday' && <div className="tasks-grid-2"><SelectField label="Which week" value={draft.ordinal} items={['First','Second','Third','Fourth','Fifth','Last'].map((label,index)=>({value:String(index===5?-1:index+1),label}))} onChange={event=>updateSchedule({ordinal:event.target.value})} /><SelectField label="Weekday" value={draft.monthWeekday} items={WEEKDAY_LONG.map((label,index)=>({value:String(index),label}))} onChange={event=>updateSchedule({monthWeekday:event.target.value})} /></div>}
+                                </>}
 								<div className="tasks-grid-2">
 									<TextField
 										label="Start date"
@@ -277,11 +286,11 @@ export default function TaskEditor({ task = null, tasks = [], models = [], proje
 										onChange={(event) => updateSchedule({ startDate: event.target.value })}
 									/>
 									<TextField
-										label="Time of day"
+										label={draft.scheduleType === "interval" ? "Anchor time" : "Time of day"}
 										type="time"
 										required
 										value={draft.atTime}
-										hint={withError('atTime', undefined)}
+										hint={withError('atTime', draft.scheduleType === "interval" ? "Used with Start date. Without a start date, intervals begin when saved." : undefined)}
 										onChange={(event) => updateSchedule({ atTime: event.target.value })}
 									/>
 								</div>
@@ -295,7 +304,7 @@ export default function TaskEditor({ task = null, tasks = [], models = [], proje
 										onChange={(event) => updateSchedule({ intervalDays: event.target.value })}
 									/>
 								)}
-								{draft.scheduleType === "weekdays" && (
+								{["weekdays", "weekly"].includes(draft.scheduleType) && (
 									<div className="tasks-weekdays">
 										<span className="tasks-field-label">Days</span>
 										<div
@@ -329,28 +338,25 @@ export default function TaskEditor({ task = null, tasks = [], models = [], proje
 									</div>
 								)}
 							</>
-						)}
-					</section>
+                        )}
+                        {!isDependency && !isFileChange && !isOnce && <details className="tasks-editor-advanced"><summary><LuChevronDown aria-hidden="true" /> More schedule options</summary><div className="tasks-editor-advanced-body">
+                          {draft.scheduleType !== 'interval' && <TextField label="Multiple times per day (optional)" placeholder="09:00, 18:00" value={draft.extraTimes} hint={withError('extraTimes','Comma-separated 24-hour times. Replaces Time of day when filled.')} onChange={event=>updateSchedule({extraTimes:event.target.value})} />}
+                          <div className="tasks-grid-2"><TextField label="End date (optional)" type="date" value={draft.endDate} hint={withError('endDate')} onChange={event=>updateSchedule({endDate:event.target.value})} /><NumberField label="Stop after occurrences (optional)" min={1} max={1000} value={draft.occurrenceCount} hint={withError('occurrenceCount','Counts scheduled times, including missed or skipped ones.')} onChange={event=>updateSchedule({occurrenceCount:event.target.value})} /></div>
+                        </div></details>}
+                        <SchedulePreview schedule={preview.schedule} timezone={draft.timezone} enabled={draft.enabled} />
+                    </section>
 
-					<section
-						className="tasks-editor-section"
-						aria-label="Model and permissions"
+                    <section
+                        className="tasks-editor-section"
+                        aria-label="Model and permissions"
 					>
 						<h3 className="tasks-section-title">Which model, and how much may it do?</h3>
-						<SelectField
-							label="Model"
-							items={modelOptions(models, draft.modelId, "Choose a model")}
-							value={draft.modelId}
-							hint={withError('modelId', "Continuum loads this model before the run starts. It is never swapped for whichever model happens to be loaded.")}
-							onChange={(event) => update({ modelId: event.target.value })}
-						/>
-						<SelectField
-							label="Fallback model (optional)"
-							items={modelOptions(models, draft.fallbackId, "No fallback")}
-							value={draft.fallbackId}
-							hint={withError('fallbackId', "Used only when the chosen model cannot be loaded, for example because it does not fit in GPU memory.")}
-							onChange={(event) => update({ fallbackId: event.target.value })}
-						/>
+                        <TaskModelSelect models={models} value={draft.modelId}
+                            hint={withError('modelId', "Each run uses this provider and model. Local models are loaded before the run starts.")}
+                            onChange={modelId => update({ modelId })} />
+                        <TaskModelSelect models={models} value={draft.fallbackId} optional
+                            hint={withError('fallbackId', "Used when the primary model cannot be prepared for the run.")}
+                            onChange={fallbackId => update({ fallbackId })} />
 						<SelectField
 							label="Permission mode"
 							items={PERMISSION_MODES.map((mode) => ({
@@ -370,14 +376,14 @@ export default function TaskEditor({ task = null, tasks = [], models = [], proje
 								label="Workspace"
 								items={projectOptions}
 								value={draft.projectId}
-								hint="The scheduled chat opens inside this workspace so it can use its instructions and files."
+								hint={withError('projectId',"The scheduled chat opens inside this workspace so it can use its instructions and files.")}
 								onChange={(event) => update({ projectId: event.target.value })}
 							/>
 							<SelectField
 								label="If a run is missed or interrupted"
 								items={MISSED_OPTIONS}
 								value={draft.missedPolicy}
-								hint="Latest run only retries when the app opens, until the next scheduled occurrence. Retrying starts a fresh chat and may repeat earlier actions."
+								hint="Latest run only retries when the app opens, until the next scheduled occurrence. Retrying follows the selected chat mode and may repeat earlier actions."
 								onChange={(event) => update({ missedPolicy: event.target.value })}
 							/>
 							{draft.missedPolicy !== "until_next" && (

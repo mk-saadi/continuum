@@ -13,7 +13,7 @@
 .bc-command { --bc-color: var(--text-muted); border: 1px solid var(--border); border-left: 2px solid var(--bc-color); border-radius: var(--ui-radius-control); background: var(--material-gloss-panel), var(--surface); box-shadow: inset 0 1px 0 #ffffff0d, 0 1px 2px #0002; overflow: hidden; min-width: 0; }
 .bc-running { --bc-color: var(--accent); }
 .bc-completed { --bc-color: var(--success); }
-.bc-failed { --bc-color: var(--error, #e88b86); }
+.bc-failed, .bc-timed_out { --bc-color: var(--error, #e88b86); }
 .bc-summary { display: block; padding: 9px 10px; cursor: pointer; list-style: none; }
 .bc-summary::-webkit-details-marker { display: none; }
 .bc-summary:hover { background: color-mix(in srgb, var(--surface-hover) 50%, transparent); }
@@ -52,3 +52,7 @@
 .bc-actions > [role="status"] { grid-column: 1 / -1; }
 .bc-actions .bc-icon-action { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; flex-shrink: 0; }
 .bc-icon-action svg { width: 14px; height: 14px; }
+
+.bc-failure-excerpt { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; white-space: pre-wrap; margin-top: 6px; color: var(--text-muted); font: 10px/1.5 monospace; }
+.bc-state { min-width: 0; overflow-wrap: anywhere; }
+.bc-state > svg, .bc-time { flex-shrink: 0; }

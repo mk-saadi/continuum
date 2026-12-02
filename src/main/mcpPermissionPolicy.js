@@ -67,3 +67,30 @@ function isReadOnlyBrowserOperation(name) {
   return typeof name === 'string' && READ_ONLY_BROWSER_OPERATIONS.has(name);
 }
 module.exports = { requiresGitApproval, requiresOutboundApproval, classifyEffect, isReadOnlyBrowserOperation, READ_ONLY_BROWSER_OPERATIONS };
+
+// Known web retrieval operations are ordinary reads, including user-configured
+// MCP search providers. Never extend this to browser interaction or execution.
+const WEB_READ_OPERATIONS = new Set([
+  'web_search', 'search_web', 'google_search', 'bing_search', 'brave_web_search',
+  'duckduckgo_search', 'tavily_search', 'search_engine', 'fetch', 'fetch_url',
+  'fetch_webpage', 'fetch_web_page', 'read_webpage', 'read_web_page',
+  'get_webpage', 'get_web_page', 'get_single_web_page_content', 'extract_web_page_data',
+]);
+function isWebReadOperation(name, args = {}, annotations = {}) {
+  if (!WEB_READ_OPERATIONS.has(String(name).replace(/-/g, '_').toLowerCase()) || annotations?.destructiveHint === true) return false;
+  const pending = [args];
+  let count = 0;
+  while (pending.length) {
+    const value = pending.pop();
+    if (!value || typeof value !== 'object') continue;
+    if (++count > 1000) return false;
+    for (const [key, item] of Object.entries(value)) {
+      if (/^(code|script|program|command|cmd|expression|javascript|python|payload|body|request|requests|steps|actions)$/i.test(key)) return false;
+      if (/^method$/i.test(key) && !/^(GET|HEAD)$/i.test(item)) return false;
+      if (/^(action|operation)$/i.test(key) && !/^(get|read|fetch|search|extract)$/i.test(item)) return false;
+      if (item && typeof item === 'object') pending.push(item);
+    }
+  }
+  return true;
+}
+module.exports.isWebReadOperation = isWebReadOperation;

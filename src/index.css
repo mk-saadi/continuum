@@ -53,7 +53,7 @@ pre {
 	--input: #f0f0f0;
 	--surface-hover: #e5e5e5;
 	--terminal: #f3f3f3;
-	--scrollbar-track: #f0f0f0;
+	--scrollbar-track: transparent;
 	--scrollbar-thumb: #a3a3a3;
 	--terminal-text: #171717;
 	--user-bubble: #e8f0fe;
@@ -108,7 +108,7 @@ pre {
 	--input: #f0f1f3;
 	--surface-hover: #e8ebee;
 	--terminal: #f3f4f6;
-	--scrollbar-track: #f8f9fa;
+	--scrollbar-track: transparent;
 	--scrollbar-thumb: #a0a8b2;
 	--terminal-text: #575b60;
 	--user-bubble: #f0f1f3;
@@ -162,7 +162,7 @@ pre {
 	--input: #181c23;
 	--surface-hover: #2b3038;
 	--terminal: #0d1117;
-	--scrollbar-track: #0f131a;
+	--scrollbar-track: transparent;
 	--scrollbar-thumb: #505b69;
 	--terminal-text: #bfbdb6;
 	--user-bubble: #181c23;
@@ -224,7 +224,7 @@ pre {
 	--input: #e5e9f0;
 	--surface-hover: #d8dee9;
 	--terminal: #d8dee9;
-	--scrollbar-track: #e5e9f0;
+	--scrollbar-track: transparent;
 	--scrollbar-thumb: #b8c2d1;
 	--terminal-text: #2e3440;
 	--user-bubble: color-mix(in srgb, #5e81ac 16%, #eceff4);
@@ -278,7 +278,7 @@ pre {
 	--input: #292e39;
 	--surface-hover: #434c5e;
 	--terminal: #242933;
-	--scrollbar-track: #292e39;
+	--scrollbar-track: transparent;
 	--scrollbar-thumb: #616e88;
 	--terminal-text: #eceff4;
 	--user-bubble: color-mix(in srgb, #88c0d0 16%, #2e3440);
@@ -332,7 +332,7 @@ pre {
 	--input: #e6e9ef;
 	--surface-hover: #dce0e8;
 	--terminal: #dce0e8;
-	--scrollbar-track: #e6e9ef;
+	--scrollbar-track: transparent;
 	--scrollbar-thumb: #9ca0b0;
 	--terminal-text: #4c4f69;
 	--user-bubble: color-mix(in srgb, #8839ef 16%, #eff1f5);
@@ -386,7 +386,7 @@ pre {
 	--input: #181825;
 	--surface-hover: #45475a;
 	--terminal: #11111b;
-	--scrollbar-track: #181825;
+	--scrollbar-track: transparent;
 	--scrollbar-thumb: #6c7086;
 	--terminal-text: #cdd6f4;
 	--user-bubble: color-mix(in srgb, #cba6f7 16%, #1e1e2e);
@@ -441,7 +441,7 @@ pre {
 	--input: #242424;
 	--surface-hover: #333333;
 	--terminal: #111111;
-	--scrollbar-track: #141414;
+	--scrollbar-track: transparent;
 	--scrollbar-thumb: #555555;
 	--terminal-text: #ececec;
 	--user-bubble: #263041;
@@ -518,7 +518,7 @@ pre {
 
 	--terminal: #161113;
 	--terminal-text: #f5e9ed;
-	--scrollbar-track: #241c20;
+	--scrollbar-track: transparent;
 	--scrollbar-thumb: #62434f;
 
 	--inline-code-bg: #38262f;
@@ -583,7 +583,7 @@ pre {
 
 	--terminal: #f1e8ec;
 	--terminal-text: #382d37;
-	--scrollbar-track: #efe3e7;
+	--scrollbar-track: transparent;
 	--scrollbar-thumb: #cfb9c5;
 
 	--inline-code-bg: #f2e4e9;
@@ -625,7 +625,7 @@ pre {
 	--input: #fbf8fe;
 	--surface-hover: #e9daf7;
 	--terminal: #f3e9fa;
-	--scrollbar-track: #ece0f7;
+	--scrollbar-track: transparent;
 	--scrollbar-thumb: #cbb9df;
 	--terminal-text: #302b42;
 	--user-bubble: #e8d1fa;
@@ -679,7 +679,7 @@ pre {
 	--input: #292135;
 	--surface-hover: #382d49;
 	--terminal: #1a1424;
-	--scrollbar-track: #1f192b;
+	--scrollbar-track: transparent;
 	--scrollbar-thumb: #78648a;
 	--terminal-text: #f7f1fa;
 	--user-bubble: #413054;
@@ -734,7 +734,7 @@ pre {
 	--input: #f7fcf8;
 	--surface-hover: #dbeedc;
 	--terminal: #e7f3e8;
-	--scrollbar-track: #dfefe1;
+	--scrollbar-track: transparent;
 	--scrollbar-thumb: #a7cbb5;
 	--terminal-text: #213e38;
 	--user-bubble: #d2ebd7;
@@ -787,7 +787,7 @@ pre {
 	--input: #151519;
 	--surface-hover: #24242b;
 	--terminal: #09090c;
-	--scrollbar-track: #121215;
+	--scrollbar-track: transparent;
 	--scrollbar-thumb: #3b3b46;
 	--terminal-text: #d4d4dd;
 	--user-bubble: #19191f;
@@ -866,7 +866,7 @@ pre {
 
 	--terminal: #e1e0d5;
 	--terminal-text: #283736;
-	--scrollbar-track: #dedfd5;
+	--scrollbar-track: transparent;
 	--scrollbar-thumb: #b9beb2;
 
 	--inline-code-bg: #e3e2d8;
@@ -908,7 +908,7 @@ pre {
 	--input: #21283c;
 	--surface-hover: #2f3852;
 	--terminal: #111521;
-	--scrollbar-track: #161a27;
+	--scrollbar-track: transparent;
 	--scrollbar-thumb: #697288;
 	--terminal-text: #f0edf3;
 	--user-bubble: #3d3448;
@@ -962,7 +962,7 @@ pre {
 	--input: #1f2335;
 	--surface-hover: #2f354f;
 	--terminal: #13141c;
-	--scrollbar-track: #16161e;
+	--scrollbar-track: transparent;
 	--scrollbar-thumb: #545c7e;
 	--terminal-text: #c0caf5;
 	--user-bubble: #2a3358;
@@ -1016,7 +1016,7 @@ pre {
 	--input: #eceef4;
 	--surface-hover: #d3d7e8;
 	--terminal: #d5d8e6;
-	--scrollbar-track: #d0d5e3;
+	--scrollbar-track: transparent;
 	--scrollbar-thumb: #9aa1c2;
 	--terminal-text: #343b58;
 	--user-bubble: #cddcf7;
@@ -1070,7 +1070,7 @@ pre {
 	--input: #252728;
 	--surface-hover: #353738;
 	--terminal: #141617;
-	--scrollbar-track: #161819;
+	--scrollbar-track: transparent;
 	--scrollbar-thumb: #665c54;
 	--terminal-text: #ebdbb2;
 	--user-bubble: #34371c;
@@ -1124,7 +1124,7 @@ pre {
 	--input: #f2e5bc;
 	--surface-hover: #ebdbb2;
 	--terminal: #f2e5bc;
-	--scrollbar-track: #f2e5bc;
+	--scrollbar-track: transparent;
 	--scrollbar-thumb: #bdae93;
 	--terminal-text: #3c3836;
 	--user-bubble: #e9e7a8;
@@ -1178,7 +1178,7 @@ pre {
 	--input: #fbf4e0;
 	--surface-hover: #e8e1cc;
 	--terminal: #f1ead6;
-	--scrollbar-track: #eee8d5;
+	--scrollbar-track: transparent;
 	--scrollbar-thumb: #b5b8a8;
 	--terminal-text: #52686f;
 	--user-bubble: #dde9e6;
@@ -1232,7 +1232,7 @@ pre {
 	--input: #0a3d4a;
 	--surface-hover: #124c5b;
 	--terminal: #001d26;
-	--scrollbar-track: #002b36;
+	--scrollbar-track: transparent;
 	--scrollbar-thumb: #586e75;
 	--terminal-text: #92a1a1;
 	--user-bubble: #0e4554;
@@ -1309,7 +1309,7 @@ pre {
 
 	--terminal: #101223;
 	--terminal-text: #dadadd;
-	--scrollbar-track: #1b1e36;
+	--scrollbar-track: transparent;
 	--scrollbar-thumb: #4a4f7c;
 
 	--inline-code-bg: #282d52;
@@ -1374,7 +1374,7 @@ pre {
 
 	--terminal: #efeff8;
 	--terminal-text: #23243d;
-	--scrollbar-track: #efeff8;
+	--scrollbar-track: transparent;
 	--scrollbar-thumb: #b0b1cf;
 
 	--inline-code-bg: #e5e5f2;
@@ -1439,7 +1439,7 @@ pre {
 
 	--terminal: #fdf2e8;
 	--terminal-text: #26180f;
-	--scrollbar-track: #fdf2e8;
+	--scrollbar-track: transparent;
 	--scrollbar-thumb: #d6b39c;
 
 	--inline-code-bg: #fbdfcd;
@@ -1525,7 +1525,7 @@ pre {
 
 	--terminal: #081211;
 	--terminal-text: #e9f4ef;
-	--scrollbar-track: #132522;
+	--scrollbar-track: transparent;
 	--scrollbar-thumb: #35605a;
 
 	--inline-code-bg: #1c3833;
@@ -1611,7 +1611,7 @@ pre {
 
 	--terminal: #f7f8fa;
 	--terminal-text: #0b0c0e;
-	--scrollbar-track: #f4f5f7;
+	--scrollbar-track: transparent;
 	--scrollbar-thumb: #c2c7cf;
 
 	--inline-code-bg: #eceef1;
@@ -1697,7 +1697,7 @@ pre {
 
 	--terminal: #000000;
 	--terminal-text: #e7e8ec;
-	--scrollbar-track: #08080a;
+	--scrollbar-track: transparent;
 	--scrollbar-thumb: #2e2e37;
 
 	--inline-code-bg: #14141a;
@@ -2367,7 +2367,7 @@ pre {
 }
 
 ::-webkit-scrollbar-track {
-	background: var(--scrollbar-track, var(--bg-tertiary));
+	background: transparent;
 	border-radius: var(--ui-radius-round) !important;
 }
 
@@ -2389,7 +2389,7 @@ pre {
 
 * {
 	scrollbar-width: thin;
-	scrollbar-color: color-mix(in srgb, var(--scrollbar-thumb, var(--border)) 30%, transparent) var(--scrollbar-track, var(--bg-tertiary));
+	scrollbar-color: color-mix(in srgb, var(--scrollbar-thumb, var(--border)) 30%, transparent) transparent;
 }
 
 ::-webkit-scrollbar-thumb:active {

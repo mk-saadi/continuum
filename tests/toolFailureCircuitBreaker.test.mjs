@@ -14,6 +14,8 @@ test('failure classifier catches structured, shell, and text errors', () => {
     assert.ok(failedToolReason(output), JSON.stringify(output));
   }
   assert.equal(failedToolReason({ success: true, output: 'ok' }), null);
+  assert.equal(failedToolReason({ success: false, error: 'FILE_NOT_FOUND: requested path' }, 'read_file'), 'File not found.');
+  assert.equal(failedToolReason({ success: false, code: 'FILE_NOT_FOUND' }, 'read_file'), 'File not found.');
 });
 
 test('consecutive failures abort before another completion and publish a visible notice', async () => {
@@ -54,5 +56,5 @@ test('abort notice classifies each distinct failure reason with its count', () =
   breaker.record({ success: false, error: 'SUBAGENT_FETCH_ERROR: HTTP 429' });
   breaker.record('file not found at /tmp/missing.txt');
   assert.equal(breaker.abortReason,
-    'Execution aborted: 3 consecutive tool calls failed. (A file path was not found.; A tool call failed. x2)');
+    'Execution aborted: 3 consecutive tool calls failed. (A tool call failed. x2; File not found.)');
 });

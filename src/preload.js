@@ -233,6 +233,10 @@ contextBridge.exposeInMainWorld('api', {
   // Phase 3 background scheduling. These bindings only expose data and
   // commands; recurrence, permission and model policy are enforced in main.
   // Events are opt-in via onEvent (see subscribeScheduledTaskEvents).
+  localTaskBackground: {
+    get: () => ipcRenderer.invoke('local-task-background:get'),
+    save: patch => ipcRenderer.invoke('local-task-background:save', patch),
+  },
   scheduledTasks: {
     list: options => ipcRenderer.invoke('scheduled-task:list', options ?? {}),
     get: id => ipcRenderer.invoke('scheduled-task:get', { id }),
@@ -242,6 +246,10 @@ contextBridge.exposeInMainWorld('api', {
     pause: id => ipcRenderer.invoke('scheduled-task:pause', { id }),
     resume: id => ipcRenderer.invoke('scheduled-task:resume', { id }),
     delete: id => ipcRenderer.invoke('scheduled-task:delete', { id }),
+    archive: id => ipcRenderer.invoke('scheduled-task:archive', { id }),
+    restore: id => ipcRenderer.invoke('scheduled-task:restore', { id }),
+    changeNext: (id, options) => ipcRenderer.invoke('scheduled-task:change-next', { id, ...options }),
+    preview: input => ipcRenderer.invoke('scheduled-task:preview', input),
     runNow: id => ipcRenderer.invoke('scheduled-task:run-now', { id }),
     cancel: options => ipcRenderer.invoke('scheduled-task:cancel', options ?? {}),
     onEvent: subscribeScheduledTaskEvents,

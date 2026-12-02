@@ -114,6 +114,17 @@ export function isValidTimezone(timezone) {
 	}
 }
 
+// Display-only current offset; scheduling continues to use the IANA zone.
+export function timezoneOffsetLabel(timezone, at = Date.now()) {
+ const name = new Intl.DateTimeFormat('en-US', {
+  timeZone: timezone, timeZoneName: 'shortOffset',
+ }).formatToParts(at).find(part => part.type === 'timeZoneName')?.value;
+ if (name === 'GMT' || name === 'UTC') return 'UTC+0000';
+ const match = name?.match(/^(?:GMT|UTC)([+-])(\d{1,2})(?::(\d{2}))?$/);
+ if (!match) return name || '';
+ return `UTC${match[1]}${match[2].padStart(2, '0')}${match[3] || '00'}`;
+}
+
 export function timezoneOptions(currentTimezone) {
 	const fallback = [
 		'UTC',
@@ -402,8 +413,14 @@ export function describeSchedule(task) {
 	if (!schedule) return 'No schedule';
 	if (schedule.type === 'once')
 		return `Once on ${formatDateTime(schedule.at, { timezone: task.timezone })}`;
-	if (schedule.type === 'after_task') return task.predecessorMissing ? 'Predecessor task was deleted' : `After ${task.predecessorName || 'another task'} finishes (success or failure)`;
-	const time = schedule.atTime ?? '';
+	if (schedule.type === 'file_change') return `When ${schedule.watchPath} changes`;
+	if (schedule.type === 'after_task' && task.predecessorArchived) return 'Predecessor task is archived';
+	if (schedule.type === 'after_task') return task.predecessorMissing ? 'Predecessor task was deleted' : `After ${task.predecessorName || 'another task'} finishes (${schedule.outcome === 'success' ? 'success only' : schedule.outcome === 'failure' ? 'failure only' : 'success or failure'})`;
+	const time = schedule.times?.join(', ') ?? schedule.atTime ?? '';
+	if (schedule.type === 'interval' && schedule.intervalMode === 'after_completion') return `${schedule.intervalMinutes} minutes after the previous run finishes`;
+	if (schedule.type === 'interval') return schedule.intervalMinutes % 60 === 0 ? `Every ${schedule.intervalMinutes / 60} hour${schedule.intervalMinutes === 60 ? '' : 's'}` : `Every ${schedule.intervalMinutes} minute${schedule.intervalMinutes === 1 ? '' : 's'}`;
+	if (schedule.type === 'weekly') return `Every ${schedule.intervalWeeks} week(s), ${(schedule.weekdays ?? []).map(day => WEEKDAY_SHORT[day]).join(', ')} at ${time}`;
+	if (schedule.type === 'monthly') return `${schedule.monthMode === 'last_day' ? 'Last day' : schedule.monthMode === 'nth_weekday' ? `${schedule.ordinal === -1 ? 'Last' : ['','First','Second','Third','Fourth','Fifth'][schedule.ordinal]} ${WEEKDAY_LONG[schedule.weekday]}` : `Day ${schedule.monthDay}`} of each month at ${time}`;
 	if (schedule.type === 'daily') return `Every day at ${time}`;
 	if (schedule.type === 'every_n_days')
 		return `Every ${schedule.intervalDays} day${schedule.intervalDays === 1 ? '' : 's'} at ${time}`;
@@ -421,9 +438,11 @@ export function describeSchedule(task) {
 export function describeRepeatShort(task) {
 	const schedule = task?.schedule;
 	if (!schedule) return '—';
+	if (schedule.type === 'file_change') return `Changes in ${schedule.watchPath}`;
 	if (schedule.type === 'after_task') return 'After another task';
 	if (schedule.type === 'once') return 'Once';
-	if (schedule.type === 'daily') return `Daily ${schedule.atTime ?? ''}`.trim();
+	if (schedule.type === 'daily') return `Daily ${schedule.times?.join(', ') ?? schedule.atTime ?? ''}`.trim();
+	if (['interval', 'weekly', 'monthly'].includes(schedule.type)) return describeSchedule(task);
 	if (schedule.type === 'every_n_days')
 		return `Every ${schedule.intervalDays} day${schedule.intervalDays === 1 ? '' : 's'}`;
 	if (schedule.type === 'weekdays')
@@ -513,8 +532,11 @@ export function taskState(task, activeRun = null) {
 			runId: activeRun.id,
 		};
 	}
+	if (task?.archivedAt) return { key: 'archived', label: 'Archived', tone: 'muted' };
 	if (!task?.enabled) return { key: 'paused', label: 'Paused', tone: 'muted' };
+	if (task.predecessorArchived) return { key: 'attention', label: 'Predecessor archived', tone: 'attention' };
 	if (task.predecessorMissing) return { key: 'attention', label: 'Predecessor missing', tone: 'attention' };
+	if (task.schedule?.type === 'file_change') return task.lastStatus === 'blocked' ? {key:'attention',label:'Needs attention',tone:'attention'} : task.lastStatus === 'failed' ? {key:'error',label:'Last run failed',tone:'error'} : {key:'watching',label:'Watching files',tone:'neutral'};
 	if (task.schedule?.type === 'after_task') return { key: 'waiting', label: 'Waiting for predecessor', tone: 'waiting' };
 	if (task.nextRunAt == null) return { key: 'finished', label: 'Finished', tone: 'muted' };
 	if (task.lastStatus === 'failed') return { key: 'error', label: 'Last run failed', tone: 'error' };
@@ -524,6 +546,8 @@ export function taskState(task, activeRun = null) {
 }
 
 export function nextRunSummary(task, now = Date.now()) {
+	if (task?.enabled && task.schedule?.type === 'file_change') return {text:'When files change',detail:'Local monitoring',overdue:false};
+	if (task?.archivedAt) return { text: 'Archived', detail: '', overdue: false };
 	if (!task?.enabled) return { text: 'Paused', detail: '', overdue: false };
 	if (task.predecessorMissing) return { text: 'Predecessor missing', detail: 'Choose another task', overdue: false };
 	if (task.schedule?.type === 'after_task') return { text: 'After predecessor finishes', detail: 'On success or failure', overdue: false };
@@ -597,6 +621,7 @@ export function filterTasks(tasks, runs, { query = '', filter = 'all' } = {}) {
 	const needle = query.trim().toLocaleLowerCase();
 	const activeTaskIds = new Set((runs ?? []).filter(isActiveRun).map((run) => run.taskId));
 	return sortTasks(tasks).filter((task) => {
+		if (filter === 'archived' ? !task.archivedAt : task.archivedAt) return false;
 		if (filter === 'active') {
 			if (!task.enabled || activeTaskIds.has(task.id)) return false;
 		} else if (filter === 'running') {
@@ -604,7 +629,7 @@ export function filterTasks(tasks, runs, { query = '', filter = 'all' } = {}) {
 		} else if (filter === 'paused') {
 			if (task.enabled) return false;
 		} else if (filter === 'attention') {
-			if (task.lastStatus !== 'blocked' && task.lastStatus !== 'failed' && !task.predecessorMissing && task.enabled) return false;
+			if (task.lastStatus !== 'blocked' && task.lastStatus !== 'failed' && !task.predecessorMissing && !task.predecessorArchived && task.enabled) return false;
 			if (!task.enabled) return false;
 		}
 		if (!needle) return true;
@@ -625,6 +650,7 @@ export function draftFromTask(task, { now = Date.now() } = {}) {
 	const schedule = task?.schedule ?? null;
 	const once = schedule?.type === 'once';
 	return {
+		chatMode: task?.chatMode ?? 'new',
 		name: task?.name ?? '',
 		prompt: task?.prompt ?? '',
 		projectId: task?.projectId ?? '',
@@ -632,6 +658,18 @@ export function draftFromTask(task, { now = Date.now() } = {}) {
 		scheduleType: schedule?.type ?? 'daily',
 		predecessorId: schedule?.taskId ?? '',
 		includeResult: schedule?.includeResult === true,
+		outcome: schedule?.outcome ?? 'either',
+		watchPath: schedule?.watchPath ?? '.',
+		intervalMode: schedule?.intervalMode ?? 'fixed',
+		intervalMinutes: String(schedule?.intervalMinutes ?? 60),
+		intervalWeeks: String(schedule?.intervalWeeks ?? 1),
+		monthMode: schedule?.monthMode ?? 'date',
+		monthDay: String(schedule?.monthDay ?? 1),
+		monthWeekday: String(schedule?.weekday ?? 1),
+		ordinal: String(schedule?.ordinal ?? 1),
+		extraTimes: schedule?.times?.join(', ') ?? '',
+		endDate: schedule?.endAt ? dateInTimezone(schedule.endAt, timezone) : '',
+		occurrenceCount: String(schedule?.count ?? ''),
 		onceDate: once ? dateInTimezone(schedule.at, timezone) : dateInTimezone(now, timezone),
 		onceTime: once ? timeInTimezone(schedule.at, timezone) : '09:00',
 		startDate: schedule?.startAt != null ? dateInTimezone(schedule.startAt, timezone) : '',
@@ -662,9 +700,14 @@ function integerField(value, { min, max }) {
 }
 
 function buildSchedule(draft, timezone, errors) {
+	if (draft.scheduleType === 'file_change') {
+		if (!draft.projectId) errors.projectId = 'Choose a workspace to monitor.';
+		if (!draft.watchPath?.trim()) errors.watchPath = 'Choose a file or folder.';
+		return {type:'file_change',watchPath:draft.watchPath?.trim()};
+	}
 	if (draft.scheduleType === 'after_task') {
 		if (!String(draft.predecessorId ?? '').trim()) { errors.predecessorId = 'Choose a predecessor task.'; return null; }
-		return { type: 'after_task', taskId: draft.predecessorId, includeResult: Boolean(draft.includeResult) };
+		return { type: 'after_task', taskId: draft.predecessorId, includeResult: Boolean(draft.includeResult), ...(draft.outcome && draft.outcome !== 'either' ? { outcome: draft.outcome } : {}) };
 	}
 	if (draft.scheduleType === 'once') {
 		if (!isValidDate(draft.onceDate)) errors.onceDate = 'Choose a valid date.';
@@ -677,11 +720,41 @@ function buildSchedule(draft, timezone, errors) {
 		}
 		return { type: 'once', at };
 	}
-	if (!['daily', 'every_n_days', 'weekdays'].includes(draft.scheduleType)) {
+	if (!['daily', 'every_n_days', 'weekdays', 'interval', 'weekly', 'monthly'].includes(draft.scheduleType)) {
 		errors.scheduleType = 'Choose a recurrence.';
 		return null;
 	}
 	const schedule = { type: draft.scheduleType };
+	if (draft.scheduleType === 'interval') {
+		const interval = integerField(draft.intervalMinutes, { min: 1, max: 525600 });
+		if (interval.error) errors.intervalMinutes = interval.error;
+		else schedule.intervalMinutes = interval.value;
+		if (draft.intervalMode === 'after_completion') schedule.intervalMode = draft.intervalMode;
+	}
+	if (draft.scheduleType === 'weekly') {
+		const interval = integerField(draft.intervalWeeks, { min: 1, max: 520 });
+		if (interval.error) errors.intervalWeeks = interval.error;
+		else schedule.intervalWeeks = interval.value;
+	}
+	if (draft.scheduleType === 'monthly') {
+		schedule.monthMode = draft.monthMode;
+		schedule.monthDay = Number(draft.monthDay);
+		if (!Number.isInteger(schedule.monthDay) || schedule.monthDay < 1 || schedule.monthDay > 31) errors.monthDay = 'Choose a day from 1 to 31.';
+		if (schedule.monthMode === 'nth_weekday') { schedule.weekday = Number(draft.monthWeekday); schedule.ordinal = Number(draft.ordinal); }
+	}
+	if (draft.endDate) {
+		if (!isValidDate(draft.endDate)) errors.endDate = 'Choose a valid end date.';
+		else schedule.endAt = wallTimeEpoch(draft.endDate, '23:59', timezone) + 59999;
+	}
+	if (draft.occurrenceCount) {
+		const count = integerField(draft.occurrenceCount, { min: 1, max: 1000 });
+		if (count.error) errors.occurrenceCount = count.error; else schedule.count = count.value;
+	}
+	if (draft.extraTimes && draft.scheduleType !== 'interval') {
+		const times = draft.extraTimes.split(',').map(time => time.trim());
+		if (times.length > 24 || times.some(time => !TIME_PATTERN.test(time))) errors.extraTimes = 'Enter up to 24 times as HH:MM, separated by commas.';
+		else schedule.times = [...new Set(times)].sort();
+	}
 	if (!TIME_PATTERN.test(String(draft.atTime ?? ''))) {
 		errors.atTime = 'Choose a time of day (HH:MM).';
 		return null;
@@ -702,7 +775,7 @@ function buildSchedule(draft, timezone, errors) {
 		}
 		schedule.intervalDays = interval.value;
 	}
-	if (draft.scheduleType === 'weekdays') {
+	if (draft.scheduleType === 'weekdays' || draft.scheduleType === 'weekly') {
 		const days = [...new Set((draft.weekdays ?? []).map(Number))].filter(
 			(day) => Number.isInteger(day) && day >= 0 && day <= 6,
 		);
@@ -758,6 +831,7 @@ export function buildTaskPayload(draft, { existing = null, now = Date.now() } = 
 	const previous = draftFromTask(existing ?? {}, { now: now - 1 });
 	const scheduleTouched =
 		Boolean(draft.scheduleTouched) ||
+		['watchPath', 'intervalMode', 'outcome', 'intervalMinutes', 'intervalWeeks', 'monthMode', 'monthDay', 'monthWeekday', 'ordinal', 'extraTimes', 'endDate', 'occurrenceCount'].some(key => draft[key] !== previous[key]) ||
 		draft.scheduleType !== previous.scheduleType ||
 		draft.predecessorId !== previous.predecessorId ||
 		Boolean(draft.includeResult) !== Boolean(previous.includeResult) ||
@@ -776,7 +850,9 @@ export function buildTaskPayload(draft, { existing = null, now = Date.now() } = 
 
 	if (Object.keys(errors).length) return { ok: false, errors, warnings, payload: null };
 
+	if (!['new', 'same'].includes(draft.chatMode ?? 'new')) return { ok: false, errors: { chatMode: 'Choose a chat mode.' }, warnings, payload: null };
 	const payload = {
+		chatMode: draft.chatMode ?? 'new',
 		name,
 		prompt,
 		projectId: draft.projectId ? String(draft.projectId) : null,
@@ -798,6 +874,7 @@ export function buildTaskPayload(draft, { existing = null, now = Date.now() } = 
 	const patch = {};
 	for (const [key, value] of Object.entries(payload)) {
 		if (key === 'schedule' || key === 'timezone') continue;
+		if (key === 'chatMode' && (existing.chatMode ?? 'new') === value) continue;
 		if (key === 'enabled' && Boolean(existing.enabled) === value) continue;
 		if (JSON.stringify(existing[key] ?? null) === JSON.stringify(value ?? null)) continue;
 		patch[key] = value;
@@ -806,6 +883,7 @@ export function buildTaskPayload(draft, { existing = null, now = Date.now() } = 
 		patch.schedule = schedule;
 		patch.timezone = timezone;
 	}
+	if (Object.keys(patch).length && existing.revision != null) patch.expectedRevision = existing.revision;
 	return { ok: true, errors: {}, warnings, payload: patch, unchanged: !Object.keys(patch).length };
 }
 
@@ -860,4 +938,11 @@ export function eventTouchesTask(event, taskId, previousRuns = []) {
 		return !previous || previous.status !== event.run.status;
 	}
 	return false;
+}
+
+export function scheduleFromDraft(draft) {
+ const errors = {};
+ if (!isValidTimezone(draft.timezone)) return { schedule: null, errors: { timezone: 'Choose a valid timezone.' } };
+ const schedule = buildSchedule(draft, draft.timezone, errors);
+ return { schedule: Object.keys(errors).length ? null : schedule, errors };
 }

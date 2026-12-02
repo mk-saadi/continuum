@@ -101,7 +101,7 @@ export default function ServerConfigTab({ config: mcpConfig, busy: mcpBusy, onSa
             <option value="stdio">Local Process</option>
             <option value="sse">Remote URL</option>
           </SelectField>
-          <TextField label="Server Name" required value={serverName} onChange={event => setServerName(event.target.value)} placeholder={connectionType === 'sse' ? 'klikbase' : 'filesystem'} disabled={mcpLoading || mcpBusy || !mcpConfig} />
+          <TextField label="Server Name" required value={serverName} onChange={event => setServerName(event.target.value)} placeholder={connectionType === 'sse' ? 'MCP name' : 'filesystem'} disabled={mcpLoading || mcpBusy || !mcpConfig} />
           {connectionType === 'sse' ? <>
             <TextField label="URL" type="url" required value={serverUrl} onChange={event => setServerUrl(event.target.value)} placeholder="https://example.com/sse" disabled={mcpLoading || mcpBusy || !mcpConfig} />
             <TextAreaField label="Headers" rows={3} value={serverHeaders} onChange={event => setServerHeaders(event.target.value)} placeholder={'{"Authorization": "Bearer..."}'} spellCheck={false} autoComplete="off" disabled={mcpLoading || mcpBusy || !mcpConfig} />

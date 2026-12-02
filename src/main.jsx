@@ -19,7 +19,6 @@ import "./styles/skeu.css";
 import "./styles/skeu-surfaces.css";
 import "./styles/skeu-buttons.css";
 import "./styles/skeu-chat.css";
-import "./styles/neumorphism.css";
 import "./styles/tab-motion.css";
 import "./styles/skeu-form-controls.css";
 

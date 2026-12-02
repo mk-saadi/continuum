@@ -471,6 +471,7 @@ export async function runMemoryChat({
   reasoningEffort, cloud = false, localModel = null, memoryTools = [], chatTools, getChatTools, executeTool, retrieveDocuments, samplingParams = {}, getSamplingParams,
   onExecutionSteps = () => {}, onToolStream = () => {}, resolveTool = name => ({ toolName: name }), guardToolContent = content => content,
   onText = () => {}, onStats = () => {}, onThinking = () => {}, signal, fetchImpl = fetch, maxAutoTurns = 30, maxToolRounds = maxAutoTurns, onPaused = async () => false,
+  executionLimits = null,
   casualMode = false, onToolLimit = async () => false,
   projectId = null, workspaceRoot, rewindFailedTurnRange, failedToolReason, onContextRewind = () => {}, projectToolLoopGuard = null,
   toolFailureCircuitBreaker = null, onCircuitBreak = () => {}, onPhase = () => {}, onLiveUsage = () => {},
@@ -665,7 +666,10 @@ export async function runMemoryChat({
   let activeReasoning = reasoning;
   let activeReasoningContext = loadedContextSize;
   try {
+  let scheduledTurns = 0, scheduledTools = 0;
   while (executionState === 'running') {
+    if (executionLimits?.maxTurns != null && scheduledTurns >= executionLimits.maxTurns) throw new Error('Scheduled task reached its turn limit.');
+    scheduledTurns++;
     if ((overflowPending) && getTaskState) {
       const task = await getTaskState();
       signal?.throwIfAborted();
@@ -1181,6 +1185,10 @@ export async function runMemoryChat({
       delete step.streamingArguments;
       delete step.streamingParameter;
       const entry = { call, step, outcome: null, failure: null };
+      if (executionLimits?.maxToolCalls != null && scheduledTools >= executionLimits.maxToolCalls) {
+        await drainPending();
+        throw new Error('Scheduled task reached its tool-call limit.');
+      }
       try {
         if (batchLoopDetected) throw new Error('Tool call skipped after repetition loop warning. Re-evaluate the approach.');
         if (finalResponseOnly) throw new Error('Tool execution budget denied by user.');
@@ -1214,6 +1222,7 @@ export async function runMemoryChat({
         step.status = 'running';
         if (call.function.name.startsWith('lsp_')) entry.lspStarted = now();
         publishSteps(true);
+        scheduledTools++;
         const dispatched = executeTool({ name: call.function.name, arguments: call.function.arguments, modelId, id: call.id },
           { ...requestPayload, advertisedManifest, messages: history.map(message => ({ ...message })) });
         if (SUB_AGENT_TOOL_NAMES.has(call.function.name)) {

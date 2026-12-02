@@ -9,10 +9,12 @@ import './backgroundCommands.css';
 const isActive = r => ['starting', 'running'].includes(r.status);
 function outcome(r) {
   if (isActive(r)) return { key: 'running', label: r.status === 'starting' ? 'Starting' : 'Running', Icon: FiLoader };
-  if (r.status === 'completed') return { key: 'completed', label: 'Completed', Icon: FiCheck };
-  if (r.status === 'cancelled') return { key: 'stopped', label: 'Stopped', Icon: FiMinusCircle };
-  if (['timed_out', 'agent_deadline_exceeded'].includes(r.status)) return { key: 'failed', label: 'Timed out', Icon: FiClock };
-  return { key: 'failed', label: 'Failed', Icon: FiX };
+  if (r.status === 'completed' && r.success !== false && (r.exitCode == null || r.exitCode === 0)) return { key: 'completed', label: 'Completed', Icon: FiCheck };
+  if (r.status === 'cancelled') return { key: 'stopped', label: 'Cancelled', Icon: FiMinusCircle };
+  if (['timed_out', 'agent_deadline_exceeded'].includes(r.status)) return { key: 'timed_out', label: 'Timed out', Icon: FiClock };
+  if (r.status === 'spawn_failed' || r.executionStarted === false) return { key: 'failed', label: 'Couldn’t start command', Icon: FiX };
+  if (typeof r.exitCode === 'number' && r.exitCode !== 0) return { key: 'failed', label: `Command failed · exit ${r.exitCode}`, Icon: FiX };
+  return { key: 'failed', label: 'Command failed', Icon: FiX };
 }
 function duration(ms) {
   if (!Number.isFinite(ms)) return 'Unavailable';
@@ -121,13 +123,13 @@ export default function BackgroundCommandCard({ sessionId }) {
     return () => { clearInterval(timer); disposed = true; unsubscribe?.(); offStatus?.(); };
   }, [sessionId]);
   if (!records.length) return null;
-  const counts = records.reduce((all, r) => { all[outcome(r).key]++; return all; }, { running: 0, completed: 0, failed: 0, stopped: 0 });
+  const counts = records.reduce((all, r) => { all[outcome(r).key]++; return all; }, { running: 0, completed: 0, failed: 0, timed_out: 0, stopped: 0 });
   const visible = records.filter(r => filter === 'all' || outcome(r).key === filter)
     .sort((a, b) => Number(isActive(b)) - Number(isActive(a)) || Date.parse(b.started_at) - Date.parse(a.started_at));
   return <section className="ui-card material-panel sk-panel sk-surface-panel background-commands" aria-label="Background commands">
     <header className="bc-header"><FiTerminal aria-hidden="true" /><h3>Background commands</h3><span className={`bc-count ${counts.running ? 'bc-count-active' : ''}`}>{counts.running} running</span></header>
     <div className="bc-filters ui-tab-strip" role="group" aria-label="Filter commands">
-      {[['all', 'All', records.length], ['running', 'Running', counts.running], ['completed', 'Done', counts.completed], ['failed', 'Failed', counts.failed], ['stopped', 'Stopped', counts.stopped]].map(([key, label, count]) => { const Icon = {all: FiList, running: FiLoader, completed: FiCheck, failed: FiX, stopped: FiMinusCircle}[key]; return <Tooltip key={key} content={`${label} (${count})`}><button type="button" aria-label={`${label} (${count})`} aria-pressed={filter === key} onClick={() => setFilter(key)}><Icon aria-hidden="true" /><span>{count}</span></button></Tooltip>; })}
+      {[['all', 'All', records.length], ['running', 'Running', counts.running], ['completed', 'Done', counts.completed], ['failed', 'Failed', counts.failed], ['timed_out', 'Timed out', counts.timed_out], ['stopped', 'Cancelled', counts.stopped]].map(([key, label, count]) => { const Icon = {all: FiList, running: FiLoader, completed: FiCheck, failed: FiX, timed_out: FiClock, stopped: FiMinusCircle}[key]; return <Tooltip key={key} content={`${label} (${count})`}><button type="button" aria-label={`${label} (${count})`} aria-pressed={filter === key} onClick={() => setFilter(key)}><Icon aria-hidden="true" /><span>{count}</span></button></Tooltip>; })}
     </div>
     {waiting && <p role="status" className="bc-waiting"><FiClock aria-hidden="true" />Waiting for results. The agent will continue automatically.</p>}
 
@@ -136,11 +138,14 @@ export default function BackgroundCommandCard({ sessionId }) {
       {visible.map(r => {
         const { key, label, Icon } = outcome(r);
         const elapsed = isActive(r) ? now - Date.parse(r.lifecycle_timing?.lifecycle_started_at ?? r.started_at) : r.duration_ms;
+        const failureDetail = ['failed', 'timed_out'].includes(key)
+          ? String(r.stderr || r.error || r.causes?.find(cause => cause.message)?.message || '').replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '').trim().slice(0, 240) : '';
         const output = [r.stdout, r.stderr].filter(Boolean).join('\n').slice(-2000);
         return <details key={r.command_id} onToggle={event => { const open = event.currentTarget.open; setExpanded(previous => previous[r.command_id] === open ? previous : {...previous, [r.command_id]: open}); }} className={`bc-command sk-surface-inset bc-${key}`}>
           <summary className="bc-summary">
             <div className="bc-state-row"><span className="bc-state"><Icon aria-hidden="true" />{label}</span><span className="bc-time" title={isActive(r) ? "Elapsed since lifecycle start (wall-clock estimate)" : "Process runner time"}>{elapsed != null && duration(elapsed)}<FiChevronRight className="bc-chevron" aria-hidden="true" /></span></div>
             <code className="bc-command-name">{r.command_summary}</code>
+            {failureDetail && <span className="bc-failure-excerpt">{failureDetail}</span>}
             <span className={`bc-delivery ${!isActive(r) && r.notification_state === 'undelivered' ? 'bc-delivery-warning' : ''}`}>{delivery(r)}</span>
           </summary>
           <div className="bc-details">

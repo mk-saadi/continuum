@@ -124,13 +124,6 @@ html[data-theme][data-appearance="skeu"] .app-toast.material-toast-surface {
   backdrop-filter: none;
 }
 
-/* Neumorphism's shared Material rules clear outlines; notifications need a
-   visible edge so they remain distinct from the page beneath them. */
-html[data-appearance="neumorphism"] .app-toast.material-toast-surface {
-	border: 1px solid var(--border);
-	border-inline-start: 3px solid var(--toast-accent);
-}
-
 html[data-appearance="flat"] .material-toast-surface {
 	background: var(--surface-raised);
 	-webkit-backdrop-filter: none;

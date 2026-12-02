@@ -3,11 +3,6 @@
  padding: 10px 14px;
  gap: 8px;
 }
-/* Preserve the requested gentle separation for the neumorphic surface. */
-html[data-appearance="neumorphism"] [data-chat-mode] .material-chat-composer.modern-composer,
-html[data-appearance="neumorphism"] [data-chat-mode] .material-chat-composer.modern-composer:focus-within {
- background: color-mix(in srgb, var(--neu-material) 80%, var(--input));
-}
 /* Composer focus must not add a ring in any appearance. Button focus
    indicators remain independent and available for keyboard navigation. */
 html .material-chat-composer.modern-composer:is(:focus, :focus-visible, :focus-within, [data-generating="true"]) {

@@ -11,7 +11,7 @@ app.whenReady().then(async () => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'mcp-settings-ui-'));
   const window = new BrowserWindow({ width: 1280, height: 900, show: false, webPreferences: { sandbox: true } });
   try {
-    await esbuild.build({ entryPoints: [path.join(__dirname, 'fixtures/memorySettings.jsx')], bundle: true, outfile: path.join(directory, 'fixture.js'), define: { 'process.env.NODE_ENV': '"test"' } });
+    await esbuild.build({ entryPoints: [path.join(__dirname, 'fixtures/memorySettings.jsx')], bundle: true, loader: { '.png': 'dataurl' }, outfile: path.join(directory, 'fixture.js'), define: { 'process.env.NODE_ENV': '"test"' } });
     const assets = path.join(__dirname, '../dist/assets');
     const styles = (await fs.readdir(assets)).filter(name => name.endsWith('.css'));
     await fs.writeFile(path.join(directory, 'index.html'), `<html><head>${styles.map(name => `<link rel="stylesheet" href="${pathToFileURL(path.join(assets, name)).href}">`).join('')}</head><body><div id="root"></div><script>window.fixtureMcpTools = Array.from({length: 60}, (_, i) => 'tool_' + i)</script><script src="fixture.js"></script></body></html>`);
@@ -25,7 +25,7 @@ app.whenReady().then(async () => {
       const dialog = document.querySelector('dialog');
       const panel = document.querySelector('#settings-panel-integrations');
       panel.querySelector('summary').click();
-      for (const style of ['flat', 'neumorphism', 'skeu']) {
+      for (const style of ['flat', 'skeu']) {
         document.documentElement.dataset.style = style;
         document.documentElement.dataset.appearance = style;
         const input = panel.querySelectorAll('input[type=checkbox]')[45];
@@ -47,7 +47,7 @@ app.whenReady().then(async () => {
           check(config.mcpServers.terminal.disabledTools.includes('tool_45') === !enabled, style + ': permission persisted');
         }
       }
-      return 'PASS: MCP enable/disable preserves modal controls and list position in all three appearances';
+      return 'PASS: MCP enable/disable preserves modal controls and list position in both appearances';
     })()`));
   } catch (error) {
     console.error(error);

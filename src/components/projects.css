@@ -374,9 +374,6 @@ html .project-composer.material-well.sk-well:is(:hover, :focus, :focus-within) {
 	box-shadow: none;
 	outline: none;
 }
-html[data-appearance="neumorphism"] .project-composer textarea:focus-visible {
-	outline: none;
-}
 
 .project-heading-icon {
 	display: grid;

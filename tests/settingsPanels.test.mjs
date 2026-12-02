@@ -27,7 +27,7 @@ test("only the default panel is mounted when the modal opens", () => {
 
 test("a panel mounts only after its tab has been visited", () => {
 	let visited = new Set(DEFAULT_VISITED);
-	assert.equal(shouldMountPanel(visited, "appearance"), true);
+	assert.equal(shouldMountPanel(visited, "general"), true);
 	assert.equal(shouldMountPanel(visited, "usage-costs"), false);
 	assert.equal(shouldMountPanel(visited, "integrations"), false);
 

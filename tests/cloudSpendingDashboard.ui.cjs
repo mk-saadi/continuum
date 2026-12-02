@@ -51,13 +51,6 @@ app.whenReady().then(async () => {
       tab('Cloud spending').click(); await wait();
       check(tab('Cloud spending').getBoundingClientRect().top === tabTop, 'tabs do not move when switching');
       check(!selectByLabel('Provider').disabled, 'spending controls are enabled');
-      document.documentElement.setAttribute('data-appearance', 'neumorphism');
-      await wait(30);
-      check(getComputedStyle(document.querySelector('[role=tablist]')).borderBottomWidth === '0px', 'neumorphism tabs have no bottom line');
-      const metrics = document.querySelector('.usage-spending-metrics');
-      check(getComputedStyle(metrics).gap === '24px', 'neumorphism metric shadows have breathing room');
-      check(getComputedStyle(metrics).gridTemplateColumns.split(' ').length === 2, 'neumorphism metrics use two readable columns');
-      document.documentElement.removeAttribute('data-appearance');
       check(body().includes('UTC'), 'the read-only UTC contract is stated');
       check(metric('Total priced spend').includes('$0.0183'), 'total priced spend is shown');
       check(metric('Rate-based estimate').includes('$0.0121'), 'rate-based estimate is separate');

@@ -32,6 +32,7 @@ import {
 	summarizeActivity,
 } from "../lib/sidebarControls.mjs";
 import ChatTuning from "./ChatTuning";
+import RememberedToolApprovals from "./settings/RememberedToolApprovals";
 
 const MEMORY_OPTIONS = [
 	{
@@ -50,6 +51,7 @@ const CASUAL_SECTIONS = [
 	{ id: "persona", label: "Persona", Icon: LuUsers },
 	{ id: "generation", label: "Generation", Icon: LuSlidersHorizontal },
 	{ id: "memory", label: "Memory", Icon: LuBrain },
+	{ id: "permissions", label: "Permissions", Icon: LuSettings2 },
 ];
 
 const WORKSPACE_SECTIONS = [
@@ -121,6 +123,7 @@ export default function RightSidebar({
 	tuningVersion,
 	isWorkspace = false,
 	projectName = null,
+	projectId = null,
 	modelName = null,
 	cloudChat = false,
 	contextMeasurement = null,
@@ -868,6 +871,7 @@ export default function RightSidebar({
 			{renderSampling()}
 			{renderMemory()}
 			{renderResetBlock(true)}
+            {open && tab === "controls" && <RememberedToolApprovals key={sessionId} sessionId={sessionId} projectId={projectId} />}
 		</>
 	);
 
@@ -987,6 +991,10 @@ export default function RightSidebar({
 						>
 							{renderSampling()}
 						</section>
+                        <section role="tabpanel" id="controls-permissions" aria-labelledby="controls-tab-permissions"
+                          hidden={tab !== "permissions"} className={`sidebar-content ${panelClass}`}>
+                          {open && tab === "permissions" && <RememberedToolApprovals key={sessionId || "new-chat"} sessionId={sessionId} />}
+                        </section>
 						<section
 							role="tabpanel"
 							id="controls-memory"

@@ -20,7 +20,7 @@ import './src/styles/shared-ui.css';
 import './src/styles/appearance.css';
 import './src/styles/skeu-kit.css';
 import './src/styles/skeu.css';
-import './src/styles/neumorphism.css';
+
 function App(){return <><button onClick={()=>openPreview({kind:'html',code:${JSON.stringify('<style>body{background:#e4f3ef;font-family:sans-serif;padding:24px}</style><h1>HTML preview</h1><button id="counter" onclick="this.textContent=Number(this.textContent)+1">0</button><script>window.isolated=false;try{void parent.document.body}catch{window.isolated=true}</script>')},sessionId:'fixture'})}>Run HTML</button><PreviewHost/></>};
 window.api={secret:'unavailable'};createRoot(document.getElementById('root')).render(<App/>);`, resolveDir: process.cwd(), loader: 'jsx' }, bundle: true, outfile: join(dir, 'app.js'), jsx: 'automatic' });
 		const themeFile = (await readdir('dist/assets')).find(name => /^index-.*\.css$/.test(name));
@@ -47,7 +47,7 @@ window.api={secret:'unavailable'};createRoot(document.getElementById('root')).re
 		assert.equal(await frame.locator('#counter').textContent(), '1');
 		assert.equal(await frame.locator('body').evaluate(() => window.isolated && !window.api), true);
 		const shadows = [];
-		for (const appearance of ['flat', 'neumorphism', 'skeu']) {
+		for (const appearance of ['flat', 'skeu']) {
 			await page.evaluate(value => { document.documentElement.dataset.style = value; document.documentElement.dataset.appearance = value; document.documentElement.dataset.theme = 'dark'; }, appearance);
 			await page.getByRole('button', { name: 'Fill app viewport' }).hover();
 			await page.getByRole('tooltip').filter({hasText: 'Fill app viewport'}).waitFor();

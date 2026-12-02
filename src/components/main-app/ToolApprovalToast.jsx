@@ -60,6 +60,7 @@ function ApprovalCard({ approval, onResolved }) {
 		setBusy(true);
 		try {
 			await window.chatAPI.respondToToolApproval(approval.requestId, approval.approvalId, action);
+            window.dispatchEvent(new Event("tool-approvals-changed"));
 			onResolved();
 		} catch (error) {
 			setError(error.message);
@@ -90,7 +91,7 @@ function ApprovalCard({ approval, onResolved }) {
                 {!approval.casualTerminal && <button type="button" disabled={busy} onClick={() => respond("allow")} className="ui-secondary-button material-control sk-button material-fill sk-fill ui-radius-control px-3 py-1.5 text-xs disabled:opacity-50">Allow once</button>}
                 {approval.rememberable && <>
                     <button type="button" disabled={busy} onClick={() => respond("chat")} className="ui-secondary-button material-control sk-button ui-radius-control px-3 py-1.5 text-xs disabled:opacity-50">Allow for this chat</button>
-                    <button type="button" disabled={busy} onClick={() => respond("project")} className="ui-secondary-button material-control sk-button ui-radius-control px-3 py-1.5 text-xs disabled:opacity-50">{approval.casualTerminal ? "Always allow" : "Always allow in this project"}</button>
+                    {!approval.chatOnly && <button type="button" disabled={busy} onClick={() => respond("project")} className="ui-secondary-button material-control sk-button ui-radius-control px-3 py-1.5 text-xs disabled:opacity-50">{approval.casualTerminal ? "Always allow" : "Always allow in this project"}</button>}
                 </>}
                 <button type="button" disabled={busy} onClick={() => respond("deny")} className="app-approval-deny">Deny</button>
             </div>

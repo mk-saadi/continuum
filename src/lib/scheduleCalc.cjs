@@ -145,6 +145,8 @@ function startInstant(raw, timeZone, atTime, now) {
   if (Number.isSafeInteger(raw) && raw > 0) return raw;
   if (typeof raw === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw)) {
     const [year, month, day] = raw.split('-').map(Number);
+    const parsed = new Date(Date.UTC(year, month - 1, day));
+    if (parsed.getUTCFullYear() !== year || parsed.getUTCMonth() + 1 !== month || parsed.getUTCDate() !== day) throw new TypeError('Choose a valid start date.');
     const time = parseTimeOfDay(atTime);
     return wallTimeToInstant({ year, month, day, hour: time.hour, minute: time.minute, second: 0 }, timeZone);
   }
@@ -163,33 +165,63 @@ function normalizeSchedule(input, { timezone, now = Date.now() } = {}) {
   assertTimezone(timezone);
 
   const type = input.type ?? input.kind;
+  if (type === 'file_change') {
+    if (typeof input.watchPath !== 'string' || !input.watchPath.trim() || input.watchPath.length > 1000 || input.watchPath.includes('\0')) throw new TypeError('Choose a relative file or folder path.');
+    return { type, watchPath: input.watchPath.trim() };
+  }
   if (type === 'after_task') {
     if (typeof input.taskId !== 'string' || !input.taskId.trim() || input.taskId.length > 100 || input.taskId.includes('\0'))
       throw new TypeError('Select a predecessor task.');
     if (input.includeResult != null && typeof input.includeResult !== 'boolean')
       throw new TypeError('includeResult must be a boolean.');
-    return { type, taskId: input.taskId.trim(), includeResult: input.includeResult === true };
+    if (input.outcome != null && !['either', 'success', 'failure'].includes(input.outcome)) throw new TypeError('Invalid dependency outcome.');
+    return { type, taskId: input.taskId.trim(), includeResult: input.includeResult === true, ...(input.outcome ? { outcome: input.outcome } : {}) };
   }
   if (type === 'once') {
     const at = input.at ?? input.atMs ?? input.timestamp;
     if (!Number.isSafeInteger(at) || at <= 0) throw new TypeError('One-time schedules require a valid UTC timestamp.');
     return { type: 'once', at };
   }
-  if (!['daily', 'every_n_days', 'weekdays'].includes(type))
+  if (!['daily', 'every_n_days', 'weekdays', 'interval', 'weekly', 'monthly'].includes(type))
     throw new TypeError('Schedule type must be once, daily, every_n_days, weekdays, or after_task.');
 
-  const atTime = normalizeTimeOfDay(input.atTime ?? input.timeOfDay);
-  const startAt = startInstant(input.startAt ?? input.startDate, timezone, atTime, now);
+  const atTime = normalizeTimeOfDay(input.atTime ?? input.timeOfDay ?? (type === 'interval' ? '00:00' : input.times?.[0]));
+  const explicitStart = input.startAt ?? input.startDate;
+  const startAt = startInstant(explicitStart, timezone, atTime, now) +
+    (type === 'interval' && (explicitStart == null || explicitStart === '')
+      ? integer(input.intervalMinutes, 'Interval minutes', { min: 1, max: 525600 }) * MINUTE_MS : 0);
   const endAt = input.endAt ?? input.endDate;
   if (endAt !== undefined && endAt !== null && (!Number.isSafeInteger(endAt) || endAt <= 0))
     throw new TypeError('Schedule end must be a valid UTC timestamp.');
 
   const normalized = { type, atTime, startAt, ...(endAt != null ? { endAt } : {}) };
+  if (endAt != null && endAt < startAt) throw new TypeError('End must be after start.');
+  if (input.count != null) normalized.count = integer(input.count, 'Occurrence limit', { min: 1, max: 1000 });
+  if (input.times != null) {
+    if (!Array.isArray(input.times) || !input.times.length || input.times.length > 24) throw new TypeError('Choose 1 to 24 times.');
+    normalized.times = [...new Set(input.times.map(normalizeTimeOfDay))].sort();
+  }
+  if (type === 'interval') {
+    normalized.intervalMinutes = integer(input.intervalMinutes, 'Interval minutes', { min: 1, max: 525600 });
+    if (input.intervalMode != null && !['fixed', 'after_completion'].includes(input.intervalMode)) throw new TypeError('Invalid interval mode.');
+    if (input.intervalMode === 'after_completion') normalized.intervalMode = input.intervalMode;
+  }
+  if (type === 'weekly') normalized.intervalWeeks = integer(input.intervalWeeks ?? 1, 'Interval weeks', { min: 1, max: 520 });
+  if (type === 'monthly') {
+    normalized.monthDay = integer(input.monthDay ?? 1, 'Day of month', { min: 1, max: 31 });
+    if (input.monthMode != null && !['date', 'last_day', 'nth_weekday'].includes(input.monthMode)) throw new TypeError('Invalid monthly mode.');
+    normalized.monthMode = input.monthMode ?? 'date';
+    if (normalized.monthMode === 'nth_weekday') {
+      normalized.weekday = integer(input.weekday, 'Weekday', { min: 0, max: 6 });
+      if (![-1, 1, 2, 3, 4, 5].includes(input.ordinal)) throw new TypeError('Choose first through fifth, or last.');
+      normalized.ordinal = input.ordinal;
+    }
+  }
   if (type === 'every_n_days') {
     const intervalDays = integer(input.intervalDays ?? input.everyNDays, 'Schedule interval', { min: 1, max: 3650 });
     normalized.intervalDays = intervalDays;
   }
-  if (type === 'weekdays') {
+  if (type === 'weekdays' || type === 'weekly') {
     const weekdays = input.weekdays;
     if (!Array.isArray(weekdays) || !weekdays.length) throw new TypeError('Select at least one weekday.');
     const unique = [...new Set(weekdays)];
@@ -200,67 +232,79 @@ function normalizeSchedule(input, { timezone, now = Date.now() } = {}) {
   return normalized;
 }
 
-/**
- * First occurrence strictly after `afterMs`, or null when the schedule ends.
- */
-function computeNextOccurrence(schedule, timezone, afterMs) {
-  const normalized = normalizeSchedule(schedule, { timezone, now: 0 });
-  if (normalized.type === 'after_task') return null;
-  if (normalized.type === 'once') return normalized.at > afterMs ? normalized.at : null;
-
-  assertTimezone(timezone);
-  const time = parseTimeOfDay(normalized.atTime);
-  const startWall = wallClockAt(normalized.startAt, timezone);
-  const startDateUtc = Date.UTC(startWall.year, startWall.month - 1, startWall.day);
-  const afterWall = wallClockAt(afterMs, timezone);
-  const afterDateUtc = Date.UTC(afterWall.year, afterWall.month - 1, afterWall.day);
-
-  // Day-by-day iteration is intentionally simple: supported recurrences never
-  // need sub-day arithmetic, and the bound prevents a malformed schedule from
-  // spinning forever.
-  for (let offset = 0; offset <= 3660; offset++) {
-    const dayUtc = afterDateUtc + offset * DAY_MS;
-    const date = new Date(dayUtc);
-    const year = date.getUTCFullYear();
-    const month = date.getUTCMonth() + 1;
-    const day = date.getUTCDate();
-    if (dayUtc < startDateUtc) continue;
-    const weekday = date.getUTCDay();
-    if (normalized.type === 'weekdays' && !normalized.weekdays.includes(weekday)) continue;
-    if (normalized.type === 'every_n_days') {
-      const dayDifference = Math.round((dayUtc - startDateUtc) / DAY_MS);
-      if (dayDifference < 0 || dayDifference % normalized.intervalDays !== 0) continue;
-    }
-    const candidate = wallTimeToInstant({ year, month, day, hour: time.hour, minute: time.minute, second: 0 }, timezone);
-    if (candidate <= afterMs) continue;
-    if (normalized.endAt != null && candidate > normalized.endAt) return null;
-    return candidate;
+// Calendar rules compare local dates; interval rules use elapsed UTC minutes.
+function matchesDate(spec, dayUtc, startDateUtc) {
+  const date = new Date(dayUtc), weekday = date.getUTCDay();
+  if (dayUtc < startDateUtc) return false;
+  if (['weekdays', 'weekly'].includes(spec.type) && !spec.weekdays.includes(weekday)) return false;
+  if (spec.type === 'every_n_days' && Math.round((dayUtc - startDateUtc) / DAY_MS) % spec.intervalDays) return false;
+  if (spec.type === 'weekly') {
+    const startMonday = startDateUtc - ((new Date(startDateUtc).getUTCDay() + 6) % 7) * DAY_MS;
+    if (Math.floor((dayUtc - startMonday) / (7 * DAY_MS)) % spec.intervalWeeks) return false;
   }
-  return null;
+  if (spec.type === 'monthly') {
+    const last = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate();
+    const day = date.getUTCDate();
+    if (spec.monthMode === 'last_day') return day === last;
+    if (spec.monthMode === 'nth_weekday') return weekday === spec.weekday &&
+      (spec.ordinal === -1 ? day + 7 > last : Math.ceil(day / 7) === spec.ordinal);
+    return day === spec.monthDay; // Missing dates are skipped, never rolled over.
+  }
+  return true;
 }
 
-/** Latest occurrence at or before an instant, without enumerating a backlog. */
-function computeLatestOccurrence(schedule, timezone, at) {
-  const normalized = normalizeSchedule(schedule, { timezone, now: 0 });
-  if (normalized.type === 'after_task') return null;
-  if (normalized.type === 'once') return normalized.at <= at ? normalized.at : null;
-  const end = Math.min(at, normalized.endAt ?? at);
-  const wall = wallClockAt(end, timezone);
-  const dateUtc = Date.UTC(wall.year, wall.month - 1, wall.day);
-  const start = wallClockAt(normalized.startAt, timezone);
-  const startDateUtc = Date.UTC(start.year, start.month - 1, start.day);
-  const time = parseTimeOfDay(normalized.atTime);
-  for (let offset = 0; offset <= 3660; offset++) {
-    const dayUtc = dateUtc - offset * DAY_MS;
-    if (dayUtc < startDateUtc) return null;
+function calendarOccurrence(spec, timezone, at, latest) {
+  const start = wallClockAt(spec.startAt, timezone);
+  const startDay = Date.UTC(start.year, start.month - 1, start.day);
+  const wall = wallClockAt(latest ? Math.min(at, spec.endAt ?? at) : Math.max(at, spec.startAt), timezone);
+  const referenceDay = Date.UTC(wall.year, wall.month - 1, wall.day);
+  const times = (spec.times ?? [spec.atTime]).map(parseTimeOfDay);
+  // With a count, enumerate from the anchor to count scheduled occurrences,
+  // independent of successful runs, missed runs, and manual executions.
+  const origin = spec.count ? startDay : referenceDay;
+  let ordinal = 0, result = null;
+  for (let offset = 0; offset <= (spec.count ? 366000 : 3660); offset++) {
+    const dayUtc = origin + (latest && !spec.count ? -offset : offset) * DAY_MS;
+    if (dayUtc < startDay) { if (latest) break; else continue; }
+    if (latest && spec.count && dayUtc > referenceDay) break;
+    if (!matchesDate(spec, dayUtc, startDay)) continue;
     const date = new Date(dayUtc);
-    if (normalized.type === 'weekdays' && !normalized.weekdays.includes(date.getUTCDay())) continue;
-    if (normalized.type === 'every_n_days' && Math.round((dayUtc - startDateUtc) / DAY_MS) % normalized.intervalDays !== 0) continue;
-    const candidate = wallTimeToInstant({ year: date.getUTCFullYear(), month: date.getUTCMonth() + 1,
-      day: date.getUTCDate(), ...time }, timezone);
-    if (candidate <= end) return candidate;
+    const candidates = [...new Set(times.map(time => wallTimeToInstant({ year: date.getUTCFullYear(),
+      month: date.getUTCMonth() + 1, day: date.getUTCDate(), ...time }, timezone)))].sort((a,b) => a-b);
+    if (latest && !spec.count) candidates.reverse();
+    for (const candidate of candidates) {
+      if (candidate < spec.startAt) continue;
+      if (spec.endAt != null && candidate > spec.endAt) { if (!latest || spec.count) return result; else continue; }
+      if (spec.count && ++ordinal > spec.count) return result;
+      if (latest) { if (candidate <= at) { result = candidate; if (!spec.count) return result; } }
+      else if (candidate > at) return candidate;
+    }
   }
-  return null;
+  return result;
+}
+
+function computeNextOccurrence(schedule, timezone, afterMs) {
+  const spec = normalizeSchedule(schedule, { timezone, now: 0 });
+  if (['after_task', 'file_change'].includes(spec.type)) return null;
+  if (spec.type === 'once') return spec.at > afterMs ? spec.at : null;
+  if (spec.type === 'interval') {
+    const index = Math.max(0, Math.floor((afterMs - spec.startAt) / (spec.intervalMinutes * MINUTE_MS)) + 1);
+    const next = spec.startAt + index * spec.intervalMinutes * MINUTE_MS;
+    return (spec.count && index >= spec.count) || (spec.endAt != null && next > spec.endAt) ? null : next;
+  }
+  return calendarOccurrence(spec, timezone, afterMs, false);
+}
+
+function computeLatestOccurrence(schedule, timezone, at) {
+  const spec = normalizeSchedule(schedule, { timezone, now: 0 });
+  if (['after_task', 'file_change'].includes(spec.type)) return null;
+  if (spec.type === 'once') return spec.at <= at ? spec.at : null;
+  if (spec.type === 'interval') {
+    let index = Math.floor((Math.min(at, spec.endAt ?? at) - spec.startAt) / (spec.intervalMinutes * MINUTE_MS));
+    if (spec.count) index = Math.min(index, spec.count - 1);
+    return index < 0 ? null : spec.startAt + index * spec.intervalMinutes * MINUTE_MS;
+  }
+  return calendarOccurrence(spec, timezone, at, true);
 }
 
 /**
@@ -279,11 +323,13 @@ function evaluateMissedOccurrences({
   policy = 'grace',
   graceMs = DEFAULT_GRACE_MS,
   maxOverdueMs = DEFAULT_MAX_OVERDUE_MS,
+  onTimeToleranceMs = 0,
 } = {}) {
   if (!Number.isSafeInteger(nextRunAt) || nextRunAt <= 0) throw new TypeError('A valid next run timestamp is required.');
   if (!Number.isSafeInteger(now) || now <= 0) throw new TypeError('A valid current timestamp is required.');
   if (!['grace', 'skip', 'catch_up', 'until_next'].includes(policy)) throw new TypeError('Invalid missed-execution policy.');
   if (!Number.isFinite(graceMs) || graceMs < 0) throw new TypeError('Invalid grace period.');
+  if (!Number.isFinite(onTimeToleranceMs) || onTimeToleranceMs < 0) throw new TypeError('Invalid on-time tolerance.');
   if (!Number.isFinite(maxOverdueMs) || maxOverdueMs < 0) throw new TypeError('Invalid maximum overdue age.');
 
   const normalized = normalizeSchedule(schedule, { timezone, now: 0 });
@@ -315,7 +361,7 @@ function evaluateMissedOccurrences({
         action: 'expired',
         reason: `The scheduled time was more than ${Math.round(maxOverdueMs / DAY_MS)} day(s) overdue.`,
       });
-    } else if (policy === 'skip') {
+    } else if (policy === 'skip' && age > onTimeToleranceMs) {
       actions.push({
         scheduledFor: occurrence,
         action: 'missed',

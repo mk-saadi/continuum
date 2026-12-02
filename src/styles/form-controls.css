@@ -7,10 +7,6 @@ html[data-appearance="flat"] .text-field-frame.material-well:focus-within {
  border-color: var(--control-border);
  box-shadow: none;
 }
-html[data-appearance="neumorphism"] .text-field-frame.material-well:focus-within {
- border-color: var(--neu-border);
- box-shadow: var(--neu-inset);
-}
 html[data-style="skeu"] .text-field-frame.material-well:focus-within {
  border-color: var(--sk-edge);
  box-shadow: var(--sk-inset);

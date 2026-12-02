@@ -5,10 +5,12 @@ import { FiChevronRight, FiTool } from 'react-icons/fi';
 import { PrismAsync as SyntaxHighlighter } from 'react-syntax-highlighter';
 import FileBrowserWidget from './FileBrowserWidget';
 import { isDirectoryTool, parseDirectoryListing } from '../lib/directoryListing.mjs';
-import { toolDisplayName } from '../lib/executionEvents.mjs';
+import { toolDisplayName, toolKind } from '../lib/executionEvents.mjs';
 import { TOOL_DISPLAY_LIMIT } from '../lib/toolDisplay.mjs';
 import SubagentTranscriptModal from './chat/SubagentTranscriptModal.jsx';
 import SubagentLimitBadge from './chat/SubagentLimitBadge.jsx';
+import { useRowUiState } from "../hooks/useRowUiState.js";
+import { validateImageDataUrl } from "../lib/imageValidation.mjs";
 import ToolImagePreview from './chat/ToolImagePreview.jsx';
 
 import lspLabels from '../lib/lspToolLabels.json';
@@ -53,6 +55,10 @@ function CodeSection({ title, value }) {
 
 const ToolCallBlock = React.memo(function ToolCallBlock({ step }) {
   const detailsId = useId();
+  const previewId = useId();
+  const imageRead = toolKind(step) === "read" && step.status === "complete" && !step.error &&
+    Array.isArray(step.toolImages) && step.toolImages.some(src => validateImageDataUrl(src));
+  const [imageExpanded, setImageExpanded] = useRowUiState(step.id != null ? `tool:${step.id}:image-expanded` : null, true);
   const [userExpanded, setUserExpanded] = useState(null);
   const preparing = step.status === 'preparing';
   const streamRef = useRef(null);
@@ -68,7 +74,7 @@ const ToolCallBlock = React.memo(function ToolCallBlock({ step }) {
   if (lspLabel && typeof lspResult === 'string') { try { lspResult = JSON.parse(lspResult); } catch {} }
   const lspSummary = lspLabel ? [step.args?.path ?? step.args?.query, lspResult?.state ?? lspResult?.error?.code, lspResult?.returnedCount != null ? `${lspResult.returnedCount} results` : null, step.durationMs != null ? `${Math.round(step.durationMs)} ms` : null].filter(Boolean).join(' · ') : null;
   const directory = step.status === 'complete' && !step.error && isDirectoryTool(step.toolName);
-  const expanded = userExpanded ?? running;
+  const expanded = imageRead ? imageExpanded : userExpanded ?? running;
   const listing = expanded && directory ? parseDirectoryListing(step.result, step.args) : null;
   const args = expanded ? formatValue(step.args ?? step.streamingArguments, 'No arguments') : null;
   const result = expanded ? formatValue(Object.hasOwn(step, 'result') ? step.result : step.error, running ? 'Waiting for result…' : 'No result') : null;
@@ -79,8 +85,8 @@ const ToolCallBlock = React.memo(function ToolCallBlock({ step }) {
   return (
     <div aria-label="Tool executions" className="material-chat-detail sk-list min-w-0 overflow-hidden ui-radius-control text-xs">
       <SavedToolRule rule={step.savedRule} />
-      <button type="button" aria-expanded={expanded} aria-controls={detailsId}
-        onClick={() => setUserExpanded(!expanded)}
+      <button type="button" aria-expanded={expanded} aria-controls={imageRead ? previewId : detailsId}
+        onClick={() => imageRead ? setImageExpanded(!expanded) : setUserExpanded(!expanded)}
         className="flex w-full min-w-0 cursor-pointer items-center gap-2 px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-[var(--accent)]">
         <FiChevronRight aria-hidden="true" className={`shrink-0 transition-transform ${expanded ? 'rotate-90' : ''}`} />
         <FiTool aria-hidden="true" className="shrink-0 text-[var(--accent)]" />
@@ -90,12 +96,14 @@ const ToolCallBlock = React.memo(function ToolCallBlock({ step }) {
         </span>
         {step.serverName && !["native", "playwright-native"].includes(step.serverName) && <Tooltip content={step.serverName}><span className="ml-auto max-w-[45%] truncate ui-radius-control border border-[var(--subtle-border)] bg-[var(--input)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]">{step.serverName}</span></Tooltip>}
       </button>
-      {!expanded && <div className="flex min-w-0 gap-3 px-3 pb-2 pl-9 text-[var(--text-muted)]">
+      {!expanded && !imageRead && <div className="flex min-w-0 gap-3 px-3 pb-2 pl-9 text-[var(--text-muted)]">
         <span className="min-w-0 flex-1 truncate"><span className="font-medium">Arguments:</span> {preview(step.args)}</span>
         <span className="min-w-0 flex-1 truncate"><span className="font-medium">Result:</span> {lspLabel ? lspSummary : preview(step.result ?? step.error)}</span>
       </div>}
-      <ToolImagePreview images={step.toolImages} />
-      <div id={detailsId} hidden={!expanded} className="space-y-3 border-t border-[var(--subtle-border)] p-3">
+      <div id={previewId} hidden={imageRead && !expanded}>
+        {(!imageRead || expanded) && <ToolImagePreview images={step.toolImages} compact={imageRead} />}
+      </div>
+      <div id={detailsId} hidden={imageRead || !expanded} className="space-y-3 border-t border-[var(--subtle-border)] p-3">
       {showTranscript && (
         <div className="flex flex-wrap items-center gap-2">
           <button

@@ -55,9 +55,9 @@ export default function ModelProfileSettings({ modelPath, section = 'all', headi
       {section !== 'memory' && <TextAreaField label={modelPath ? 'Model Default System Prompt' : 'Global Default System Prompt'}
         value={patch.systemPrompt ?? effective.systemPrompt} maxLength={32000} rows={4} disabled={saving}
         onChange={event => setPatch(value => ({ ...value, systemPrompt: event.target.value }))} />}
-      {section !== 'generation' && [['memoryEnabled', 'Enable Memory (Facts & Past Chats)'], ['compactionEnabled', 'Auto-Compress Long Chats']].map(([key, itemLabel]) =>
-        <SettingsCheckRow key={key} role="switch" label={itemLabel} disabled={saving}
-          checked={patch[key] ?? effective[key] ?? true} onChange={event => setPatch(value => ({ ...value, [key]: event.target.checked }))} />)}
+      {section !== 'generation' && <SettingsCheckRow role="switch" label="Enable Memory (Facts & Past Chats)" disabled={saving}
+        checked={patch.memoryEnabled ?? effective.memoryEnabled ?? true}
+        onChange={event => setPatch(value => ({ ...value, memoryEnabled: event.target.checked }))} />}
       {section !== 'memory' && <div className={samplingControl === 'knob' ? 'grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4' : 'space-y-3'}>{controls.map(([key, itemLabel, min, max, step]) => {
         const Control = key === 'maxTokens' ? NumberField : samplingControl === 'knob' ? KnobField : SliderField;
         return <Control className={samplingControl === 'knob' && key === 'maxTokens' ? 'col-span-full' : undefined} key={key} label={itemLabel} min={min} max={max} step={step} disabled={saving}

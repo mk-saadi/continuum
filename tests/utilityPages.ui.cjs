@@ -104,7 +104,7 @@ app.whenReady().then(async () => {
   console.log(check);
   await win.webContents.executeJavaScript("window.tabs.openUtility('engine'); window.setEngines([{ modelPath: '/models/example.gguf', modelName: 'Example model', contextStatus: 'loading' }])");
   await new Promise(resolve => setTimeout(resolve, 200));
-  for (const appearance of ['flat', 'neumorphism']) {
+  for (const appearance of ['flat', 'skeu']) {
   await win.webContents.executeJavaScript(`document.documentElement.dataset.appearance = '${appearance}'; document.documentElement.dataset.themeMode = 'dark'`);
   for (const [width, height] of [[1280, 850], [1920, 1080], [800, 600]]) {
     win.setSize(width, height);
@@ -120,7 +120,7 @@ app.whenReady().then(async () => {
     if (width === 1280) await fs.writeFile(`/tmp/continuum-engine-${appearance}.png`, (await win.webContents.capturePage()).toPNG());
   }
   }
-  console.log('Flat and neumorphism viewport layout passed at 1280×850, 1920×1080, and 800×600');
+  console.log('Flat and Skeu viewport layout passed at 1280×850, 1920×1080, and 800×600');
  } catch (error) { console.error(error); process.exitCode = 1; }
  finally { win.destroy(); await fs.rm(dir, { recursive: true, force: true }); app.quit(); }
 });

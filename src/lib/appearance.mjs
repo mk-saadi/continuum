@@ -1,7 +1,8 @@
 export const APPEARANCE_STORAGE_KEY = "appearance";
-export const APPEARANCES = ["neumorphism", "flat", "skeu"];
+export const DEFAULT_APPEARANCE = "flat";
+export const APPEARANCES = ["flat", "skeu"];
 // Unknown or retired appearance values use the default.
-const normalizeAppearance = value => APPEARANCES.includes(value) ? value : "neumorphism";
+const normalizeAppearance = value => APPEARANCES.includes(value) ? value : DEFAULT_APPEARANCE;
 const CHANGED_EVENT = "appearance-changed";
 function readSavedAppearance() {
 	try {
@@ -12,7 +13,7 @@ function readSavedAppearance() {
         }
         return normalized;
     }
-	catch { return "neumorphism"; }
+	catch { return DEFAULT_APPEARANCE; }
 }
 let appearance = readSavedAppearance();
 

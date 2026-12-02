@@ -2296,7 +2296,7 @@ export function ChatInterface({
 						)}
 
 						<div
-							className="chat-transcript-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain scroll-auto px-4 py-6 max-[450px]:px-3 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-[var(--scrollbar-track)] [&::-webkit-scrollbar-thumb]:ui-radius-small [&::-webkit-scrollbar-thumb]:bg-[var(--scrollbar-thumb)]"
+							className="chat-transcript-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain scroll-auto px-4 py-6 max-[450px]:px-3 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:ui-radius-small [&::-webkit-scrollbar-thumb]:bg-[var(--scrollbar-thumb)]"
 							ref={messagesRef}
 							aria-busy={historyPending || undefined}
 							onScroll={handleScroll}
@@ -2975,6 +2975,7 @@ export function ChatInterface({
 							tuningVersion={tuningVersion}
 							isWorkspace={isWorkspaceChat}
 							projectName={project?.name ?? null}
+                                projectId={project?.id ?? null}
 							modelName={activeModelName || selectedModel}
 							cloudChat={activeChatProvider.type === "cloud"}
 							runtime={{

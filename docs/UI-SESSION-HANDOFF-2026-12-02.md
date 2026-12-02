@@ -4,6 +4,12 @@ Updated December 2, 2026. Repository: `/home/mk_saadi/projects/persona-projects/
 
 Read this after [UI-DESIGN-HANDOFF.md](UI-DESIGN-HANDOFF.md) and [SKEU-REDESIGN-HANDOFF.md](SKEU-REDESIGN-HANDOFF.md). This document records the subsequent sidebar/chat/modal/composer/Spotlight/chart work and supersedes conflicting older descriptions of those areas. It records decisions and implementation, not authorization to redesign unrelated components.
 
+## Neumorphism removal (December 2)
+
+- Available styles are now Flat and Skeu. Neumorphism's stylesheet and scoped overrides were removed; shared `material-*` hooks and Flat/Skeu geometry remain.
+- Flat is the default. Saved Neumorphism, Material, and unknown preferences migrate to Flat in both the pre-paint boot script and runtime store. Existing Flat/Skeu preferences remain supported.
+- Settings and Spotlight no longer offer Neumorphism. The replacement style has not been implemented.
+
 ## Resume safely
 
 - Inspect current source, applicable instructions, and `git status` before editing. Preserve unrelated work. UI changes from this session may already be committed; do not assume that the session's file inventory equals the current diff.

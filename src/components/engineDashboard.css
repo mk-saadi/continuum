@@ -81,8 +81,6 @@ html[data-appearance="skeu"][data-theme-mode="light"] .engine-memory-segments i[
 html[data-appearance="skeu"][data-theme-mode="light"] .engine-rim-highlight { stop-color: color-mix(in srgb, var(--surface) 94%, var(--text-primary)); }
 html[data-appearance="skeu"][data-theme-mode="light"] .engine-rim-midpoint { stop-color: color-mix(in srgb, var(--surface) 92%, var(--text-primary)); }
 html[data-appearance="skeu"][data-theme-mode="light"] .engine-rim-shade { stop-color: color-mix(in srgb, var(--surface) 82%, var(--text-primary)); }
-[data-appearance="neumorphism"] .engine-dashboard { background: var(--neu-material, var(--surface)); box-shadow: 5px 5px 12px var(--neu-dark), -5px -5px 12px var(--neu-light); }
-[data-appearance="neumorphism"] .engine-digital, [data-appearance="neumorphism"] .engine-memory-segments { background: var(--neu-material, var(--surface)); box-shadow: inset 2px 2px 5px var(--neu-dark), inset -2px -2px 5px var(--neu-light); }
 @media (max-width: 1000px) { .engine-instrument { padding: 0 10px; } .engine-dashboard { padding-inline: 10px; } .engine-dashboard-instruments { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 22px; } .engine-instrument:nth-child(3) { border-left: 0; } }
 @media (max-width: 420px) { .engine-dashboard { margin-inline: 0; } .engine-digital { font-size: 16px; } .engine-instrument { padding-inline: 7px; } }
 @media (prefers-reduced-motion: reduce) { .engine-needle { transition: none; } }

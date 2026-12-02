@@ -11,7 +11,7 @@
 // (tests/settingsPanels.test.mjs).
 
 // The panel shown when the modal opens.
-export const DEFAULT_SETTINGS_TAB = "appearance";
+export const DEFAULT_SETTINGS_TAB = "general";
 
 // The panel that is mounted from the start: the default tab, so the modal
 // never opens to an empty frame.

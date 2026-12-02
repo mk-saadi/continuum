@@ -108,3 +108,15 @@ export function WebToolPreview({view}) {
   {view.truncated && <p className="tool-preview-note">Showing the results returned by this search; more results may be available.</p>}
  </section>;
 }
+
+
+export function ScheduledTaskConfirmation({ result }) {
+  let value = result;
+  if (typeof value === 'string') { try { value = JSON.parse(value); } catch { return null; } }
+  const task = value?.task;
+  if (!task?.id || !task?.schedule) return null;
+  return <div className="space-y-1 text-xs"><strong>{task.name}</strong><p>{value.note}</p><p>{task.timezone}</p>
+    {task.nextRunAt != null && <p>Next run: {new Intl.DateTimeFormat(undefined, {timeZone:task.timezone, dateStyle:'medium',timeStyle:'short'}).format(task.nextRunAt)}</p>}
+    <button type="button" className="ui-secondary-button material-control sk-button px-2 py-1 cursor-pointer" onClick={() => window.dispatchEvent(new CustomEvent('continuum:open-scheduled-task',{detail:{taskId:task.id}}))}>Open task</button>
+  </div>;
+}
