@@ -3,7 +3,7 @@
 // Advertisement profile only: never a dispatcher, alias, or permission grant.
 // Keep common contracts verbatim so stored calls and guarded handlers agree.
 const DEFAULT_NAMES = Object.freeze([
-  'manage_native_tools', 'ask_user', 'list_directory', 'search_project_content',
+  'use_skill', 'manage_native_tools', 'ask_user', 'list_directory', 'search_project_content',
   'read_project_file', 'edit_project_files', 'write_project_file', 'execute_command',
   'get_command_status', 'stop_background_command', 'update_plan',
   'git_status', 'git_diff', 'find_and_prepare_mcp_tools',

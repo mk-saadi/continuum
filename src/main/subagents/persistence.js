@@ -281,6 +281,7 @@ function readPersistedTranscript(childSessionId) {
   const turns = rawTurns.length ? mapContextTurns(rawTurns) : parseArray(row.turns_json);
   return {
     found: true, persisted: true, childSessionId: row.child_session_id,
+    profile: row.continuation_json ? JSON.parse(row.continuation_json)?.options?.profile ?? 'research' : 'research',
     parentSessionId: row.parent_session_id, kind: row.kind, status: row.status,
     model: row.model, provider: row.provider, task: row.task_text,
     stopReason: row.stop_reason ?? null, accounting: row.accounting_json ? JSON.parse(row.accounting_json) : null,

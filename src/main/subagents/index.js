@@ -416,6 +416,7 @@ function describeChild(childId) {
   const latest = attempts[attempts.length - 1] ?? null;
   return {
     childSessionId: session.id,
+    profile: require('./workerContext').profileOf(session),
     parentSessionId: session.parentSessionId,
     provider: session.provider,
     providerId: session.providerId,
@@ -462,6 +463,7 @@ function getChildTranscript(childSessionId) {
   const turns = mapContextTurns(session.rawContext ?? session.context);
   return {
     found: true,
+    profile: require('./workerContext').profileOf(session),
     childSessionId: session.id,
     parentSessionId: session.parentSessionId,
     kind: latest?.kind ?? null,

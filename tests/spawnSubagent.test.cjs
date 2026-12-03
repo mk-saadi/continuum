@@ -12,7 +12,8 @@ test('spawn_sub_agent schema matches the prompt invocation', () => {
   }
   assert.ok(schema.parameters.properties.target_file);
   assert.equal(schema.parameters.properties.target_files, undefined);
-  assert.match(schema.description, /isolated web research/);
+  assert.deepEqual(schema.parameters.properties.profile.enum, ['research', 'workspace_worker', 'reviewer']);
+  assert.match(schema.description, /main agent live permission mode/);
   assert.ok(require('../src/main/tools/agentTools').agentTools.includes(spawnSubagentTool));
 });
 
@@ -83,6 +84,6 @@ test('the investigate option stays additive to the spawn schema', () => {
   assert.ok(schema.parameters.properties.investigate.description.includes('investigate autonomously'));
   assert.deepEqual(schema.parameters.required, ['task']);
   assert.equal(schema.parameters.additionalProperties, false);
-  assert.match(schema.description, /isolated web research/);
+  assert.match(schema.description, /research \(default\)/);
   assert.match(schema.description, /investigate:true/);
 });

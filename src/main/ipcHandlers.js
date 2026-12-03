@@ -133,6 +133,36 @@ function registerIpcHandlers({
 	);
 
 	const requests = new Map();
+    const childOwners = new WeakMap();
+    const claimChild = (child, sender) => {
+        if (!child || !sender || (childOwners.has(child) && childOwners.get(child) !== sender)) throw new Error('This sender does not own the child.');
+        childOwners.set(child, sender);
+    };
+    // A child approval is addressed through the existing chat approval UI,
+    // but owns its cancellation and pending request independently of siblings.
+    const childApprovalRouter = (sender, parentSessionId) => async ({ childSessionId, signal, name, args, policy }) => {
+        const child = require('./subagents/sessionManager').getSession(childSessionId);
+        if (!sender || sender.isDestroyed() || !child || child.parentSessionId !== parentSessionId || child.status !== 'running') return false;
+        claimChild(child, sender);
+        const controller = new AbortController();
+        controller.childApprovalSessionId = parentSessionId;
+        const abort = () => controller.abort(signal?.reason);
+        const requestId = `child-approval-${require('node:crypto').randomUUID()}`;
+        let active = requests.get(sender);
+        if (!active) { active = new Map(); requests.set(sender, active); }
+        active.set(requestId, controller);
+        signal?.addEventListener('abort', abort, { once: true });
+        sender.once('destroyed', abort);
+        if (signal?.aborted) abort();
+        try {
+            return await requestToolApproval({ controller, sender, requestId, sessionId: parentSessionId, name,
+                args: { ...args, delegated_worker: childSessionId }, policy });
+        } finally {
+            controller.abort();
+            signal?.removeEventListener('abort', abort); sender.removeListener('destroyed', abort);
+            active.delete(requestId); if (!active.size) requests.delete(sender);
+        }
+    };
     let standaloneDelegation = false;
 	// Phase 2.1: trusted in-memory registry of executing main-agent runs. A run
 	// id is generated here, never supplied by the renderer. Steering IPC resolves
@@ -449,12 +479,27 @@ function registerIpcHandlers({
 			require("./subagents").continuationStatus(childSessionId, { parentSessionId }),
 		"subagent:renew-budget": ({ childSessionId, parentSessionId, renewal, reason } = {}) =>
 			require("./subagents").renewChildBudget(childSessionId, renewal ?? {}, { parentSessionId, reason }),
-		"subagent:continue": ({ childSessionId, parentSessionId, renewal, message, allowCancelled, allowTimedOut } = {}) =>
-			require("./subagents").continueChild(childSessionId, { parentSessionId, renewal, message, allowCancelled, allowTimedOut }),
+		"subagent:continue": ({ childSessionId, parentSessionId, renewal, message, allowCancelled, allowTimedOut } = {}, _notify, sender) => {
+            const child = require('./subagents/sessionManager').getSession(childSessionId);
+            if (!child || child.parentSessionId !== parentSessionId) throw new Error('Only the owning parent session may control this child.');
+            claimChild(child, sender);
+            require('./subagents/workerContext').setApprovalRouter(child, childApprovalRouter(sender, parentSessionId));
+            return require("./subagents").continueChild(childSessionId, { parentSessionId, renewal, message, allowCancelled, allowTimedOut });
+        },
 		"subagent:list-recoverable": ({ parentSessionId } = {}) =>
 			require("./subagents").listRecoverableChildren({ parentSessionId }),
-		"subagent:recover": ({ childSessionId, parentSessionId, engine } = {}) =>
-			require("./subagents").recoverChild(childSessionId, { parentSessionId, engine, verifyOwner: true }),
+		"subagent:recover": ({ childSessionId, parentSessionId, engine } = {}, _notify, sender) => {
+            const live = require('./subagents/sessionManager').getSession(childSessionId);
+            if (live) {
+                if (live.parentSessionId !== parentSessionId) throw new Error('Only the owning parent session may recover this child.');
+                claimChild(live, sender);
+            }
+            const result = require("./subagents").recoverChild(childSessionId, { parentSessionId, engine, verifyOwner: true });
+            const child = require('./subagents/sessionManager').getSession(childSessionId);
+            claimChild(child, sender);
+            require('./subagents/workerContext').setApprovalRouter(child, childApprovalRouter(sender, parentSessionId));
+            return result;
+        },
 		// Workspace file recovery (Phase 3 UI). Every handler resolves the
 		// chat session to its project workspace first; checkpoint ids are
 		// then gated to that workspace root inside recoveryStore, so a
@@ -576,6 +621,10 @@ function registerIpcHandlers({
             if (controller && ![...(requests.get(sender)?.values() ?? [])].includes(controller)) throw new Error('This sender does not own the run.');
             await require('./lspExecutionContext').setMode(sessionId, permissionMode);
             for (const finish of [...(controller?.toolApprovals?.values() ?? [])]) finish(false);
+            for (const pending of requests.get(sender)?.values() ?? []) {
+                if (pending.childApprovalSessionId === sessionId)
+                    for (const finish of [...(pending.toolApprovals?.values() ?? [])]) finish(false);
+            }
             return { success: true };
         },
         "steering:submit": ({ sessionId, runId, content, idempotencyKey }, _notify, sender) => {
@@ -799,7 +848,12 @@ function registerIpcHandlers({
                 const initialPlanRevision = usageProjectId ? getWorkspacePlan(sessionId)?.revision : null;
 				const text = await runMemoryChat({
                     executionLimits: sender.scheduledBudget ?? null,
-                    refreshMemoryContext: history => buildSessionSystemPrompt({ sessionId, modelId, delegationAvailable,
+                    refreshMemoryContext: history => buildSessionSystemPrompt({ sessionId, modelId,
+                        // Compact activation can expose delegation mid-run. Keep
+                        // orchestration guidance aligned with the current tools,
+                        // including after context compaction or permission changes.
+                        delegationAvailable: getToolContext([], memoryEnabled, sessionId,
+                            lspExecutionContext?.permissionMode ?? permissionMode, modelId).tools.some(tool => tool.function.name === 'spawn_sub_agent'),
                         userText: require('./memoryRetrieval').activityQuery(currentUserText, history) }),
                     getTaskState: usageProjectId ? () => {
                         if (!require('./db').db.prepare('SELECT id FROM sessions WHERE id = ?').get(sessionId)) throw new Error('Task session deleted.');
@@ -1134,6 +1188,7 @@ function registerIpcHandlers({
 							// step validation preserves unknown fields.
 							const attachChildSession = (childSessionId) => {
 								if (typeof childSessionId !== 'string' || !childSessionId) return;
+                                claimChild(require('./subagents/sessionManager').getSession(childSessionId), sender);
                                 childSessionsByToolCall.set(call.id, childSessionId);
 								const step = executionSteps.find(step => step?.id === call.id);
 								if (step && step.childSessionId !== childSessionId) {
@@ -1152,6 +1207,7 @@ function registerIpcHandlers({
 								})
 								: isAgent ? await executeAgentTool({ ...call, sessionId, permissionMode: lspExecutionContext?.permissionMode ?? permissionMode, permissionGranted: true, approval, signal: controller.signal,
                                     engine: chatEngine, budgetScope: childBudgetScope, executionContext: lspExecutionContext, backgroundContext,
+                                    requestChildApproval: childApprovalRouter(sender, sessionId),
                                     validateToolAuthorization: () => advertisedTools.validateEpoch(acceptedManifest),
                                     validateMcpActivation: async (mcpTools) => {
                                         const active = filterTools(getToolContext(mcpTools, memoryEnabled, sessionId,
@@ -1496,6 +1552,8 @@ function registerIpcHandlers({
                 finish = beginEngineRequest?.();
                 const config = getEngineConfig?.();
                 return await executeAgentTool({ name, arguments: args, sessionId, permissionMode, signal: controller.signal,
+                    requestChildApproval: childApprovalRouter(sender, sessionId),
+                    onChildSession: childId => claimChild(require('./subagents/sessionManager').getSession(childId), sender),
                     engine: { port: config?.port, modelId: config?.modelPath, contextLength: config?.activeModelConfig?.contextLength } });
             } finally {
                 finish?.(); sender.removeListener('destroyed', abort); standaloneDelegation = false;
@@ -1667,7 +1725,7 @@ function registerIpcHandlers({
 				// sender identity to prove run ownership. No stream dispatcher is
 				// involved: status updates are compact direct events. The scheduled
 				// task subscriber needs the sender to address future events.
-				if (channel.startsWith("attachment:") || channel.startsWith("steering:") || channel === "engine:set-permission-mode" || channel === "session:delete" ||
+				if (channel.startsWith("attachment:") || channel.startsWith("steering:") || channel === 'subagent:continue' || channel === 'subagent:recover' || channel === "engine:set-permission-mode" || channel === "session:delete" ||
 					channel === "scheduled-task:subscribe") return handler(payload, () => {}, event.sender);
 				return handler(payload);
                 });

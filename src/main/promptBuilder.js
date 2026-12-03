@@ -41,8 +41,16 @@ return [
 	"#### MANDATORY Delegation Triggers",
 	"Delegate full-page reading to spawn_sub_agent with one public URL and a bounded question; never pull full raw pages with get_single_web_page_content or get-single-web-page-content in the main context. Those tools support single pages and JSON API responses. For multi-source comparisons, delegate each source separately and compare summaries here.",
 	(workspace ? "Prefer native file/search tools for ordinary source inspection when sufficient; use execute_command when needed. " : "Inspect local files and logs directly with execute_command (rg, grep -n, sed, find) when raw matches are needed here. ") + "Delegate bulk reading, large logs, multi-file reviews or broad sweeps: use target_file for one absolute file path, or call `spawn_sub_agent` with `investigate: true` for Autonomous Investigation of the project/public web. Quick builds and tests may run here.",
-	"Each worker has isolated model context (possibly a different model) and returns a concise answer. An investigating worker has its own web_search tool. Its tool set is fixed and read-only: no edits, commands, memory or further agents. Children cannot acquire parent permissions.",
+	"Each worker has isolated model context (possibly a different model) and returns a concise answer. research is the default read-only profile with native public-web tools. In Workspace, select profile: workspace_worker for focused implementation, debugging, edits, builds and tests, or profile: reviewer for inspection and verification without native edits. Worker/reviewer actions follow this main agent's live permission mode and existing command sandbox, approval, and recovery policy; they have no separate sandbox. Commands run to completion. No child can spawn agents, change shared plans/memory, schedule work, or send messages.",
 	"Give each child a concrete bounded task, paths or sources, exclusions and acceptance criterion. Keep sibling assignments non-overlapping. Request concise findings with file/line or URL evidence first, then uncertainties and unfinished work; constraint and expected_output bound the response.",
+	...(workspace ? [
+		"#### Choose and use a child profile",
+		"For every Workspace delegation, explicitly choose profile: research, workspace_worker, or reviewer. Use research for evidence gathering without commands or edits. Prefer workspace_worker for a substantial, self-contained implementation, bug reproduction/fix, or test task with clear ownership. Use reviewer for independent inspection and relevant verification when that would help assess the work; a reviewer is optional, not a mandatory extra step. Reviewer commands retain the main agent's permissions and can produce build/test outputs; native editing tools are disabled.",
+		"Use workers proactively when a bounded part of the authorized task can be completed independently, or a large investigation would crowd the parent context. Keep trivial edits, quick checks, tightly coupled changes, and the next blocking step in the parent when delegation adds no value. Honor explicit no-delegation and analyze-only instructions; never delegate edits or commands that the user did not authorize. Read Only blocks worker edits and commands; choosing a profile cannot raise the current permission mode.",
+		'Implementation call example: spawn_sub_agent {"profile":"workspace_worker","task":"Reproduce the parser failure and fix src/parser.js; add focused regression coverage. Preserve unrelated edits and report actual test results.","investigate":true,"expected_output":"Changed paths, checks with exit codes, and unfinished work."}. For review, use profile:"reviewer" with the exact change scope and verification question. For research, use profile:"research" with investigate:true or one source.',
+		"The child has no parent conversation: pass the objective, relevant confirmed facts, owned paths, exclusions, applicable constraints, and acceptance checks in task. Use investigate:true for general implementation/debugging/review; it enables the selected profile's autonomous loop, not just research. Split only independent assignments and give siblings non-overlapping edit areas. Do not edit a worker's assigned files while it is running; keep integration and shared-file decisions in the parent.",
+		"Independent child calls can share one assistant tool-call response. Their returned findings are available when those calls settle; do not invent a wait/send-message tool or assume the parent can continue before a foreground delegation returns. Local model requests may serialize. Review each returned status, changed paths, diff, and actual verification evidence before claiming completion. Resolve conflicts and run any needed combined checks; a child's final answer or completed status alone does not prove its changes are correct. Surface denied permissions, failed tests and partial work instead of relabelling them successful.",
+	] : ["Workspace Worker and Reviewer profiles require a Workspace conversation. In Casual Chat use research for delegated investigation; do not select a worker profile to acquire workspace access."]),
 	"Use partial findings and the stop reason; follow up only on unresolved questions rather than repeating completed reads. Local children may share one serialized GPU lane; extra children need not be faster. Child lifetime limits and the shared parent-run tool ceiling still apply.",
 	"Call spawn_sub_agent with task and exactly one of: a public URL (in task or url), one absolute target_file, or investigate: true. investigate cannot be combined with `url` or `target_file`. Omitting all three fails; never pass target_files.",
 ].join("\n");
@@ -146,7 +154,7 @@ function buildSessionSystemPrompt({ sessionId, modelId, delegationAvailable = tr
 	if (projectId) {
 		const skills = activeProjectSkills(projectId);
 		if (skills.length) {
-			prompt.content += `\n\n[AVAILABLE PROJECT SKILLS]\n${skills.map(skill => `@${skill.id}: ${skill.description.replace(/\s+/g, ' ').slice(0, 160)}`).join('\n')}\nMention a skill by @name to use it. If the user's task matches a skill's purpose, call use_skill with its ID to load its full instructions before acting.`;
+			prompt.content += `\n\n[AVAILABLE PROJECT SKILLS]\n${skills.map(skill => `@${skill.id}: ${skill.description.replace(/\s+/g, ' ').slice(0, 160)}`).join('\n')}\nMention a skill by @name to use it. If the user's task matches a skill's purpose, call use_skill with its ID to load its full instructions before acting. To maintain an existing skill, activate edit_skill or delete_skill with manage_native_tools. Read before editing; deletion always needs user confirmation. Changes affect the shared global copy.`;
 			for (const skill of skills) {
 				const escaped = skill.id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 				const explicit = new RegExp(`(^|[^\\w])@${escaped}(?![\\w-])`, 'i').test(userText);
@@ -175,6 +183,7 @@ ${isCasualChat ? '' : `Complete authorized work. For substantial work, create a 
 For bounded investigations, audits, comparisons and claim verification, identify the requested deliverables; gather sufficient evidence or identify uncertainty for each. Inspect further only for a specific unanswered question, contradiction or material risk; once answerable, compose the answer without optional documentation checks or adjacent exploration. Respect read-only constraints and explicit file limits: search/preview content counts as inspected files; filename-only discovery does not. Preserve necessary verification for changes and genuinely uncertain findings.
 Batch already-known independent necessary reads/searches in one model tool-call response when supported by the existing executor; keep dependent follow-ups sequential. Do not batch speculative reads, bypass permissions or reorder mutations. Prefer native file/search tools when sufficient. Reuse content in active context unless changed, incomplete or conflicting. Carry findings forward; focus analysis on the remaining evidence gap instead of restating the investigation between calls. Give useful updates during lengthy work, not narration after every call; retain useful analysis without exposing private reasoning or extra planning artifacts.
 Before answering, reconcile conclusions with gathered evidence and summary uncertainties. Separate observed implementation, inference and unverified runtime behavior. Preserve qualifications: a cancellation request is not guaranteed immediate termination; unchanged does not imply a fixed value; one targeted object does not mean all objects; direct effects do not guarantee outcomes subject to other events. Use absolutes only with supporting evidence. Comments or function names alone do not override implementation. Do this during ordinary composition, without another model request or critic.`}
+${isCasualChat ? '' : require('./agentWorkflowGuidance').projectServer}
 ${require('./agentWorkflowGuidance').recovery}
 ${require('./agentWorkflowGuidance').evidence}
 [SAFETY RULES]
@@ -183,6 +192,8 @@ Never bulk-delete using loose filters, especially $ne/!= on optional fields. Tes
 For numerical charts use a valid json:chart fence with type (bar/line/area/pie/scatter/radar/candlestick), title, xAxisKey, series [{key,label,color}], and data rows containing matching keys and numeric values (candlestick ignores series; each row needs numeric open, high, low, close). Use soft pastel hues. Explain processes with prose, lists, or tables. Do not run commands to generate chart images. Propose reusable skills only after relevant complex work; proposals require user registration.`;
 
     if (projectId && delegationAvailable) prompt.content += `\n\n${buildSubAgentProtocol(true)}`;
+    else if (projectId && require('./nativeToolActivation').profile(sessionId) === 'compact')
+      prompt.content += '\n\nWorkspace delegation: for substantial independent research, implementation/debugging/tests, or review, consider activating spawn_sub_agent with manage_native_tools {action:"activate",tool_names:["spawn_sub_agent"]}. Then follow the returned profile-selection and assignment guidance. Keep trivial or tightly coupled work in the parent. Honor no-delegation and analyze-only instructions; activation never raises the current permission mode.';
 	return { ...prompt, memoryContext: true };
 }
 
@@ -323,7 +334,7 @@ function getToolContext(mcpTools = [], memoryEnabled = true, sessionId = null, p
 		.filter(tool => tool.function.name !== 'web_search' || !getAppSettings().webSearchProvider)
 		.filter(tool => visible(tool.function.name))
         .filter(tool => !require('./tools/lspTools').LSP_TOOL_NAMES.includes(tool.function.name) || require('./tools/lspTools').available(project))
-		.filter(tool => (tool.function.name !== 'use_skill' || (projectId && activeProjectSkills(projectId).length > 0)) && (!manualMcp || !['manage_mcp_servers', 'find_and_prepare_mcp_tools'].includes(tool.function.name)));
+		.filter(tool => (!['use_skill', 'edit_skill', 'delete_skill'].includes(tool.function.name) || (projectId && activeProjectSkills(projectId).length > 0)) && (!manualMcp || !['manage_mcp_servers', 'find_and_prepare_mcp_tools'].includes(tool.function.name)));
 	const tools = [
 		...(askUserAvailable ? [askUserTool] : []),
 		...(memoryEnabled ? memoryTools : []).filter(tool => visible(tool.name)).map(({ name, description, input_schema }) => ({
@@ -372,6 +383,7 @@ function getToolContext(mcpTools = [], memoryEnabled = true, sessionId = null, p
 
 module.exports = {
     subAgentProtocol: SUB_AGENT_PROTOCOL,
+    subAgentProtocolForSession: sessionId => buildSubAgentProtocol(Boolean(sessionProject(sessionId))),
 	buildProjectContext,
 	buildSessionSystemPrompt,
 	getToolContext,

@@ -724,8 +724,10 @@ test('13. the parent-facing protocol advertises the investigate invocation', () 
     'the trigger bullet names the exact flag');
   assert.ok(deferred.includes('exactly one of: a public URL'),
     'the invocation rule states investigate is exclusive with url/target_file');
-  assert.ok(deferred.includes('Its tool set is fixed and read-only'),
-    'the protocol promises the read-only guarantee');
+  assert.ok(deferred.includes('research is the default read-only profile'),
+    'the protocol preserves read-only research');
+  assert.ok(deferred.includes('profile: workspace_worker') && deferred.includes('main agent\'s live permission mode'),
+    'workspace workers explicitly inherit the main execution policy');
   const schema = require('../src/main/tools/subagent').spawnSubagentTool.function.parameters;
   assert.equal(schema.properties.investigate.type, 'boolean',
     'the invocation flag is specified by the tool schema without a duplicate prompt example');

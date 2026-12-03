@@ -159,7 +159,7 @@ export default function SubagentTranscriptModal({ childSessionId, task, onClose 
 						aria-hidden="true"
 						className="size-5 shrink-0 text-[var(--accent)]"
 					/>
-					<div className="min-w-0 flex-1"><h2 className="text-base font-semibold">Sub-agent activity</h2><p className="mt-0.5 text-xs text-[var(--text-muted)]">Follow progress and review the result.</p></div>
+					<div className="min-w-0 flex-1"><h2 className="text-base font-semibold">Sub-agent activity</h2><p className="mt-0.5 text-xs text-[var(--text-muted)]">{transcript?.profile === 'workspace_worker' ? 'Workspace Worker · follows main agent permissions' : transcript?.profile === 'reviewer' ? 'Reviewer · follows main agent permissions' : 'Research · read-only investigation'}</p></div>
 					{transcript?.found && (
 						<span
 							className={`shrink-0 ui-radius-control px-2 py-1 text-[11px] font-medium capitalize ${STATUS_TONE[transcript.status] ?? STATUS_TONE.cancelled}`}

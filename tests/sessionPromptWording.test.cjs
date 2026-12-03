@@ -55,13 +55,33 @@ async function main() {
     for (const name of ['git_stage', 'git_unstage', 'git_commit', 'git_create_branch', 'git_switch', 'git_sync', 'git_stash']) assert.ok(prompt.includes(name));
     assert.doesNotMatch(content('auto'), /### Git Execution Protocol/);
   });
+  await test('workspace server launch guidance reaches full and compact system prompts', () => {
+    const activation = require('../src/main/nativeToolActivation');
+    const originalProfile = activation.profile;
+    try {
+      for (const profile of ['full', 'compact']) {
+        activation.profile = () => profile;
+        const prompt = workspaceContent('auto');
+        assert.match(prompt, /Project server for Playwright, screenshots, or browser preview/);
+        assert.match(prompt, /background:true, survive_run_completion:true, and wait_for_completion:false/);
+        assert.match(prompt, /background:true alone is insufficient/);
+        const example = JSON.parse(prompt.match(/Example for a verified Vite project: (\{[^\n]+?\})/)[1]);
+        assert.equal(example.background, true);
+        assert.equal(example.survive_run_completion, true);
+        assert.equal(example.wait_for_completion, false);
+        assert.doesNotMatch(content('auto'), /Project server for Playwright, screenshots, or browser preview/);
+      }
+    } finally { activation.profile = originalProfile; }
+  });
   await test('specialized delegation protocol accompanies directly available workspace tools', () => {
     const prompt = workspaceContent('auto');
     assert.match(prompt, /use advertised web tools/);
     assert.match(prompt, /### Sub-Agent Delegation Protocol/);
     const deferred = require('../src/main/promptBuilder').subAgentProtocol;
     assert.match(deferred, /MANDATORY Delegation Triggers/);
-    assert.match(deferred, /fixed and read-only/);
+    assert.match(deferred, /research is the default read-only profile/);
+    assert.match(prompt, /Choose and use a child profile/);
+    assert.match(prompt, /Prefer workspace_worker/);
     assert.match(deferred, /investigate.*cannot be combined with `url` or `target_file`/);
   });
   await test('casual profile preserves safety and omits workspace execution protocol', () => {

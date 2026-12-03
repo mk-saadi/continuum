@@ -212,7 +212,7 @@ class McpManager extends EventEmitter {
       server.enabled = false;
       this.servers.delete(name);
       await this.workspaceBrowsers.closeWhere(entry => entry.server === server);
-      for (const selections of this.sessionTools.values()) selections.delete(name);
+      for (const [sessionId, selections] of this.sessionTools) { selections.delete(name); this.persistSelections(sessionId); }
       for (const names of this.sessionServers.values()) names.delete(name);
       await server.client?.close().catch(() => {});
       changed = true;
@@ -509,7 +509,10 @@ class McpManager extends EventEmitter {
   beginRun(sessionId, runId) {
     if (!sessionId) return;
     this.activeRuns.set(sessionId, runId);
-    this.sessionTools.set(sessionId, new Map());
+    if (!this.sessionTools.has(sessionId)) {
+      const saved = require('./chatToolSelections').load(sessionId, 'mcp') || [];
+      this.sessionTools.set(sessionId, new Map(saved.map(([name, tools]) => [name, new Set(tools)])));
+    }
   }
   forgetSession(sessionId) {
     void this.workspaceBrowsers.closeWhere(entry => entry.sessionId === sessionId);
@@ -521,14 +524,17 @@ class McpManager extends EventEmitter {
   endRun(sessionId, runId) {
     if (this.activeRuns.get(sessionId) !== runId) return;
     this.activeRuns.delete(sessionId);
-    this.sessionTools.delete(sessionId);
-    this.sessionServers.delete(sessionId);
-    this.sessionDisabled.delete(sessionId);
+    // Keep chat selections; only execution ownership ends here.
+  }
+  persistSelections(sessionId) {
+    require('./chatToolSelections').save(sessionId, 'mcp',
+      [...(this.sessionTools.get(sessionId) || [])].map(([name, tools]) => [name, [...(tools || [])]]));
   }
   revokeSelections(serverName, disabled) {
-    for (const selections of this.sessionTools.values()) {
+    for (const [sessionId, selections] of this.sessionTools) {
       const selected = selections.get(serverName);
       if (selected instanceof Set) for (const name of disabled) selected.delete(name);
+      this.persistSelections(sessionId);
     }
   }
   isToolSelected(serverName, toolName, sessionId) {
@@ -630,6 +636,7 @@ class McpManager extends EventEmitter {
         throw new Error('MCP_SCHEMA_REFRESH_FAILED: Catalog changed during activation; search again.');
       for (const name of names) assertPermitted(name);
       selections.set(serverName, selected);
+      this.persistSelections(sessionId);
       this.emit('changed');
       return { success: true, serverId: serverName, selectedTools: names, selectedToolCount: selected.size, schemaBytes, addedSchemaBytes, estimatedAddedSchemaTokens: Math.ceil(addedSchemaBytes / 3),
         estimatedSchemaTokens: Math.ceil(schemaBytes / 3), measurementMethod: measured.method,
@@ -808,7 +815,7 @@ class McpManager extends EventEmitter {
       delete definition.enabled; // Normalize the legacy alias so it cannot override the switch.
       if (!enabled) {
         for (const names of this.sessionServers.values()) names.delete(serverName);
-        for (const selections of this.sessionTools.values()) selections.delete(serverName);
+        for (const [sessionId, selections] of this.sessionTools) { selections.delete(serverName); this.persistSelections(sessionId); }
       }
       await this.writeConfig(config);
       const server = this.servers.get(serverName);
@@ -853,7 +860,7 @@ class McpManager extends EventEmitter {
         const definition = config.mcpServers[name];
         const previous = this.servers.get(name);
         if (action === 'disable') {
-          active.delete(name); disabled.add(name); this.sessionTools.get(sessionId)?.delete(name);
+          active.delete(name); disabled.add(name); this.sessionTools.get(sessionId)?.delete(name); this.persistSelections(sessionId);
           await this.workspaceBrowsers.closeWhere(entry => entry.sessionId === sessionId && entry.server.name === name);
         }
         else {

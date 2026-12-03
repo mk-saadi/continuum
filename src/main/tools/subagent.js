@@ -1,21 +1,23 @@
 'use strict';
 
-// Every delegated task uses the durable, read-only investigation loop, including
-// explicit file and URL targets. Each child owns its context and auto-compaction.
+// Every profile uses the durable investigation loop, including explicit file
+// and URL targets. Each child owns its context and auto-compaction; workspace
+// worker tools use the owning main agent's live execution policy.
 const spawnSubagentTool = {
   type: 'function',
   function: {
     name: 'spawn_sub_agent',
-    description: 'Read-only worker for isolated web research or local analysis; returns concise findings. Supply task and exactly one of: one public URL (url or in task), one absolute target_file, or investigate:true for project/public-web research using its own web_search tool. Cannot edit, run commands, use memory or spawn workers.',
+    description: 'Delegate isolated work. research (default) reads project/public-web evidence. workspace_worker implements, debugs, edits and tests in the owning workspace using the main agent live permission mode and existing command sandbox. reviewer reads changes and runs verification without native edit tools. Supply task and one URL, target_file, or investigate:true. Workers cannot spawn agents, use shared memory, or modify the parent plan.',
     parameters: {
       type: 'object',
       properties: {
+        profile: { type: 'string', enum: ['research', 'workspace_worker', 'reviewer'], description: 'research for read-only investigation; workspace_worker for implementation/debugging/tests; reviewer for investigation and verification commands. Worker/reviewer require a workspace and follow the main agent permission mode.' },
         task: { type: 'string', description: 'Concrete bounded question, paths or sources, exclusions, and acceptance criterion. Avoid overlap with other children.' },
         constraint: { type: 'string', description: 'Optional length and omission rules, such as no raw HTML or boilerplate.' },
-        expected_output: { type: 'string', description: 'Concise findings with file/line or URL evidence first, followed by uncertainties and unfinished work.' },
+        expected_output: { type: 'string', description: 'Research: findings with file/line or URL evidence. Implementation/review: changed paths or actionable findings, actual checks and exit codes, uncertainties and unfinished work.' },
         url: { type: 'string', description: 'Public HTTP or HTTPS URL to analyze. The worker reads this source and continues in its own automatically compacting context. For broader source discovery use investigate: true.' },
         target_file: { type: 'string', description: 'Absolute path to the file to analyze. The worker reads numbered pages, follows pagination, and automatically compacts its own context as needed.' },
-        investigate: { type: 'boolean', description: 'Set true to let the worker investigate autonomously: it searches, reads, and lists project files (and may fetch public web pages) across as many turns as its configured budgets allow, automatically compacting its own context before returning its answer. Cannot be combined with url or target_file.' },
+        investigate: { type: 'boolean', description: 'Set true to let the worker investigate autonomously or implement/debug/test/review using the selected profile. This is the general autonomous-task mode, not a read-only restriction: workspace_worker also edits and runs commands under main-agent permissions. The child automatically compacts its own context. Cannot be combined with url or target_file.' },
       },
       required: ['task'],
       additionalProperties: false,
@@ -23,8 +25,18 @@ const spawnSubagentTool = {
   },
 };
 
-async function executeSpawnSubagent({ task, constraint = '', expected_output = '', url, target_file, investigate,
-  engine, signal, parentSessionId = null, parentToolCallId = null, rootPath, onSpawn = null, budgetScope, executionContext = null }) {
+async function executeSpawnSubagent({ task, constraint = '', expected_output = '', url, target_file, investigate, profile = 'research',
+  engine, signal, parentSessionId = null, parentToolCallId = null, rootPath, onSpawn = null, budgetScope, executionContext = null, requestApproval = null }) {
+  const workers = require('../subagents/workerContext');
+  workers.normalizeProfile(profile);
+  if (profile !== 'research') {
+    const contexts = require('../lspExecutionContext');
+    const project = require('../toolPermissions').sessionProject(parentSessionId);
+    if (!contexts.isTrusted(executionContext) || executionContext.childSessionId || executionContext.sessionId !== parentSessionId || !project?.root_path)
+      throw new Error('Workspace workers require an authorized parent workspace.');
+    // A model-supplied target cannot redirect a worker into another workspace.
+    rootPath = project.root_path;
+  }
   if (typeof task !== 'string' || !task.trim() || task.length > 2000 || task.includes('\0')) {
     throw new Error('Task must be a non-empty instruction of at most 2,000 characters.');
   }
@@ -39,10 +51,11 @@ async function executeSpawnSubagent({ task, constraint = '', expected_output = '
 
   const runWorker = async instruction => {
     const runtime = require('../subagents');
-    return runtime.runInvestigation({ task: instruction, rootPath, engine, signal,
+    return runtime.runInvestigation({ task: instruction, rootPath, engine, signal, profile,
       parentSessionId, parentToolCallId, budgetScope, onSpawn: id => {
         const child = require('../subagents/sessionManager').getSession(id);
         require('../lspExecutionContext').authorizeChild(child, executionContext);
+        if (profile !== 'research') workers.bind(child, executionContext, requestApproval);
         onSpawn?.(id);
       } });
   };

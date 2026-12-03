@@ -145,6 +145,7 @@ function requireContinuable(session, verb) {
  */
 function registerChild(session, options) {
   if (options?.kind !== 'investigation') return null;
+  session.profile = require('./workerContext').normalizeProfile(options.profile ?? session.profile ?? 'research');
   const record = {
     childSessionId: session.id,
     options: {
@@ -165,6 +166,7 @@ function registerChild(session, options) {
   // restart. Only serializable routing data is kept (never the fetch seam).
   session.continuationOptions = {
     kind: options.kind,
+    profile: session.profile,
     engine: options.engine ? { ...options.engine } : null,
     rootPath: options.rootPath ?? null,
   };
@@ -741,6 +743,15 @@ function recoverChild(childId, {
   }
   const continuation = row.continuation ?? {};
   const options = continuation.options ?? {};
+  const profile = require('./workerContext').normalizeProfile(options.profile ?? 'research');
+  if (profile !== 'research') {
+    const project = require('../toolPermissions').sessionProject(row.parentSessionId);
+    const fs = require('node:fs');
+    if (!project?.root_path || !options.rootPath ||
+        fs.realpathSync(project.root_path) !== fs.realpathSync(options.rootPath) ||
+        (rootPath && fs.realpathSync(rootPath) !== fs.realpathSync(project.root_path)))
+      throw new Error('Worker workspace changed; start a fresh delegation in the owning workspace.');
+  }
   if (options.kind && options.kind !== 'investigation') {
     throw new Error(`Child ${childId} is a ${options.kind} child and is not continuable.`);
   }
@@ -776,6 +787,7 @@ function recoverChild(childId, {
   });
   registerChild(session, {
     kind: 'investigation',
+    profile,
     engine: childEngine,
     rootPath: rootPath ?? options.rootPath ?? null,
   });
@@ -792,6 +804,11 @@ function recoverChild(childId, {
       if (parentContext) contexts.authorizeChild(session, parentContext, ['read_only', 'ask_approval', 'workspace_write'].includes(options.lspPermissionMode) ? options.lspPermissionMode : 'read_only');
     }
   } catch { /* recovery must never fail because of LSP authorization */ }
+  if (profile !== 'research') {
+    const contexts = require('../lspExecutionContext');
+    const parent = contexts.forTool(row.parentSessionId, 'read_only');
+    require('./workerContext').bind(session, parent);
+  }
   return { childSessionId: session.id, recovered: true, alreadyLive: false,
     ...continuationStatus(session.id, { parentSessionId }) };
 }

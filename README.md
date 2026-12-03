@@ -81,9 +81,24 @@ Workspace agents can retrieve historical evidence and continue after successful 
 
 See [Workspace context](docs/c6e-lightweight-workspace-context-report.md) and [Casual Chat recovery](docs/c5-casual-context-recovery-report.md).
 
-### Subagents & Integrations
+### Subagents
 
-- Delegate scoped investigations to subagents with model selection, budgets, and persisted transcripts. Long chat previews may be shortened; the parent receives the full returned summary. Active jobs do not resume after restart. See [subagents](docs/subagents.md).
+Delegate scoped work to children with their own conversation, model selection, budgets, automatic compaction, and persisted transcripts. The parent selects a profile through `spawn_sub_agent`:
+
+| Profile | Capabilities |
+| --- | --- |
+| **Research** (default) | Read-only project investigation and public-web research. |
+| **Workspace Worker** | Implement changes, edit files, debug, build, and run tests in the owning workspace. |
+| **Reviewer** | Inspect changes and run verification; native file-editing tools are disabled. |
+
+Workspace Workers and Reviewers follow the **main agent's live permission mode** and reuse its existing command executor and sandbox policy. They have no additional child sandbox. Required approvals appear in the owning chat, and commands run to completion with child cancellation. Reviewer commands retain the same execution permissions and can produce build/test outputs; the profile is not a separate no-write sandbox.
+
+Workers and Reviewers receive project instructions and repository guidelines and can load active project skills. Children cannot spawn more agents or use tools to mutate shared plans/memory, schedule tasks, or send messages. Long chat previews may be shortened; the parent receives the full returned summary. Active jobs do not resume automatically after restart; eligible saved children support explicit recovery and continuation.
+
+See [Workspace Worker capabilities and verification](docs/workspace-workers.md) and [subagent execution](docs/subagents.md).
+
+### Integrations
+
 - Connect MCP servers over **stdio, SSE, or Streamable HTTP**, with configuration hot reload and tool discovery. See [MCP configuration](MCP.md).
 - Use native Playwright browser tools with a compatible browser installation.
 - Web search defaults to DuckDuckGo. Choose an MCP search provider under **Settings → MCP Integrations → Default web search**; it must remain enabled and available.
@@ -118,6 +133,8 @@ The spotlight searches commands, chats, saved messages, workspaces, themes, mode
 | **Full Access** | Ordinary tools and host commands without usual approval gates; tool-specific path and workspace restrictions still apply. |
 
 Contained shell execution uses **Linux bubblewrap**. Missing containment fails closed or requires review where allowed; there is no silent host fallback. Git inspection remains read-only and sandboxed in every mode.
+
+These modes also govern Workspace Workers and Reviewers: Read Only blocks their edits and commands, Ask for Approval uses the normal review flow, Workspace Write uses the existing workspace sandbox, and Full Access permits the same host execution as the main agent. Changing the main agent's mode updates worker authorization; saved child state cannot restore a previous Full Access grant.
 
 These policies are not a universal OS security guarantee. Database mutation detection and secret redaction are heuristic. Recovery coverage and approval behavior depend on the operation and mode. See [permission details](docs/permissions.md).
 

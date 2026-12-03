@@ -10,6 +10,7 @@ const { isCommand, isOpaqueGit } = require('./nativeExecutionKinds');
 const CAPABILITIES = Object.freeze({
 	LSP: 'lsp', // trusted bundled JS/TS process; exact feature-specific mode policy
 	TASK_WRITE: 'task_write',
+	SKILL_WRITE: 'skill_write',
 	READ: 'read', // reads files, searches and history
 	WORKSPACE_WRITE: 'workspace_write', // create/edit/delete files in the workspace
 	LOCAL_EXECUTION: 'local_execution', // shell commands (sandboxed unless approved)
@@ -17,7 +18,7 @@ const CAPABILITIES = Object.freeze({
 	MEMORY_WRITE: 'memory_write', // persists into assistant memory
 	PLAN_WRITE: 'plan_write', // updates the session-owned workspace task plan
 	PLAN_READ: 'plan_read', // reads same-project workspace task plans (read-only)
-	AGENT_SPAWN: 'agent_spawn', // spawns a sub-agent (child runs read-only)
+	AGENT_SPAWN: 'agent_spawn', // child profile limits tools; workers use the parent's live policy
 	FILE_DELETE: 'file_delete', // deletes one workspace file; exact capture or explicit consent
 });
 
@@ -44,6 +45,8 @@ const TOOL_CAPABILITIES = Object.freeze({
 	get_single_web_page_content: CAPABILITIES.READ,
 	extract_web_page_data: CAPABILITIES.READ,
 	use_skill: CAPABILITIES.READ,
+	edit_skill: CAPABILITIES.SKILL_WRITE,
+	delete_skill: CAPABILITIES.SKILL_WRITE,
 	propose_skill: CAPABILITIES.READ,
 	git_status: CAPABILITIES.READ,
 	git_diff: CAPABILITIES.READ,
@@ -263,6 +266,11 @@ function rawDecision(input) {
   const ask = (reason, route) => ({ decision: 'ask', reason, ...(route ? { route } : {}) });
   const block = reason => ({ decision: 'block', reason });
 
+  if (native && ['edit_skill', 'delete_skill'].includes(tool)) {
+    if (!workspaceRoot || mode === 'read_only') return block('Skill changes require a writable project chat.');
+    if (stage === 'opaque_git') return allow();
+    return tool === 'delete_skill' ? ask('Delete this shared skill and all supporting files from every project?', 'immediate') : allow('immediate');
+  }
   if (native && tool === 'take_screenshot') return block('Native desktop screenshot capture has been removed. Use bundled Playwright for browser pages.');
   if (native && input.trustedMcpActivation === true) return allow('immediate');
   // Exact bundled Playwright is normal development tooling: page reads are
@@ -425,6 +433,7 @@ function chatApprovalDetails({ tool, native = true, serverName }) {
 function decideToolApproval(input) {
   const result = rawDecision(input);
   if (result.decision !== 'ask') return result;
+  if (input.native !== false && input.tool === 'delete_skill') return { ...result, rememberable: false };
   const chat = chatApprovalDetails(input);
   const chatRule = input.remembered?.find(rule => rule.scope === 'chat' && rule.rule_key === chat.chatRememberKey);
   if (chatRule) return { decision: 'allow', reason: 'Allowed for this chat', ...(result.route ? { route: result.route } : {}),

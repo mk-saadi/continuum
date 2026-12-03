@@ -28,3 +28,5 @@ Native Playwright support uses compatible browser assets. Initial browser setup 
 A configured server can have no discovered tools. Enabling the server, discovering its tools, enabling relevant tools, and authorizing a particular action are distinct steps. Do not direct users to the old Memory Palace/Server Config tab layout described in older docs.
 
 Sources: src/components/settings/McpSettingsTab.jsx; src/components/IntegrationsTab.jsx; src/components/ServerConfigTab.jsx; MCP.md (transport/lifecycle details only).
+
+Tools selected in Auto mode stay selected for later prompts in the same conversation, including after restart. Current server/tool switches and permissions still control whether they can be used. Activation is distinct from approval.

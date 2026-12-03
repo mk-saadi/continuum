@@ -90,3 +90,36 @@ test('Casual file mutations route to shell while Workspace keeps its file tools'
   assert.ok(casual.includes('Read Only blocks it'));
   assert.ok(!workspace.includes('never activate or call workspace-only write/edit/delete/move/copy/create-file tools'));
 });
+
+test('native activation survives later runs and restart without leaking to another chat', () => {
+  let activation = require('../src/main/nativeToolActivation');
+  const prompts = require('../src/main/promptBuilder');
+  activation.begin('direct-tools','later');
+  assert.ok(prompts.getToolContext([],true,'direct-tools','ask_approval','fixture').tools.some(t=>t.function.name==='execute_command'));
+  activation.end('direct-tools','later');
+  delete require.cache[require.resolve('../src/main/nativeToolActivation')];
+  activation = require('../src/main/nativeToolActivation');
+  activation.begin('direct-tools','restart');
+  assert.ok(prompts.getToolContext([],true,'direct-tools','ask_approval','fixture').tools.some(t=>t.function.name==='execute_command'));
+  assert.ok(!prompts.getToolContext([],true,'direct-tools','read_only','fixture').tools.some(t=>t.function.name==='execute_command'));
+  activation.begin('casual','separate');
+  assert.ok(!prompts.getToolContext([],true,'casual','ask_approval','fixture').tools.some(t=>t.function.name==='execute_command'));
+});
+test('MCP selections restore in the same chat and disabled tools are removed from saved selections', () => {
+  const {McpManager} = require('../src/main/mcpManager');
+  sessions.getOrCreateSession('mcp-retained','fixture');
+  const first = new McpManager({getMcpMode:()=> 'auto',lazyByDefault:true});
+  first.beginRun('mcp-retained','one');
+  first.sessionTools.set('mcp-retained',new Map([['search',new Set(['web_search'])]]));
+  first.persistSelections('mcp-retained');
+  first.endRun('mcp-retained','one');
+  const second = new McpManager({getMcpMode:()=> 'auto',lazyByDefault:true});
+  second.beginRun('mcp-retained','two');
+  assert.ok(second.sessionTools.get('mcp-retained').get('search').has('web_search'));
+  second.beginRun('casual','other');
+  assert.equal(second.sessionTools.get('casual').size,0);
+  second.revokeSelections('search',['web_search']);
+  const third = new McpManager({getMcpMode:()=> 'auto',lazyByDefault:true});
+  third.beginRun('mcp-retained','three');
+  assert.equal(third.sessionTools.get('mcp-retained').get('search').size,0);
+});

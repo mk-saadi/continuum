@@ -212,6 +212,6 @@ test('enable and restart never widen exact browser selections; Manual mode retai
   f.manager.getMcpMode=()=> 'auto';
   f.manager.endRun('narrow','owner');
   f.manager.beginRun('narrow','next');
-  assert.deepEqual(f.manager.getTools('narrow'),[],'new run requires fresh selection');
+  assert.equal(f.manager.getTools('narrow').length,1,'later runs retain the exact chat selection');
  } finally {await f.close()}
 });

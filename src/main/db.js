@@ -86,6 +86,12 @@ const SCHEMA = `
   );
   CREATE INDEX IF NOT EXISTS idx_project_files_project ON project_files(project_id);
 
+  CREATE TABLE IF NOT EXISTS chat_tool_selections (
+    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL,
+    selections_json TEXT NOT NULL,
+    PRIMARY KEY(session_id, kind)
+  );
   CREATE TABLE IF NOT EXISTS chat_tool_rules (
     id TEXT PRIMARY KEY NOT NULL,
     session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,

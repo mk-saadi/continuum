@@ -543,7 +543,7 @@ async function guardTool(options) {
  if (handler) options.requestApproval = async payload => {
   const identity = require('./toolApprovalPolicy').chatApprovalDetails({tool:options.name, native:options.native, serverName:options.serverName});
   const rows = require('./rememberedToolRules').list(options.project?.id, sessionId);
-  if (rows.some(rule => rule.scope === 'chat' && rule.rule_key === identity.chatRememberKey)) return true;
+  if (options.name !== 'delete_skill' && rows.some(rule => rule.scope === 'chat' && rule.rule_key === identity.chatRememberKey)) return true;
   const allowed = await handler({...payload, policy: {...identity, rememberable:true, chatOnly:true,
     rememberLabel:identity.chatRememberLabel, ...payload.policy}});
   options.signal?.throwIfAborted();

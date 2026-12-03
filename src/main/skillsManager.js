@@ -153,6 +153,28 @@ function readSkillFile(id, relativePath) {
 	if (content.includes("\0")) throw new Error("Binary skill files cannot be loaded.");
 	return content;
 }
+function editSkill({ name, file = "SKILL.md", old_string, new_string }) {
+    if (typeof old_string !== "string" || !old_string || typeof new_string !== "string")
+        throw new Error("Provide non-empty old_string and string new_string.");
+    const root = skillPath(name);
+    if (fs.lstatSync(root).isSymbolicLink()) throw new Error("Cannot edit a linked skill.");
+    const before = readSkillFile(name, file);
+    const first = before.indexOf(old_string);
+    if (first < 0 || before.indexOf(old_string, first + 1) !== -1)
+        throw new Error("old_string must match exactly once. Read the current skill and retry.");
+    const content = before.slice(0, first) + new_string + before.slice(first + old_string.length);
+    if (!content.trim() || content.includes("\0") || Buffer.byteLength(content, "utf8") > 200000)
+        throw new Error("Edited skill file must contain text under 200 KB.");
+    const target = path.resolve(root, file);
+    const temporary = path.join(path.dirname(target), `.skill-edit-${require("node:crypto").randomUUID()}.tmp`);
+    try {
+        fs.writeFileSync(temporary, content, { flag: "wx", mode: fs.statSync(target).mode });
+        fs.renameSync(temporary, target);
+    } finally {
+        fs.rmSync(temporary, { force: true });
+    }
+    return { edited: true, name, file };
+}
 function importSkill(source, projectId = null) {
 	if (projectId) require("./projectManager").getProject(projectId);
 	if (typeof source !== "string" || !path.isAbsolute(source))
@@ -248,5 +270,6 @@ module.exports = {
 	importSkill,
 	activeProjectSkills,
 	readSkillFile,
+	editSkill,
 	validId,
 };

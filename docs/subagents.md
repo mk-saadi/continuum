@@ -1,5 +1,7 @@
 # Subagent execution budgets and results
 
+Current workspace implementation and review profiles are documented in [Workspace Workers](workspace-workers.md). The phase reports below retain historical defaults; the runtime budget module and Settings policy response are authoritative for current limits.
+
 Phases 1–3 implemented on 2026-10-13. Historical evidence artifacts remain unchanged. Phase 3 adds parent delegation guidance and accounting visibility without changing runtime budget or compaction policy.
 
 ## Settings

@@ -37,6 +37,15 @@ const agentTools = [
 		name: string('Skill ID from the available project skills index'),
 		file: string('Optional relative path to a supporting text file inside the skill folder'),
 	}, ['name']),
+	define('edit_skill', 'Edit an enabled project skill without confirmation. Read it first. Changes affect all projects using this shared skill.', {
+        name: string('Enabled project skill ID'),
+        file: string('Existing supporting text file; defaults to SKILL.md'),
+        old_string: string('Exact non-empty text to replace; must occur once'),
+        new_string: string('Replacement text'),
+    }, ['name', 'old_string', 'new_string']),
+    define('delete_skill', 'Permanently delete an enabled skill and its supporting files from the global library. Affects all projects and always requires user confirmation.', {
+        name: string('Enabled project skill ID'),
+    }, ['name']),
 	define('propose_skill', 'Suggest a reusable workflow as a Skill. This only presents a proposal to the user; it never saves the Skill automatically.', {
 		name: string('Lowercase skill ID using letters, numbers, hyphens, or underscores'),
 		description: string('One-line summary of when this skill is useful'),
@@ -2620,7 +2629,7 @@ async function executeApplyPatch(root, { patch }, uncontained, recoveryCtx = {})
 	}, writeAll);
 }
 
-async function executeAgentTool({ id = null, name, arguments: rawArguments, sessionId, signal, engine, permissionMode, permissionGranted = false, rootPath, approval, onChildSession = null, budgetScope, executionContext = null, backgroundContext = null, validateMcpActivation = null, validateToolAuthorization = null }) {
+async function executeAgentTool({ id = null, name, arguments: rawArguments, sessionId, signal, engine, permissionMode, permissionGranted = false, rootPath, approval, onChildSession = null, budgetScope, executionContext = null, backgroundContext = null, validateMcpActivation = null, validateToolAuthorization = null, requestChildApproval = null }) {
     const requestedToolName = name;
     const commandTiming = ['execute_command', 'run_tests'].includes(name) ? require('../commandTiming').create() : null;
     let editArgs;
@@ -2704,6 +2713,17 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
             error.code = 'PERMISSION_REVOKED'; throw error;
         }
         if (!permissionGranted) guardDecision = await guardTool({ name, args, permissionMode, project, signal, sessionId });
+        if (name === 'edit_skill' || name === 'delete_skill') {
+            const manager = require('../skillsManager');
+            const skill = manager.activeProjectSkills(project?.id).find(item => item.id === args.name);
+            if (!skill) throw new Error('Skill is not active for this project.');
+            signal?.throwIfAborted();
+            if (name === 'delete_skill') {
+                if (guardDecision?.approved !== true) throw new Error('Skill deletion requires explicit user confirmation.');
+                return manager.removeSkill(skill.id);
+            }
+            return manager.editSkill(args);
+        }
         if (name === 'read_project_file' && Object.hasOwn(args, 'attachment_id')) {
             const reader = require('../attachmentReader');
             const attachment = reader.resolve(args.attachment_id, sessionId, executionContext);
@@ -2811,6 +2831,7 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
         validateAuthorization();
 		if (name === "spawn_sub_agent")
 			return await executeSpawnSubagent({ ...args, rootPath: root, engine, signal, parentSessionId: sessionId,
+                requestApproval: requestChildApproval,
                 executionContext: executionContext ?? require('../lspExecutionContext').forTool(sessionId, permissionMode),
 				budgetScope, parentToolCallId: typeof id === 'string' ? id : null,
 				...(typeof onChildSession === 'function' ? { onSpawn: onChildSession } : {}) });
