@@ -1,0 +1,23 @@
+{
+  "description": "Pre-shortening schemas: SHA256 of sorted JSON with description string metadata removed; all arguments and validation constraints preserved.",
+  "schemas": {
+    "ask_user": "501bd76a01e9b85581a49de79596a964185bffd5a66ac1a202f6988ee2c1ce50",
+    "edit_project_files": "d66879b10a93a71e268673428ea5923662a9be7bcbf54464d9ff763e0d93947d",
+    "execute_command": "12b335e90b1679968118bf321558137222efd7bccb57310a447dde87b157aefd",
+    "extract_web_page_data": "048c139ded42c7340f79d39cd97edfa84ee7f7b29ace4b793bde2425a1754013",
+    "find_and_prepare_mcp_tools": "83fd9b06e99393bb20c25814dc65f8ea510cb086bf9c836547a13e5669f89194",
+    "get_command_status": "d7a8385919855d49a655b358f1912472bd0ac39226e91c2388e8cc6ce81d31fb",
+    "get_single_web_page_content": "48874342cea7cff4a37848539f49d19dd2137ca54818d8e7febe7635dd5b1010",
+    "git_diff": "e74be6f5527ab0f5c4cf81dad34fe830411a7c96eff2a8f6a5ed166eeed6adf0",
+    "git_status": "39a5e4d97b9667447df02a3624d6a3cdf830269022172049ee26cfe168dca6d1",
+    "list_directory": "418b7098ebac76be3deb077cea05b57c43b320cad82087a8f2b101fdfffe007d",
+    "manage_native_tools": "b8630652e18130e72ce9034cfdd973d5d699cd42a0d1cf8a7f7de0edddfd52d0",
+    "read_project_file": "7724de57dd7d1d6120537677d06809bacee40f41ec962ff00ab7195a78c28e5a",
+    "search_project_content": "eb9001d8bcd9271f569d0adab09259baaeb0f0207a51a28a6b4b5b2f10048a10",
+    "stop_background_command": "8f587386a8d57310fe69d71c8220d5ef836918db4dcf391c0264283b78010ac9",
+    "update_plan": "3f29b4348a89e81ee77726cc7c0a766ab77f359283f2f8ae0ae99663b364ca50",
+    "web_search": "d537679f1d863c3234c52fd5989de1a269c1f00bac8fc55d3dc7f79282bde9f7",
+    "write_project_file": "2fb8aa5669a54614c8a222ee29e334b139064431b5eb54f7f3fbcb25449b5604"
+  },
+  "schemaBytesBefore": 17633
+}

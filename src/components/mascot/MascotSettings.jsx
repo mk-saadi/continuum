@@ -4,13 +4,15 @@ import {
     updateMascotSettings, DEFAULT_MASCOT_SETTINGS,
 } from '../../lib/mascotStore.mjs';
 import { SettingsCard, SettingsHint, SettingsCheckRow, SettingsButton } from '../settings/SettingsSection';
-import { SelectField, SliderField } from '../FormControls';
+import { SelectField, SliderField, RadioGroupField } from '../FormControls';
 import MascotArtwork from './MascotArtwork';
 import { useReducedAnimation } from './FloatingMascot';
 import { expressions, label } from './catalog';
+import { getMascotActivity, subscribeMascotActivity } from '../../lib/mascotActivity.mjs';
 
 export default function MascotSettings({ active }) {
     const { settings, error } = useSyncExternalStore(subscribeMascotSettings, getMascotSettings);
+    const activity = useSyncExternalStore(subscribeMascotActivity, getMascotActivity);
     const [preview, setPreview] = useState('');
     const [instance, setInstance] = useState(0);
     const reduced = useReducedAnimation(settings.animation);
@@ -29,17 +31,37 @@ export default function MascotSettings({ active }) {
     );
     return (
         <SettingsCard title="Continuum mascot" className="space-y-2">
+            {active && (
+                <div className="flex flex-col items-center gap-1 pb-3" role="img" aria-label={`Mascot preview: ${label(preview || activity.state)}`}>
+                    <div style={{ height: settings.size, width: settings.size, maxWidth: '100%', aspectRatio: '1' }}>
+                        <MascotArtwork {...settings} state={preview || activity.state} key={instance} reduced={reduced} />
+                    </div>
+                    <span className="text-xs text-[var(--text-muted)]">{label(preview || activity.state)}</span>
+                </div>
+            )}
             {checkbox('enabled', 'Enable mascot')}
             <SliderField label="Size" valueLabel={`${settings.size} px`} aria-label="Mascot size"
                 min={80} max={240} step={1} value={settings.size}
                 onChange={event => change('size', Number(event.target.value))} />
+            <RadioGroupField className="py-2" label="Shape" value={settings.shape}
+                onChange={event => change('shape', event.target.value)}
+                options={[{value:'circle',label:'Circle'}, {value:'pill',label:'Pill'}, {value:'squircle',label:'Squircle'}, {value:'robot',label:'Robot'}, {value:'cloud',label:'Cloud'}]} />
+            <RadioGroupField className="py-2" label="Particle style" value={settings.particleStyle}
+                onChange={event => change('particleStyle', event.target.value)}
+                options={[{value:'dot',label:'Dots'}, {value:'asterisk',label:'Asterisks'}, {value:'squircle',label:'Squircles'}, {value:'mixed',label:'Mixed'}]} />
+            <SliderField label="Particle count" valueLabel={`≈ ${settings.particleCount}`} aria-label="Mascot particle count"
+                min={200} max={2400} step={100} value={settings.particleCount}
+                onChange={event => change('particleCount', Number(event.target.value))} />
+            <SettingsHint>Density adjusts a complete grid. The actual count varies slightly with shape; eyes hide some particles.</SettingsHint>
+            <SliderField label="Eye size" valueLabel={`${settings.eyeSize}%`} aria-label="Mascot eye size"
+                min={60} max={150} step={5} value={settings.eyeSize}
+                onChange={event => change('eyeSize', Number(event.target.value))} />
+            {select('shade', 'Expression shade', [['soft', 'Soft'], ['original', 'Original'], ['bright', 'Bright']])}
             <SliderField label="Color hue" valueLabel={`${settings.hue}°`} aria-label="Mascot color hue"
                 min={0} max={360} step={1} value={settings.hue}
                 onChange={event => change('hue', Number(event.target.value))} />
             <SettingsButton onClick={() => change('hue', 0)}>Reset hue</SettingsButton>
-            <SettingsHint>Hue changes baked face colors too, including red error symbols.</SettingsHint>
-            {checkbox('automaticFacing', 'Automatic inward facing')}
-            {!settings.automaticFacing && select('facing', 'Facing', [['left', 'Left'], ['right', 'Right']])}
+            <SettingsHint>Hue shifts every expression color, including failure states.</SettingsHint>
             {select('animation', 'Animation mode', [['system', 'System'], ['full', 'Full'], ['reduced', 'Reduced']])}
             {select('sleep', 'Sleep after inactivity', [[0, 'Never'], [1, '1 minute'], [5, '5 minutes'], [15, '15 minutes']])}
             {checkbox('locked', 'Lock position')}
@@ -49,23 +71,18 @@ export default function MascotSettings({ active }) {
             </div>
             <SelectField label="Preview expression" aria-label="Preview expression" value={preview}
                 onChange={event => { setPreview(event.target.value); setInstance(value => value + 1); }}>
-                <option value="">No preview</option>
+                <option value="">Live activity</option>
                 {expressions.map(state => <option key={state} value={state}>{label(state)}</option>)}
             </SelectField>
             {active && preview && (
                 <>
-                    <div style={{ height: 160, width: 160, margin: 'auto' }}>
-                        <MascotArtwork state={preview} id={`preview-${instance}`} size={160}
-                            hue={settings.hue} reduced={reduced} direction={settings.facing} />
-                    </div>
                     <div className="flex gap-3">
-                        <SettingsButton onClick={() => setInstance(value => value + 1)}>Replay sequence</SettingsButton>
+                        <SettingsButton onClick={() => setInstance(value => value + 1)}>Replay expression</SettingsButton>
                         <SettingsButton onClick={() => setPreview('')}>End preview</SettingsButton>
                     </div>
                 </>
             )}
-            <SettingsHint>Reactions play into matching holds. Preview has no effect on task activity.
-                Terminal and NAN keep their original facing to preserve symbols.</SettingsHint>
+            <SettingsHint>Eyes follow your cursor. Preview has no effect on task activity. Reduced motion uses a static face.</SettingsHint>
             {error && <p role="alert">Could not save mascot settings: {error}</p>}
         </SettingsCard>
     );

@@ -4,8 +4,7 @@ import { applyTheme } from "./lib/themes.mjs";
 import { initializeTabMotion } from "./lib/tabMotion.mjs";
 import { initializeAppearance } from "./lib/appearance.mjs";
 import ReactDOM from "react-dom/client";
-const desktopMascot = new URLSearchParams(window.location.search).get('desktopMascot') === '1';
-const Root = React.lazy(() => desktopMascot ? import('./components/mascot/DesktopMascot.jsx') : import('./App.jsx'));
+const Root = React.lazy(() => import('./App.jsx'));
 import "./index.css";
 import "./styles/shared-ui.css";
 import "./styles/appearance.css";
@@ -23,7 +22,7 @@ import "./styles/tab-motion.css";
 import "./styles/skeu-form-controls.css";
 
 initializeAppearance();
-if (!desktopMascot) initializeTabMotion();
+initializeTabMotion();
 try { applyTheme(document.documentElement, localStorage.getItem("theme") || "dark"); }
 catch { applyTheme(document.documentElement, "dark"); }
 
@@ -31,7 +30,7 @@ ReactDOM.createRoot(document.getElementById("root")).render(
 	<React.StrictMode>
 		<ToastProvider>
 			<React.Suspense fallback={null}><Root /></React.Suspense>
-			{!desktopMascot && <PreviewHost />}
+			<PreviewHost />
 		</ToastProvider>
 	</React.StrictMode>,
 );

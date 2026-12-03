@@ -13,40 +13,90 @@ app.whenReady().then(async () => {
         } else await build({ configFile: path.resolve('vite.config.mjs'), build: { outDir: '/tmp/continuum-mascot-ui', rollupOptions: { input: path.resolve('tests/fixtures/mascot.html') } }, logLevel: 'warn' });
         win = new BrowserWindow({ show: true, width: 1100, height: 900, webPreferences: { sandbox: true, backgroundThrottling: false, partition: `mascot-ui-${Date.now()}` } });
         const errors = [];
-        win.webContents.on('console-message', (_e, _level, message) => { if (message.includes('Uncaught'))
-            errors.push(message); });
+        win.webContents.on('console-message', (_e, _level, message) => { if (message.includes('Uncaught')) errors.push(message); });
         if (development) await win.loadURL(server.resolvedUrls.local[0] + 'tests/fixtures/mascot.html');
         else await win.loadFile('/tmp/continuum-mascot-ui/tests/fixtures/mascot.html');
         await win.webContents.executeJavaScript(`(async()=>{
- const wait=(ms=100)=>new Promise(r=>setTimeout(r,ms)),check=(v,m)=>{if(!v)throw Error(m)};
+ const wait=(ms=120)=>new Promise(r=>setTimeout(r,ms)),check=(v,m)=>{if(!v)throw Error(m)};
  await wait(500);const api=window.mascotTest;
- let mascot=document.querySelector('.continuum-mascot');check(mascot,'Mascot enabled by default');check(mascot.querySelector('img')?.naturalHeight>0,'Bundled idle WebP decodes');
- await api.update({animation:'reduced',hue:90});await wait();check(document.querySelector('.continuum-mascot img').dataset.playback==='static','Actual PNG used for reduced motion');
- check(getComputedStyle(document.querySelector('.continuum-mascot img')).filter.includes('90deg'),'Hue applied to artwork');
+ const art=()=>document.querySelector('.continuum-mascot canvas');
+ let mascot=document.querySelector('.continuum-mascot');check(mascot,'Mascot enabled by default');
+ let canvas=art();check(canvas?.width>0,'Canvas initialized');
+ const topPreview=document.querySelector('[aria-label^="Mascot preview:"]');
+ check(topPreview,'Top settings preview is present');
+ check(topPreview.getBoundingClientRect().top < document.querySelector('input[type="checkbox"]').getBoundingClientRect().top,'Preview precedes enable control');
+ await api.update({enabled:false});await wait();check(!art()&&topPreview.querySelector('canvas'),'Preview remains when floating mascot is disabled');
+ await api.update({enabled:true});await wait();mascot=document.querySelector('.continuum-mascot');canvas=art();
+ const shapeGroup=[...document.querySelectorAll('fieldset')].find(f=>f.querySelector('legend')?.textContent==='Shape');
+ const particleGroup=[...document.querySelectorAll('fieldset')].find(f=>f.querySelector('legend')?.textContent==='Particle style');
+ check(shapeGroup&&particleGroup,'Reusable radio groups replace selects');
+ check([...document.querySelectorAll('.radio-field')].every(label=>label.classList.contains('ui-secondary-button')&&!label.classList.contains('material-fill')),'Radios use shared secondary button style');
+ shapeGroup.querySelector('input[value="pill"]').click();await wait();
+ particleGroup.querySelector('input[value="mixed"]').click();await wait();
+ check(api.get().settings.shape==='pill'&&api.get().settings.particleStyle==='mixed','Radio choices persist independently');
+ check(shapeGroup.querySelectorAll('input:checked').length===1&&particleGroup.querySelectorAll('input:checked').length===1,'One checked option per group');
+ await api.update({animation:'reduced',hue:90,shape:'cloud',particleStyle:'mixed',particleCount:600,eyeSize:125,shade:'bright'});await wait(1000);
+ check(art()===canvas,'Settings update preserves canvas instance');
+ check(canvas.dataset.playback==='static','Reduced motion is static');
+ check(canvas.dataset.shape==='cloud'&&canvas.dataset.particleStyle==='mixed','Shape and particle style applied');
+ check(Math.abs(Number(canvas.dataset.particles)-600)<48,'Complete grid approximates requested count');
+ check(canvas.dataset.eyeSize==='125'&&canvas.dataset.shade==='bright','Eye size and shade applied');
+ check(getComputedStyle(canvas).filter.includes('90deg'),'Hue applied');
+ const pixels=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
+ check(pixels.some((v,i)=>i%4===3&&v>0),'Particles actually painted');
+ check(!document.querySelector('.continuum-mascot img'),'No WebP/PNG playback');
+ await api.update({animation:'full'});await wait();
+ const previewCanvas=topPreview.querySelector('canvas'),previewCtx=previewCanvas.getContext('2d');
+ const originalClear=previewCtx.clearRect.bind(previewCtx);let previewDraws=0;
+ previewCtx.clearRect=(...args)=>{previewDraws++;return originalClear(...args)};
+ window.scrollTo(0,document.body.scrollHeight);await wait(250);previewDraws=0;await wait(250);
+ check(previewDraws===0,'Offscreen settings preview stops drawing');
+ window.scrollTo(0,0);await wait(250);check(previewDraws>0,'Visible preview resumes drawing');
+ previewCtx.clearRect=originalClear;
+ await api.update({animation:'reduced'});
+
  const button=mascot.querySelector('button');button.focus();button.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft',bubbles:true}));await wait();check(api.get().settings.position.x<1,'Keyboard moves and persists');
- await api.update({position:{x:0,y:.5}});await wait();check(getComputedStyle(document.querySelector('.continuum-mascot img')).transform.includes('-1'),'Left side faces right');
- api.select('foreground');api.event('foreground','r1',{type:'begin'});api.event('foreground','r1',{type:'tool',id:1,toolName:'execute_command',status:'running'});await wait();check(document.querySelector('.continuum-mascot img').dataset.state==='terminal','Terminal activity');check(!getComputedStyle(document.querySelector('.continuum-mascot img')).transform.includes('-1'),'Text symbols remain unmirrored');
- api.attention('foreground',true);await wait();check(document.querySelector('.continuum-mascot img').dataset.state==='confused','Attention preempts execution');
- await api.update({animation:'full'});await wait();api.attention('foreground',false);api.event('foreground','r1',{type:'end',outcome:'completed'});await wait(5500);check(document.querySelector('.continuum-mascot img').dataset.part==='hold','Reaction enters happy hold');
- await api.update({animation:'reduced',sleep:1});api.select(null);await wait();
- const realNow=Date.now;Date.now=()=>realNow()+61000;await wait(1200);check(document.querySelector('.continuum-mascot img').dataset.state==='sleepy','Idle inactivity enters sleep');window.dispatchEvent(new KeyboardEvent('keydown',{key:'a'}));await wait();check(document.querySelector('.continuum-mascot img').dataset.state==='idle','Input wakes mascot immediately');Date.now=realNow;await api.update({animation:'full'});await wait();
- const preview=document.querySelector('[aria-label="Preview expression"]');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(preview,'laughing');preview.dispatchEvent(new Event('change',{bubbles:true}));await wait();check(document.querySelectorAll('img').length===2,'Independent preview');document.querySelector('#toggle-preview').click();await wait();check(document.querySelectorAll('img').length===1,'Leaving preview cleans up');
- await api.update({size:240,position:{x:1,y:1}});await wait();
- const dialog=document.querySelector('#approval');dialog.showModal();const r=dialog.getBoundingClientRect();check(dialog.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),'Approval is above mascot in native top layer');dialog.close();
- api.modals.openSettings('mascot');await wait();check(!document.querySelector('.continuum-mascot'),'Settings have clear access above overlay');api.modals.closeSettings();await wait();
+ api.select('foreground');api.event('foreground','r1',{type:'begin'});api.event('foreground','r1',{type:'tool',id:1,toolName:'execute_command',status:'running'});await wait();check(art().dataset.state==='terminal','Terminal activity');
+ api.attention('foreground',true);await wait();check(art().dataset.state==='confused','Attention preempts execution');
+ api.attention('foreground',false);api.event('foreground','r1',{type:'end',outcome:'completed'});await wait();check(art().dataset.state==='happy','Top-level completion shows happy');
+ await api.update({sleep:1});api.select(null);await wait();
+ const realNow=Date.now;Date.now=()=>realNow()+61000;await wait(1200);check(art().dataset.state==='sleepy','Idle inactivity enters sleep');window.dispatchEvent(new KeyboardEvent('keydown',{key:'a'}));await wait();check(art().dataset.state==='idle','Input wakes mascot');Date.now=realNow;
+ const preview=document.querySelector('[aria-label="Preview expression"]');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(preview,'laughing');preview.dispatchEvent(new Event('change',{bubbles:true}));await wait();check(document.querySelector('[aria-label="Mascot preview: Laughing"] canvas').dataset.state==='laughing','Expression selector updates top preview');check(document.querySelectorAll('.mascot-particle-canvas').length===2,'One settings preview without duplicate artwork');document.querySelector('#toggle-preview').click();await wait();check(document.querySelectorAll('.mascot-particle-canvas').length===1,'Leaving preview cleans up');
+ await api.update({size:200,position:{x:1,y:.6}});await wait();
+ const dialog=document.querySelector('#approval');dialog.showModal();await wait();
+ check(dialog.contains(document.querySelector('.continuum-mascot-layer')),'Mascot moves into active modal');
+ check(art()===canvas,'Dialog preserves canvas and animation');
+ check(document.querySelector('.continuum-mascot-layer').matches(':popover-open'),'Mascot in top layer');
+ let rect=button.getBoundingClientRect();check(button.contains(document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2)),'Mascot remains visible and interactive above dialog');
+ // Nested native modal, including a later close and an unmounted modal host.
+ const nested=document.createElement('dialog');nested.innerHTML='<p>Nested settings</p><button>Close</button>';document.body.append(nested);nested.showModal();await wait();check(nested.contains(canvas),'Mascot follows nested dialog');nested.close();await wait();check(dialog.contains(canvas),'Closing nested dialog restores previous layer');nested.remove();
+ api.modals.openSettings('mascot');await wait();check(!!art(),'Settings state does not hide mascot');api.modals.closeSettings();
+ dialog.close();await wait();check(document.querySelector('.continuum-mascot-layer').parentNode===document.body,'Mascot returns to app after modal closes');
+ dialog.showModal();await wait();dialog.remove();await wait();check(art()===canvas&&canvas.isConnected,'Removing a modal preserves mascot');
+ await api.update({animation:'system'});
  })()`);
-        // System mode follows the browser's operating-system motion preference.
+        await win.webContents.executeJavaScript(`(()=>{const dialog=document.createElement('dialog');dialog.id='visual-modal';dialog.innerHTML='<h2>Modal visibility check</h2><p>The particle mascot remains above this native dialog.</p>';document.body.append(dialog);dialog.showModal()})()`);
+        await new Promise(resolve=>setTimeout(resolve,200));
+        await fs.writeFile('/tmp/continuum-mascot-modal.png', (await win.webContents.capturePage()).toPNG());
+        await win.webContents.executeJavaScript("document.querySelector('#visual-modal').remove()");
+        await win.webContents.executeJavaScript(`(()=>{document.querySelector('#toggle-preview').click();const radio=document.querySelector('fieldset input[value="circle"]');radio.click();radio.focus()})()`);
+        win.webContents.sendInputEvent({type:'keyDown',keyCode:'Right'});
+        win.webContents.sendInputEvent({type:'keyUp',keyCode:'Right'});
+        await new Promise(resolve=>setTimeout(resolve,200));
+        assert.equal(await win.webContents.executeJavaScript('window.mascotTest.get().settings.shape'), 'pill', 'Native arrow key selects next radio');
+        await win.webContents.executeJavaScript("window.mascotTest.update({shape:'cloud'});window.scrollTo(0,0)");
+        await new Promise(resolve=>setTimeout(resolve,200));
+        await new Promise(resolve=>setTimeout(resolve,700));
+        await fs.writeFile('/tmp/continuum-mascot-settings-top.png', (await win.webContents.capturePage()).toPNG());
         win.webContents.debugger.attach('1.3');
         await win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', {features:[{name:'prefers-reduced-motion',value:'reduce'}]});
-        await win.webContents.executeJavaScript("window.mascotTest.update({animation:'system'})");
         await new Promise(resolve=>setTimeout(resolve,200));
-        assert.equal(await win.webContents.executeJavaScript("document.querySelector('.continuum-mascot img').dataset.playback"),'static');
+        assert.equal(await win.webContents.executeJavaScript("document.querySelector('.continuum-mascot canvas').dataset.playback"),'static');
         await win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', {features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
         await new Promise(resolve=>setTimeout(resolve,200));
-        assert.equal(await win.webContents.executeJavaScript("document.querySelector('.continuum-mascot img').dataset.playback"),'animated');
+        assert.equal(await win.webContents.executeJavaScript("document.querySelector('.continuum-mascot canvas').dataset.playback"),'animated');
         win.webContents.debugger.detach();
-        // Native pointer events exercise capture and threshold.
-        let rect = await win.webContents.executeJavaScript(`(()=>{const r=document.querySelector('.continuum-mascot button').getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)}})()`);
+        const rect = await win.webContents.executeJavaScript(`(()=>{const r=document.querySelector('.continuum-mascot button').getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)}})()`);
         win.webContents.sendInputEvent({ type: 'mouseMove', x: rect.x, y: rect.y });
         win.webContents.sendInputEvent({ type: 'mouseDown', x: rect.x, y: rect.y, button: 'left', clickCount: 1 });
         win.webContents.sendInputEvent({ type: 'mouseMove', x: 100, y: 200 });
@@ -57,31 +107,18 @@ app.whenReady().then(async () => {
         await new Promise(r => setTimeout(r, 150));
         assert.ok(await win.webContents.executeJavaScript(`(()=>{const r=document.querySelector('.continuum-mascot').getBoundingClientRect();return r.left>=0&&r.top>=0&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1})()`), 'Resize clamps mascot');
         await fs.writeFile('/tmp/continuum-mascot-ui.png', (await win.webContents.capturePage()).toPNG());
-        // Reload is a renderer restart; backing database restart is separately tested.
         await win.reload();
-        await new Promise(r => setTimeout(r, 400));
-        assert.equal(await win.webContents.executeJavaScript('window.mascotTest.get().settings.size'), 240);
-        // Force all animated assets to fail; the static PNG fallback must decode.
-        win.webContents.session.webRequest.onBeforeRequest({ urls: ['file:///*', 'http://*/*'] }, (details, cb) => cb({ cancel: details.url.endsWith('.webp') }));
-        await win.reload();
-        await new Promise(r => setTimeout(r, 700));
-        assert.ok(await win.webContents.executeJavaScript("(()=>{const img=document.querySelector('.continuum-mascot img');return img?.naturalHeight>0&&img.dataset.playback==='static'})()"), 'Missing animated asset falls back to static PNG');
+        await win.webContents.executeJavaScript(`(async()=>{for(let i=0;i<100;i++){if(window.mascotTest?.get().ready)return;await new Promise(r=>setTimeout(r,50))}throw Error('Settings reload did not initialize')})()`);
+        assert.equal(await win.webContents.executeJavaScript('window.mascotTest.get().settings.eyeSize'), 125);
+        assert.equal(await win.webContents.executeJavaScript("document.querySelector('.continuum-mascot canvas').dataset.shape"), 'cloud');
         await win.webContents.executeJavaScript(`window.mascotTest.update({enabled:false})`);
         await new Promise(r => setTimeout(r, 100));
         assert.equal(await win.webContents.executeJavaScript("!!document.querySelector('.continuum-mascot')"), false);
         await win.reload();
-        await new Promise(r => setTimeout(r, 250));
+        await win.webContents.executeJavaScript(`(async()=>{for(let i=0;i<100;i++){if(window.mascotTest?.get().ready)return;await new Promise(r=>setTimeout(r,50))}throw Error('Settings reload did not initialize')})()`);
         assert.equal(await win.webContents.executeJavaScript("!!document.querySelector('.continuum-mascot')"), false);
         assert.deepEqual(errors, []);
-        console.log('Mascot UI: asset decode, keyboard, facing, native drag, resize, reaction/hold, preview cleanup, persistence and hide passed. Screenshot: /tmp/continuum-mascot-ui.png');
-    }
-    catch (e) {
-        console.error(e);
-        app.exitCode = 1;
-    }
-    finally {
-        win?.destroy();
-        await server?.close();
-        app.exit(app.exitCode || 0);
-    }
+        console.log('Mascot UI passed: canvas paint, preferences, activity, sleep/wake, preview cleanup, nested modal visibility/hit testing, native drag, resize, system motion, reload persistence and hide. Screenshot: /tmp/continuum-mascot-ui.png');
+    } catch (e) { console.error(e); app.exitCode = 1; }
+    finally { win?.destroy(); await server?.close(); app.exit(app.exitCode || 0); }
 });

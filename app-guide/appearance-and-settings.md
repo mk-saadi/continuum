@@ -10,7 +10,7 @@ Open Settings normally to start on **General**. The sidebar is grouped into Pref
 | Appearance | Visual effects (Flat/Skeu), Color theme, Background image, Surface opacity. |
 | Avatar & Branding | Enable avatars; Global LLM Avatar and Global LLM Name; per-model names/avatars. |
 | Notifications | Desktop notifications and event switches; notification sounds, volume, and previews. |
-| Mascot | Enable mascot, size, hue, facing, animation, sleep, position, and previews. |
+| Mascot | Enable mascot, size, shape, particle style/count, eye size, shade, hue, animation, sleep, position, and previews. |
 
 ### Appearance
 
@@ -26,7 +26,7 @@ Desktop switches cover task completion, execution errors/failures, context/token
 
 ### Mascot
 
-Size is 80–240 px; hue is 0–360 degrees, with Reset hue. Hue also changes baked facial colors. Automatic inward facing can be disabled to select Left/Right. Animation mode is System/Full/Reduced. Sleep after inactivity offers Never/1/5/15 minutes. Lock position, Reset position, and Reset mascot settings affect placement/preferences. Preview expression, Replay sequence, and End preview only demonstrate reactions; they do not start tasks.
+The cursor-following particle mascot stays inside Continuum and remains visible above dialogs. Size is 80–240 px. Shape offers Circle/Pill/Squircle/Robot/Cloud; particle style offers Dots/Asterisks/Squircles/Mixed. Particle count targets 200–2,400 on a complete grid, with actual counts varying slightly by shape. Eye size is 60–150%; Expression shade is Soft/Original/Bright. Hue is 0–360 degrees, with Reset hue. Animation mode is System/Full/Reduced; Reduced settles to a static face. Sleep after inactivity offers Never/1/5/15 minutes. Lock position, Reset position, and Reset mascot settings affect placement/preferences. Preview expression, Replay expression, and End preview only demonstrate expressions; they do not start tasks. Drag or use arrow keys on the focused mascot to move it; right-click opens its menu.
 
 ## AI configuration
 

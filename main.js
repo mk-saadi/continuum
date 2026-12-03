@@ -226,8 +226,6 @@ function configureExternalLinks(win) {
 	win.webContents.on("will-redirect", handleNavigation);
 }
 
-let desktopMascot;
-
 function createWindow() {
 	mainWindow = new BrowserWindow({
 		width: 1200,
@@ -247,11 +245,6 @@ function createWindow() {
 		},
 	});
 
-	desktopMascot = require('./src/main/desktopMascot').createDesktopMascot({
-        mainWindow, isDev, root: __dirname,
-        getSettings: require('./src/main/configManager').getAppSettings,
-        saveSettings: require('./src/main/configManager').saveAppSettings,
-    });
 	configureExternalLinks(mainWindow);
 	require("./src/main/localViewer").attach(mainWindow);
 	const sendFullscreenState = () => {
@@ -289,8 +282,6 @@ function createWindow() {
 
 	require("./src/main/localTaskBackground").attach(mainWindow);
 	mainWindow.on("closed", () => {
-		desktopMascot?.dispose();
-		desktopMascot = null;
 		mainWindow = null;
 	});
 }

@@ -1819,57 +1819,6 @@ export function ChatInterface({
 		pendingSend.current = null;
 		void sendMessage(edit, retry, submittedText, draftSessionId, queued);
 	}, [agentLoading, loading, palace.sessionId, sendMessage]);
-	const desktopTargetId = useRef(crypto.randomUUID());
-	const desktopTargetKey = `${desktopTargetId.current}:${palace.sessionId || "new"}`;
-	const desktopPromptReady =
-		tabActive &&
-		view === "chat" &&
-		chatAvailable &&
-		!!selectedModel &&
-		!!palace.api &&
-		!agentLoading &&
-		!selectedFiles.length;
-	useEffect(() => {
-		if (!tabActive) return;
-		window.desktopMascotMain
-			?.target({
-				id: desktopTargetKey,
-				ready: desktopPromptReady,
-				name: activeModelName || selectedModel || "Selected chat",
-				reason: selectedFiles.length
-					? "Finish or clear attachments in Continuum first."
-					: "Open a chat and choose a ready model in Continuum.",
-			})
-			.catch(() => {});
-	}, [
-		tabActive,
-		desktopTargetKey,
-		desktopPromptReady,
-		activeModelName,
-		selectedModel,
-		selectedFiles.length,
-	]);
-	useEffect(() => {
-		if (!tabActive) return;
-		return window.desktopMascotMain?.onPrompt((event) => {
-			if (event.targetId !== desktopTargetKey) return;
-			const error = !desktopPromptReady
-				? "This chat is not ready. Choose a model in Continuum."
-				: busyRef.current || pendingAgent.current || pendingSend.current || loading
-					? "This chat is busy. Wait for it to finish."
-					: "";
-			window.desktopMascotMain
-				.acknowledge({ id: event.id, ...(error ? { error } : {}) })
-				.catch(() => {});
-			if (!error) void sendMessage(null, false, event.text, palace.sessionId, true);
-		});
-	}, [tabActive, desktopTargetKey, desktopPromptReady, loading, sendMessage, palace.sessionId]);
-	useEffect(() => {
-		if (!tabActive) return;
-		return window.desktopMascotMain?.onCancel((event) => {
-			if (event.targetId === desktopTargetKey) abortRef.current?.abort();
-		});
-	}, [tabActive, desktopTargetKey]);
 	const isGenerating = streaming || loading || agentLoading;
 	useEffect(() => {
 		if (

@@ -1,11 +1,13 @@
+import { createPortal } from 'react-dom';
+import { useMascotLayer } from './useMascotLayer';
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
     getMascotSettings, subscribeMascotSettings, initializeMascotSettings,
     updateMascotSettings, DEFAULT_MASCOT_SETTINGS,
 } from '../../lib/mascotStore.mjs';
 import { getMascotActivity, subscribeMascotActivity, shouldSleep } from '../../lib/mascotActivity.mjs';
-import { point, normalized, facing } from '../../lib/mascotGeometry.mjs';
-import { useModalActions, useModalState } from '../../context/UIStateContext.jsx';
+import { point, normalized } from '../../lib/mascotGeometry.mjs';
+import { useModalActions } from '../../context/UIStateContext.jsx';
 import MascotArtwork from './MascotArtwork';
 import { label } from './catalog';
 
@@ -28,16 +30,14 @@ export default function FloatingMascot() {
     const [visible, setVisible] = useState(!document.hidden);
     const [asleep, setAsleep] = useState(false);
     const [menu, setMenu] = useState(false);
-    const [direction, setDirection] = useState('left');
     const node = useRef(null);
     const drag = useRef(null);
     const location = useRef(null);
     const lastActivity = useRef(Date.now());
     const actions = useModalActions();
-    const modals = useModalState();
+    const layer = useMascotLayer();
     const reduced = useReducedAnimation(settings.animation);
     const size = Math.max(1, Math.min(settings.size, viewport.width - 16, viewport.height - 44));
-    const hidden = !!(modals?.settingsOpen || modals?.modelSelectorOpen || modals?.projectModalOpen);
 
     useEffect(() => { initializeMascotSettings(); }, []);
     useEffect(() => {
@@ -55,7 +55,7 @@ export default function FloatingMascot() {
         setAsleep(false);
     }, [activity]);
     useEffect(() => {
-        if (!settings.enabled || !visible || hidden) return;
+        if (!settings.enabled || !visible) return;
         const wake = () => { lastActivity.current = Date.now(); setAsleep(false); };
         window.addEventListener('pointerdown', wake);
         window.addEventListener('keydown', wake);
@@ -67,17 +67,15 @@ export default function FloatingMascot() {
             window.removeEventListener('pointerdown', wake);
             window.removeEventListener('keydown', wake);
         };
-    }, [activity, settings.sleep, settings.enabled, visible, hidden]);
+    }, [activity, settings.sleep, settings.enabled, visible]);
 
     // Pointer moves update only this DOM node. Chat never subscribes to position.
     function place(position) {
         location.current = position;
         if (node.current) node.current.style.transform = `translate3d(${position.x}px,${position.y}px,0)`;
-        setDirection(previous => settings.automaticFacing
-            ? facing(position.x + size / 2, viewport.width, previous) : settings.facing);
     }
     useEffect(() => { place(point(settings.position, viewport, size)); },
-        [settings.position, size, settings.automaticFacing, settings.facing, viewport]);
+        [settings.position, size, viewport]);
 
     function startDrag(event) {
         if (event.button !== 0) return;
@@ -116,13 +114,13 @@ export default function FloatingMascot() {
         }, viewport, size) });
     }
 
-    if (!ready || !settings.enabled || !visible || hidden) return null;
+    if (!ready || !settings.enabled || !visible) return null;
     const state = asleep && !activity.busy && activity.state === 'idle' ? 'sleepy' : activity.state;
     const position = point(settings.position, viewport, size);
-    return (
+    return createPortal(
         <div ref={node} className="continuum-mascot"
-            onKeyDown={event => { if (event.key === 'Escape') setMenu(false); }}
-            style={{ position: 'fixed', left: 0, top: 0, width: size, height: size + 28, zIndex: 30,
+            onKeyDown={event => { if (event.key === 'Escape' && menu) { event.stopPropagation(); setMenu(false); } }}
+            style={{ position: 'fixed', left: 0, top: 0, width: size, height: size + 28, zIndex: 1, pointerEvents: 'none',
                 transform: `translate3d(${position.x}px,${position.y}px,0)`, userSelect: 'none' }}>
             <button type="button"
                 aria-label={`Continuum mascot: ${label(state)}. ${settings.locked ? 'Position locked.' : 'Drag or use arrow keys to move.'}`}
@@ -130,8 +128,8 @@ export default function FloatingMascot() {
                 onPointerUp={finishDrag} onPointerCancel={event => finishDrag(event, true)} onKeyDown={reposition}
                 onContextMenu={event => { event.preventDefault(); setMenu(true); }}
                 style={{ display: 'block', width: '100%', height: size, padding: 0, border: 0,
-                    background: 'transparent', touchAction: 'none', cursor: settings.locked ? 'pointer' : 'grab' }}>
-                <MascotArtwork state={state} id={activity.id} size={size} hue={settings.hue} direction={direction} reduced={reduced} />
+                    background: 'transparent', pointerEvents: 'auto', WebkitAppRegion: 'no-drag', touchAction: 'none', cursor: settings.locked ? 'pointer' : 'grab' }}>
+                <MascotArtwork {...settings} state={state} reduced={reduced} />
             </button>
             {menu && (
                 <div role="group" aria-label="Mascot actions" style={{ position: 'absolute', bottom: 28,
@@ -139,12 +137,12 @@ export default function FloatingMascot() {
                     right: (location.current?.x ?? position.x) < 168 - size ? undefined : 0,
                     width: Math.min(168, viewport.width - 16), padding: 8, borderRadius: "var(--ui-radius-control)",
                     background: 'var(--surface-raised)', color: 'var(--text-primary)',
-                    boxShadow: '0 4px 20px #0006', display: 'grid', gap: 8 }}>
+                    boxShadow: '0 4px 20px #0006', pointerEvents: 'auto', WebkitAppRegion: 'no-drag', display: 'grid', gap: 8 }}>
                     <button onClick={() => { setMenu(false); actions?.openSettings('mascot'); }}>Mascot settings</button>
                     <button onClick={() => { updateMascotSettings({ position: DEFAULT_MASCOT_SETTINGS.position }); setMenu(false); }}>Reset position</button>
                     <button onClick={() => updateMascotSettings({ enabled: false })}>Hide mascot</button>
                 </div>
             )}
-        </div>
+        </div>, layer
     );
 }

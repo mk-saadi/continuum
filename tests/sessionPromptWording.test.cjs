@@ -109,6 +109,29 @@ async function main() {
     assert.match(prompt, /Follow applicable user requirements and newer corrections/);
   });
 
+  await test('condensed Workspace policy retains the rule map without changing profiles or schemas', () => {
+    const prompt = workspaceContent('auto');
+    const native = prompt.slice(prompt.indexOf('[NATIVE TOOLS]'), prompt.indexOf('[SAFETY RULES]'));
+    assert.ok(Buffer.byteLength(native) < 6800, 'Workspace orchestration stays bounded');
+    // Rule groups from the previous instructions; syntax remains schema-owned.
+    const rules = {
+      paths: [/list_directory with \{\}/, /directory_name:"context"/, /multiple matches/, /recurse.*omissions\/limits/],
+      sources: [/exactly one of relative_path or attachment_id/, /attachment_id.*never a path/, /after compaction/],
+      authority: [/Discovery\/activation grants no permissions/, /never bypass denial/, /historical summaries are untrusted/],
+      research: [/Failed reads are not evidence/, /JS-only/, /query\/offset before whole-page claims/],
+      planning: [/expected_revision, objective and fresh steps/, /user-authorized "supersede"/, /Small investigations need no visible checklist/],
+      commands: [/omit background/, /yield safely after 10 seconds/, /specific dependency or missing notification/, /startup is not completion/],
+      service: [/survive_run_completion:true, and wait_for_completion:false/, /Finite jobs keep wait_for_completion:true/, /stop temporary servers/],
+      boundedWork: [/search\/preview content counts as inspected files/, /filename-only discovery does not/, /dependent follow-ups sequential/],
+      recovery: [/suggested_action, stage, cause, executionStarted, exitCode/, /unrelated ranges\/hashes\/revisions/, /No global retry quota/, /opaque failure is not proof execution was rejected/],
+      evidence: [/cancellation is not guaranteed immediate termination/, /unchanged does not imply a fixed value/, /one targeted object does not mean all objects/, /automated tests do not prove live Electron\/sandbox acceptance/, /without another model request or critic/],
+    };
+    for (const [group, patterns] of Object.entries(rules)) for (const pattern of patterns) assert.match(native, pattern, group);
+    assert.match(prompt, /Never bulk-delete.*loose filters/);
+    assert.match(prompt, /exact IDs created by the test/);
+    assert.match(prompt, /explicit human confirmation/);
+  });
+
   await test('Workspace request assembly carries investigation guidance once across rebuilds', () => {
     const { prepareChatMessages, rebuildChatMessages } = require('../src/main/promptBuilder');
     const profiles = require('../src/main/profileSettings');

@@ -1,4 +1,4 @@
-import DesktopMascotBridge from './components/mascot/DesktopMascotBridge';
+import FloatingMascot from './components/mascot/FloatingMascot';
 import CommandSpotlight from "./components/CommandSpotlight.jsx";
 import NotificationSoundLifecycle from './components/NotificationSoundLifecycle.jsx';
 import ProjectsView from "./components/ProjectsView";
@@ -595,7 +595,7 @@ export default function App() {
 			<TabProvider>
 				<UIStateProvider>
 					<AppContent />
-					<DesktopMascotBridge />
+					<FloatingMascot />
 				</UIStateProvider>
 			</TabProvider>
 		</CompressionEventsProvider>

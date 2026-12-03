@@ -1,65 +1,42 @@
-# Continuum desktop companion
+# Continuum particle mascot
 
-Continuum now renders one independent, transparent, always-on-top mascot window. It remains available above other applications and on other workspaces while Continuum is running, including when the main window is minimized. Restart the application after installing this change: a renderer reload does not create the new native window or update its preload.
+The mascot lives inside the main Continuum window. It uses a canvas particle grid with cursor-following eyes and expression-specific animation. The old animated WebP/static PNG assets, manifest playback pipeline, and independent desktop companion window have been removed. Restart Continuum after upgrading so an already-running desktop companion exits.
 
-- Hover over the mascot to reveal the message button. Click it to open a prompt field below the artwork (above it when the display edge leaves insufficient room).
-- Enter sends; Shift+Enter adds a line. Prompts use the currently selected Continuum chat and model. Draft text in the main composer is preserved. Clear pending main-window attachments before sending from the companion.
-- Replies stream into a small scrollable box with 10 px text. The full conversation stays in the main application. Open full chat is available in the response header.
-- Right-click the mascot for Open Continuum, Mascot settings, Lock position, Reset position, and Hide. There is no permanent three-dot button. The keyboard context-menu key or Shift+F10 opens the same menu.
-- Drag the artwork anywhere in the usable desktop. Arrow keys move the focused mascot by 8 px; Shift+arrow moves it by 32 px. Positions are saved per display using normalized coordinates. Missing displays fall back to the primary display; resizing, size changes and display topology changes clamp placement.
-- Approvals remain in Continuum's existing approval UI. The companion shows Confused and offers Open Continuum. It yields when the focused main window has an approval/settings dialog, so it cannot cover those controls.
-- Settings → Mascot can re-enable a hidden companion, change size/hue/facing/motion/sleep/lock settings, reset placement and preview all expressions.
+Settings → Mascot controls enable/hide, size (80–240 px), silhouette (circle, pill, squircle, robot, cloud), particle style (dots, asterisks, squircles, mixed), particle-count target (200–2,400), eye size (60–150%), expression shade (Soft, Original, Bright), hue, motion, inactivity sleep, and position locking. Particle count changes grid spacing; every cell inside the silhouette is retained. Actual counts vary slightly from the target, and eye cutouts hide some particles. Size changes display scale without changing density.
 
-The main application process must remain running. Closing the main application quits its companion; minimizing keeps it available. Native always-on-top/workspace behavior is controlled by the desktop compositor. X11 is verified; Windows, macOS and Wayland behavior has not been tested here.
+Drag the face within the application, or focus it and use arrow keys (Shift for larger steps). Right-click or Shift+F10 opens settings, resets position, or hides the mascot. Placement and preferences use the existing validated application settings database. Older saved settings receive defaults for new controls. Hide remains an explicit, persistent preference.
 
-## Architecture and security
+The mascot stays visible above settings, model selection, project, approval, preview, and other native dialogs. `useMascotLayer.js` keeps one stable portal host in a manual top-layer popover. It moves that host inside the active native dialog so the mascot remains interactive while the dialog makes the rest of the app inert. Nested dialogs restore the previous owner when closed; removing a dialog returns the mascot to the remaining dialog or the document body. Transparent parts of the layer pass pointer events through. The canvas is preserved during these moves. Minimizing/closing Continuum does not leave a mascot over other applications.
 
-`src/main/desktopMascot.js` owns the separate BrowserWindow, native context menu, display coordinates, input hit regions and IPC authorization. The window is frameless and transparent, with context isolation, sandboxing, no Node integration and a dedicated `src/mascotPreload.js`. It has no filesystem, shell, provider or ordinary chat API. Navigation and new windows are blocked. Every companion IPC call is checked against the exact webContents, main frame and document URL; only the trusted main renderer can publish activity or select a target chat.
+## Activity and rendering
 
-`DesktopMascotBridge.jsx` publishes the selected conversation's activity and persisted settings. `ChatInterface.jsx` receives request identities scoped to its active tab and session, acknowledges delivery and calls its existing `sendMessage` function. The ordinary `desktopChat.mjs` pipeline retains model/provider selection, tool execution, permissions, approvals, cancellation and conversation persistence. There is no second agent implementation and no separate model call for animation. A pending-delivery timeout and busy checks prevent silently lost or duplicated prompts. Preflight failures are shown as failures too.
-
-`DesktopMascot.jsx` renders the artwork, hover composer and compact plain-text response. Main-process hit testing passes clicks through transparent space to applications beneath the companion, including when its expanded panel creates a wider native window. Dragging uses pointer capture; native cursor coordinates keep movement consistent across screens. Response publication is throttled, and unchanged native bounds are not repeatedly applied. Showing responses does not steal keyboard focus; opening the editor does.
-
-Settings use the existing validated `app_settings` database and settings APIs. `desktopPosition` stores display ID and normalized desktop coordinates separately from the earlier in-window position. The browser uses `mascotSettings.mjs`; the main process uses `mascotSettings.cjs`, with parity tests. Updates from the native menu synchronize back to the settings modal. Hide persists the enable setting.
-
-The main entry lazily mounts either the full application or the dedicated companion renderer. The original in-window mascot is no longer mounted in the main application. Transparency is applied before first paint, including the boot splash. The existing CSP permits same-origin asset fetches and generated blob URLs so packaged animation loading works without permitting arbitrary remote origins. The package includes the companion preload, native window code and selected Vite assets.
-
-## Assets and playback
-
-`mascotCatalog.json` is generated from `design/mascot/animated-webp/manifest.csv`. Run `node scripts/generate-mascot-assets.cjs` from the repository root after changing design exports. It selects the latest state/part versions, keeps small/full resolution tiers, and extracts genuine static PNG frames. Historical design exports stay intact. Both thinking and spiral variants remain previewable.
-
-Vite bundles only `src/assets/mascot`. Height × device pixel ratio selects the resolution tier, including after moving between displays. Aspect ratio/transparency are preserved inside a stable anchor. Terminal v22 replaces turbo. Terminal and NAN keep their original facing: mirroring their baked artwork would reverse the symbols. Hue also affects baked face/error colors.
-
-`mascotPlayback.mjs` uses exact manifest durations, decoded playback instances, cancellation tickets and timers that start after display. Reactions start from the beginning and transition to matching holds. Terminal has entry/loop/exit stages. Next-stage assets preload during the current stage. Repeated event identities do not restart playback. A 140 ms downward activity handoff bridges brief tool gaps; attention and new work interrupt immediately. Failed animated assets fall back to static PNGs. System mode respects reduced-motion preference; Reduced uses PNGs. Hidden/disabled companions unmount playback.
-
-## Runtime expressions
+`FloatingMascot.jsx` subscribes to the existing foreground conversation activity store. It never asks a model to choose an emotion and does not scan assistant prose.
 
 | Structured signal | Expression |
 | --- | --- |
-| Request preparation, waiting, reasoning | Thinking |
-| Indexing or search/retrieval tools | Thinking scan |
+| Request preparation or reasoning | Thinking |
+| Indexing or search/retrieval | Thinking scan |
 | Text generation or ordinary tools | Working |
-| Active delegated tool execution | Analytical |
-| Shell, code execution, build/test tools, terminal-server calls | Terminal entry → loop → exit |
-| Approval, ask-user, paused loop, tool-limit decision | Confused reaction → hold until resolved |
-| Recoverable tool error before recovery/new execution | NAN |
-| Completed top-level request | Happy reaction, short hold, idle |
-| Interrupted/failed top-level request, including preflight failure | X X until newer work |
-| Cancellation | Idle without a success/failure celebration |
-| Idle inactivity | Sleepy reaction → hold; input/work wakes it |
+| Delegated tool execution | Analytical |
+| Shell, code execution, build/test tools | Terminal |
+| Approval or user input required | Confused |
+| Recoverable tool error | Technical issue |
+| Completed top-level request | Happy, then idle |
+| Interrupted/failed top-level request | Request failed |
+| Cancellation | Idle |
+| Idle inactivity | Sleepy; input or work wakes it |
 
-Only the selected conversation drives runtime activity. Tool/child completion never independently celebrates. Listening is preview-only because there is no voice-capture lifecycle. Excited and Laughing are preview-only. Both Spiral variants are preview-only because the outcome channel does not reliably distinguish overload from other interruptions. The companion has no automatic sounds, speech bubbles unrelated to a request, model calls for emotion or animation-frame announcements.
+Listening, Excited, Laughing, and the alternate failure face are available in settings previews. Spiral expressions are excluded. Previews do not change actual task activity. Expression geometry, colors, and effects blend smoothly; terminal symbols are drawn directly without mirroring.
+
+`particleMascot.mjs` owns an independent grid, clock, reusable opacity buckets, and listeners for each canvas. It groups particles into 16 opacity levels, caches small silhouette sprites until colors change, shares immutable grids between instances, skips eye geometry outside the eye region, and calculates antenna brightness once per frame. Animation is capped at 30 fps; offscreen previews stop scheduling frames and resume when visible. Particle sprites avoid rebuilding thousands of vector paths every frame. The fallback for environments without OffscreenCanvas uses batched paths. Hue is applied only when nonzero; the canvas has no blur/drop-shadow filter. Device pixel ratio and display size determine backing resolution. Hidden pages pause rendering; unmounting disposes observers, listeners, and animation callbacks. Reduced motion disables gaze, blinking, particle displacement, and ambient animation, then stops rendering once the expression/shade settles. Changes wake a static renderer as needed. Per-frame color changes stay scoped to the canvas.
 
 ## Verification
 
-- `node --test tests/desktopMascot.test.cjs tests/mascot.test.mjs tests/settingsPanels.test.mjs tests/desktopChat.test.mjs`
+- `node --test tests/mascot.test.mjs tests/particleMascot.test.mjs tests/settingsPanels.test.mjs tests/desktopChat.test.mjs`
 - `ELECTRON_RUN_AS_NODE=1 node_modules/electron/dist/electron tests/mascotPersistence.test.cjs`
 - `ELECTRON_RUN_AS_NODE=1 node_modules/electron/dist/electron tests/engineSettings.test.cjs`
-- `env -u ELECTRON_RUN_AS_NODE xvfb-run -a node_modules/electron/dist/electron --no-sandbox tests/desktopMascot.ui.cjs`
-- Same command with `--dev` to verify Vite development module loading.
-- Existing `tests/mascot.ui.cjs` covers animation/reduced-motion/asset fallback; `tests/memorySettings.ui.cjs` covers the lazy settings modal.
+- `env -u ELECTRON_RUN_AS_NODE xvfb-run -a node_modules/electron/dist/electron --no-sandbox tests/mascot.ui.cjs`
+- The same UI command with `--dev` checks Vite development loading.
 - `npm run build`
 
-The desktop UI test creates separate main, companion and unrelated application windows. It checks transparency, independent always-on-top visibility with the main window minimized, actual native pointer hover and dragging, click-through transparent regions, keyboard movement, hover composer, scoped prompt delivery, working/response/approval UI, 10 px response text, persistence and hide. Linux native pointer checks use X11/XTest inside the test's virtual display. It runs with both production `file:` assets and Vite development loading. `/tmp/continuum-desktop-mascot.png` records the compact result for visual inspection.
-
-Controller tests cover display normalization/restoration, negative display origins, unplugged displays, small work areas, panel placement/hit regions, sender/subframe/navigation rejection, invalid/duplicate/busy submissions, stale context changes, native dragging/locking and focused modal access. Database close/reopen verifies durable position/settings persistence. Chat execution tests cover the existing request path. UI prompt/reply checks use a deterministic test-agent bridge; no live provider/model request or installer build is claimed.
+The isolated UI fixture checks painted canvas pixels, preferences, activity transitions, inactivity, preview cleanup, nested native-dialog visibility and hit testing, pointer drag, viewport clamping, system motion preference, and renderer reload persistence. Database close/reopen checks durable settings. These checks do not constitute a live model request or a packaged-app visual acceptance test.

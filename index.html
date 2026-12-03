@@ -3,7 +3,6 @@
 	<head>
 		<meta charset="UTF-8" />
 		<script>
-			if (new URLSearchParams(location.search).get('desktopMascot') === '1') document.documentElement.classList.add('desktop-mascot-document');
 			// Apply the saved style before paint; retired preferences migrate to Flat.
 			try {
 				const savedStyle = localStorage.getItem("appearance");
@@ -26,8 +25,6 @@
 		     transparent, so without this the first paint would be blank.
 		     Removed by src/main.jsx once React has mounted. -->
 		<style>
-            html.desktop-mascot-document, .desktop-mascot-document body, .desktop-mascot-document #root { background: transparent !important; }
-            .desktop-mascot-document #boot-loader { display: none !important; }
 			:root { --ui-radius-surface: 14px; --ui-radius-round: 9999px; }
 			html:is([data-appearance="flat"], [data-appearance="skeu"]) { --ui-radius-surface: 6px; }
 			#boot-loader {

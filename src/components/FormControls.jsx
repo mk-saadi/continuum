@@ -767,7 +767,7 @@ export const RadioField = forwardRef(function RadioField(
  const generatedId = useId();
  const id = suppliedId || generatedId;
  return <div className={`min-w-0 ${className}`}>
-  <label htmlFor={id} className={`radio-field material-control sk-button material-fill sk-fill flex min-w-0 items-center gap-2 ui-radius-control px-3 py-2 ${disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer"}`}>
+  <label htmlFor={id} className={`radio-field ui-secondary-button material-control sk-button flex min-w-0 items-center gap-2 ui-radius-control px-3 py-2 ${disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer"}`}>
    <input {...inputProps} ref={ref} id={id} type="radio" disabled={disabled}
     aria-describedby={hint ? `${id}-hint` : undefined} className="radio-field-input peer sr-only" />
    <span aria-hidden="true" className="radio-field-face" />
@@ -778,6 +778,28 @@ export const RadioField = forwardRef(function RadioField(
    </span>
   </label>
  </div>;
+});
+
+// A labeled set of RadioFields with native selection, focus and arrow keys.
+export const RadioGroupField = forwardRef(function RadioGroupField(
+ { label, hint, options, value, onChange, name: suppliedName, id: suppliedId,
+   disabled = false, required = false, className = "", ...fieldsetProps }, ref,
+) {
+ const generatedId = useId();
+ const id = suppliedId || generatedId;
+ const name = suppliedName || `${id}-options`;
+ return <fieldset {...fieldsetProps} ref={ref} id={id} disabled={disabled}
+  aria-describedby={hint ? `${id}-hint` : fieldsetProps["aria-describedby"]}
+  className={`min-w-0 ${className}`}>
+  {label && <legend className="mb-1 block text-xs font-semibold text-[var(--text-primary)]">{label}</legend>}
+  <div className="flex flex-wrap gap-2">
+   {options.map(option => <RadioField key={option.value} name={name}
+    value={option.value} checked={value === option.value} onChange={onChange}
+    disabled={disabled || option.disabled} required={required}
+    label={option.label} hint={option.hint} icon={option.icon} />)}
+  </div>
+  {hint && <p id={`${id}-hint`} className="mt-1.5! text-[11px] leading-relaxed text-[var(--text-muted)]">{hint}</p>}
+ </fieldset>;
 });
 
 export const TextAreaField = forwardRef(function TextAreaField(

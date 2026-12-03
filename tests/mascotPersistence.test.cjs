@@ -8,11 +8,16 @@ const { getAppSettings, saveAppSettings } = require('../src/main/configManager')
 try {
     initDatabase();
     assert.equal(getAppSettings().mascot.enabled, true);
-    saveAppSettings({ mascot: { size: 220, hue: 92, enabled: false, position: { x: .22, y: .47 }, desktopPosition: {displayId:12,x:.4,y:.6}, animation: 'reduced' } });
+    saveAppSettings({ mascot: { size: 220, hue: 92, enabled: false, shape:'cloud', particleStyle:'mixed', particleCount:600, eyeSize:125, shade:'soft', position: { x: .22, y: .47 }, desktopPosition: {displayId:12,x:.4,y:.6}, animation: 'reduced' } });
     saveAppSettings({ mcpMode: 'manual' });
     closeDatabase();
     initDatabase();
     assert.equal(getAppSettings().mascot.size, 220);
+    assert.equal(getAppSettings().mascot.shape, 'cloud');
+    assert.equal(getAppSettings().mascot.particleStyle, 'mixed');
+    assert.equal(getAppSettings().mascot.particleCount, 600);
+    assert.equal(getAppSettings().mascot.eyeSize, 125);
+    assert.equal(getAppSettings().mascot.shade, 'soft');
     assert.equal(getAppSettings().mascot.enabled, false);
     assert.deepEqual(getAppSettings().mascot.position, { x: .22, y: .47 });
     assert.equal(getAppSettings().mascot.animation, 'reduced');

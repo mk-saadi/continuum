@@ -70,7 +70,6 @@
 			"src/main/**/*.py",
 			"src/main/**/*.json",
 			"src/preload.js",
-			"src/mascotPreload.js",
 			"preload.js",
 			"src/lib/**/*.mjs",
 			"src/lib/**/*.cjs",
