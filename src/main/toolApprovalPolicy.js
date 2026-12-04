@@ -85,6 +85,7 @@ const TOOL_CAPABILITIES = Object.freeze({
 	run_tests: CAPABILITIES.LOCAL_EXECUTION,
 	// EXTERNAL_MUTATION
 	generate_image: CAPABILITIES.EXTERNAL_MUTATION,
+	generate_video: CAPABILITIES.EXTERNAL_MUTATION,
 	manage_mcp_servers: CAPABILITIES.EXTERNAL_MUTATION,
 	approve_mcp_mutation: CAPABILITIES.EXTERNAL_MUTATION,
 	// MEMORY_WRITE
@@ -405,8 +406,8 @@ function rememberDetails(input) {
         input.sandbox?.profile !== 'bwrap_workspace' || input.sandbox?.filesystemProfile !== 'sandboxFilesystem') return null;
     return { rememberKey: JSON.stringify(['shell', tool, normalized, input.resolvedCwd]), rememberLabel: normalized };
   }
-  if (native && tool === 'generate_image' && input.imageProviderKey)
-    return { rememberKey: JSON.stringify([tool, input.imageProviderKey]), rememberLabel: `Generate images with ${input.imageProviderLabel || input.imageProviderKey}` };
+  if (native && ['generate_image', 'generate_video'].includes(tool) && input.imageProviderKey)
+    return { rememberKey: JSON.stringify([tool, input.imageProviderKey]), rememberLabel: `Generate ${tool === "generate_video" ? "videos" : "images"} with ${input.imageProviderLabel || input.imageProviderKey}` };
   if (!native && input.serverName && tool !== 'delete_project_file' &&
       workspaceMcpApproval(input) && !workspaceMcpApproval({ ...input, hardOnly: true })) {
     // A heuristic-only ask must not remember executable or consequential

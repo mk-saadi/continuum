@@ -5,7 +5,7 @@ const path = require('node:path');
 const Module = require('node:module');
 
 // End-to-end shape of the AI title flow: the renderer fires
-// session:generate-title after the first reply, the provider call runs against
+// session:generate-title before the first reply, the provider call runs against
 // a mocked local server, and the title is written only while it still matches
 // the snapshot taken before the model ran (a manual rename always wins).
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'generate-title-'));
@@ -27,7 +27,7 @@ const sessions = require('../src/main/sessionManager');
     initDatabase();
     dispose = require('../src/main/ipcHandlers').registerIpcHandlers({
       isTrustedSender: () => true,
-      getEngineConfig: () => ({ port: 12345, modelPath: 'model' }),
+      getEngineConfig: () => ({ port: 12345, modelPath: 'model', modelMetadata: { hasReasoning: true, supportsDisableReasoning: true } }),
     });
     const sender = { isDestroyed: () => false, send: () => {}, once() {}, removeListener() {} };
     const generate = payload => handlers.get('session:generate-title')({ sender }, payload);
@@ -50,9 +50,23 @@ const sessions = require('../src/main/sessionManager');
     assert.deepEqual(requested.tools, []);
     assert.equal(requested.tool_choice, 'none');
     assert.equal(requested.temperature, 0.2);
-    assert.equal(requested.max_tokens, 48);
+    assert.ok(requested.max_tokens >= 128);
+    assert.equal(requested.reasoning_effort, 'none');
     assert.match(requested.messages.find(m => m.role === 'system').content, /title/i);
     assert.deepEqual(requested.messages.filter(m => m.role === 'user').map(m => m.content), ['Fix the flaky login test']);
+
+    // Repeated calls and later prompts never make another inference request.
+    global.fetch = async () => { throw new Error('Naming must be single-use'); };
+    assert.deepEqual(await generate({ sessionId: 's1', prompt: 'Fix the flaky login test', modelId: 'model', activeChatProvider: { type: 'local' } }), { applied: false, title: null });
+    sessions.getOrCreateSession('later', 'model');
+    sessions.saveMessage('later', 'user', 'Opening prompt', []);
+    sessions.saveMessage('later', 'assistant', 'Reply', []);
+    sessions.saveMessage('later', 'user', 'Later prompt', []);
+    assert.deepEqual(await generate({ sessionId: 'later', prompt: 'Later prompt', modelId: 'model', activeChatProvider: { type: 'local' } }), { applied: false, title: null });
+    sessions.getOrCreateSession('manual', 'model');
+    sessions.saveMessage('manual', 'user', 'Opening prompt', []);
+    sessions.updateSession('manual', 'title', 'Opening prompt');
+    assert.deepEqual(await generate({ sessionId: 'manual', prompt: 'Opening prompt', modelId: 'model', activeChatProvider: { type: 'local' } }), { applied: false, title: null });
 
     // 2) A manual rename that lands while the model was thinking wins.
     sessions.getOrCreateSession('s2', 'model');
@@ -72,6 +86,28 @@ const sessions = require('../src/main/sessionManager');
     const blank = await generate({ sessionId: 's3', prompt: 'Third chat prompt', modelId: 'model', activeChatProvider: { type: 'local' } });
     assert.deepEqual(blank, { applied: false, title: null });
     assert.equal(sessions.getSessionTitle('s3'), 'Third chat prompt');
+    global.fetch = async () => { throw new Error('Failed naming must not recur on later sends'); };
+    assert.deepEqual(await generate({ sessionId: 's3', prompt: 'Third chat prompt', modelId: 'model', activeChatProvider: { type: 'local' } }), { applied: false, title: null });
+
+    // An in-flight call owns the only claim, even before a title is applied.
+    sessions.getOrCreateSession('concurrent', 'model');
+    sessions.saveMessage('concurrent', 'user', 'Concurrent opening', []);
+    let release;
+    let started;
+    const ready = new Promise(resolve => { started = resolve; });
+    global.fetch = async () => {
+      started();
+      return new Promise(resolve => { release = () => resolve(Response.json({ choices: [{ message: { content: 'Concurrent title' } }] })); });
+    };
+    const payload = { sessionId: 'concurrent', prompt: 'Concurrent opening', modelId: 'model', activeChatProvider: { type: 'local' } };
+    const first = generate(payload);
+    await ready;
+    assert.deepEqual(await generate(payload), { applied: false, title: null });
+    // Renaming away and back still protects the user, unlike a title snapshot alone.
+    sessions.updateSession('concurrent', 'title', 'Custom');
+    sessions.updateSession('concurrent', 'title', 'Concurrent opening');
+    release();
+    assert.deepEqual(await first, { applied: false, title: null });
 
     // 4) Invalid requests are rejected before any model call.
     global.fetch = async () => { throw new Error('fetch must not be called'); };

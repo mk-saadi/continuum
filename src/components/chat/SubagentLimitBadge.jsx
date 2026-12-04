@@ -1,16 +1,18 @@
+import { useActiveEffect } from "../../context/ViewActivity.jsx";
 import Tooltip from "../Tooltip.jsx";
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { subagentLimitNotice } from "../../lib/subagentDisplay.mjs";
 
 // Small amber label beside "Show sub-agent activity" when the child stopped
 // on a tool-call, model-request, or parent-run limit. Fetches the saved
 // transcript once; renders nothing while loading or when no limit was hit.
 export default function SubagentLimitBadge({ childSessionId }) {
-	if (typeof childSessionId !== "string" || !childSessionId) return null;
+
 	const [notice, setNotice] = useState(null);
-	useEffect(() => {
+	useActiveEffect(() => {
+		if (typeof childSessionId !== "string" || !childSessionId) return;
 		let active = true;
-		window.api?.getChildTranscript?.(childSessionId)
+		window.api?.getChildTranscript?.(childSessionId, { summaryOnly: true })
 			.then((transcript) => {
 				if (active) setNotice(subagentLimitNotice(transcript));
 			})

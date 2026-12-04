@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from "react";
+import { useActiveEffect } from "../context/ViewActivity.jsx";
+import React, { useState } from "react";
 import Tooltip from "./Tooltip.jsx";
 import { LuInfo, LuNetwork } from "react-icons/lu";
 import { SelectField } from "./FormControls";
@@ -9,7 +10,7 @@ export default function WorkspaceNetworkSettings({ embedded = false } = {}) {
 	const [status, setStatus] = useState(null);
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState("");
-	useEffect(() => {
+	useActiveEffect(() => {
 		let active = true;
 		Promise.all([window.api.getConfig(), window.api.getWorkspaceNetworkStatus()])
 			.then(([config, readiness]) => {

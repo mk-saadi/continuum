@@ -1,11 +1,12 @@
-import React, { useEffect, useState } from 'react';
+import { useActiveEffect } from "../../context/ViewActivity.jsx";
+import React, { useState } from 'react';
 import { FiClock } from 'react-icons/fi';
 import { CheckboxField } from '../FormControls';
 import { SettingsCard, SettingsMessage } from './SettingsSection';
 
 export default function LocalTaskBackgroundSettings() {
   const [settings, setSettings] = useState(null), [error, setError] = useState(''), [busy, setBusy] = useState(false);
-  useEffect(() => {
+  useActiveEffect(() => {
     let live = true;
     window.api?.localTaskBackground?.get().then(value => { if (live) setSettings(value); }).catch(cause => { if (live) setError(cause.message); });
     return () => { live = false; };

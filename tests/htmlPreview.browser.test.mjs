@@ -40,7 +40,7 @@ window.api={secret:'unavailable'};createRoot(document.getElementById('root')).re
 		assert.equal(await dialog.evaluate(el => document.activeElement === el), true, 'opening focuses the container');
 		assert.equal(await dialog.locator('button:focus').count(), 0);
 		await page.keyboard.press('Tab');
-		assert.equal(await page.getByRole('button', { name: 'New localhost tab' }).evaluate(el => document.activeElement === el), true, 'toolbar remains keyboard accessible');
+		assert.equal(await page.getByRole('button', { name: 'Duplicate preview tab' }).evaluate(el => document.activeElement === el), true, 'toolbar remains keyboard accessible');
 		const frame = page.frameLocator('iframe');
 		await frame.locator('#counter').click();
 		await page.frames().find(frame => frame.parentFrame()).waitForFunction(() => document.querySelector('#counter')?.textContent === '1');

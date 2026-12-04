@@ -75,6 +75,12 @@ app.whenReady().then(async () => {
       window.pushBackground({sessionId:'timing-fixture',record:{command_id:'timed',command_summary:'printf evidence',status:'cancelled',reason:'user_stopped',notification_state:'delivered'}}); await wait();
       check(document.body.textContent.includes('Cancelled'),'intentional stop shown');
       check(!document.querySelector('.bc-failed'),'stop not a failure');
+      window.pushBackground({sessionId:'timing-fixture',record:{command_id:'timed',command_summary:'server',status:'cancelled',wait_for_completion:false,survive_run_completion:true,notification_state:'undelivered',suggested_action:'Restart with background:true and survive_run_completion:true'}}); await wait();
+      check(document.querySelector('.bc-delivery')?.textContent==='Independent service ended','detached service needs no completion delivery');
+      check(!document.querySelector('.bc-delivery-warning'),'detached service has no delivery warning');
+      check(!document.querySelector('.bc-details').textContent.includes('Restart with'),'normal stop hides restart guidance');
+      const secondary=[...document.querySelectorAll('.bc-secondary-details')];
+      check(secondary.length===2 && secondary.every(node=>!node.open),'ended server output and technical details start collapsed');
       window.pushBackground({sessionId:'timing-fixture',record:{command_id:'timed',command_summary:'printf evidence',status:'nonzero_exit',exitCode:7,notification_state:'delivered'}}); await wait();
       check(document.querySelector('.bc-failed'),'genuine failure shown');
       check(document.querySelector('.bc-state').textContent.includes('Command failed · exit 7'),'nonzero exit label');

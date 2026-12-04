@@ -14,7 +14,7 @@ Module._load = function(name, ...args) {
   if (name === 'electron') return { app: { isReady: () => true, getPath: () => directory }, ipcMain: { handle() {}, removeHandler() {} } };
   return originalLoad.call(this, name, ...args);
 };
-const { initDatabase, closeDatabase } = require('../src/main/db');
+const { db, initDatabase, closeDatabase } = require('../src/main/db');
 const sessions = require('../src/main/sessionManager');
 
 (async () => {
@@ -59,6 +59,15 @@ const sessions = require('../src/main/sessionManager');
 
     // Blank titles are rejected outright.
     assert.throws(() => sessions.applyGeneratedTitle('t1', 'My own name', '   '), TypeError);
+
+    // Upgrade old databases without renaming existing conversations.
+    sessions.getOrCreateSession('legacy-empty', 'model');
+    db.prepare('ALTER TABLE sessions DROP COLUMN title_generation_state').run();
+    closeDatabase();
+    initDatabase();
+    assert.equal(db.prepare('SELECT title_generation_state FROM sessions WHERE id = ?').get('t1').title_generation_state, 'locked');
+    assert.equal(db.prepare('SELECT title_generation_state FROM sessions WHERE id = ?').get('legacy-empty').title_generation_state, 'pending');
+    assert.equal(sessions.claimTitleGeneration('t1', 'Fix the flaky login test'), null);
 
     console.log('Generated titles: snapshot guard, manual rename wins, NULL handling OK.');
   } finally {

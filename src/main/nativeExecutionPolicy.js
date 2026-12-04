@@ -40,4 +40,4 @@ function consumeDelete(decision, options) {
     throw new Error('Execution blocked: A current, specific deletion authorization is required.');
   return grant.capture;
 }
-module.exports = { issueDelete, consumeDelete, isCommand, isOpaqueGit, isProtected: name => isCommand(name) || isOpaqueGit(name) || name === 'git_sync' || name === 'generate_image', issue, consume };
+module.exports = { issueDelete, consumeDelete, isCommand, isOpaqueGit, isProtected: name => isCommand(name) || isOpaqueGit(name) || name === 'git_sync' || ['generate_image', 'generate_video'].includes(name), issue, consume };

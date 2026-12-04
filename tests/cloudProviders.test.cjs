@@ -508,3 +508,23 @@ test('metadata exposes every model a provider offers, without a saved model', as
   assert.deepEqual(rows.map(row => row.modelId), ['model-one', 'model-two']);
   assert.ok(rows.every(row => row.providerId === 'multi' && !row.error));
 });
+
+
+test('video provider discovery uses the dedicated OpenRouter model catalog', async () => {
+  const result = await fetchCloudModels({ baseUrl: 'https://openrouter.ai/api/v1', apiType: 'openrouter', mediaType: 'video', apiKey: 'fixture' }, {
+    fetchImpl: async (url, options) => {
+      assert.equal(url, 'https://openrouter.ai/api/v1/videos/models');
+      assert.equal(options.headers.Authorization, 'Bearer fixture');
+      return Response.json({ data: [{ id: 'video-model' }] });
+    },
+  });
+  assert.deepEqual(result.models, ['video-model']);
+});
+
+
+test('video providers accept the video API and reject incompatible image APIs', () => {
+  const provider = { id: 'video-output', name: 'Video output', baseUrl: 'https://video.example/v1', modelId: 'video-model', apiKey: 'fixture', category: 'media', mediaType: 'video' };
+  assert.doesNotThrow(() => saveCloudProvider({ ...provider, apiType: 'video-api' }));
+  assert.throws(() => saveCloudProvider({ ...provider, apiType: 'stable-diffusion' }), /video API type/);
+  assert.throws(() => saveCloudProvider({ ...provider, mediaType: 'image', apiType: 'video-api' }), /image API type/);
+});

@@ -1,4 +1,5 @@
-import React, { useContext, useEffect, useRef, useState } from "react";
+import { useActiveEffect } from "../context/ViewActivity.jsx";
+import React, { useContext, useRef, useState } from "react";
 import { LuDatabase, LuFolder } from "react-icons/lu";
 import {
 	SettingsMaterialContext,
@@ -19,7 +20,7 @@ export default function DirectorySettings({ section = "all" }) {
 	const [migrating, setMigrating] = useState(false);
 	const [error, setError] = useState("");
 	const overlay = useRef(null);
-	useEffect(() => {
+	useActiveEffect(() => {
 		let active = true;
 		Promise.resolve()
 			.then(() => window.api.getConfig())
@@ -33,7 +34,7 @@ export default function DirectorySettings({ section = "all" }) {
 			active = false;
 		};
 	}, []);
-	useEffect(() => {
+	useActiveEffect(() => {
 		if (migrating) overlay.current.showModal();
 		else overlay.current.close();
 	}, [migrating]);

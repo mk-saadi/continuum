@@ -365,3 +365,59 @@ test('concise default schemas retain essential contracts without tutorials', () 
   assert.match(definition('edit_project_files').description,/Same-file edits apply in order/);
   assert.match(definition('edit_project_files').parameters.properties.edits.items.properties.expected_content_hash.pattern,/sha256/);
 });
+
+
+test('video tool follows provider configuration, permission mode and exact activation', () => {
+  const providers = require('../src/main/cloudProviders');
+  const original = providers.getActiveMediaModel;
+  let configured = false;
+  providers.getActiveMediaModel = type => type === 'video' && configured ? { id: 'video-fixture' } : null;
+  try {
+    const f = fixture();
+    assert.ok(!available(f).some(tool => tool.function.name === 'generate_video'));
+    configured = true;
+    assert.ok(available(f).some(tool => tool.function.name === 'generate_video'));
+    manage(f, { action: 'activate', tool_names: ['generate_video'] });
+    assert.ok(names(f).includes('generate_video'));
+    assert.ok(!names(f).includes('generate_image'));
+    const readOnly = fixture('read_only');
+    assert.ok(!available(readOnly).some(tool => tool.function.name === 'generate_video'));
+    configured = false;
+    assert.ok(!names(f).includes('generate_video'));
+  } finally { providers.getActiveMediaModel = original; }
+});
+
+test('saved video provider needs a default and reports the exact setup blocker', async () => {
+  const providers = require('../src/main/cloudProviders');
+  const f = fixture();
+  const previous = providers.getCloudProviderDefaults();
+  const id = 'video-default-regression';
+  try {
+    providers.saveCloudProvider({ id, name: 'Grok fixture', category: 'media', mediaType: 'video', apiType: 'openrouter',
+      baseUrl: 'https://openrouter.ai/api/v1', modelId: 'x-ai/grok-imagine-video-1.5-lite', apiKey: 'disposable-test-key' });
+    providers.saveCloudProviderDefaults({ default_video_provider_id: '' });
+    assert.equal(providers.getActiveMediaModel('video'), null);
+    const result = await call(f, 'manage_native_tools', { action: 'list', query: 'video' });
+    const inactive = result.groups.find(group => group.group === 'media').inactiveTools.find(tool => tool.name === 'generate_video');
+    assert.equal(inactive.status, 'unavailable');
+    assert.match(inactive.reason, /Default Video Model for Tools.*dropdown/);
+    assert.match(inactive.reason, /saves immediately/);
+    const denied = await call(f, 'manage_native_tools', { action: 'activate', tool_names: ['generate_video'] });
+    assert.equal(denied.success, false);
+    assert.match(denied.error, /No default video provider is selected/);
+    providers.saveCloudProviderDefaults({ default_video_provider_id: id });
+    assert.equal(providers.mediaModelUnavailableReason('video'), null);
+    const activated = await call(f, 'manage_native_tools', { action: 'activate', tool_names: ['generate_video'] });
+    assert.equal(activated.success, true);
+    assert.ok(names(f).includes('generate_video'));
+    const readOnly = fixture('read_only');
+    const blocked = await call(readOnly, 'manage_native_tools', { action: 'list', query: 'video' });
+    const unavailable = blocked.groups.find(group => group.group === 'media').inactiveTools.find(tool => tool.name === 'generate_video');
+    assert.equal(unavailable.status, 'unauthorized');
+    assert.equal(unavailable.reason, undefined);
+  } finally {
+    providers.saveCloudProviderDefaults({ default_video_provider_id: '' });
+    providers.deleteCloudProvider({ id, category: 'media' });
+    providers.saveCloudProviderDefaults(previous);
+  }
+});

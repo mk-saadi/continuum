@@ -89,6 +89,7 @@ export function useTranscriptVirtual({
 	sessionId,
 	scrollRef,
 	pinnedIds = null,
+	active = true,
 	overscanPx = DEFAULT_OVERSCAN_PX,
 }) {
 	const list = useMemo(() => (Array.isArray(messages) ? messages : []), [messages]);
@@ -201,17 +202,15 @@ export function useTranscriptVirtual({
 	}, []);
 
 	useLayoutEffect(() => {
+		if (!active) return;
 		const ro = new ResizeObserver((entries) => handleEntriesRef.current(entries));
 		roRef.current = ro;
 		for (const element of observedRef.current.values()) ro.observe(element);
 		return () => {
 			ro.disconnect();
 			roRef.current = null;
-			observedRef.current.clear();
-			elementKeyRef.current = new WeakMap();
-			refCallbacksRef.current.clear();
 		};
-	}, []);
+	}, [active]);
 
 	// --- geometry ------------------------------------------------------------
 	const estimate = useMemo(() => {
@@ -313,6 +312,7 @@ export function useTranscriptVirtual({
 	// Measure mounted rows and keep the visible content fixed across a
 	// scroll-driven range change. Runs after every commit.
 	useLayoutEffect(() => {
+		if (!active) return;
 		const node = scrollRef.current;
 		const previous = prevGeometryRef.current;
 		const current = range;
@@ -381,6 +381,7 @@ export function useTranscriptVirtual({
 
 	// --- viewport + gap ------------------------------------------------------
 	useLayoutEffect(() => {
+		if (!active) return;
 		const node = scrollRef.current;
 		if (!node || typeof ResizeObserver === "undefined") return;
 		const measure = () => {
@@ -399,7 +400,7 @@ export function useTranscriptVirtual({
 		const observer = new ResizeObserver(measure);
 		observer.observe(node);
 		return () => observer.disconnect();
-	}, [scrollRef]);
+	}, [scrollRef, active]);
 
 	// --- imperative navigation ----------------------------------------------
 	const scrollToKey = useCallback(

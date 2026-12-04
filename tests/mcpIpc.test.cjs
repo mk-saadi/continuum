@@ -125,7 +125,10 @@ test('IPC executes MCP tools, emits cards, and re-prompts with JSON output', asy
     await handlers.get('engine:chat')(event, { requestId: 'history', modelId: 'model', messages: [
       { role: 'system', content: 'test' }, { role: 'user', content: 'What did we talk about?' },
     ] });
-    assert.equal(historyRequests[1].messages.at(-1).content, 'Facts found:\nNone.\n\nPast Chat Context found:\nNone.');
+    const memoryPage = JSON.parse(historyRequests[1].messages.at(-1).content);
+    assert.deepEqual(memoryPage.results, { facts: [], chats: [] });
+    assert.equal(memoryPage.has_more, false);
+    assert.equal(memoryPage.next_cursor, null);
     assert.equal(events.filter(e => e.type === 'tool').at(-1).status, 'complete');
     memoryEnabled = false;
     global.fetch = async (_url, options) => {

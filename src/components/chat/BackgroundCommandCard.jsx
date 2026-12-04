@@ -1,6 +1,7 @@
+import { useActiveEffect } from "../../context/ViewActivity.jsx";
 import { openPreview, isLocalPreviewUrl } from "../../lib/previewRequests.mjs";
 import { useToastMessage } from "../../hooks/useAppToast.jsx";
-import React, { useEffect, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { FiList, FiTerminal, FiCheck, FiX, FiClock, FiLoader, FiMinusCircle, FiChevronRight, FiMonitor, FiExternalLink } from 'react-icons/fi';
 import Tooltip from '../Tooltip';
 import { NumberField, TextField } from '../FormControls';
@@ -25,6 +26,7 @@ function duration(ms) {
   return `${Math.floor(seconds / 3600)}h ${Math.floor(seconds % 3600 / 60)}m`;
 }
 function delivery(r) {
+  if (r.wait_for_completion === false && !isActive(r)) return 'Independent service ended';
   if (r.notification_state === 'delivered') return 'Agent informed';
   if (isActive(r)) return r.wait_for_completion === false ? 'Runs independently' : 'Agent continues when finished';
   if (['queued', 'included'].includes(r.notification_state)) return 'Sending result to agent…';
@@ -45,7 +47,7 @@ export function CommandPreview({ sessionId, record }) {
   const suggestedUrl = detected || 'http://localhost:5173';
   let suggestedPort = '5173';
   try { if (detected) suggestedPort = new URL(detected).port || (detected.startsWith('https:') ? '443' : '80'); } catch {}
-  useEffect(() => {
+  useActiveEffect(() => {
     let disposed = false, timer;
     const poll = async () => {
       try { const value = await window.memoryPalace?.getCommandPreview?.(sessionId, record.command_id); if (!disposed) setPreview(value || {available: false}); }
@@ -90,6 +92,7 @@ export function CommandPreview({ sessionId, record }) {
 
 export default function BackgroundCommandCard({ sessionId }) {
   const [records, setRecords] = useState([]);
+  const eventVersion = useRef(0);
   const [now, setNow] = useState(Date.now());
   const [error, setError] = useState('');
   useToastMessage(error);
@@ -97,7 +100,7 @@ export default function BackgroundCommandCard({ sessionId }) {
   const [filter, setFilter] = useState('all');
   const [stopping, setStopping] = useState(null);
   const [expanded, setExpanded] = useState({});
-  useEffect(() => {
+  useActiveEffect(() => {
     let disposed = false;
     const api = window.memoryPalace;
     setRecords([]);
@@ -110,18 +113,33 @@ export default function BackgroundCommandCard({ sessionId }) {
     const updates = new Map();
     const unsubscribe = api?.onBackgroundCommand?.(event => {
       if (disposed || event.sessionId !== sessionId) return;
+      eventVersion.current++;
       updates.set(event.record.command_id, event.record);
       setRecords(previous => [...previous.filter(r => r.command_id !== event.record.command_id), ...(event.record.background === false ? [] : [event.record])]);
     });
     api?.getBackgroundCommands?.(sessionId).then(rows => {
       if (!disposed) setRecords([...new Map([...rows, ...updates.values()].map(r => [r.command_id, r])).values()].filter(r => r.background !== false));
     }).catch(() => {});
-    const timer = setInterval(() => {
-      setNow(Date.now());
-      api?.getBackgroundCommands?.(sessionId).then(rows => { if (!disposed) setRecords(rows); }).catch(() => {});
-    }, 1000);
-    return () => { clearInterval(timer); disposed = true; unsubscribe?.(); offStatus?.(); };
+    return () => { disposed = true; unsubscribe?.(); offStatus?.(); };
   }, [sessionId]);
+  const hasRunning = records.some(isActive);
+  useActiveEffect(() => {
+    if (!hasRunning) return;
+    let disposed = false;
+    let pending = false;
+    const timer = setInterval(async () => {
+      setNow(Date.now());
+      if (pending) return;
+      pending = true;
+      const version = eventVersion.current;
+      try {
+        const rows = await window.memoryPalace?.getBackgroundCommands?.(sessionId);
+        if (!disposed && rows && version === eventVersion.current) setRecords(rows.filter(row => row.background !== false));
+      } catch { /* Events and the next visible poll reconcile status. */ }
+      finally { pending = false; }
+    }, 1000);
+    return () => { disposed = true; clearInterval(timer); };
+  }, [sessionId, hasRunning]);
   if (!records.length) return null;
   const counts = records.reduce((all, r) => { all[outcome(r).key]++; return all; }, { running: 0, completed: 0, failed: 0, timed_out: 0, stopped: 0 });
   const visible = records.filter(r => filter === 'all' || outcome(r).key === filter)
@@ -137,6 +155,9 @@ export default function BackgroundCommandCard({ sessionId }) {
       {!visible.length && <p className="bc-empty">No {filter === 'all' ? '' : filter} commands.</p>}
       {visible.map(r => {
         const { key, label, Icon } = outcome(r);
+        const endedService = r.wait_for_completion === false && !isActive(r);
+        const TechnicalDetails = endedService ? 'details' : 'div';
+        const OutputDetails = endedService ? 'details' : 'div';
         const elapsed = isActive(r) ? now - Date.parse(r.lifecycle_timing?.lifecycle_started_at ?? r.started_at) : r.duration_ms;
         const failureDetail = ['failed', 'timed_out'].includes(key)
           ? String(r.stderr || r.error || r.causes?.find(cause => cause.message)?.message || '').replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '').trim().slice(0, 240) : '';
@@ -146,9 +167,11 @@ export default function BackgroundCommandCard({ sessionId }) {
             <div className="bc-state-row"><span className="bc-state"><Icon aria-hidden="true" />{label}</span><span className="bc-time" title={isActive(r) ? "Elapsed since lifecycle start (wall-clock estimate)" : "Process runner time"}>{elapsed != null && duration(elapsed)}<FiChevronRight className="bc-chevron" aria-hidden="true" /></span></div>
             <code className="bc-command-name">{r.command_summary}</code>
             {failureDetail && <span className="bc-failure-excerpt">{failureDetail}</span>}
-            <span className={`bc-delivery ${!isActive(r) && r.notification_state === 'undelivered' ? 'bc-delivery-warning' : ''}`}>{delivery(r)}</span>
+            <span className={`bc-delivery ${!isActive(r) && r.wait_for_completion !== false && r.notification_state === 'undelivered' ? 'bc-delivery-warning' : ''}`}>{delivery(r)}</span>
           </summary>
           <div className="bc-details">
+            <TechnicalDetails className={endedService ? "bc-secondary-details" : undefined}>
+            {endedService && <summary><FiChevronRight aria-hidden="true" />Technical details</summary>}
             <dl className="bc-metadata"><div><dt>Started</dt><dd>{new Date(r.started_at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</dd></div>
               {r.lifecycle_timing && <><div><dt>Lifecycle</dt><dd>{duration(r.lifecycle_timing.total_ms)}</dd></div>
                 <div><dt>Process runner</dt><dd>{r.lifecycle_timing.subprocess_ms == null ? 'Unavailable' : duration(r.lifecycle_timing.subprocess_ms)}</dd></div></>}
@@ -156,6 +179,8 @@ export default function BackgroundCommandCard({ sessionId }) {
               <div><dt>Lifetime</dt><dd>{r.expires_at ? (isActive(r) ? `${duration(Math.max(0, Date.parse(r.expires_at) - now))} remaining` : `${duration(r.timeout_ms ?? 0)} limit`) : 'No time limit'}</dd></div>
             </dl>
             <p className="bc-command-id">{r.command_id}</p>
+            {r.stage && <p className="bc-command-id">{r.code} · {r.stage} · Execution started: {r.executionStarted === null ? 'unknown' : String(r.executionStarted)}</p>}
+            </TechnicalDetails>
             <div className="bc-actions">
             {isActive(r) && <Tooltip content={stopping === r.command_id ? 'Stopping…' : 'Stop command'}><button className="bc-stop bc-icon-action ui-secondary-button material-control sk-button" aria-label={stopping === r.command_id ? 'Stopping…' : 'Stop command'} type="button" disabled={stopping === r.command_id} onClick={async () => {
               setStopping(r.command_id);
@@ -167,13 +192,14 @@ export default function BackgroundCommandCard({ sessionId }) {
             }}>{stopping === r.command_id ? <FiLoader aria-hidden="true" /> : <FiX aria-hidden="true" />}</button></Tooltip>}
             {isActive(r) && expanded[r.command_id] && <CommandPreview key={sessionId + r.command_id} sessionId={sessionId} record={r} />}
             </div>
-            {r.error && <p className="bc-error">{r.error}</p>}
-            {r.stage && <p className="bc-command-id">{r.code} · {r.stage} · Execution started: {r.executionStarted === null ? 'unknown' : String(r.executionStarted)}</p>}
+            {r.error && !(endedService && key === 'stopped') && <p className="bc-error">{r.error}</p>}
             {r.causes?.filter(cause => !r.error || cause.message?.trim() !== r.error.trim()).map((cause, index) => <p className="bc-error" key={index}>{cause.type}: {cause.message}</p>)}
-            {r.suggested_action && <p className="bc-no-output">{r.suggested_action}</p>}
+            {r.suggested_action && !(endedService && key === 'stopped') && <p className="bc-no-output">{r.suggested_action}</p>}
             {r.persistence_error && <p className="bc-error">{r.persistence_error}</p>}
-            <div className="bc-output-heading">Output{r.output_truncated && <span>Latest excerpt</span>}</div>
+            <OutputDetails className={endedService ? "bc-secondary-details" : undefined}>
+            {endedService ? <summary><FiChevronRight aria-hidden="true" />Output</summary> : <div className="bc-output-heading">Output{r.output_truncated && <span>Latest excerpt</span>}</div>}
             {output ? <pre className="bc-output sk-surface-output">{output}</pre> : <p className="bc-no-output">{isActive(r) ? 'No output yet. Command is still running.' : 'No output captured.'}</p>}
+            </OutputDetails>
           </div>
         </details>;
       })}

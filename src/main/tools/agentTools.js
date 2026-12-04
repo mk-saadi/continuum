@@ -98,6 +98,12 @@ const agentTools = [
 		{ prompt: string("Expanded, highly descriptive visual prompt for the image generator.") },
 		["prompt"],
 	),
+	define(
+		"generate_video",
+		"Generate a video with the configured default video provider. Optional controls set duration, resolution, proportions, audio, seed and reference media. OpenRouter checks explicit advertised model limits before submission; missing catalog values are unknown and requested controls are forwarded unchanged. For other providers, choose controls from their API documentation; OpenRouter model restrictions do not apply. Honor requested cost/quality settings and do not silently drop rejected controls. Waits for a playable video; provider charges may apply.",
+		{ prompt: string("Detailed visual prompt describing the scene and motion."), ...require("./videoGenerationOptions").properties },
+		["prompt"],
+	),
 	spawnSubagentTool,
 	define(
 		"web_search",
@@ -142,7 +148,7 @@ const agentTools = [
     timeout_ms: { type: 'integer', minimum: 1000, maximum: 86400000, description: 'Real deadline, not estimated duration; ID return does not stop execution.' },
     user_confirmed: { type: 'boolean', description: 'Legacy compatibility only; grants no approval.' },
   }, ['command']),
-	define("get_command_status", "Retrieve bounded background output and truthful status for this workspace session.", { command_id: string("Owned background command ID") }, ["command_id"]),
+	define("get_command_status", "Retrieve bounded background output and truthful status for this workspace session. Omit command_id to list current managed command IDs. Never invent IDs or kill a process by port after an ID lookup fails.", { command_id: string("Owned background command ID; omit to list session commands") }, []),
 	define("stop_background_command", "Cancel an owned background command and clean up its process tree. Idempotent after termination.", { command_id: string("Owned background command ID") }, ["command_id"]),
 	define(
 		"run_tests",
@@ -2740,7 +2746,11 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
         if (name === 'manage_native_tools') {
             const effective = require('../profileSettings').getSessionSettings(sessionId, null).effective;
             const available = require('../promptBuilder').getToolContext([], effective.memoryEnabled, sessionId, permissionMode, null, { fullCatalog: true }).tools;
-            return require('../nativeToolActivation').manage(args, sessionId, available, executionContext?.runId, name => require('../toolPermissions').isToolVisible(name, { permissionMode, project, native: true }) ? 'unavailable' : 'unauthorized');
+            const visible = name => require('../toolPermissions').isToolVisible(name, { permissionMode, project, native: true });
+            const reason = name => visible(name) && ['generate_image', 'generate_video'].includes(name)
+                ? require('../cloudProviders').mediaModelUnavailableReason(name === 'generate_video' ? 'video' : 'image') : null;
+            return require('../nativeToolActivation').manage(args, sessionId, available, executionContext?.runId,
+                name => visible(name) ? 'unavailable' : 'unauthorized', reason);
         }
         // Command consent and sandbox escape are separate decisions. Workspace
         // command approval retains containment; Full Access authorizes an
@@ -2791,6 +2801,7 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
 		if (name === "web_search") return await require("./webDiscovery").searchWeb({ query: args.query, max_results: args.max_results, signal });
 		if (name === "get_single_web_page_content") return await require("./webSearch").getSingleWebPageContent({ ...args, signal, scope: sessionId });
 		if (name === "extract_web_page_data") return await require("../subAgentRunner").extractWebPageData({ ...args, engine, signal, parentSessionId: sessionId, budgetScope });
+		if (name === "generate_video") return await require("./generateVideo").generateVideo({ ...args, signal, expectedProviderKey: guardDecision?.imageProviderKey });
 		if (name === "generate_image") return await require("./generateImage").generateImage({ ...args, signal, expectedProviderKey: guardDecision?.imageProviderKey });
 		// Durable, session-owned task state: no filesystem or workspace access
 		// is needed, so this resolves before the root checks below. Permission,
@@ -2835,10 +2846,21 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
 				parentSessionId: sessionId, budgetScope,
 			});
         if (["get_command_status", "stop_background_command"].includes(name)) {
-            if (typeof args.command_id !== 'string' || args.command_id.length > 100) throw new Error('Invalid command_id.');
+            if (!(name === 'get_command_status' && args.command_id === undefined) && (typeof args.command_id !== 'string' || !args.command_id || args.command_id.length > 100)) throw new Error('Invalid command_id.');
             const manager = require('../backgroundCommands');
+            const availableCommands = () => manager.list(sessionId, root)
+                .sort((a, b) => Number(['starting', 'running'].includes(b.status)) - Number(['starting', 'running'].includes(a.status)) || Date.parse(b.started_at) - Date.parse(a.started_at))
+                .slice(0, 12).map(({ command_id, command_summary, status, exitCode, survive_run_completion, wait_for_completion }) =>
+                    ({ command_id, command_summary, status, exitCode, survive_run_completion, wait_for_completion }));
             const context = { runId: backgroundContext?.runId, sessionId, workspace: root };
-            return name === 'get_command_status' ? manager.status(args.command_id, context) : await manager.stop(args.command_id, context);
+            if (args.command_id === undefined && name === 'get_command_status') return { success: true, commands: availableCommands() };
+            try {
+                return name === 'get_command_status' ? manager.status(args.command_id, context) : await manager.stop(args.command_id, context);
+            } catch (error) {
+                if (error.message !== 'Background command not found in this workspace session.') throw error;
+                return { success: false, code: 'COMMAND_NOT_FOUND', error: error.message, commands: availableCommands(),
+                    suggested_action: 'The supplied ID does not match a managed command in this session. Use an exact command_id from the returned commands after matching the requested server. Do not infer that the server stopped, invent another ID, or kill processes by port. If no matching command exists, report that managed ownership could not be established.' };
+            }
         }
 		if (name === "execute_command") {
             if (Object.hasOwn(args, 'background') && typeof args.background !== 'boolean') throw new Error('background must be boolean.');

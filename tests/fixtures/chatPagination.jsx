@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { applyTheme } from '../../src/lib/themes.mjs';
+window.applyWelcomeTheme = () => { applyTheme(document.documentElement, 'dark'); document.documentElement.dataset.appearance = 'skeu'; };
 import { createRoot } from 'react-dom/client';
 import { ToastProvider } from 'react-toast-master';
 import { ChatInterface } from '../../src/components/main-app/ChatInterface';
@@ -28,7 +30,7 @@ window.api = {
 function createApi() {
   return {
     getAllSessions: async () => [
-      { folder_name: 'Uncategorized', sessions: [...store.values()].map((session) => ({ id: session.id })) },
+      { folder_name: 'Uncategorized', sessions: [...store.values()].map((session) => ({ id: session.id, project_id: session.project_id })) },
     ],
     onCompressionComplete: () => () => {},
     getOrCreateSession: async () => {},
@@ -43,7 +45,7 @@ function createApi() {
   };
 }
 
-function Fixture({ initialSessionId, messages, tabSaved }) {
+function Fixture({ initialSessionId, messages, tabSaved, workspace = false, engineRunning = true, provider = "local" }) {
   const [tabActive, setTabActive] = useState(true);
   window.setChatActive = setTabActive;
   const [sessionId, setSessionId] = useState(initialSessionId);
@@ -102,8 +104,8 @@ function Fixture({ initialSessionId, messages, tabSaved }) {
       tabActive={tabActive}
       navigationTarget={navigationTarget}
       view="chat"
-      projects={[]}
-      activeProjectId={null}
+      projects={workspace ? [{id:"workspace-test",name:"Test workspace",root_path:"/tmp/workspace-test"}] : []}
+      activeProjectId={workspace ? "workspace-test" : null}
       onProjects={() => {}}
       onProject={() => {}}
       onCreateProject={() => {}}
@@ -111,8 +113,8 @@ function Fixture({ initialSessionId, messages, tabSaved }) {
       renderWorkspace={() => null}
       selectedModel="test-model"
       baseUrl="http://localhost:9999"
-      activeChatProvider={{ type: 'local' }}
-      engineRunning
+      activeChatProvider={{ type: provider }}
+      engineRunning={engineRunning}
       activeModel={null}
       palace={palace}
       isSidebarOpen={false}
@@ -131,13 +133,13 @@ function Fixture({ initialSessionId, messages, tabSaved }) {
 
 const root = createRoot(document.getElementById('root'));
 
-window.renderScenario = ({ key, sessionId, messages, tabSaved = true }) => {
+window.renderScenario = ({ key, sessionId, messages, tabSaved = true, workspace = false, engineRunning = true, provider = "local" }) => {
   store.clear();
   nextId = 1000;
   window.__api = createApi();
-  store.set(sessionId, { id: sessionId, messages });
+  store.set(sessionId, { id: sessionId, messages, project_id: workspace ? "workspace-test" : null });
   window.__canonical = messages;
-  root.render(<ToastProvider><Fixture key={key} initialSessionId={sessionId} messages={messages} tabSaved={tabSaved} /></ToastProvider>);
+  root.render(<ToastProvider><Fixture key={key} initialSessionId={sessionId} messages={messages} tabSaved={tabSaved} workspace={workspace} engineRunning={engineRunning} provider={provider} /></ToastProvider>);
 };
 
 window.seedSession = (id, messages) => {

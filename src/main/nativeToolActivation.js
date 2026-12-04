@@ -15,7 +15,7 @@ const groups = Object.freeze({
   subagents: ['spawn_sub_agent'],
   web: ['web_search', 'get_single_web_page_content', 'extract_web_page_data'],
   memory: ['search_memory', 'save_memory', 'get_recent_chat_history'],
-  media: ['generate_image'],
+  media: ['generate_image', 'generate_video'],
   skills: ['use_skill', 'edit_skill', 'delete_skill', 'propose_skill'],
   mcp: ['manage_mcp_servers', 'approve_mcp_mutation', 'find_and_prepare_mcp_tools'],
 });
@@ -59,7 +59,7 @@ function filter(tools, sessionId, modelId) {
   ]);
   return tools.filter(item => ['manage_native_tools', 'find_and_prepare_mcp_tools', 'ask_user', 'read_project_file'].includes(item.function.name) || active.has(item.function.name));
 }
-function manage({ action, groups: requested = [], tool_names: requestedTools = [], query }, sessionId, availableTools, runId, statusOf = () => 'unavailable') {
+function manage({ action, groups: requested = [], tool_names: requestedTools = [], query }, sessionId, availableTools, runId, statusOf = () => 'unavailable', reasonOf = () => null) {
   if ((query !== undefined && (typeof query !== 'string' || query.length > 200)) || !['list', 'activate'].includes(action) || !Array.isArray(requested) || requested.length > Object.keys(groups).length || requested.some(group => !Object.hasOwn(groups, group)))
     throw new Error('Invalid native tool activation request.');
   if (!Array.isArray(requestedTools) || requestedTools.length > 48 || requestedTools.some(name => typeof name !== 'string' || !name.trim()) ||
@@ -73,14 +73,14 @@ function manage({ action, groups: requested = [], tool_names: requestedTools = [
     scheduled_tasks: 'Create, inspect and manage local scheduled tasks, archive and restore',
     tasks: 'Retrieve and update session-owned task plans', subagents: 'Delegate isolated research, workspace implementation/debugging/tests, or review; workers follow main agent permissions',
     web: 'Search and read web pages (always advertised)', memory: 'Personal memory and conversation evidence; settings apply',
-    media: 'Image generation; browser page screenshots use bundled Playwright MCP', skills: 'Use project skills or propose a skill', mcp: 'Discover and prepare external integrations',
+    media: 'Image and video generation; browser page screenshots use bundled Playwright MCP', skills: 'Use project skills or propose a skill', mcp: 'Discover and prepare external integrations',
   };
   const { ALWAYS_ON_GROUPS } = require('./compactNativeTools');
   const isActive = group => ALWAYS_ON_GROUPS.includes(group) || snapshot(sessionId).activatedToolGroups.includes(group);
   const catalog = Object.entries(groups).map(([group, names]) => ({ group, description: descriptions[group],
     tools: names.filter(name => available.has(name)),
     status: names.some(name => available.has(name)) ? 'available' : names.some(name => statusOf(name) === 'unauthorized') ? 'unauthorized' : 'unavailable',
-    inactiveTools: names.filter(name => !available.has(name)).map(name => ({ name, status: statusOf(name) })),
+    inactiveTools: names.filter(name => !available.has(name)).map(name => ({ name, status: statusOf(name), ...(reasonOf(name) ? { reason: reasonOf(name) } : {}) })),
     active: isActive(group),
   }));
   if (action === 'activate') {
@@ -91,7 +91,7 @@ function manage({ action, groups: requested = [], tool_names: requestedTools = [
     }
     const known = new Set(Object.values(groups).flat());
     for (const name of requestedTools) {
-      if (!known.has(name) || !available.has(name)) throw new Error(`No authorized native tool: ${name}`);
+      if (!known.has(name) || !available.has(name)) throw new Error(`No authorized native tool: ${name}${reasonOf(name) ? `. ${reasonOf(name)}` : ""}`);
     }
     for (const group of requested) if (!state.groups.has(group)) { state.groups.add(group); state.count++; }
     for (const name of requestedTools) if (!state.tools.has(name)) { state.tools.add(name); state.count++; }

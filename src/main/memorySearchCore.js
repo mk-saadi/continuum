@@ -56,7 +56,7 @@ function searchMemoryDatabase(connection, { query, modelId, target = 'all', proj
     });
   const chats = target === 'permanent' || state.cd ? { matches: [], partial: false, timedOut: false, searched: 0, cursor: null }
     : searchMessages(connection, query, { limit, cursor: state.c, deadline, order,
-      sessionId: session_id, projectId: project_id, role, since: sinceTimestamp, until: untilTimestamp });
+      includeVariants: true, sessionId: session_id, projectId: project_id, role, since: sinceTimestamp, until: untilTimestamp });
   const permanentDone = target === 'session' || state.pd || !permanent.partial;
   const chatDone = target === 'permanent' || state.cd || !chats.partial;
   const partial = !permanentDone || !chatDone;
@@ -66,7 +66,7 @@ function searchMemoryDatabase(connection, { query, modelId, target = 'all', proj
   if (target !== 'session') sections.push(`Facts found:\n${permanent.matches.map(({ category, content }) =>
     `- [${category}]: ${content}`).join('\n') || 'None.'}`);
   if (target !== 'permanent') sections.push(`Past Chat Context found:\n${chats.matches.map(row =>
-    `[Session: ${row.session_id}] ${row.role}:\n${row.excerpt}\n[Message ID: ${row.id}; Timestamp: ${row.created_at}; Project: ${row.project_id ?? 'none'}; Parent: ${row.parent_id ?? 'none'}; Variant: ${row.variant_index}; Archived: ${Boolean(row.archived)}; Summarized: ${Boolean(row.is_summarized)}; Status: ${row.status}]`).join('\n\n') || 'None.'}`);
+    `[Session: ${row.session_id}] ${row.role}:\n${row.excerpt}\n[Message ID: ${row.id}; Timestamp: ${row.created_at}; Project: ${row.project_id ?? 'none'}; Parent: ${row.parent_id ?? 'none'}; Variant: ${row.variant_index}; Saved variant: ${row.saved_variant_index ?? "selected"}; Archived: ${Boolean(row.archived)}; Summarized: ${Boolean(row.is_summarized)}; Status: ${row.status}]`).join('\n\n') || 'None.'}`);
   if (partial) sections.push(`Search incomplete: checked ${permanent.searched} permanent memories and ${chats.searched} chat messages in this pass.${permanent.timedOut || chats.timedOut ? ' Time budget reached.' : ''}\nNext cursor: ${nextCursor}\nUse the same query and filters with this cursor to continue, or use order: "oldest" for a separate oldest-first search.`);
   return { text: sections.join('\n\n'), partial, nextCursor,
     permanentMatches: permanent.matches, chatMatches: chats.matches,

@@ -74,19 +74,21 @@ const { getToolContext, buildSystemPrompt } = require('../src/main/promptBuilder
   for (const query of [null, {}, 42, 'lunar\0']) assert.throws(() => searchMemory(query, 'model'), TypeError);
   assert.throws(() => searchMemory('lunar', ''), TypeError);
   const result = await executeMemoryTool({ name: 'search_memory', modelId: 'model', arguments: '{"query":"lunar"}' });
-  assert.equal(result, combined);
-  assert.match(result, /\[Session: old\] user:\nDiscussed \[MATCH\]lunar\[\/MATCH\] gardening/);
-  assert.match(result, /\[Session: new\] assistant:\n\[MATCH\]Lunar\[\/MATCH\] gardening needs water/);
-  assert.equal(await executeMemoryTool({ name: 'search_memory', modelId: 'model', arguments: { query: 'missing' } }),
-    'Facts found:\nNone.\n\nPast Chat Context found:\nNone.');
-  assert.equal(await executeMemoryTool({ name: 'search_memory', modelId: 'model', arguments: { query: '' } }),
-    'Facts found:\nNone.\n\nPast Chat Context found:\nNone.');
-  const permanent = await executeMemoryTool({ name: 'search_memory', modelId: 'model', arguments: { query: 'lunar', target: 'permanent' } });
-  assert.match(permanent, /Enjoys lunar gardening/);
-  assert.doesNotMatch(permanent, /Past Chat Context/);
-  const session = await executeMemoryTool({ name: 'search_memory', modelId: 'model', arguments: { query: 'lunar', target: 'session' } });
-  assert.match(session, /Past Chat Context found/);
-  assert.doesNotMatch(session, /Facts found/);
+  const page = JSON.parse(result);
+  assert.ok(page.results.chats.some(row => row.session_id === 'old' && row.excerpt.includes('[MATCH]lunar[/MATCH] gardening')));
+  assert.ok(page.results.chats.some(row => row.session_id === 'new' && row.excerpt.includes('[MATCH]Lunar[/MATCH] gardening needs water')));
+  for (const query of ['missing', '']) {
+    const empty = JSON.parse(await executeMemoryTool({ name: 'search_memory', modelId: 'model', arguments: { query } }));
+    assert.deepEqual(empty.results, { facts: [], chats: [] });
+    assert.equal(empty.has_more, false);
+    assert.equal(empty.next_cursor, null);
+  }
+  const permanent = JSON.parse(await executeMemoryTool({ name: 'search_memory', modelId: 'model', arguments: { query: 'lunar', target: 'permanent' } }));
+  assert.ok(permanent.results.facts.some(row => row.content === 'Enjoys lunar gardening'));
+  assert.deepEqual(permanent.results.chats, []);
+  const session = JSON.parse(await executeMemoryTool({ name: 'search_memory', modelId: 'model', arguments: { query: 'lunar', target: 'session' } }));
+  assert.ok(session.results.chats.length);
+  assert.deepEqual(session.results.facts, []);
   assert.equal((await executeMemoryTool({ name: 'search_memory', modelId: 'model', arguments: { query: 'lunar', target: 'invalid' } })).success, false);
   const save = (category, content) => executeMemoryTool({ name: 'save_memory', modelId: 'model', arguments: { category, content } });
   assert.equal(save('workflow', 'Use npm for builds').success, true);

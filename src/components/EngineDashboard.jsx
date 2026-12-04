@@ -1,3 +1,4 @@
+import { useViewActive } from "../context/ViewActivity.jsx";
 import React, { useEffect, useId, useState } from 'react';
 import './engineDashboard.css';
 
@@ -49,6 +50,8 @@ function uptime(loadedAt, now) {
   return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60].map(n => String(n).padStart(2, '0')).join(':');
 }
 export default function EngineDashboard({ engines = [], active = true }) {
+  const visible = useViewActive();
+  active = active && visible;
   const [snapshot, setSnapshot] = useState(null);
   const [now, setNow] = useState(Date.now());
   const [unavailable, setUnavailable] = useState(false);

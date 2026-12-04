@@ -8,12 +8,14 @@ const { getAppSettings, saveAppSettings } = require('../src/main/configManager')
 try {
     initDatabase();
     assert.equal(getAppSettings().mascot.enabled, true);
-    saveAppSettings({ mascot: { size: 220, hue: 92, enabled: false, shape:'cloud', particleStyle:'mixed', particleCount:600, eyeSize:125, shade:'soft', position: { x: .22, y: .47 }, desktopPosition: {displayId:12,x:.4,y:.6}, animation: 'reduced' } });
+    saveAppSettings({ mascot: { size: 220, hue: 92, enabled: false, colorMode:'theme', shape:'cat', depth:80, particleStyle:'mixed', particleCount:600, eyeSize:125, shade:'soft', position: { x: .22, y: .47 }, desktopPosition: {displayId:12,x:.4,y:.6}, animation: 'reduced' } });
     saveAppSettings({ mcpMode: 'manual' });
     closeDatabase();
     initDatabase();
     assert.equal(getAppSettings().mascot.size, 220);
-    assert.equal(getAppSettings().mascot.shape, 'cloud');
+    assert.equal(getAppSettings().mascot.shape, 'cat');
+    assert.equal(getAppSettings().mascot.depth, 80);
+    assert.equal(getAppSettings().mascot.colorMode, 'theme');
     assert.equal(getAppSettings().mascot.particleStyle, 'mixed');
     assert.equal(getAppSettings().mascot.particleCount, 600);
     assert.equal(getAppSettings().mascot.eyeSize, 125);
@@ -23,7 +25,7 @@ try {
     assert.equal(getAppSettings().mascot.animation, 'reduced');
     assert.deepEqual(getAppSettings().mascot.desktopPosition,{displayId:12,x:.4,y:.6});
     saveAppSettings({ mascot: { size: NaN, hue: 999, position: { x: 999, y: -1 } } });
-    assert.equal(getAppSettings().mascot.size, 128);
+    assert.equal(getAppSettings().mascot.size, 156);
     assert.equal(getAppSettings().mascot.hue, 360);
     assert.deepEqual(getAppSettings().mascot.position, { x: 1, y: 0 });
     console.log('Mascot database restart and validation checks passed');

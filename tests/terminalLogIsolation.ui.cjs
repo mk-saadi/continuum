@@ -32,7 +32,7 @@ app.whenReady().then(async () => {
   try {
     await esbuild.build({
       entryPoints: [path.join(__dirname, 'fixtures/terminalLogIsolation.jsx')],
-      bundle: true,
+      bundle: true, loader: { '.png': 'dataurl', '.webp': 'dataurl', '.svg': 'dataurl' },
       outfile: path.join(directory, 'fixture.js'),
       define: { 'process.env.NODE_ENV': '"test"' },
       // Stub the heavy App children. TerminalLog is intentionally NOT stubbed:

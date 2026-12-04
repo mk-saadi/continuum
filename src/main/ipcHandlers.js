@@ -45,7 +45,8 @@ const {
 	getAllSessions,
 	createFolder,
 	updateSession,
-	getSessionTitle,
+	claimTitleGeneration,
+	finishTitleGeneration,
 	applyGeneratedTitle,
 	deleteSession,
 	editMessage,
@@ -462,8 +463,8 @@ function registerIpcHandlers({
 		// Read-only child transcript for the activity modal. The runtime is
 		// in-memory, so unknown ids (e.g. after a restart) report found:false
 		// instead of throwing; the UI renders that as "no longer available".
-		"subagent:get-transcript": ({ childSessionId } = {}) =>
-			require("./subagents").getChildTranscript(childSessionId),
+		"subagent:get-transcript": ({ childSessionId, summaryOnly } = {}) =>
+			require("./subagents").getChildTranscript(childSessionId, { summaryOnly: summaryOnly === true }),
 		// Phase 1.3C continuation control (minimal contract; Phase 1.5 will build
 		// the UI on top of exactly these calls). Authorization is the owning
 		// parentSessionId, enforced inside the runtime for every mutating call.
@@ -1474,10 +1475,7 @@ function registerIpcHandlers({
 			return { ...session, messages: session.messages.map(compactMessageForDisplay) };
 		},
 		"session:rename": ({ sessionId, title }) => updateSession(sessionId, "title", title),
-		// One-shot AI title for a chat's FIRST prompt. The renderer fires this
-		// after the first reply finishes, so the request never competes with the
-		// main generation; the title is written only while it still equals the
-		// snapshot taken here, so a manual rename that lands mid-generation wins.
+		// Name only the persisted first prompt, before the main response starts.
 		"session:generate-title": async ({ sessionId, prompt, modelId, activeChatProvider }) => {
 			if (typeof sessionId !== "string" || !sessionId.trim()) throw new Error("Invalid session.");
 			if (typeof modelId !== "string" || !modelId.trim()) throw new Error("Invalid model.");
@@ -1489,14 +1487,17 @@ function registerIpcHandlers({
 			const engine = require("./subagents/modelSelection").buildChatEngine({ cloud, target, config, modelId });
 			const { resolveProvider, isEngineReady, engineNotReadyError } = require("./subagents/providers");
 			if (!isEngineReady(engine)) throw engineNotReadyError(engine, "naming this chat");
-			const expectedTitle = getSessionTitle(sessionId);
-			if (expectedTitle === undefined) throw new Error("Session not found.");
+			const claim = claimTitleGeneration(sessionId, prompt);
+			if (!claim) return { applied: false, title: null };
+			const { expectedTitle } = claim;
 			const { TITLE_SYSTEM_PROMPT, sanitizeChatTitle } = await import("../lib/chatTitle.mjs");
 			const controller = new AbortController();
 			const timeout = setTimeout(() => controller.abort(), 30_000);
 			let finishEngineRequest;
 			try {
 				finishEngineRequest = cloud ? undefined : beginEngineRequest?.(modelId);
+				const reasoning = await reasoningRuntime.resolveCompactionReasoning({ target, modelId: engine.modelId, localModel: config?.modelMetadata, contextSize: engine.contextLength });
+				const reasoningFields = reasoningRuntime.requestFieldsForEngine(engine, reasoning);
 				const { ok, result, status } = await resolveProvider(engine).chatCompletion({
 					engine,
 					signal: controller.signal,
@@ -1507,7 +1508,8 @@ function registerIpcHandlers({
 							{ role: "user", content: prompt.trim().slice(0, 2000) },
 						],
 						temperature: 0.2,
-						max_tokens: 48,
+						max_tokens: reasoning.effective?.mode === "off" ? 128 : 1024,
+						...reasoningFields,
 					},
 				});
 				if (!ok) throw new Error(`Title generation failed (HTTP ${status}).`);
@@ -1517,6 +1519,7 @@ function registerIpcHandlers({
 				return { applied, title: applied ? title : null };
 			} finally {
 				clearTimeout(timeout);
+				finishTitleGeneration(sessionId);
 				finishEngineRequest?.();
 			}
 		},

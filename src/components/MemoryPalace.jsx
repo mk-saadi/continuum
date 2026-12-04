@@ -21,6 +21,7 @@ export function useMemoryPalace(modelId, activeModelConfig, initialSessionId, on
   const [enabled, setEnabled] = useState(true);
   const [cloudContext, setCloudContext] = useState(null);
   useEffect(() => {
+    if (!isActive) return;
     let active = true;
     let request = 0;
     setCloudContext(null);
@@ -42,7 +43,7 @@ export function useMemoryPalace(modelId, activeModelConfig, initialSessionId, on
       window.removeEventListener('model-capabilities-changed', refreshCloudContext);
       window.removeEventListener('cloud-providers-changed', refreshCloudContext);
     };
-  }, [isCloud, modelId]);
+  }, [isCloud, modelId, isActive]);
   const contextLength = isCloud ? (cloudContext?.modelId === modelId ? cloudContext.contextLength : null) : activeModelConfig?.contextLength;
   const configuredLimit = Number.isSafeInteger(contextLength) && contextLength > 0 ? contextLength : null;
   const [usage, setUsage] = useState(null);
@@ -104,6 +105,7 @@ export function useMemoryPalace(modelId, activeModelConfig, initialSessionId, on
   }, []);
 
   useEffect(() => {
+    if (!isActive) return;
     let active = true;
     let lastToolTokens = null, lastPluginTokens = null;
     const update = (status, changed = false) => {
@@ -123,7 +125,7 @@ export function useMemoryPalace(modelId, activeModelConfig, initialSessionId, on
     const unsubscribe = window.mcpAPI?.onChanged(status => update(status, true));
     window.mcpAPI?.getStatus().then(update).catch(err => { if (active) setError(err.message); });
     return () => { active = false; unsubscribe?.(); };
-  }, [measure]);
+  }, [measure, isActive]);
   const [draftTokens, setDraftTokens] = useState(0);
   const [error, setError] = useState('');
   const [toast, setToast] = useState('');
@@ -204,6 +206,7 @@ export function useMemoryPalace(modelId, activeModelConfig, initialSessionId, on
   // burst of saves measures once.
   const settingsTimer = useRef(null);
   useEffect(() => {
+    if (!isActive) return;
     const onSettingsChanged = () => {
       if (settingsTimer.current !== null) clearTimeout(settingsTimer.current);
       settingsTimer.current = setTimeout(() => {
@@ -217,7 +220,7 @@ export function useMemoryPalace(modelId, activeModelConfig, initialSessionId, on
       window.removeEventListener('generation-settings-changed', onSettingsChanged);
       if (settingsTimer.current !== null) { clearTimeout(settingsTimer.current); settingsTimer.current = null; }
     };
-  }, [refresh, measure]);
+  }, [refresh, measure, isActive]);
 
   useEffect(() => {
     if (!toast) return;

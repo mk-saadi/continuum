@@ -454,10 +454,11 @@ function previewTurnText(value, full = false) {
  * Falls back to SQLite for past runs after the in-memory runtime is cleared.
  * Returns { found: false } only when neither store contains the child.
  */
-function getChildTranscript(childSessionId) {
+function getChildTranscript(childSessionId, { summaryOnly = false } = {}) {
   if (typeof childSessionId !== 'string' || !childSessionId) return { found: false };
   const session = getSession(childSessionId);
-  if (!session) return require('./persistence').readPersistedTranscript(childSessionId);
+  if (!session) return require('./persistence').readPersistedTranscript(childSessionId, { summaryOnly });
+  if (summaryOnly) return { found: true, childSessionId: session.id, status: session.status, stopReason: session.stopReason ?? null, accounting: session.accounting ?? null };
   const attempts = listExecutions(session.id);
   const latest = attempts[attempts.length - 1] ?? null;
   const turns = mapContextTurns(session.rawContext ?? session.context);

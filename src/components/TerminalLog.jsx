@@ -1,3 +1,4 @@
+import { useViewActive } from "../context/ViewActivity.jsx";
 import React, { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { LuTerminal } from "react-icons/lu";
 import { formatEngineLogs, engineLogTime } from "../lib/engineLogFormat.mjs";
@@ -13,6 +14,7 @@ const noopSubscribe = () => () => {};
 export function useTerminalLog(active = true) {
 	// An inactive consumer keeps the last known snapshot but is not notified,
 	// so a hidden log panel costs nothing while the engine is running.
+	active = useViewActive() && active;
 	const lines = useSyncExternalStore(
 		active ? terminalLogStore.subscribe : noopSubscribe,
 		terminalLogStore.getSnapshot,

@@ -20,6 +20,8 @@ function fixture() {
       wc.close = () => { wc.closed = true; wc.emit('destroyed'); };
       views.push(this);
     }
+    setBackgroundColor(color) { this.backgroundColor = color; }
+    setVisible(visible) { this.visible = visible; }
     setBounds(bounds) { this.bounds = bounds; this.boundsCount = (this.boundsCount || 0) + 1; }
   }
   const window = Object.assign(new EventEmitter(), {
@@ -41,6 +43,7 @@ test('native tabs isolate app APIs, retain views while switching and clean up on
   f.service.create({ id: 'other', sessionId: 'b', url: 'http://localhost:3000' });
   assert.equal(f.views[0].options.webPreferences.partition, f.views[1].options.webPreferences.partition);
   assert.notEqual(f.views[0].options.webPreferences.partition, f.views[2].options.webPreferences.partition);
+  assert.equal(f.views[0].backgroundColor, '#303236');
   assert.equal(f.views[0].options.webPreferences.nodeIntegration, false);
   assert.equal(f.views[0].options.webPreferences.sandbox, true);
   assert.equal(f.views[0].options.webPreferences.backgroundThrottling, true);
@@ -52,10 +55,12 @@ test('native tabs isolate app APIs, retain views while switching and clean up on
   assert.equal(f.views[0].boundsCount, 1, 'identical presentation skips native bounds updates');
   assert.equal(f.views[0].attachCount, 1, 'layout refresh must not reattach an active native view');
   f.service.present({ id: 'two', bounds });
-  assert.ok(!f.attached.has(f.views[0]) && f.attached.has(f.views[1]));
+  assert.ok(f.attached.has(f.views[0]) && f.attached.has(f.views[1]));
+  assert.equal(f.views[0].visible, false);
+  assert.equal(f.views[1].visible, true);
   assert.equal(f.views[0].webContents.closed, undefined);
   f.service.present({ id: 'two', bounds, suspended: true });
-  assert.equal(f.attached.size, 0);
+  assert.ok(f.views.filter(view => f.attached.has(view)).every(view => !view.visible));
   await f.service.action({ id: 'two', action: 'browser' });
   assert.equal(f.external[0], 'http://localhost:3000/settings');
   f.service.close('two');
@@ -88,4 +93,40 @@ test('the viewer cannot load Continuum’s own development frontend, including l
     assert.throws(() => f.service.create({ sessionId:'a', url }), /belongs to Continuum/);
   assert.equal(f.views.length,0);
   f.service.dispose();
+});
+
+
+test('host resize and fullscreen transitions retain the presented native surface', () => {
+  const f = fixture();
+  f.service.create({ id: 'one', sessionId: 'a', url: 'http://localhost:3000' });
+  const bounds = { x: 0, y: 60, width: 1000, height: 700 };
+  f.service.present({ id: 'one', bounds });
+  // Native resize may arrive after the renderer has sent its final layout.
+  for (const event of ['resize', 'enter-full-screen', 'resize', 'leave-full-screen', 'resize']) {
+    f.window.emit(event);
+    assert.ok(f.attached.has(f.views[0]), `${event} keeps the project visible`);
+  }
+  f.service.present({ id: 'one', bounds: { ...bounds, width: 800 } });
+  assert.equal(f.views[0].bounds.width, 800);
+  assert.equal(f.views[0].attachCount, 1);
+  assert.equal(f.views[0].webContents.closed, undefined);
+  f.service.dispose();
+});
+
+
+test('tab switching keeps native surfaces parented and only shows the selected tab', () => {
+  const f = fixture();
+  for (const id of ['one', 'two']) f.service.create({ id, sessionId: 'a', url: 'http://localhost:3000' });
+  const bounds = { x: 20, y: 80, width: 900, height: 600 };
+  for (const id of ['one', 'two', 'one', 'two', 'one']) {
+    f.service.present({ id, bounds });
+    const selected = f.views[id === 'one' ? 0 : 1];
+    assert.equal(selected.visible, true);
+    assert.deepEqual(selected.bounds, bounds);
+    assert.ok(f.views.filter(view => view !== selected).every(view => !view.visible));
+  }
+  assert.equal(f.attached.size, 2);
+  assert.ok(f.views.every(view => view.attachCount === 1));
+  f.service.dispose();
+  assert.equal(f.attached.size, 0);
 });

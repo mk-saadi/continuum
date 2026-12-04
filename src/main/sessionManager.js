@@ -339,6 +339,7 @@ function updateSession(sessionId, field, value) {
   return db.transaction(() => {
     const result = db.prepare(`UPDATE sessions SET ${field} = ? WHERE id = ?`).run(value.trim(), sessionId);
     if (!result.changes) throw new Error('Session not found.');
+    if (field === 'title') db.prepare("UPDATE sessions SET title_generation_state = 'locked' WHERE id = ?").run(sessionId);
     if (field === 'folder_name' && value.trim() !== 'Uncategorized') {
       db.prepare('INSERT OR IGNORE INTO chat_folders(name) VALUES (?)').run(value.trim());
     }
@@ -355,6 +356,22 @@ function getSessionTitle(sessionId) {
   return row === undefined ? undefined : row.title ?? null;
 }
 
+// Claim once, using the persisted opening message rather than renderer timing.
+function claimTitleGeneration(sessionId, prompt) {
+  return db.transaction(() => {
+    const row = db.prepare('SELECT title, title_generation_state FROM sessions WHERE id = ?').get(sessionId);
+    if (!row) throw new Error('Session not found.');
+    const messages = db.prepare('SELECT role, content FROM messages WHERE session_id = ? ORDER BY id LIMIT 2').all(sessionId);
+    if (row.title_generation_state !== 'pending' || messages.length !== 1 || messages[0].role !== 'user' || messages[0].content.trim() !== prompt.trim()) return null;
+    db.prepare("UPDATE sessions SET title_generation_state = 'generating' WHERE id = ?").run(sessionId);
+    return { expectedTitle: row.title ?? null };
+  }).immediate();
+}
+
+function finishTitleGeneration(sessionId) {
+  db.prepare("UPDATE sessions SET title_generation_state = 'failed' WHERE id = ? AND title_generation_state = 'generating'").run(sessionId);
+}
+
 // Write an AI-generated title only when the title is still exactly what the
 // caller snapshotted before generating (`title IS ?` covers both the null and
 // string cases in one statement). Returns false when a manual rename won the
@@ -365,7 +382,7 @@ function applyGeneratedTitle(sessionId, expectedTitle, title) {
   if (expectedTitle !== null && typeof expectedTitle !== 'string') {
     throw new TypeError('expectedTitle must be a string or null.');
   }
-  const result = db.prepare('UPDATE sessions SET title = ? WHERE id = ? AND title IS ?')
+  const result = db.prepare("UPDATE sessions SET title = ?, title_generation_state = 'complete' WHERE id = ? AND title IS ? AND title_generation_state IN ('pending', 'generating')")
     .run(title.trim(), sessionId, expectedTitle);
   return result.changes > 0;
 }
@@ -411,7 +428,7 @@ function selectMessageBranch(sessionId, messageId) {
   }).immediate();
 }
 
-Object.assign(module.exports, { loadSession, getAllSessions, createFolder, updateSession, getSessionTitle, applyGeneratedTitle, deleteSession, editMessage, selectMessageBranch });
+Object.assign(module.exports, { loadSession, getAllSessions, createFolder, updateSession, getSessionTitle, claimTitleGeneration, finishTitleGeneration, applyGeneratedTitle, deleteSession, editMessage, selectMessageBranch });
 
 // One batched read for every message's attachments instead of one query per
 // message (chunked for database variable limits). Rows come back in global id

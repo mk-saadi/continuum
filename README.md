@@ -32,6 +32,18 @@ Model weights and `llama-server` are installed separately. Capabilities, reasoni
 
 Tool activity, approvals, input requests, and failure details appear alongside the conversation. See [attachments](docs/file-attachments.md) and [chat history](docs/chat-history.md).
 
+### Personalization & Personas
+
+Open **Settings → Personalization** to manage assistant identity and response preferences in one place.
+
+- Set global names, avatars, custom instructions, and characteristics: base style and tone, response length, warmth, enthusiasm, headers and lists, and emoji.
+- Create, edit, duplicate, or delete saved personas with their own name, optional avatar, instructions, and characteristics. Select a persona from Casual Chat’s right sidebar, or choose **Manage personas** to open its settings.
+- Configure optional per-model identity and response overrides. Generation controls remain available under **Advanced generation**.
+
+**Default** uses per-model settings when configured, then global defaults. A selected persona or chat-specific prompt takes precedence for that conversation. Editing a saved persona leaves existing chats unchanged until you choose **Reapply persona**.
+
+See the [personalization and settings reference](app-guide/appearance-and-settings.md).
+
 ### Workspace Files & Previews
 
 Switch between **Chats** and **Files** in the left sidebar. Open files beside chat and resize either pane.
@@ -102,7 +114,7 @@ See [Workspace Worker capabilities and verification](docs/workspace-workers.md) 
 - Connect MCP servers over **stdio, SSE, or Streamable HTTP**, with configuration hot reload and tool discovery. See [MCP configuration](MCP.md).
 - Use native Playwright browser tools with a compatible browser installation.
 - Web search defaults to DuckDuckGo. Choose an MCP search provider under **Settings → MCP Integrations → Default web search**; it must remain enabled and available.
-- Generate images through configured OpenRouter/OpenAI-compatible image endpoints or a separately running Stable Diffusion API. Results save locally. Native video generation is not established by the current implementation.
+- Generate images and videos through configured media providers, with results saved locally and displayed in chat.
 
 ### Usage & Notifications
 
@@ -110,7 +122,7 @@ Track response tokens, recorded conversation spending, subagent attribution, and
 
 Provider charges take precedence over estimates. Unknown costs remain unknown; **≥** marks incomplete coverage. Telemetry varies, and recorded totals are not a provider invoice. See [cost accounting](docs/cloud-cost-estimation-report.md) and [spending dashboard](docs/cloud-spending-dashboard-report.md).
 
-Configure desktop notifications and sounds for completion, errors, context overflow, and requests for input. Customize agent personas, prompts, and per-chat settings.
+Configure desktop notifications and sounds for completion, errors, context overflow, and requests for input.
 
 ## Keyboard Navigation
 

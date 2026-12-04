@@ -1,3 +1,4 @@
+import { useActiveEffect } from "../../context/ViewActivity.jsx";
 import { modelDisplayName } from "../../lib/modelDisplay.mjs";
 import React, { useEffect, useRef, useState } from "react";
 import ModelCapabilitiesModal from "../ModelCapabilitiesModal";
@@ -136,7 +137,7 @@ export default function ModelSelectorModal({
 	const [configuring, setConfiguring] = useState(null);
 	const [editingCapabilities, setEditingCapabilities] = useState(null);
 	const [capabilityOverrides, setCapabilityOverrides] = useState({});
-	useEffect(() => {
+	useActiveEffect(() => {
 		let active = true;
 		window.api
 			?.getCapabilityOverrides?.()
@@ -195,7 +196,7 @@ export default function ModelSelectorModal({
 	const providerSignature = cloudProviders
 		.map((row) => `${row.id}:${row.baseUrl}:${row.apiType}:${row.configured}`)
 		.join("|");
-	useEffect(() => {
+	useActiveEffect(() => {
 		if (!window.api?.getCloudModelMetadata) return;
 		let active = true;
 		setCloudMetadata([]);

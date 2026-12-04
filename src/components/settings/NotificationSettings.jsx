@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from "react";
+import { useActiveEffect } from "../../context/ViewActivity.jsx";
+import React, { useState } from "react";
 import { SliderField } from "../FormControls";
 import { LuBell } from "react-icons/lu";
 import { SettingsCard, SettingsCheckRow, SettingsMessage, SettingsButton } from "./SettingsSection";
@@ -17,7 +18,7 @@ export default function NotificationSettings() {
 	const [saving, setSaving] = useState(false);
 	const [error, setError] = useState("");
 
-	useEffect(() => {
+	useActiveEffect(() => {
 		let active = true;
 		window.api
 			.getAppSettings()

@@ -1,6 +1,7 @@
+import { useActiveEffect } from "../../context/ViewActivity.jsx";
 import { modelDisplayName } from "../../lib/modelDisplay.mjs";
 import { LuRefreshCw } from "react-icons/lu";
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import TokenChart from './TokenChart';
 import { SelectField } from '../FormControls';
 import { costCoverageLabel, formatSignedUsd, formatUsd } from '../../lib/costFormat.mjs';
@@ -50,12 +51,12 @@ export default function TokenHistory({ section = 'all', includeCosts = true }) {
   const [loading, setLoading] = useState(true);
   const [revision, setRevision] = useState(0);
   const [saving, setSaving] = useState(false);
-  useEffect(() => {
+  useActiveEffect(() => {
     let active = true;
     window.api.listProjects().then(value => { if (active) setProjects(value); }).catch(error => { if (active) setError(error.message); });
     return () => { active = false; };
   }, []);
-  useEffect(() => {
+  useActiveEffect(() => {
     let active = true;
     setLoading(true); setError('');
     window.api.getTokenHistory({ groupBy, projectId: projectId || null, modelId: modelId || null, months }).then(value => {

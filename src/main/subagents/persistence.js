@@ -269,10 +269,13 @@ function readPersistedContinuation(childSessionId) {
   };
 }
 
-function readPersistedTranscript(childSessionId) {
+function readPersistedTranscript(childSessionId, { summaryOnly = false } = {}) {
   const { db } = require('../db');
-  const row = db.prepare('SELECT * FROM subagent_runs WHERE child_session_id = ?').get(childSessionId);
+  const row = db.prepare(summaryOnly
+    ? 'SELECT child_session_id, status, stop_reason, accounting_json FROM subagent_runs WHERE child_session_id = ?'
+    : 'SELECT * FROM subagent_runs WHERE child_session_id = ?').get(childSessionId);
   if (!row) return { found: false };
+  if (summaryOnly) return { found: true, childSessionId: row.child_session_id, status: row.status, stopReason: row.stop_reason ?? null, accounting: row.accounting_json ? JSON.parse(row.accounting_json) : null };
   const parseArray = value => {
     try { const parsed = JSON.parse(value); return Array.isArray(parsed) ? parsed : []; }
     catch { return []; }

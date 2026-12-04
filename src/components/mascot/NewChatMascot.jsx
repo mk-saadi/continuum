@@ -1,0 +1,26 @@
+import React, { useEffect, useLayoutEffect, useSyncExternalStore } from 'react';
+import { getMascotSettings, subscribeMascotSettings, initializeMascotSettings } from '../../lib/mascotStore.mjs';
+import { getMascotActivity, subscribeMascotActivity } from '../../lib/mascotActivity.mjs';
+import { useViewActive } from '../../context/ViewActivity.jsx';
+import { registerWelcomeMascot } from '../../lib/mascotPresentation.mjs';
+import MascotArtwork from './MascotArtwork';
+import { useReducedAnimation } from './FloatingMascot';
+import { useMascotGreeting } from './useMascotGreeting';
+import { label } from './catalog';
+
+// The welcome illustration is independent of the floating companion's enable switch.
+export default function NewChatMascot() {
+    const {settings, ready} = useSyncExternalStore(subscribeMascotSettings, getMascotSettings);
+    const activity = useSyncExternalStore(subscribeMascotActivity, getMascotActivity);
+    const active = useViewActive();
+    useLayoutEffect(() => active && ready ? registerWelcomeMascot() : undefined, [active, ready]);
+    const reduced = useReducedAnimation(settings.animation);
+    const greeting = useMascotGreeting(activity);
+    useEffect(() => { initializeMascotSettings(); }, []);
+    return <div className="casual-empty-mascot" data-new-chat-mascot=""
+        role="img" aria-label={`Continuum mascot: ${label(greeting.state)}`}
+        onPointerEnter={greeting.onPointerEnter}
+        style={{width:settings.size,height:settings.size,maxWidth:'100%'}}>
+        {ready && <MascotArtwork {...settings} state={greeting.state} reduced={reduced} />}
+    </div>;
+}

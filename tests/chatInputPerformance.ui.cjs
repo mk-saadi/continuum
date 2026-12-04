@@ -37,7 +37,7 @@ app.whenReady().then(async () => {
             onSubmit={text => window.submissions.push(text)} />}</>;
       }
       root.render(<Fixture />);
-    `, loader: 'jsx', resolveDir: process.cwd() }, bundle: true, outfile: path.join(directory, 'fixture.js'), define: { 'process.env.NODE_ENV': '"test"' } });
+    `, loader: 'jsx', resolveDir: process.cwd() }, bundle: true, loader: {'.png':'dataurl'}, outfile: path.join(directory, 'fixture.js'), define: { 'process.env.NODE_ENV': '"test"' } });
     await fs.writeFile(path.join(directory, 'index.html'), '<div id="root"></div><script src="fixture.js"></script>');
     await window.loadFile(path.join(directory, 'index.html'));
     await window.webContents.executeJavaScript(`(async () => {

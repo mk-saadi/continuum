@@ -1,3 +1,4 @@
+import { useActiveSubscription } from "../../context/ViewActivity.jsx";
 import '../../styles/agent-activity.css';
 import React, { useSyncExternalStore } from 'react';
 import { activeReplyVariant } from '../../lib/messageIdentity.mjs';
@@ -9,7 +10,7 @@ const noText = () => false;
 // so processing status never makes the message tree render for every token.
 export default function PromptProcessingGate({ message, buffer, children }) {
   const hasLiveText = useSyncExternalStore(
-    buffer?.subscribe ?? subscribeToNothing,
+    useActiveSubscription(buffer?.subscribe ?? subscribeToNothing),
     buffer ? () => buffer.getSnapshot().length > 0 : noText,
     noText,
   );

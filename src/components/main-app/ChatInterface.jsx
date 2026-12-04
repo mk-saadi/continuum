@@ -1,3 +1,5 @@
+import ChatWelcome from './ChatWelcome';
+import { ViewActivity, usePageVisible } from "../../context/ViewActivity.jsx";
 import "./casualEmptyState.css";
 import CasualSuggestions from "./CasualSuggestions.jsx";
 import { rememberViewedChat, rememberWorkedWorkspace } from "../../lib/casualSuggestions.mjs";
@@ -9,12 +11,14 @@ import {
 	selectMascotSession,
 	mascotAttention,
 	mascotBusy,
+	mascotComposing,
+	mascotModel,
 	mascotRequestFailure,
 } from "../../lib/mascotActivity.mjs";
 import { reconcileMessageSnapshot } from "../../lib/messageSnapshot.mjs";
 import { useCompactionActivity } from "../../hooks/useCompactionActivity.js";
 import RightSidebar from "../RightSidebar";
-import { getSidebarMode, getSidebarProjectId } from "../../lib/sidebarControls.mjs";
+import { getSidebarMode, getSidebarProjectId, isLeftSidebarVisible } from "../../lib/sidebarControls.mjs";
 import AssistantAvatar from "../AssistantAvatar";
 import MessageActions from "../MessageActions.jsx";
 import ChatMessage, { MessageContextStatus } from "../ChatMessage.jsx";
@@ -24,7 +28,6 @@ import ResizableSidebar from "../ResizableSidebar.jsx";
 import { WorkspaceSplit, WorkspaceFilePreview } from "../WorkspaceFiles.jsx";
 import React, { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from "react";
 import { attachmentPolicy, assertAttachmentNames } from "../../lib/attachmentPolicy.mjs";
-import { BsRobot } from "react-icons/bs";
 import { FiArrowDown, FiChevronDown, FiMessageSquare } from "react-icons/fi";
 import ChatInput from "../ChatInput";
 import { composerFileName } from "../../utils/composerAttachments.mjs";
@@ -40,7 +43,6 @@ import {
 } from "../../lib/chatFind.mjs";
 import { findMessageMatches, resolveActiveMatchIndex } from "../../lib/chatSearch.mjs";
 import { indexDesktopDocuments, runDesktopChat } from "../../lib/desktopChat.mjs";
-import { firstPromptTitle } from "../../lib/chatTitle.mjs";
 import { LuX } from "react-icons/lu";
 import { IoIosHourglass } from "react-icons/io";
 import ToolApprovalToast from "./ToolApprovalToast.jsx";
@@ -192,12 +194,15 @@ export function ChatInterface({
 			}),
 		[palace.sessionId],
 	);
+	const pageVisible = usePageVisible();
+	const presentationActive = tabActive && view === "chat" && pageVisible;
 	const chatAvailable = activeChatProvider.type === "cloud" || !!baseUrl;
 	const [uploadPolicy, setUploadPolicy] = useState(() => attachmentPolicy());
 	useEffect(() => {
 		let active = true;
 		setUploadPolicy(attachmentPolicy());
 		const refresh = async () => {
+			if (!presentationActive) return;
 			try {
 				const policy = await window.api?.getAttachmentPolicy?.({
 					modelId: selectedModel,
@@ -209,7 +214,11 @@ export function ChatInterface({
 			}
 		};
 		refresh();
-		const unsubscribe = window.terminalAPI?.onStatus?.(refresh);
+		let lastEngineState;
+		const unsubscribe = presentationActive ? window.terminalAPI?.onStatus?.(status => {
+			const identity = JSON.stringify((status?.engines ?? []).map(engine => [engine.modelPath, engine.isLoaded, engine.contextStatus, engine.capabilities, engine.activeModelConfig?.runtimeIdentity]));
+			if (identity !== lastEngineState) { lastEngineState = identity; void refresh(); }
+		}) : undefined;
 		window.addEventListener("cloud-providers-changed", refresh);
 		return () => {
 			active = false;
@@ -217,6 +226,7 @@ export function ChatInterface({
 			window.removeEventListener("cloud-providers-changed", refresh);
 		};
 	}, [
+		presentationActive,
 		selectedModel,
 		activeChatProvider.type,
 		activeChatProvider.provider,
@@ -438,6 +448,13 @@ export function ChatInterface({
 	useEffect(() => {
 		mascotBusy(palace.sessionId, streaming || !!indexing);
 	}, [palace.sessionId, streaming, indexing]);
+	useEffect(() => {
+		if (!tabActive || view !== 'chat') return;
+		mascotModel(palace.sessionId, {type: activeChatProvider.type, selected: !!selectedModel, loaded: engineRunning});
+	}, [tabActive, view, palace.sessionId, activeChatProvider.type, selectedModel, engineRunning]);
+	const handleComposingChange = useCallback(composing => {
+		mascotComposing(palace.sessionId, tabActive && view === 'chat' && composing);
+	}, [palace.sessionId, tabActive, view]);
 	// Phase 2.1: the main process mints the run id and announces it on the
 	// generating status event. Everything steering-related targets this id.
 	useEffect(() => {
@@ -648,7 +665,8 @@ export function ChatInterface({
 	// Saved panes initially have no messages while their history is in flight.
 	// Decide this synchronously; the loading effect runs after the first paint.
 	const historyPending = tabSaved && messages.length === 0 && resolvedHistorySessionId !== palace.sessionId;
-	const casualEmpty = !isWorkspaceChat && messages.length === 0 && !historyPending;
+	const chatEmpty = messages.length === 0 && !historyPending;
+	const casualEmpty = !isWorkspaceChat && chatEmpty;
 	useEffect(() => {
 		if (!tabActive) return;
 		const id = view === "project" ? activeProjectId : view === "chat" && messages.length > 0 ? chatProjectId : null;
@@ -675,7 +693,7 @@ export function ChatInterface({
 	);
 	const closeWorkspaceFile = useCallback(() => setSelectedWorkspaceFile(null), []);
 	useEffect(() => setSelectedWorkspaceFile(null), [chatProjectId]);
-	const compactionActivity = useCompactionActivity(palace.api, palace.sessionId, true, tabActive && view === "chat");
+	const compactionActivity = useCompactionActivity(palace.api, palace.sessionId, true, presentationActive);
 	// Skill proposals awaiting review above the composer. Resolved decisions
 	// persist per step id in localStorage; the transcript shows the outcome.
 	// Decision changes have their own version counter so derivation only re-runs
@@ -999,6 +1017,9 @@ export function ChatInterface({
 	}, []);
 	useEffect(() => {
 		refreshAgents().catch((error) => setHistoryError(error.message));
+		const refresh = () => refreshAgents().catch(error => setHistoryError(error.message));
+		window.addEventListener('personas-changed', refresh);
+		return () => window.removeEventListener('personas-changed', refresh);
 	}, [refreshAgents]);
 	useEffect(() => {
 		let active = true;
@@ -1122,6 +1143,7 @@ export function ChatInterface({
 		return set.size ? set : null;
 	}, [editing, focusedRowId]);
 	const virtual = useTranscriptVirtual({
+		active: presentationActive,
 		messages: transcript.visibleMessages,
 		sessionId: palace.sessionId,
 		scrollRef: messagesRef,
@@ -1351,18 +1373,10 @@ export function ChatInterface({
 	}, []);
 	const abortRef = useRef(null);
 	useEffect(() => () => abortRef.current?.abort(), []);
-	// Latest transcript/session for the send flow: the "first prompt" decision
-	// must never read a stale render's messages.
-	const loadedMessagesRef = useRef(messages);
-	useEffect(() => {
-		loadedMessagesRef.current = messages;
-	}, [messages]);
 	const sessionIdRef = useRef(palace.sessionId);
 	useEffect(() => {
 		sessionIdRef.current = palace.sessionId;
 	}, [palace.sessionId]);
-	// The first prompt's pending AI title, requested once the first reply finishes.
-	const pendingTitleGen = useRef(null);
 
 	const handleScroll = (event) => {
 		// Hiding a pane can emit synthetic geometry scrolls. Preserve the
@@ -1399,6 +1413,19 @@ export function ChatInterface({
 		// conversation's toggles into another (Phase 8).
 		clearRowUiState();
 	}, [palace.sessionId]);
+	const hasStreamingMessage = messages.some((message) => message.streaming);
+	const previousStreamingSession = useRef(null);
+	useLayoutEffect(() => {
+		const wasStreamingHere = previousStreamingSession.current === palace.sessionId;
+		previousStreamingSession.current = hasStreamingMessage ? palace.sessionId : null;
+		if (wasStreamingHere && !hasStreamingMessage && chatVisibleRef.current && !document.hidden) {
+			// Completion metadata and final layout must not pull the reader down.
+			// Resume following only after scrolling back down or choosing Latest.
+			isUserScrolledUp.current = true;
+			const node = messagesRef.current;
+			if (node) setShowScrollToBottom(node.scrollHeight - node.scrollTop - node.clientHeight > 300);
+		}
+	}, [hasStreamingMessage, palace.sessionId]);
 	// Follow before paint so growing Markdown does not briefly move the viewport.
 	// Direct scrolling affects only the chat pane and never queues animations.
 	// Re-runs when the mounted tail grows or rows change height so the newest
@@ -1518,7 +1545,7 @@ export function ChatInterface({
 			setHistoryError("");
 			setSummarizeNotice("");
 			const identity = Object.freeze({
-				displayName: resolveDisplayName(
+				displayName: (sessionAgent?.id ? sessionAgent.name : null) || resolveDisplayName(
 					avatarSettings,
 					currentModelPath,
 					activeModelName || selectedModel,
@@ -1584,23 +1611,7 @@ export function ChatInterface({
 				const requestMessages = edit
 					? undefined
 					: await palace.prepareMessages(text, retry, attachments);
-				// The first prompt names the chat (placeholder now, AI title after
-				// the first reply). Later prompts, edits and retries never touch
-				// the title again — it stays locked until a manual rename.
-				const placeholderTitle = firstPromptTitle(text, {
-					edit,
-					retry,
-					hasMessages: loadedMessagesRef.current.length > 0,
-				});
-				if (placeholderTitle) {
-					onTabUpdate?.({ title: placeholderTitle });
-					pendingTitleGen.current = {
-						sessionId: palace.sessionId,
-						prompt: text.trim(),
-						modelId: selectedModel,
-						activeChatProvider,
-					};
-				}
+
 				prepared = true;
 				if (!queued && !edit && !retry) {
 					composerRef.current?.clearSubmitted(submittedText, draftSessionId);
@@ -1608,11 +1619,28 @@ export function ChatInterface({
 					setQuotedSelection("");
 				}
 				const saved = await loadDisplaySession(palace.sessionId);
+				if (!edit && !retry && saved?.messages?.length === 1 && saved.title && sessionIdRef.current === palace.sessionId)
+					onTabUpdate?.({ title: saved.title });
 				setMessages((previous) => [
 					...reconcileMessageSnapshot(previous, saved ? displayMessages(saved) : []),
 					assistantMsg,
 				]);
 				await refreshHistory();
+				// The backend checks the persisted opening message and claims naming once.
+				// Await naming before starting the main response on the same engine.
+				if (!edit && !retry) {
+					try {
+						const result = await window.memoryPalace?.generateSessionTitle?.({
+							sessionId: palace.sessionId, prompt: text.trim(),
+							modelId: selectedModel, activeChatProvider,
+						});
+						if (result?.applied && sessionIdRef.current === palace.sessionId)
+							onTabUpdate?.({ title: result.title });
+					} catch (error) {
+						console.warn("Chat title generation failed:", error);
+					}
+				}
+				controller.signal.throwIfAborted();
 				const result = await runDesktopChat({
 					activeChatProvider,
 					permissionMode,
@@ -1768,27 +1796,7 @@ export function ChatInterface({
 				setActiveRunId(null);
 				setIndexing(null);
 				busyRef.current = false;
-				// The first prompt's AI title: requested now that the engine is
-				// free, so generation never competes with the main reply. The main
-				// process applies it only if the title is unchanged (a manual
-				// rename wins), and the tab follows only while this session is
-				// still open here.
-				const titleJob = pendingTitleGen.current;
-				pendingTitleGen.current = null;
-				if (titleJob) {
-					void (async () => {
-						try {
-							const result = await window.memoryPalace?.generateSessionTitle?.(titleJob);
-							if (!result?.applied || !result.title) return;
-							if (sessionIdRef.current === titleJob.sessionId)
-								onTabUpdate?.({ title: result.title });
-							await refreshHistory().catch(() => {});
-						} catch (error) {
-							// Keep the prompt placeholder when generation fails.
-							console.warn("Chat title generation failed:", error);
-						}
-					})();
-				}
+
 				abortRef.current = null;
 			}
 		},
@@ -1810,6 +1818,7 @@ export function ChatInterface({
 			palace,
 			refreshHistory,
 			onTabSaved,
+			onTabUpdate,
 		],
 	);
 	useEffect(() => {
@@ -1870,7 +1879,7 @@ export function ChatInterface({
 			content: "",
 			executionSteps: [],
 			stats: null,
-			displayName: resolveDisplayName(
+			displayName: (sessionAgent?.id ? sessionAgent.name : null) || resolveDisplayName(
 				avatarSettings,
 				currentModelPath,
 				activeModelName || selectedModel,
@@ -2081,8 +2090,8 @@ export function ChatInterface({
 				)}
 				<LeftSidebarState isSidebarOpen={isSidebarOpen}>
 					{(isSidebarOpen) => (
-						<ResizableSidebar open={isSidebarOpen && view !== "projects" && view !== "tasks"}>
-							<Sidebar
+						<ResizableSidebar open={isLeftSidebarVisible({ tabActive, pageVisible, view, open: isSidebarOpen })}>
+							<ViewActivity active={isLeftSidebarVisible({ tabActive, pageVisible, view, open: isSidebarOpen })}><Sidebar
 								projects={projects}
 								view={view}
 								activeProjectId={activeProjectId}
@@ -2096,7 +2105,7 @@ export function ChatInterface({
 								chatProjectId={sidebarProjectId}
 								selectedFilePath={selectedWorkspaceFile}
 								onSelectFile={selectWorkspaceFile}
-								explorerActive={tabActive && view === "chat" && isSidebarOpen}
+								explorerActive={isLeftSidebarVisible({ tabActive, pageVisible, view, open: isSidebarOpen })}
 								onNewWorkspaceChat={() => newWorkspaceChat(sidebarProjectId)}
 								canStartChat={!!chatAvailable && !!selectedModel}
 								isOpen={isSidebarOpen}
@@ -2148,6 +2157,7 @@ export function ChatInterface({
 									}
 								}}
 							/>
+						</ViewActivity>
 						</ResizableSidebar>
 					)}
 				</LeftSidebarState>
@@ -2204,7 +2214,7 @@ export function ChatInterface({
 						),
 					},
 				})}
-				<WorkspaceSplit
+				<ViewActivity active={presentationActive}><WorkspaceSplit
 					visible={view === "chat"}
 					preview={
 						isWorkspaceChat && selectedWorkspaceFile ? (
@@ -2227,7 +2237,8 @@ export function ChatInterface({
 				>
 					<div
 						style={view === "chat" ? undefined : { display: "none" }}
-						data-casual-empty={casualEmpty || undefined}
+						data-chat-empty={chatEmpty || undefined}
+						data-workspace-empty={chatEmpty && isWorkspaceChat || undefined}
 						className="chat-conversation-body relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden transition-all duration-300 ease-in-out motion-reduce:transition-none"
 					>
 						{/* bg-[var(--bg-secondary)]!  */}
@@ -2262,18 +2273,7 @@ export function ChatInterface({
 									isWorkspaceChat ? "max-w-[900px] pb-10" : "max-w-[800px]"
 								}`}
 							>
-								{messages.length === 0 ? (historyPending || casualEmpty ? null : (
-									<div className="flex flex-1 flex-col items-center justify-center gap-3 max-[450px]:gap-1 max-[450px]:text-center text-[var(--text-muted)]">
-										<span className="text-[50px] opacity-40 max-[450px]:text-xl">
-											<BsRobot />
-										</span>
-										<span className="text-[13px] max-[450px]:text-[11px]">
-											{chatAvailable
-												? "Load the engine and start chatting"
-												: "Waiting for engine to report an active port..."}
-										</span>
-									</div>
-								)) : isWorkspaceChat ? (
+								{messages.length === 0 ? null : isWorkspaceChat ? (
 									<>
 										{virtual.topSpacer > 0 && (
 											<div
@@ -2582,13 +2582,7 @@ export function ChatInterface({
 							onDecision={() => bumpSkillDecisions((version) => version + 1)}
 							projectId={chatProjectId}
 						/>
-						{casualEmpty && (
-							<div className="casual-empty-greeting">
-								<BsRobot aria-hidden="true" className="casual-empty-icon" />
-								<h1>What’s on your mind?</h1>
-								<p>Ask a question, explore an idea, or attach something.</p>
-							</div>
-						)}
+						{chatEmpty && <ChatWelcome workspace={isWorkspaceChat} />}
 						{indexing && (
 							<div
 								role="status"
@@ -2847,6 +2841,7 @@ export function ChatInterface({
 							) : null}
 
 							<ChatInput
+								onComposingChange={handleComposingChange}
 								modernComposer
 								modelId={selectedModel}
 								permissionMode={permissionMode}
@@ -2902,13 +2897,13 @@ export function ChatInterface({
 							}}
 						/>}
 					</div>
-				</WorkspaceSplit>
+				</WorkspaceSplit></ViewActivity>
 				<RightSidebarState
 					isRightSidebarOpen={isRightSidebarOpen}
 					onClose={onCloseRightSidebar}
 				>
 					{(isRightSidebarOpen, onClose) => (
-						<RightSidebar
+						<ViewActivity active={presentationActive && isRightSidebarOpen}><RightSidebar
 							open={view === "chat" && isRightSidebarOpen}
 							onClose={onClose}
 							sessionId={palace.sessionId}
@@ -2939,7 +2934,7 @@ export function ChatInterface({
 								messages,
 								indexing,
 							}}
-						/>
+						/></ViewActivity>
 					)}
 				</RightSidebarState>
 			</div>

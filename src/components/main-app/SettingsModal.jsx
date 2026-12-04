@@ -1,3 +1,4 @@
+import { ViewActivity, usePageVisible } from "../../context/ViewActivity.jsx";
 import MascotSettings from '../mascot/MascotSettings';
 import { nextRadioChoice } from "../../lib/radioChoices.mjs";
 import { themes, themeGroups } from "../../lib/themes.mjs";
@@ -7,7 +8,7 @@ import TokenHistory from "../settings/TokenHistory";
 import UsageCostsDashboard from "../settings/usage/UsageCostsDashboard";
 import RagSettings from "../RagSettings";
 
-import AvatarSettings from "../AvatarSettings";
+import PersonalizationSettings from "../settings/PersonalizationSettings";
 import MemoryTab from "../MemoryTab";
 import McpSettingsTab from "../settings/McpSettingsTab";
 import ServerConfigTab from "../ServerConfigTab";
@@ -50,10 +51,9 @@ import {
 const tabs = [
   { id: "general", group: "Preferences", label: "General", icon: LuHardDrive, description: "Startup, background behavior, and app information." },
   { id: "appearance", group: "Preferences", label: "Appearance", icon: LuPalette, description: "Themes, backgrounds, and visual effects." },
-  { id: "branding", group: "Preferences", label: "Avatar & Branding", icon: LuUserRound, description: "Global and per-model names and avatars." },
+  { id: "personalization", group: "Preferences", label: "Personalization", icon: LuUserRound, description: "Assistant identity, response preferences, and saved personas." },
   { id: "notifications", group: "Preferences", label: "Notifications", icon: LuBell, description: "Choose when the app alerts you." },
   { id: "mascot", group: "Preferences", label: "Mascot", icon: LuBot, description: "Your floating Continuum companion." },
-  { id: "generation", group: "AI configuration", label: "Chat & Generation", icon: LuCpu, description: "Global and per-model prompts and sampling." },
   { id: "models", group: "AI configuration", label: "Cloud Providers", icon: LuCpu, description: "Text, image, and video provider connections." },
   { id: "agents", group: "AI configuration", label: "Agents & Skills", icon: LuBot, description: "Sub-agent execution and reusable workflows." },
   { id: "permissions", group: "AI configuration", label: "Tools & Permissions", icon: LuPlug, description: "Execution safeguards and runtime access." },
@@ -85,19 +85,12 @@ function LazyPanel({ id, visited, children, ...rest }) {
 			<SettingsMaterialContext.Provider
 				value={tabs.some(item => item.id === id)}
 			>
-				{shouldMountPanel(visited, id) ? children : null}
+				{shouldMountPanel(visited, id) ? <ViewActivity active={!rest.hidden}>{children}</ViewActivity> : null}
 			</SettingsMaterialContext.Provider>
 		</section>
 	);
 }
 
-function ModelOverrides({ models, section }) {
-  return <SettingsCard title="Model overrides" description="Unset model fields inherit global defaults.">
-    {models.length ? <div className="flex flex-col gap-3">{models.map(model => <ModelProfileSettings key={model.id}
-      modelPath={model.modelPath || model.path || model.id} section={section}
-      heading={model.name || model.id} samplingControl="knob" nested />)}</div> : <SettingsHint>No scanned models available.</SettingsHint>}
-  </SettingsCard>;
-}
 
 function SettingsModal({
 	initialTab = DEFAULT_SETTINGS_TAB,
@@ -117,7 +110,7 @@ function SettingsModal({
 	const themeChoiceRefs = useRef(new Map());
 	const changing = useRef(false);
 	const version = useRef(0);
-	const [tab, setTab] = useState(() => tabs.some(item => item.id === initialTab) ? initialTab : DEFAULT_SETTINGS_TAB);
+	const [tab, setTab] = useState(() => ["branding", "generation"].includes(initialTab) ? "personalization" : tabs.some(item => item.id === initialTab) ? initialTab : DEFAULT_SETTINGS_TAB);
 	// Tabs mount on first visit and stay mounted afterwards, so their local
 	// form state survives a switch. Opening the modal therefore only pays for
 	// the tab that is actually shown.
@@ -140,7 +133,8 @@ function SettingsModal({
 
 	// The MCP configuration is only used by the Integrations panel, so it is
 	// fetched when that tab is first opened instead of on every modal open.
-	const mcpActive = visited.has("integrations");
+	const pageVisible = usePageVisible();
+	const mcpActive = tab === "integrations" && pageVisible;
 	useEffect(() => {
 		if (!mcpActive) return;
 		let active = true;
@@ -291,10 +285,6 @@ function SettingsModal({
 						</div>
 
                         <LazyPanel id="general" visited={visited} hidden={tab !== "general"}><GeneralSettingsTab /></LazyPanel>
-                        <LazyPanel id="generation" visited={visited} hidden={tab !== "generation"}>
-                          <ModelProfileSettings section="generation" />
-                          <ModelOverrides models={models} section="generation" />
-                        </LazyPanel>
                         <LazyPanel id="permissions" visited={visited} hidden={tab !== "permissions"}>
                           <ToolPermissionsSettings />
                           <DirectorySettings section="runtime" />
@@ -400,16 +390,9 @@ function SettingsModal({
 							</SettingsMaterialContext.Provider>
 						</LazyPanel>
 
-						<LazyPanel
-							id="branding"
-							visited={visited}
-							hidden={tab !== "branding"}
-						>
-							<AvatarSettings
-								avatars={avatars}
-								models={models}
-							/>
-						</LazyPanel>
+                        <LazyPanel id="personalization" visited={visited} hidden={tab !== "personalization"}>
+                          <PersonalizationSettings avatars={avatars} models={models} />
+                        </LazyPanel>
 
 						<LazyPanel
 							id="memory"

@@ -2,13 +2,13 @@
 
 const searchMemoryTool = {
   name: 'search_memory',
-  description: 'Search permanent Memory Palace facts and past chat messages. Results are bounded and newest-first by default. If a search is incomplete, repeat it with the returned cursor or narrow it with filters.',
+  description: 'Search permanent Memory Palace facts and stored past chat text, including saved alternate responses. Keyword search requires every word in the same message; it does not search attachments, thinking, or tool outputs. Results contain bounded excerpts, has_more, and next_cursor; newest-first by message ID by default. For all relevant history, repeat with next_cursor as cursor and unchanged query/filters until has_more is false. If stopping early, say the search is incomplete. Switching order does not complete a search.',
   input_schema: {
     type: 'object',
     properties: {
       query: { type: 'string', minLength: 1, description: 'Search keywords, such as "testing framework" or "git rules".' },
       target: { type: 'string', enum: ['permanent', 'session', 'all'], default: 'all', description: 'Memory store to search.' },
-      cursor: { type: 'string', description: 'Opaque continuation cursor returned by an incomplete search. Keep the same query and filters.' },
+      cursor: { type: 'string', description: 'Copy next_cursor exactly from an incomplete search. Keep the same query and filters.' },
       order: { type: 'string', enum: ['newest', 'oldest'], default: 'newest', description: 'Chat-message search direction.' },
       limit: { type: 'integer', minimum: 1, maximum: 5, default: 5, description: 'Maximum matches from each selected store.' },
       session_id: { type: 'string', description: 'Optional chat ID filter for message search.' },

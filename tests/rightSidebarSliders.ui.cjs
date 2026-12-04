@@ -10,7 +10,7 @@ app.whenReady().then(async () => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'sidebar-sliders-ui-'));
   const window = new BrowserWindow({ show: true, width: 800, height: 1200, webPreferences: { sandbox: true } });
   try {
-    await esbuild.build({ entryPoints: [path.join(__dirname, 'fixtures/rightSidebarSliders.jsx')], bundle: true, outfile: path.join(directory, 'fixture.js'), define: { 'process.env.NODE_ENV': '"test"' } });
+    await esbuild.build({ entryPoints: [path.join(__dirname, 'fixtures/rightSidebarSliders.jsx')], bundle: true, loader: { '.png': 'dataurl', '.webp': 'dataurl', '.svg': 'dataurl' }, outfile: path.join(directory, 'fixture.js'), define: { 'process.env.NODE_ENV': '"test"' } });
     const assets = path.join(__dirname, '../dist/assets');
     const css = (await fs.readdir(assets)).find(file => file.endsWith('.css'));
     await fs.copyFile(path.join(assets, css), path.join(directory, 'fixture.css'));

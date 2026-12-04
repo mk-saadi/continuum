@@ -2,7 +2,9 @@
 
 ## Global versus chat settings
 
-**Settings → Chat & Generation** contains the global default system prompt and sampling controls, followed by per-model prompt/sampling overrides. Expand the relevant section, edit, and **Save defaults**. Unset model fields inherit global defaults. **Inherit all global defaults** clears the model profile's overrides; it is an all-profile reset, not a single-field undo.
+**Settings → Personalization → Default response preferences** contains the global custom system prompt and response characteristics. Expand **Advanced generation** for sampling controls, edit, and choose **Save defaults**. For per-model settings, expand **Model overrides**, find the model, and expand **Response preferences**. Unset model fields inherit global defaults. **Inherit all global defaults** clears the model profile's prompt, characteristics, sampling, and other saved profile overrides; it is an all-profile reset, not a single-field undo, and does not remove the separate model name/avatar settings.
+
+For creating personas, changing tone or identity, and understanding **Default**, read [Personalization](appearance-and-settings.md#personalization).
 
 The right sidebar changes the current chat. Casual Chat exposes Persona, Generation, and Memory sections; Workspace chat exposes Activity, Agents, Context, and Controls. Workspace **Controls** includes Memory & Context. Existing chat overrides can take priority over defaults. An inherited setting and an explicit chat value are different.
 

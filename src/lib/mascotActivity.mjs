@@ -2,6 +2,7 @@ const listeners = new Set(), sessions = new Map();
 let foreground = null, snapshot = { state: 'idle', id: 'idle', busy: false };
 export const subscribeMascotActivity = fn => { listeners.add(fn); return () => listeners.delete(fn); };
 export const getMascotActivity = () => snapshot;
+export const LONG_WORK_MS = 30 * 60 * 1000;
 export function chooseActivity(s) {
     if (s.attention)
         return { state: 'confused', id: 'attention', busy: true };
@@ -10,18 +11,23 @@ export function chooseActivity(s) {
         const names = active.map(t => t.toolName || t.functionName || '');
         if (active.some(t => t.serverName === 'terminal') || names.some(n => /^(run_command|run_script|execute_command|execute_code|shell|bash|terminal|run_shell_command|exec_command|start_background_command|build_project|run_tests|get_command_status|stop_background_command)$/.test(n)))
             return { state: 'terminal', busy: true };
-        if (names.some(n => /^(spawn_sub_agent|wait_for_agent|wait_for_agents|send_agent_message)$/.test(n)))
+        if (names.some(n => /^(spawn_sub_agent|delegate_task|wait_for_agent|wait_for_agents|send_agent_message)$/.test(n)))
             return { state: 'analytical', busy: true };
         if (active.length)
-            return { state: names.some(n => /search|retrieve/.test(n)) ? 'thinking-scan' : 'working', busy: true };
+            return { state: 'working', busy: true };
+        if (s.indexing) return { state: 'working', busy: true };
         if (s.recoverable)
             return { state: 'error-nan', busy: true };
         return { state: s.phase || 'thinking', busy: true };
     }
     if (s.preparing) return {state:'thinking',busy:true};
-    return { state: s.outcome === 'completed' && !s.settled ? 'happy' : s.outcome === 'interrupted' ? 'error-xx' : 'idle', busy: false };
+    if (s.composing) return {state:'listening',busy:false};
+    return { state: s.outcome === 'completed' && !s.settled
+        ? (s.durationMs > LONG_WORK_MS ? 'excited' : 'happy')
+        : s.outcome === 'interrupted' ? 'error-xx'
+            : s.model?.type === 'local' && s.model.selected && !s.model.loaded ? 'sleepy' : 'idle', busy: false };
 }
-export const activityPriority = Object.freeze({ confused: 100, 'error-xx': 100, terminal: 80, analytical: 70, 'thinking-scan': 60, working: 50, 'error-nan': 45, thinking: 30, happy: 20, idle: 0, sleepy: 0 });
+export const activityPriority = Object.freeze({ confused: 100, 'error-xx': 100, terminal: 80, analytical: 70, 'thinking-scan': 60, working: 50, 'error-nan': 45, thinking: 30, happy: 20, excited: 20, listening: 10, idle: 0, sleepy: 0 });
 let handoffTimer = null, pendingKey = null;
 function publish(immediate = false) {
     const s = sessions.get(foreground);
@@ -46,7 +52,22 @@ function publish(immediate = false) {
         listeners.forEach(fn => fn());
     }
 }
-export function selectMascotSession(id) { foreground = id; publish(); }
+export function selectMascotSession(id) { foreground = id; publish(true); }
+export function mascotModel(sessionId, {type, selected, loaded}) {
+    const s = sessions.get(sessionId) || {tools:new Map()};
+    const model = {type: type === 'cloud' ? 'cloud' : 'local', selected: !!selected, loaded: !!loaded};
+    if (s.model?.type === model.type && s.model?.selected === model.selected && s.model?.loaded === model.loaded) return;
+    s.model = model;
+    sessions.set(sessionId, s);
+    publish(true);
+}
+export function mascotComposing(sessionId, composing) {
+    const s = sessions.get(sessionId) || {tools:new Map()};
+    if (!!s.composing === !!composing) return;
+    s.composing = !!composing;
+    sessions.set(sessionId, s);
+    publish(true);
+}
 export function mascotBusy(sessionId, busy) { const s=sessions.get(sessionId)||{tools:new Map()}; s.preparing=busy;sessions.set(sessionId,s);publish(); }
 export function mascotAttention(sessionId, attention) { const s = sessions.get(sessionId) || { tools: new Map() }; s.attention = attention; sessions.set(sessionId, s); publish(); }
 export function mascotEvent(sessionId, requestId, event) {
@@ -54,38 +75,36 @@ export function mascotEvent(sessionId, requestId, event) {
     if (event.type === 'begin') {
         if (s?.settleTimer)
             clearTimeout(s.settleTimer);
-        s = { preparing: s?.preparing || false, requestId, active: true, tools: new Map(), phase: 'thinking', attention: false };
+        s = { preparing: s?.preparing || false, requestId, active: true, tools: new Map(), phase: 'thinking', attention: false, composing: false, model: s?.model, startedAt: Date.now() };
         sessions.set(sessionId, s);
     }
     if (!s || s.requestId !== requestId)
         return;
-    if (event.type === 'tool') {
-        s.tools.set(event.id, event);
+    if (event.type === 'tool' || event.type === 'tool_start') {
+        s.tools.set(event.id, {...s.tools.get(event.id), ...event, ...(event.type === 'tool_start' ? {status:'preparing'} : {})});
         s.recoverable = event.status === 'error';
     }
     if (event.type === 'step-update') {
         for (const t of event.executionSteps || [])
             if (t.type === 'tool_call')
-                s.tools.set(t.id, t);
+                s.tools.set(t.id, {...s.tools.get(t.id), ...t});
     }
     if (event.type === 'text') {
-        s.phase = 'working';
+        s.phase = 'thinking';
         s.previewText = ((s.previewText || '') + String(event.delta || '')).slice(0,12000);
         s.recoverable = false;
     }
     if (event.type === 'thinking')
-        s.phase = 'thinking';
-    if (event.type === 'indexing' && event.progress !== null)
         s.phase = 'thinking-scan';
+    if (event.type === 'indexing') s.indexing = event.progress !== null;
     if (typeof event.reply === 'string') s.previewText = event.reply.slice(0,12000);
-    if (event.type === 'end' && !s.outcome) {
+    if (['end', 'task-outcome'].includes(event.type) && !event.parentRunId && !event.subagentId && !s.outcome) {
         s.active = false;
+        s.preparing = false;
+        s.indexing = false;
         s.outcome = event.outcome;
-        s.tools.clear();
-    }
-    if (event.type === 'task-outcome' && !event.parentRunId && !event.subagentId) {
-        s.active = false;
-        s.outcome = event.outcome;
+        // Freeze at completion; duplicate final events must not extend a task.
+        s.durationMs = Math.max(0, Date.now() - (s.startedAt ?? Date.now()));
         s.tools.clear();
     }
     if (s.outcome === 'completed' && !s.settleTimer) {
@@ -99,6 +118,6 @@ export function shouldSleep(activity, elapsed, minutes) { return minutes > 0 && 
 export function mascotRequestFailure(sessionId, id, message) {
     const previous=sessions.get(sessionId);
     if(previous?.settleTimer)clearTimeout(previous.settleTimer);
-    sessions.set(sessionId,{requestId:id,active:false,preparing:false,outcome:'interrupted',tools:new Map(),previewText:String(message||'The request could not finish.').slice(0,12000)});
+    sessions.set(sessionId,{requestId:id,model:previous?.model,active:false,preparing:false,outcome:'interrupted',tools:new Map(),previewText:String(message||'The request could not finish.').slice(0,12000)});
     publish();
 }

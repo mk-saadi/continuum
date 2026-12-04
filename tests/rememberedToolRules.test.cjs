@@ -281,6 +281,27 @@ test('image rules are per authoritative provider; grants are single-use and prov
   } finally { providers.getActiveMediaModel = original; }
 });
 
+test('video rules are per authoritative provider; grants are single-use and provider changes fail before network', async () => {
+  const f = fixture();
+  const providers = require('../src/main/cloudProviders');
+  const original = providers.getActiveMediaModel;
+  let provider = { id: 'video-a', name: 'Image A', apiType: 'video-api', baseUrl: 'https://video-a.invalid', modelId: 'model' };
+  providers.getActiveMediaModel = () => provider;
+  try {
+    const policy = decide({ tool: 'generate_video', mode: 'workspace_write', workspaceRoot: f.project.root_path, imageProviderKey: rules.providerKey(provider) });
+    assert.equal(policy.rememberable, true);
+    rules.save({ projectId: f.project.id, sessionId: f.sessionId, tool: 'generate_video', policy, choice: 'project' });
+    const grant = await authorize(f, 'generate_video', { prompt: 'Different video' });
+    assert.ok(grant.savedRule);
+    provider = { ...provider, id: 'video-b', baseUrl: 'https://video-b.invalid' };
+    await assert.rejects(authorize(f, 'generate_video', { prompt: 'Different video' }), { code: 'APPROVAL_DENIED' });
+    const result = await require('../src/main/tools/agentTools').executeAgentTool({ ...f, name: 'generate_video', arguments: { prompt: 'Different video' }, permissionGranted: true, approval: grant });
+    assert.equal(result.success, false); assert.match(result.error, /provider changed/);
+    const again = await require('../src/main/tools/agentTools').executeAgentTool({ ...f, name: 'generate_video', arguments: { prompt: 'Different video' }, permissionGranted: true, approval: grant });
+    assert.equal(again.success, false); assert.match(again.error, /current, specific/);
+  } finally { providers.getActiveMediaModel = original; }
+});
+
 test('project edits revoke sibling-chat grants; chat removal revokes only that chat', async () => {
   const a = fixture(), b = fixture(a.project), c = fixture();
   const beforeB = contexts.revision(b.sessionId), beforeC = contexts.revision(c.sessionId);

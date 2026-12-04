@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createParticleMascot, MASCOT_STATES} from '../src/lib/particleMascot.mjs';
+import {createParticleMascot, MASCOT_STATES, stepMascotBlend} from '../src/lib/particleMascot.mjs';
 
 function target() {
     const listeners = new Map();
@@ -45,7 +45,7 @@ test('canvas lifecycle, independent instances, complete density, preferences and
         assert.equal(callbacks.size,0);
         assert.equal(a.width,256);
         assert.equal(a.dataset.state,'idle');assert.equal(b.dataset.state,'terminal');
-        for (const shape of ['circle','pill','squircle','robot','cloud']) {
+        for (const shape of ['circle','pill','squircle','robot','cloud','cat','bear','ghost','frog','star','crystal']) {
             for (const count of [200,600,900,2400]) {
                 first.update({shape,particleCount:count,particleStyle:'mixed',eyeSize:150,shade:'soft',reduced:true});
                 tick();
@@ -80,4 +80,23 @@ test('canvas lifecycle, independent instances, complete density, preferences and
         first?.dispose();second?.dispose();
         for (const [key,value] of Object.entries(originals)) { if(value===undefined)delete globalThis[key];else globalThis[key]=value; }
     }
+});
+
+test('expression blend eases in, stays frame-rate independent, and retains momentum on interruption', () => {
+    const soft = {value:0,velocity:0};
+    stepMascotBlend(soft,1,1/30);
+    assert.ok(soft.value>0&&soft.value<.06,'First frame moves gently');
+    for(let i=0;i<29;i++)stepMascotBlend(soft,1,1/30);
+    assert.ok(soft.value>.999&&soft.value<1,'Settles without overshooting');
+    const coarse={value:0,velocity:0},fine={value:0,velocity:0};
+    for(let i=0;i<15;i++)stepMascotBlend(coarse,1,1/30);
+    for(let i=0;i<30;i++)stepMascotBlend(fine,1,1/60);
+    assert.ok(Math.abs(coarse.value-fine.value)<1e-10);
+    const before={...coarse};
+    stepMascotBlend(coarse,0,0);
+    assert.deepEqual(coarse,before,'Changing target preserves current value and velocity');
+    stepMascotBlend(coarse,0,1/30);
+    assert.ok(Math.abs(coarse.value-before.value)<.08,'Interrupted transition stays continuous');
+    for(let i=0;i<60;i++)stepMascotBlend(coarse,0,1/30);
+    assert.ok(Math.abs(coarse.value)<.0001);
 });

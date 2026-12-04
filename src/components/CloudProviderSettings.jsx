@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useActiveEffect } from "../context/ViewActivity.jsx";
+import React, { useMemo, useRef, useState } from "react";
 import { LuCloud } from "react-icons/lu";
 import { SelectField, TextField } from "./FormControls";
 import {
@@ -50,7 +51,8 @@ export default function CloudProviderSettings() {
 	const [message, setMessage] = useState("");
 	const [error, setError] = useState("");
 
-	useEffect(() => {
+	useActiveEffect(() => {
+		if (providers.length) return;
 		let active = true;
 		Promise.all([window.api.getCloudProviders(), window.api.getCloudProviderDefaults()])
 			.then(([rows, savedDefaults]) => {
@@ -90,8 +92,14 @@ export default function CloudProviderSettings() {
 		});
 	}
 	function update(id, field, value) {
-		if (["baseUrl", "apiKey", "apiType"].includes(field)) clearModels(id);
-		setProviders((previous) => previous.map((row) => (row.id === id ? { ...row, [field]: value } : row)));
+		if (["baseUrl", "apiKey", "apiType", "mediaType"].includes(field)) clearModels(id);
+		setProviders((previous) => previous.map((row) => {
+			if (row.id !== id) return row;
+			const next = { ...row, [field]: value };
+			if (field === "mediaType" && value === "video" && row.apiType === "stable-diffusion") next.apiType = "openrouter";
+			if (field === "mediaType" && value === "image" && row.apiType === "video-api") next.apiType = "openai-images";
+			return next;
+		}));
 	}
 	async function fetchModels(row) {
 		const request = Symbol();
@@ -103,6 +111,7 @@ export default function CloudProviderSettings() {
 				baseUrl: row.baseUrl,
 				apiKey: row.apiKey,
 				apiType: row.apiType,
+				mediaType: row.mediaType,
 			});
 			if (result.error) throw new Error(result.error);
 			if (modelRequests.current[row.id] !== request) return;
@@ -364,9 +373,14 @@ export default function CloudProviderSettings() {
 							</>
 						) : (
 							<>
-								<option value="openrouter">OpenRouter Images</option>
-								<option value="openai-images">OpenAI-compatible Images</option>
-								<option value="stable-diffusion">Stable Diffusion Web API</option>
+								<option value="openrouter">{row.mediaType === "video" ? "OpenRouter Videos" : "OpenRouter Images"}</option>
+								{row.mediaType === "video" ? <>
+									<option value="video-api">Compatible Video API (JSON)</option>
+									{row.apiType === "openai-images" && <option value="openai-images">Compatible Video API (saved)</option>}
+								</> : <>
+									<option value="openai-images">OpenAI-compatible Images</option>
+									<option value="stable-diffusion">Stable Diffusion Web API</option>
+								</>}
 							</>
 						)}
 					</SelectField>

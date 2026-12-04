@@ -1,8 +1,8 @@
 // Chat titles are named once: the FIRST prompt names the chat. The tab shows
 // that prompt as an instant placeholder, an AI-generated title replaces it
-// after the first reply, and later prompts/edits/retries never touch it again.
-// The database side is locked by sessionManager (first-message title guard +
-// the snapshot check behind session:generate-title), so a manual rename always
+// before the first reply, and later prompts/edits/retries never touch it again.
+// The database side uses a persistent first-message claim and title snapshot
+// behind session:generate-title, so a manual rename always
 // wins over a generated title.
 
 // One-shot instruction for the title completion.

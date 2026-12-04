@@ -7,7 +7,7 @@ function getProfileSettings() {
   const saved = row ? JSON.parse(row.value_json) : {};
   return { memoryEnabled: saved.memoryEnabled ?? true, compactionEnabled: saved.compactionEnabled ?? true,
     allowMidRunQuestions: saved.allowMidRunQuestions ?? false, systemPrompt: saved.systemPrompt ?? '',
-    richBlocks: saved.richBlocks,
+    richBlocks: saved.richBlocks, characteristics: saved.characteristics || {},
     ...fromSamplingParams(getGlobalSamplingParams()), perModelConfigs: saved.perModelConfigs || {} };
 }
 const RICH_LEVELS = new Set(['off', 'basic', 'full']);
@@ -25,6 +25,7 @@ function validateProfile(patch) {
   if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new Error('Invalid profile settings.');
   for (const key of Object.keys(patch)) if (!KEYS.includes(key)) throw new Error(`Unknown profile setting: ${key}`);
   if (patch.systemPrompt !== undefined && (typeof patch.systemPrompt !== 'string' || patch.systemPrompt.length > 32000 || patch.systemPrompt.includes('\0'))) throw new Error('Invalid system prompt.');
+  if (patch.characteristics !== undefined) require('./personality').validateCharacteristics(patch.characteristics);
   if (patch.richBlocks !== undefined && !RICH_LEVELS.has(patch.richBlocks)) throw new Error('Invalid richBlocks level.');
   for (const key of ['memoryEnabled', 'compactionEnabled', 'allowMidRunQuestions']) {
     if (patch[key] !== undefined && typeof patch[key] !== 'boolean') throw new Error(`Invalid ${key}.`);
@@ -43,13 +44,14 @@ function saveProfileSettings(modelPath, patch) {
       else settings.perModelConfigs = { ...settings.perModelConfigs, [modelPath]: { ...settings.perModelConfigs[modelPath], ...patch } };
     } else {
       for (const key of ['memoryEnabled', 'compactionEnabled', 'allowMidRunQuestions']) if (patch[key] !== undefined) settings[key] = patch[key];
+      if (patch.characteristics !== undefined) settings.characteristics = patch.characteristics;
       if (patch.systemPrompt !== undefined) settings.systemPrompt = patch.systemPrompt;
       if (patch.richBlocks !== undefined) settings.richBlocks = patch.richBlocks;
       saveGlobalSamplingParams(toSamplingParams(patch));
     }
     db.prepare("INSERT INTO app_settings(key, value_json) VALUES ('model_profiles', ?) ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json")
       .run(JSON.stringify({ memoryEnabled: settings.memoryEnabled, compactionEnabled: settings.compactionEnabled,
-        allowMidRunQuestions: settings.allowMidRunQuestions, systemPrompt: settings.systemPrompt, richBlocks: settings.richBlocks, perModelConfigs: settings.perModelConfigs }));
+        allowMidRunQuestions: settings.allowMidRunQuestions, systemPrompt: settings.systemPrompt, characteristics: settings.characteristics, richBlocks: settings.richBlocks, perModelConfigs: settings.perModelConfigs }));
     return getProfileSettings();
   }).immediate();
 }
@@ -61,7 +63,11 @@ function sessionOverrides(session) {
   } catch { /* Legacy malformed settings. */ }
   let agent;
   try { agent = JSON.parse(session?.agent_profile || 'null'); } catch { /* Legacy malformed profile. */ }
-  if (typeof agent?.system_prompt === 'string') overrides.systemPrompt = agent.system_prompt;
+  if (typeof agent?.system_prompt === 'string') {
+    overrides.systemPrompt = agent.system_prompt;
+    // A chat/persona prompt replaces default personality settings as well.
+    overrides.characteristics = { ...require('./personality').defaults, ...agent.characteristics };
+  }
   return overrides;
 }
 function getSessionSettings(sessionId, modelPath) {
@@ -74,7 +80,7 @@ function getSessionSettings(sessionId, modelPath) {
   // told about it, so agent runs that need input fail instead of asking.
   // Forcing it on keeps the schema, prompt, and runtime consistent.
   if (session?.project_id) effective.allowMidRunQuestions = true;
-  return { effective, params: toSamplingParams(effective), overrides, exists: !!session, source: Object.keys(overrides).length ? 'chat' : 'model' };
+  return { effective, characteristicsOverrides: settings.perModelConfigs[modelPath || session?.model_id]?.characteristics || {}, params: toSamplingParams(effective), overrides, exists: !!session, source: Object.keys(overrides).length ? 'chat' : 'model' };
 }
 module.exports = { getProfileSettings, saveProfileSettings, sessionOverrides, getSessionSettings, resolveRichLevel, defaultRichLevel };
 

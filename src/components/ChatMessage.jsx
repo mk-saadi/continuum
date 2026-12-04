@@ -1,3 +1,4 @@
+import { useActiveSubscription } from "../context/ViewActivity.jsx";
 import InteractionRecord from "./chat/InteractionRecord.jsx";
 import { recoverInterruptedStats } from "../lib/completionStats.mjs";
 import { activityForReply } from '../lib/compactionActivity.mjs';
@@ -416,29 +417,12 @@ function makeComponents(isStreaming, sessionId = null) {
 	};
 }
 
-function StreamingText({ buffer, onFrame, offset = 0 }) {
-	const text = useSyncExternalStore(buffer.subscribe, buffer.getSnapshot, buffer.getSnapshot).slice(offset);
-	const spanRef = useRef(null);
-	const renderedLength = useRef(0);
-	const renderedOffset = useRef(offset);
+function StreamingText({ buffer, onFrame, offset = 0, sessionId = null }) {
+	const text = useSyncExternalStore(useActiveSubscription(buffer.subscribe), buffer.getSnapshot, buffer.getSnapshot).slice(offset);
 	useLayoutEffect(() => {
-		const span = spanRef.current;
-		if (!span) return;
-		if (offset !== renderedOffset.current || text.length < renderedLength.current || !span.firstChild) {
-			span.textContent = text;
-		} else if (text.length > renderedLength.current) {
-			span.firstChild.appendData(text.slice(renderedLength.current));
-		}
-		renderedLength.current = text.length;
-		renderedOffset.current = offset;
 		onFrame?.();
 	}, [text, offset, onFrame]);
-	return (
-		<span
-			ref={spanRef}
-			className="whitespace-pre-wrap break-words"
-		/>
-	);
+	return <MarkdownContent text={text} sessionId={sessionId} streaming />;
 }
 
 function LocalFileAnchor({ href, sessionId, absolute, title, ...props }) {
@@ -588,6 +572,7 @@ const ChatMessage = React.memo(
 						streamBuffer ? (
 							<StreamingText
 								buffer={streamBuffer}
+								sessionId={chatSessionId}
 								offset={textOffset}
 								onFrame={onStreamFrame}
 							/>
@@ -1150,7 +1135,7 @@ export function ThinkingAccordion({ text, duration, stateKey = null }) {
 }
 
 // Keep parsing and media DOM independent of message metadata and parent renders.
-const MarkdownContent = React.memo(function MarkdownContent({ text, sessionId = null }) {
+const MarkdownContent = React.memo(function MarkdownContent({ text, sessionId = null, streaming = false }) {
 	// Bare paths are swapped for markers before markdown parses the message, so
 	// brackets and underscores inside a path are not eaten as link/emphasis
 	// syntax. remarkLocalPaths then turns each marker back into a real link.
@@ -1160,7 +1145,7 @@ const MarkdownContent = React.memo(function MarkdownContent({ text, sessionId = 
 	);
 	// Link clicks resolve against the session's base directory in main, so the
 	// component map is keyed by session rather than shared module-wide.
-	const components = useMemo(() => makeComponents(false, sessionId), [sessionId]);
+	const components = useMemo(() => makeComponents(streaming, sessionId), [streaming, sessionId]);
 	return (
 		<MediaGalleryProvider>
 			<ReactMarkdown

@@ -1074,6 +1074,9 @@ export async function runMemoryChat({
     } } : {};
     const pendingEntries = [];
     const settleEntry = async (entry) => {
+      const nativeTool = (entry.step.serverName === 'native' ||
+        entry.step.serverName === 'memory' && entry.call.function.name === 'search_memory')
+        ? entry.call.function.name : undefined;
       let output;
       let formatted;
       try {
@@ -1083,7 +1086,7 @@ export async function runMemoryChat({
         let result = output;
         if (typeof output === 'string') { try { result = JSON.parse(output); } catch { /* Plain text tool result. */ } }
         formatted = formatToolResult(output, entry.call.function.name, { workspaceRoot,
-          nativeTool: entry.step.serverName === 'native' ? entry.call.function.name : undefined });
+          nativeTool });
         entry.step.result = formatted.displayResult;
         if (formatted.toolImages?.length) entry.step.toolImages = formatted.toolImages;
         const failure = failedToolReason?.(output, entry.call.function.name);
@@ -1110,11 +1113,10 @@ export async function runMemoryChat({
       }
       if (!batchPolicy?.safe) signal?.throwIfAborted();
       formatted ??= formatToolResult(output, entry.call.function.name, { workspaceRoot,
-        nativeTool: entry.step.serverName === 'native' ? entry.call.function.name : undefined });
+        nativeTool });
       automaticOutputBytes += new TextEncoder().encode(JSON.stringify(output) ?? '').length;
       // A child's answer is the handoff, not a bulk file/log excerpt. Keep
       // it intact; normal full-request budgeting/compaction handles capacity.
-      const nativeTool = entry.step.serverName === 'native' ? entry.call.function.name : undefined;
       const guardResult = content => guardToolContent(content, { nativeTool });
       let guarded = SUB_AGENT_TOOL_NAMES.has(entry.call.function.name)
         ? formatted.content : guardResult(formatted.content);
@@ -1127,7 +1129,7 @@ export async function runMemoryChat({
         if (page !== null) { guarded = page; evidenceNotice = ''; }
       }
       entry.historyMessage = { role: 'tool', tool_call_id: entry.call.id,
-        [NATIVE_RESULT]: entry.step.serverName === 'native' ? entry.call.function.name : undefined,
+        [NATIVE_RESULT]: nativeTool,
         content: evidenceNotice ? (typeof guarded === 'string' ? guarded + evidenceNotice : Array.isArray(guarded) ? [...guarded, { type: 'text', text: evidenceNotice }] : guarded) : guarded };
       if (!entry.validationBlocked) projectToolLoopGuard?.record?.(entry.call.function.name, entry.step.args, output);
       toolFailureCircuitBreaker?.record(output, entry.call.function.name, entry.step.status === 'error');

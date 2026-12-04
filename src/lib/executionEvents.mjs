@@ -232,6 +232,7 @@ export const NATIVE_TOOL_LABELS = Object.freeze({
   extract_web_page_data: 'Extract page data',
   // Media, skills, MCP
   generate_image: 'Generate image',
+  generate_video: 'Generate video',
   take_screenshot: 'Take screenshot',
   propose_skill: 'Propose skill',
   use_skill: 'Use skill',
@@ -532,7 +533,7 @@ const MCP_TOOLS = new Set(['manage_mcp_servers', 'approve_mcp_mutation']);
 const WRITE_TOOLS = new Set(['write_project_file']);
 const LIST_TOOLS = new Set(['list_directory', 'list_directory_with_size']);
 const SUBAGENT_TOOLS = new Set(['delegate_task', 'spawn_sub_agent', 'extract_web_page_data']);
-const MEDIA_TOOLS = new Set(['generate_image', 'take_screenshot']);
+const MEDIA_TOOLS = new Set(['generate_image', 'generate_video', 'take_screenshot']);
 const SKILL_TOOLS = new Set(['propose_skill', 'use_skill', 'edit_skill', 'delete_skill']);
 const PLAN_TOOLS = new Set(['update_plan', 'get_project_plans']);
 

@@ -23,7 +23,7 @@ import BackgroundCommandCard from './src/components/chat/BackgroundCommandCard.j
 import {openPreview} from './src/lib/previewRequests.mjs';
 import './src/styles/shared-ui.css';import './src/styles/appearance.css';import './src/styles/skeu-kit.css';import './src/styles/skeu.css';
 const code='<h1>HTML tab</h1><input aria-label="HTML draft"><button id="counter" onclick="this.textContent=Number(this.textContent)+1">0</button>';
-createRoot(document.getElementById('root')).render(<ToastProvider><button onClick={()=>openPreview({kind:'html',code,sessionId:'a'})}>Run HTML fixture</button><button onClick={()=>openPreview({kind:'local',url:window.fixtureProjectUrl,sessionId:'b'})}>Other workspace</button><aside style={{position:'absolute',right:0,top:0,width:400}}><h2>Workspace controls</h2><BackgroundCommandCard sessionId="a"/></aside><LinkPopover href={location.origin+'/settings?from=chat#section'} sessionId="a">Sandbox project link</LinkPopover><PreviewHost/></ToastProvider>);`, resolveDir: process.cwd(), loader: 'jsx' }, bundle: true, outfile: join(dir, 'app.js'), jsx: 'automatic' });
+createRoot(document.getElementById('root')).render(<ToastProvider><button onClick={()=>openPreview({kind:'html',code,sessionId:'a'})}>Run HTML fixture</button><button onClick={()=>openPreview({kind:'local',url:window.fixtureProjectUrl,sessionId:'b'})}>Other workspace</button><aside style={{position:'absolute',right:0,top:0,width:400}}><h2>Workspace controls</h2><BackgroundCommandCard sessionId="a"/></aside><LinkPopover href={location.origin+'/settings?from=chat#section'} sessionId="a">Sandbox project link</LinkPopover><PreviewHost/></ToastProvider>);`, resolveDir: process.cwd(), loader: 'jsx' }, bundle: true, loader: { '.png': 'dataurl' }, outfile: join(dir, 'app.js'), jsx: 'automatic' });
     const themeFile = (await readdir('dist/assets')).find(name => /^index-.*\.css$/.test(name));
     server = createServer(async (req, res) => {
       if (req.url.startsWith('/project')) {
@@ -76,11 +76,33 @@ require(${JSON.stringify(resolve('src/main/localViewer.js'))}).attach(window,{pr
     await sidebarButton.waitFor(); await sidebarButton.click();
     await page.getByRole('dialog', {name:'Project preview'}).waitFor();
     const nativeIds = () => application.evaluate(({webContents}) => webContents.getAllWebContents().filter(wc=>wc.getURL().includes('/project')).map(wc=>wc.id));
-    await page.waitForFunction(() => document.querySelector('[role="tabpanel"] [role="status"]')?.textContent.includes('/project'));
+    const waitLocal = async (url, count = 1) => {
+      for (let i = 0; i < 150; i++) {
+        if (await application.evaluate(({webContents}, {url, count}) => webContents.getAllWebContents().filter(wc => wc.getURL().includes(url) && !wc.isLoading()).length >= count, {url, count})) return;
+        await page.waitForTimeout(100);
+      }
+      throw new Error(`Preview did not finish loading: ${url}`);
+    };
+
+    await waitLocal('/project');
     let ids = await nativeIds(); assert.equal(ids.length, 1); const first = ids[0];
     const evaluate = (id, source) => application.evaluate(({webContents}, {id, source}) => webContents.fromId(id).executeJavaScript(source), {id, source});
     await evaluate(first, `localStorage.setItem('workspace','a');sessionStorage.setItem('tab','first');document.cookie='viewer_test=a; Path=/';document.querySelector('#draft').value='unsaved';scrollTo(0,300);`);
     assert.equal(await evaluate(first, `typeof window.memoryPalace+':'+typeof require`), 'undefined:undefined');
+    assert.equal(await page.getByRole('button', {name:'New localhost tab'}).count(), 0);
+    for (const fullscreen of [true, false]) {
+      await application.evaluate(async ({BrowserWindow}, fullscreen) => {
+        const window = BrowserWindow.getAllWindows()[0];
+        await new Promise(resolve => {
+          window.once(fullscreen ? 'enter-full-screen' : 'leave-full-screen', resolve);
+          window.setFullScreen(fullscreen);
+        });
+      }, fullscreen);
+      await page.waitForTimeout(300);
+      assert.equal(await application.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].contentView.children.length), 1, 'fullscreen transition retains native preview');
+      assert.equal(await evaluate(first, `document.querySelector('#draft').value`), 'unsaved');
+    }
+
     // Native content must return after dragging the modal's resize handle.
     const handle = page.getByRole('button', {name:'Resize preview'});
     for (const delta of [-100, 140]) {
@@ -104,19 +126,60 @@ require(${JSON.stringify(resolve('src/main/localViewer.js'))}).attach(window,{pr
     }
     await page.getByRole('button', {name:'Duplicate preview tab'}).click();
     await page.getByRole('tab').nth(1).waitFor();
-    await page.waitForFunction(() => document.querySelectorAll('[role="tabpanel"] [role="status"]')[1]?.textContent.includes('/project'));
+    await waitLocal('/project', 2);
     ids = await nativeIds(); assert.equal(ids.length, 2); const second = ids.find(id=>id!==first);
     assert.deepEqual(await evaluate(second, `[localStorage.getItem('workspace'),sessionStorage.getItem('tab'),document.cookie]`), ['a',null,'viewer_test=a']);
-    await page.getByRole('tab').nth(0).click();
+    for (const index of [0, 1, 0, 1, 0]) {
+      await page.getByRole('tab').nth(index).click();
+      const expectedId = index === 0 ? first : second;
+      const bounds = await page.locator('.continuum-preview-surface').evaluate(el => {
+        const r = el.getBoundingClientRect(); return {x:Math.round(r.x),y:Math.round(r.y),width:Math.round(r.width),height:Math.round(r.height)};
+      });
+      await application.evaluate(async ({BrowserWindow}, {expectedId, bounds}) => {
+        for (let i = 0; i < 50; i++) {
+          const views = BrowserWindow.getAllWindows()[0].contentView.children.filter(view => view.getVisible());
+          if (views.length === 1 && views[0].webContents.id === expectedId && views[0].getVisible() && JSON.stringify(views[0].getBounds()) === JSON.stringify(bounds)) return;
+          await new Promise(resolve => setTimeout(resolve, 10));
+        }
+        throw new Error('Tab switch did not restore the visible native surface');
+      }, {expectedId, bounds});
+      assert.equal(await page.locator('.continuum-preview-loading').first().textContent(), 'Loading…');
+      assert.equal(await page.locator('.continuum-preview-loading').first().evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(48, 50, 54)');
+      await page.waitForTimeout(200);
+      const pixel = await application.evaluate(async ({BrowserWindow, desktopCapturer, screen}, bounds) => {
+        const window = BrowserWindow.getAllWindows()[0];
+        const host = window.getContentBounds();
+        const display = screen.getPrimaryDisplay();
+        const sources = await desktopCapturer.getSources({types:['screen'], thumbnailSize:display.size});
+        const shot = sources.find(source => source.display_id === String(display.id)) || sources[0];
+        const size = shot.thumbnail.getSize();
+        const x = Math.round((host.x + bounds.x + bounds.width - 30 - display.bounds.x) * size.width / display.size.width);
+        const y = Math.round((host.y + bounds.y + bounds.height - 30 - display.bounds.y) * size.height / display.size.height);
+        const bytes = shot.thumbnail.toBitmap();
+        const offset = (y * size.width + x) * 4;
+        return [bytes[offset + 2], bytes[offset + 1], bytes[offset]];
+      }, bounds);
+      assert.deepEqual(pixel, [217, 238, 232], 'desktop compositor displays the project background after tab switching');
+
+    }
+
     assert.deepEqual(await evaluate(first, `[document.querySelector('#draft').value,sessionStorage.getItem('tab'),scrollY]`), ['unsaved','first',300]);
     await page.getByRole('button', {name:'Open preview in browser'}).click();
     assert.deepEqual(await application.evaluate(()=>global.opened), [origin+'/project']);
     await page.getByRole('button', {name:'Fill app viewport'}).click();
-    const viewport = await page.evaluate(()=>({width:innerWidth,height:innerHeight}));
     await page.waitForFunction(() => document.querySelector('dialog').classList.contains('is-full-view'));
-    // Wait for the asynchronous bounds update before comparing native geometry.
-    await application.evaluate(async ({BrowserWindow})=>{for(let i=0;i<30;i++){const win=BrowserWindow.getAllWindows()[0],view=win.contentView.children[0];if(view&&view.getBounds().y===0)return;await new Promise(r=>setTimeout(r,10));}});
-    assert.deepEqual(await application.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].contentView.children[0].getBounds()), {x:0,y:0,...viewport});
+    const fullBounds = await page.locator('.continuum-preview-surface').evaluate(el => {
+      const r = el.getBoundingClientRect(); return {x:Math.round(r.x),y:Math.round(r.y),width:Math.round(r.width),height:Math.round(r.height)};
+    });
+    // The native page fills the surface below the visible toolbar.
+    await application.evaluate(async ({BrowserWindow}, expected) => {
+      for (let i = 0; i < 50; i++) {
+        const view = BrowserWindow.getAllWindows()[0].contentView.children.find(view => view.getVisible());
+        if (view && JSON.stringify(view.getBounds()) === JSON.stringify(expected)) return;
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      throw new Error('Full view native bounds did not match the preview surface');
+    }, fullBounds);
     await application.evaluate(({webContents},id)=>{webContents.fromId(id).focus();webContents.fromId(id).sendInputEvent({type:'keyDown',keyCode:'Escape'});},first);
     await page.getByRole('button', {name:'Close preview'}).waitFor();
     await evaluate(first, 'scrollTo(0,0)');
@@ -128,7 +191,7 @@ require(${JSON.stringify(resolve('src/main/localViewer.js'))}).attach(window,{pr
     await page.getByRole('button', {name:'Close preview'}).click();
     assert.equal((await nativeIds()).length,0);
     await page.getByRole('button', {name:'Other workspace'}).click();
-    await page.waitForFunction(() => document.querySelector('[role="tabpanel"] [role="status"]')?.textContent.includes('/project'));
+    await waitLocal('/project');
     const other = (await nativeIds())[0];
     assert.deepEqual(await evaluate(other, `[localStorage.getItem('workspace'),document.cookie]`), [null,'']);
     await page.getByRole('button', {name:'Close preview'}).click();
@@ -149,7 +212,7 @@ require(${JSON.stringify(resolve('src/main/localViewer.js'))}).attach(window,{pr
     await vite.listen();
     const viteUrl = `http://127.0.0.1:${vite.httpServer.address().port}/`;
     await page.evaluate(url=>window.dispatchEvent(new CustomEvent('continuum:open-preview',{detail:{kind:'local',url,sessionId:'a'}})),viteUrl);
-    await page.waitForFunction(url=>document.querySelector('[role="tabpanel"] [role="status"]')?.textContent.includes(url),viteUrl);
+    await waitLocal(viteUrl);
     const viteId = await application.evaluate(({webContents},url)=>webContents.getAllWebContents().find(wc=>wc.getURL()===url).id,viteUrl);
     assert.equal(await evaluate(viteId, `document.querySelector('#hmr').textContent`),'one');
     await evaluate(viteId, `document.querySelector('#draft').value='Vite unsaved draft'`);
@@ -166,7 +229,7 @@ require(${JSON.stringify(resolve('src/main/localViewer.js'))}).attach(window,{pr
     await vite.listen();
     await page.getByRole('button',{name:'Reload preview'}).click();
     await page.getByRole('alert').filter({hasText:'Could not load this project'}).waitFor({state:'detached'});
-    await page.waitForFunction(url=>document.querySelector('[role="tabpanel"] [role="status"]')?.textContent===url,viteUrl);
+    await waitLocal(viteUrl);
     assert.equal(await evaluate(viteId,`document.querySelector('#hmr').textContent`),'two');
     await page.getByRole('button', {name:'Close preview'}).click();
     // Use the real authenticated gateway with a test transport, rather than a sandbox helper.
@@ -179,7 +242,7 @@ require(${JSON.stringify(resolve('src/main/localViewer.js'))}).attach(window,{pr
     await page.getByText('Sandbox project link',{exact:true}).click();
     await page.getByRole('button',{name:'Open Preview',exact:true}).click();
     const chatUrl = new URL('/settings?from=chat#section',gateway.url).href;
-    await page.waitForFunction(url=>document.querySelector('[role="tabpanel"] [role="status"]')?.textContent===url,chatUrl);
+    await waitLocal(chatUrl);
     const chatId = await application.evaluate(({webContents},url)=>webContents.getAllWebContents().find(wc=>wc.getURL()===url).id,chatUrl);
     assert.equal(await evaluate(chatId, `document.querySelector('#hmr').textContent`),'two','chat link opens the project despite host port collision');
     await page.getByRole('button',{name:'Close preview'}).click();
@@ -191,7 +254,7 @@ require(${JSON.stringify(resolve('src/main/localViewer.js'))}).attach(window,{pr
     assert.ok(chatBootstrap.includes('location.replace("/settings?from=chat#section")'));
 
     await page.evaluate(input=>window.dispatchEvent(new CustomEvent('continuum:open-preview',{detail:input})),{kind:'local',sessionId:'a',commandId:'fixture-command',url:gateway.url});
-    await page.waitForFunction(url=>document.querySelector('[role="tabpanel"] [role="status"]')?.textContent===url,gateway.url);
+    await waitLocal(gateway.url);
     const gatewayId = await application.evaluate(({webContents},url)=>webContents.getAllWebContents().find(wc=>wc.getURL()===url).id,gateway.url);
     assert.equal(await evaluate(gatewayId, `document.querySelector('#hmr').textContent`),'two');
     await evaluate(gatewayId, `history.pushState(null,'','/settings?from=viewer#section')`);
@@ -203,7 +266,7 @@ require(${JSON.stringify(resolve('src/main/localViewer.js'))}).attach(window,{pr
     await application.close(); application=null;
     application=await launch(); page=await application.firstWindow();
     await page.getByText('npm run dev', {exact:false}).click(); await page.getByRole('button',{name:'Open localhost view'}).click();
-    await page.waitForFunction(() => document.querySelector('[role="tabpanel"] [role="status"]')?.textContent.includes('/project'));
+    await waitLocal('/project');
     assert.equal(await evaluate((await nativeIds())[0], `localStorage.getItem('workspace')`),'a');
   } catch(error) { console.log('fixture failure',error); throw error; } finally {
     if(application) { const timeout=setTimeout(()=>application.process().kill('SIGKILL'),5000); try{await application.close();}catch{} clearTimeout(timeout); }

@@ -1,3 +1,5 @@
+import HibernatingTab from "./components/main-app/HibernatingTab.jsx";
+import { usePageVisible } from "./context/ViewActivity.jsx";
 import FloatingMascot from './components/mascot/FloatingMascot';
 import CommandSpotlight from "./components/CommandSpotlight.jsx";
 import NotificationSoundLifecycle from './components/NotificationSoundLifecycle.jsx';
@@ -16,7 +18,7 @@ import { useMemoryPalace } from "./components/MemoryPalace.jsx";
 import { ChatInterface } from "./components/main-app/ChatInterface.jsx";
 import { Titlebar } from "./components/main-app/Titlebar.jsx";
 import TabBar from "./components/TabBar.jsx";
-import { TabProvider, useTabs } from "./context/TabContext.jsx";
+import { TabProvider, useTabs, useUtilityNavigation } from "./context/TabContext.jsx";
 import { CompressionEventsProvider } from "./context/CompressionEventsContext.jsx";
 import { ChatSidebarProvider, UIStateProvider, useModalActions, useModalState, useTheme } from "./context/UIStateContext.jsx";
 import useBackgroundSettings from "./hooks/useBackgroundSettings";
@@ -109,6 +111,7 @@ export function SettingsModalSlot({ active, palace, avatars, models, engineRunni
 }
 
 function AppContent() {
+	const pageVisible = usePageVisible();
 	const { tabs, activeTab, activeTabId, updateTab, markTabSaved, openSessionTab, openUtility, utilityPage, utilityTarget } = useTabs();
 	// Stable action object: opening the project modal from the sidebar must not
 	// subscribe AppContent (or TabPane) to modal visibility changes.
@@ -260,7 +263,16 @@ function AppContent() {
 				: payload?.modelPath
 					? [payload]
 					: [];
-			setEngines(list);
+			setEngines(previous => {
+				const next = list.map(engine => {
+					const old = previous.find(item => item.modelPath === engine.modelPath);
+					if (!old) return engine;
+					const config = JSON.stringify(old.activeModelConfig) === JSON.stringify(engine.activeModelConfig) ? old.activeModelConfig : engine.activeModelConfig;
+					const merged = { ...engine, activeModelConfig: config };
+					return JSON.stringify(old) === JSON.stringify(merged) ? old : merged;
+				});
+				return next.length === previous.length && next.every((engine, index) => engine === previous[index]) ? previous : next;
+			});
 			const activePath = payload?.modelPath ?? list.at(-1)?.modelPath ?? null;
 			setActiveModelPath(activePath);
 			if (payload?.modelPath) {
@@ -375,7 +387,7 @@ function AppContent() {
 				onCreateProject={handleCreateProject}
 			/>
 			{tabs.map((tab) => (
-				<TabPane
+				<HibernatingTab key={tab.paneId ?? tab.id} active={tab.id === activeTabId && !utilityPage && pageVisible} busy={!["idle", "error"].includes(tab.status)}><TabPane
 					// History replacement resets conversation state; internal session
 					// creation keeps this identity and preserves pending sends.
 					key={tab.paneId ?? tab.id}
@@ -398,7 +410,7 @@ function AppContent() {
 					serverError={serverError}
 					markTabSaved={markTabSaved}
                     openSessionTab={openSessionTab}
-				/>
+				/></HibernatingTab>
 			))}
 		</div>
 	);
@@ -430,6 +442,7 @@ const TabPane = memo(function TabPane({
 	markTabSaved,
 	openSessionTab,
 }) {
+	const pageVisible = usePageVisible();
 	const update = useCallback((patch) => updateTab(tab.id, patch), [updateTab, tab.id]);
 	const setSessionId = useCallback((id) => update({ sessionId: id }), [update]);
 	const isCloud = tab.modelId?.startsWith("cloud:");
@@ -458,11 +471,11 @@ const TabPane = memo(function TabPane({
 		localReady ? activeModelConfig : null,
 		tab.sessionId,
 		setSessionId,
-		{ isCloud, permissionMode: tab.permissionMode, engineReady: localReady, enginePort: localReady ? serverPort : null, isActive: active },
+		{ isCloud, permissionMode: tab.permissionMode, engineReady: localReady, enginePort: localReady ? serverPort : null, isActive: active && pageVisible },
 	);
 	const view = tab.view || "chat";
 	const onChat = () => update({ view: "chat" });
-	const { openUtility } = useTabs();
+	const openUtility = useUtilityNavigation();
 	const onTasks = (run) => openUtility("tasks", run?.taskId ? run : null);
 	const onProject = (id) => update({ projectId: id, view: "project" });
 	// Chat vs Workspace Chat for the Header, keyed on tab.projectId.

@@ -61,6 +61,20 @@ async function main() {
     assert.equal(persistence.readPersistedTranscript(session.id).turns[0].text.text, text);
   });
 
+  await test('badge summaries avoid mapping live or persisted transcript content', () => {
+    const persistence = require('../src/main/subagents/persistence');
+    const session = createSession({ parentSessionId: 'parent', model: 'm', provider: 'local' });
+    session.stopReason = 'tool_limit'; session.accounting = { toolCalls: 3, effective: { maxToolCalls: 3 } };
+    assert.equal(persistence.persistChildRun(session), true);
+    const summary = persistence.readPersistedTranscript(session.id, { summaryOnly: true });
+    assert.equal(summary.stopReason, 'tool_limit');
+    assert.equal(summary.accounting.toolCalls, 3);
+    assert.equal(Object.hasOwn(summary, 'turns'), false);
+    Object.defineProperty(session, 'context', { configurable: true, get() { throw new Error('Summary must not access transcript'); } });
+    assert.equal(runtime.getChildTranscript(session.id, { summaryOnly: true }).stopReason, 'tool_limit');
+    Object.defineProperty(session, 'context', { configurable: true, value: [], writable: true });
+  });
+
   await test('unknown children report found:false instead of throwing', () => {
     assert.deepEqual(runtime.getChildTranscript('nope'), { found: false });
     assert.deepEqual(runtime.getChildTranscript(null), { found: false });

@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from "react";
+import { useActiveEffect } from "../../context/ViewActivity.jsx";
+import React, { useState } from "react";
 import { LuImage } from "react-icons/lu";
 import { SliderField } from "../FormControls";
 import {
@@ -30,7 +31,7 @@ export default function BackgroundSettings() {
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState("");
 
-	useEffect(() => {
+	useActiveEffect(() => {
 		let active = true;
 		window.api
 			?.getBackgroundSettings?.()
@@ -50,7 +51,7 @@ export default function BackgroundSettings() {
 		};
 	}, []);
 
-	useEffect(() => {
+	useActiveEffect(() => {
 		setPreviewBroken(false);
 		// Prefer the static poster frame so an animated background never runs a
 		// second full-resolution animation inside the thumbnail.

@@ -13,7 +13,7 @@ function validateAgent(input) {
 	for (const [field, max, required] of [
 		["name", 120, true],
 		["description", 2000, false],
-		["system_prompt", 32000, true],
+		["system_prompt", 32000, false],
 	]) {
 		const value = input[field] ?? "";
 		if (
@@ -36,9 +36,10 @@ function validateAgent(input) {
 	if (model !== null && (typeof model !== "string" || model.length > 4096 || model.includes("\0")))
 		throw new Error("Invalid agent model.");
 	return {
+		characteristics: require('./personality').validateCharacteristics(input.characteristics ?? {}),
 		name: input.name.trim(),
 		description: (input.description || "").trim(),
-		system_prompt: input.system_prompt.trim(),
+		system_prompt: (input.system_prompt || "").trim(),
 		avatar_url: avatar,
 		model_id: model,
 		sampling_params: {
@@ -48,7 +49,7 @@ function validateAgent(input) {
 	};
 }
 function decode(row) {
-	return { ...row, sampling_params: JSON.parse(row.sampling_params || "{}") };
+	return { ...row, characteristics: JSON.parse(row.characteristics || '{}'), sampling_params: JSON.parse(row.sampling_params || "{}") };
 }
 function listAgents() {
 	return db.prepare("SELECT * FROM agents ORDER BY created_at, name, id").all().map(decode);
@@ -63,7 +64,7 @@ function createAgent(input) {
 	const agent = validateAgent(input),
 		id = randomUUID();
 	db.prepare(
-		"INSERT INTO agents(id, name, description, system_prompt, avatar_url, model_id, sampling_params) VALUES (?, ?, ?, ?, ?, ?, ?)",
+		"INSERT INTO agents(id, name, description, system_prompt, avatar_url, model_id, sampling_params, characteristics) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
 	).run(
 		id,
 		agent.name,
@@ -72,6 +73,7 @@ function createAgent(input) {
 		agent.avatar_url,
 		agent.model_id,
 		JSON.stringify(agent.sampling_params),
+		JSON.stringify(agent.characteristics),
 	);
 	return getAgent(id);
 }
@@ -80,7 +82,7 @@ function updateAgent(id, input) {
 	const agent = validateAgent(input);
 	const result = db
 		.prepare(
-			"UPDATE agents SET name = ?, description = ?, system_prompt = ?, avatar_url = ?, model_id = ?, sampling_params = ? WHERE id = ?",
+			"UPDATE agents SET name = ?, description = ?, system_prompt = ?, avatar_url = ?, model_id = ?, sampling_params = ?, characteristics = ? WHERE id = ?",
 		)
 		.run(
 			agent.name,
@@ -89,6 +91,7 @@ function updateAgent(id, input) {
 			agent.avatar_url,
 			agent.model_id,
 			JSON.stringify(agent.sampling_params),
+			JSON.stringify(agent.characteristics),
 			id,
 		);
 	if (!result.changes) throw new Error("Agent not found.");

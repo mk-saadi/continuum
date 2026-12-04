@@ -1,4 +1,5 @@
-import React, { useContext, useEffect, useState } from "react";
+import { useActiveEffect } from "../context/ViewActivity.jsx";
+import React, { useContext, useState } from "react";
 import { LuServer } from "react-icons/lu";
 import { TextField } from "./FormControls";
 import {
@@ -18,7 +19,7 @@ export default function LocalApiSettings({ embedded = false } = {}) {
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState("");
 	const [notice, setNotice] = useState("");
-	useEffect(() => {
+	useActiveEffect(() => {
 		let active = true,
 			statusVersion = 0;
 		const updateStatus = (status) => {
@@ -43,7 +44,7 @@ export default function LocalApiSettings({ embedded = false } = {}) {
 				const value = await window.api.getAppSettings();
 				if (active) {
 					setSettings(value);
-					setDraft(value.apiServerPort === null ? "" : String(value.apiServerPort));
+					if (!settings) setDraft(value.apiServerPort === null ? "" : String(value.apiServerPort));
 				}
 			} catch (err) {
 				if (active) setError(err.message);

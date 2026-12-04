@@ -1,6 +1,7 @@
+import { useActiveEffect } from "../../context/ViewActivity.jsx";
 import Tooltip from "../Tooltip.jsx";
 import { SettingsIcon as Icon } from "../SettingsIcon";
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { LuSparkles } from "react-icons/lu";
 import {
 	SettingsButton,
@@ -20,7 +21,7 @@ export default function SkillsSettingsTab() {
 		setSkills(items);
 		setSettings(config);
 	}
-	useEffect(() => {
+	useActiveEffect(() => {
 		refresh().catch((err) => setError(err.message));
 	}, []);
 	async function action(run) {

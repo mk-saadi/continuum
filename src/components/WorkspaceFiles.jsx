@@ -1,3 +1,4 @@
+import { useActiveEffect } from "../context/ViewActivity.jsx";
 import "./workspaceTextSearch.css";
 import { TextField } from "./FormControls.jsx";
 import WorkspaceFileEditor from "./WorkspaceFileEditor.jsx";
@@ -81,7 +82,7 @@ function Directory({ projectId, path = ".", depth = 0, selectedPath, onSelect, r
 	const [state, setState] = useState({ loading: true });
 	const [expanded, setExpanded] = useState({});
 
-	useEffect(() => {
+	useActiveEffect(() => {
 		let cancelled = false;
 		setState({ loading: true });
 		Promise.resolve()
@@ -325,7 +326,7 @@ export const WorkspaceFiles = React.memo(function WorkspaceFiles({
 	const [modified, setModified] = useState(new Set());
 	const [hasRepository, setHasRepository] = useState(false);
 	useEffect(() => setSearching(false), [projectId]);
-	useEffect(() => {
+	useActiveEffect(() => {
 		let cancelled = false;
 		setHasRepository(false);
 		window.api.getWorkspaceRepository(projectId).then(
@@ -339,7 +340,7 @@ export const WorkspaceFiles = React.memo(function WorkspaceFiles({
 		};
 	}, [projectId, refresh]);
 
-	useEffect(() => {
+	useActiveEffect(() => {
 		let cancelled = false;
 		let pending = false;
 		if (!active) return;
@@ -538,7 +539,7 @@ export const WorkspaceFilePreview = React.memo(function WorkspaceFilePreview({
 	const [wrap, setWrap] = useState(false);
 	const [repository, setRepository] = useState(null);
 
-	useEffect(() => {
+	useActiveEffect(() => {
 		let cancelled = false;
 		setRepository(null);
 		Promise.resolve()
@@ -566,7 +567,7 @@ export const WorkspaceFilePreview = React.memo(function WorkspaceFilePreview({
 
 	useEffect(() => setShowDiff(false), [projectId, path]);
 
-	useEffect(() => {
+	useActiveEffect(() => {
 		let cancelled = false;
 		setLoadedFile({ key: requestKey, result: { loading: true } });
 		Promise.resolve()

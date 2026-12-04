@@ -1,3 +1,4 @@
+import { useViewActive, useActiveEffect } from "../context/ViewActivity.jsx";
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { buildContextTooltip } from '../lib/contextDisplay.mjs';
 import { useCompressionEvents } from '../context/CompressionEventsContext.jsx';
@@ -8,6 +9,7 @@ const bodyClass = 'text-[11px] leading-relaxed text-[var(--text-muted)]';
 const number = value => Number.isFinite(value) ? value.toLocaleString() : '—';
 
 export default function ContextPanel({ sessionId, modelId = null, active = false, measurement = null, liveTelemetry = null, runTelemetry = null }) {
+  active = useViewActive() && active;
   const api = typeof window !== 'undefined' ? window.memoryPalace : null;
   const [compactionCount, setCompactionCount] = useState(null);
   const [error, setError] = useState('');
@@ -26,7 +28,7 @@ export default function ContextPanel({ sessionId, modelId = null, active = false
       setError('');
     } catch (failure) { if (current()) setError(failure.message); }
   }, [api, sessionId, modelId]);
-  useEffect(() => { setCompactionCount(null); setUsage(null); setError(''); if (active) void refresh(); }, [active, refresh]);
+  useActiveEffect(() => { setCompactionCount(null); setUsage(null); setError(''); if (active) void refresh(); }, [active, refresh]);
   useCompressionEvents(sessionId, result => {
     if (active && (result.compressed || result.status === 'completed')) void refresh();
   });

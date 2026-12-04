@@ -1,10 +1,10 @@
-/* Only the Casual Chat empty state changes layout; retain the same composer. */
-.chat-conversation-body[data-casual-empty] {
+/* Share the welcome layout across Casual Chat and Workspace. */
+.chat-conversation-body[data-chat-empty] {
   overflow-y: auto;
   padding-block: 32px;
 }
 
-.chat-conversation-body[data-casual-empty] > .chat-transcript-scroll {
+.chat-conversation-body[data-chat-empty] > .chat-transcript-scroll {
   display: none;
 }
 
@@ -18,11 +18,9 @@
   text-align: center;
 }
 
-.casual-empty-icon {
-  width: 48px;
-  height: 48px;
-  margin-bottom: 4px;
-  color: var(--accent);
+.casual-empty-mascot {
+  flex: 0 0 auto;
+  margin-bottom: -20px;
 }
 
 .casual-empty-greeting h1 {
@@ -40,9 +38,13 @@
   color: var(--text-muted);
 }
 
-.chat-conversation-body[data-casual-empty] > .modern-composer {
+.chat-conversation-body[data-chat-empty] > .modern-composer {
   flex-shrink: 0;
   margin-bottom: 0;
+}
+
+.chat-conversation-body[data-workspace-empty] > .modern-composer {
+  margin-bottom: auto;
 }
 
 .casual-empty-suggestions {
@@ -83,7 +85,7 @@
 .tasks-result-row[data-highlighted="true"] { outline: 1px solid var(--accent); outline-offset: -1px; }
 
 @media (max-width: 450px) {
-  .chat-conversation-body[data-casual-empty] { padding-block: 24px; }
+  .chat-conversation-body[data-chat-empty] { padding-block: 24px; }
   .casual-empty-greeting { gap: 12px; margin-bottom: 24px; }
   .casual-empty-icon { width: 36px; height: 36px; }
   .casual-empty-greeting p { font-size: 12px; }

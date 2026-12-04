@@ -61,8 +61,8 @@ const { searchMemoryDatabase } = require('../src/main/memorySearchCore');
     assert.equal(database.searchChatHistory('lunar').length, 3);
     const toolResult = await executeMemoryTool({ name: 'search_memory', modelId: 'model', sessionId: 'chat',
       arguments: { query: 'lunar', target: 'all' } });
-    assert.match(toolResult, /Lunar architecture rule/);
-    assert.match(toolResult, /\[MATCH\]Lunar\[\/MATCH\] garden revised/);
+    assert.match(JSON.stringify(JSON.parse(toolResult).results), /Lunar architecture rule/);
+    assert.match(JSON.stringify(JSON.parse(toolResult).results), /\[MATCH\]Lunar\[\/MATCH\] garden revised/);
     const cancellation = new AbortController();
     cancellation.abort();
     assert.equal((await executeMemoryTool({ name: 'search_memory', modelId: 'model', signal: cancellation.signal,

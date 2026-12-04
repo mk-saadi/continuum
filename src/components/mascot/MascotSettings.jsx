@@ -1,3 +1,4 @@
+import { useActiveSubscription, useViewActive } from "../../context/ViewActivity.jsx";
 import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import {
     getMascotSettings, subscribeMascotSettings, initializeMascotSettings,
@@ -11,8 +12,9 @@ import { expressions, label } from './catalog';
 import { getMascotActivity, subscribeMascotActivity } from '../../lib/mascotActivity.mjs';
 
 export default function MascotSettings({ active }) {
-    const { settings, error } = useSyncExternalStore(subscribeMascotSettings, getMascotSettings);
-    const activity = useSyncExternalStore(subscribeMascotActivity, getMascotActivity);
+    active = useViewActive() && active;
+    const { settings, error } = useSyncExternalStore(useActiveSubscription(subscribeMascotSettings), getMascotSettings);
+    const activity = useSyncExternalStore(useActiveSubscription(subscribeMascotActivity), getMascotActivity);
     const [preview, setPreview] = useState('');
     const [instance, setInstance] = useState(0);
     const reduced = useReducedAnimation(settings.animation);
@@ -45,7 +47,7 @@ export default function MascotSettings({ active }) {
                 onChange={event => change('size', Number(event.target.value))} />
             <RadioGroupField className="py-2" label="Shape" value={settings.shape}
                 onChange={event => change('shape', event.target.value)}
-                options={[{value:'circle',label:'Circle'}, {value:'pill',label:'Pill'}, {value:'squircle',label:'Squircle'}, {value:'robot',label:'Robot'}, {value:'cloud',label:'Cloud'}]} />
+                options={[{value:'circle',label:'Circle'}, {value:'pill',label:'Pill'}, {value:'squircle',label:'Squircle'}, {value:'robot',label:'Robot'}, {value:'cloud',label:'Cloud'}, {value:'cat',label:'Cat'}, {value:'bear',label:'Bear'}, {value:'ghost',label:'Ghost'}, {value:'frog',label:'Frog'}, {value:'star',label:'Star'}, {value:'crystal',label:'Crystal'}]} />
             <RadioGroupField className="py-2" label="Particle style" value={settings.particleStyle}
                 onChange={event => change('particleStyle', event.target.value)}
                 options={[{value:'dot',label:'Dots'}, {value:'asterisk',label:'Asterisks'}, {value:'squircle',label:'Squircles'}, {value:'mixed',label:'Mixed'}]} />
@@ -53,20 +55,22 @@ export default function MascotSettings({ active }) {
                 min={200} max={2400} step={100} value={settings.particleCount}
                 onChange={event => change('particleCount', Number(event.target.value))} />
             <SettingsHint>Density adjusts a complete grid. The actual count varies slightly with shape; eyes hide some particles.</SettingsHint>
+            <SliderField label="Curvature & depth" valueLabel={`${settings.depth}%`} aria-label="Mascot depth"
+                min={0} max={100} step={5} value={settings.depth}
+                onChange={event => change('depth', Number(event.target.value))} />
             <SliderField label="Eye size" valueLabel={`${settings.eyeSize}%`} aria-label="Mascot eye size"
                 min={60} max={150} step={5} value={settings.eyeSize}
                 onChange={event => change('eyeSize', Number(event.target.value))} />
             {select('shade', 'Expression shade', [['soft', 'Soft'], ['original', 'Original'], ['bright', 'Bright']])}
-            <SliderField label="Color hue" valueLabel={`${settings.hue}°`} aria-label="Mascot color hue"
-                min={0} max={360} step={1} value={settings.hue}
-                onChange={event => change('hue', Number(event.target.value))} />
-            <SettingsButton onClick={() => change('hue', 0)}>Reset hue</SettingsButton>
-            <SettingsHint>Hue shifts every expression color, including failure states.</SettingsHint>
+            <RadioGroupField className="py-2" label="Particle colors" value={settings.colorMode}
+                onChange={event => change('colorMode', event.target.value)}
+                options={[{value:'expression',label:'Default expression colors'}, {value:'theme',label:'Theme primary'}]} />
+            <SettingsHint>Theme primary uses your theme’s accent color for every expression.</SettingsHint>
             {select('animation', 'Animation mode', [['system', 'System'], ['full', 'Full'], ['reduced', 'Reduced']])}
             {select('sleep', 'Sleep after inactivity', [[0, 'Never'], [1, '1 minute'], [5, '5 minutes'], [15, '15 minutes']])}
             {checkbox('locked', 'Lock position')}
             <div className="flex flex-wrap gap-3 py-2">
-                <SettingsButton onClick={() => updateMascotSettings({position:DEFAULT_MASCOT_SETTINGS.position,desktopPosition:null})}>Reset position</SettingsButton>
+                <SettingsButton onClick={() => updateMascotSettings({positionMode:DEFAULT_MASCOT_SETTINGS.positionMode,position:DEFAULT_MASCOT_SETTINGS.position,desktopPosition:null})}>Reset position</SettingsButton>
                 <SettingsButton onClick={() => updateMascotSettings(DEFAULT_MASCOT_SETTINGS)}>Reset mascot settings</SettingsButton>
             </div>
             <SelectField label="Preview expression" aria-label="Preview expression" value={preview}

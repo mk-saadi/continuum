@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from "react";
+import { useActiveEffect } from "../context/ViewActivity.jsx";
+import React, { useState } from "react";
 import { SelectField } from "./FormControls";
 
 // Shared sub-agent model field used by Settings → General and the Workspace
@@ -18,7 +19,7 @@ export default function SubagentModelSelect({ disabled = false }) {
 	const [saving, setSaving] = useState(false);
 	const [error, setError] = useState("");
 
-	useEffect(() => {
+	useActiveEffect(() => {
 		let active = true;
 		window.api
 			.getSubagentModel()
@@ -52,7 +53,7 @@ export default function SubagentModelSelect({ disabled = false }) {
 			? subagentModel.model
 			: "";
 
-	useEffect(() => {
+	useActiveEffect(() => {
 		if (!selectedProvider || !window.api?.fetchCloudModels) {
 			setProviderModels({ loading: false, models: [], error: "" });
 			return;

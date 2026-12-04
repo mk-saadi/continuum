@@ -8,17 +8,60 @@ Open Settings normally to start on **General**. The sidebar is grouped into Pref
 | --- | --- |
 | General | Startup & background: keep running in tray; start at login. Git identity: commit name/email and Save identity. About Continuum: package author name and GitHub profile. The author link is not the user's Git login. |
 | Appearance | Visual effects (Flat/Skeu), Color theme, Background image, Surface opacity. |
-| Avatar & Branding | Enable avatars; Global LLM Avatar and Global LLM Name; per-model names/avatars. |
+| Personalization | Global assistant identity and response preferences; saved personas; optional model identity/prompt/style overrides; collapsed advanced generation controls. |
 | Notifications | Desktop notifications and event switches; notification sounds, volume, and previews. |
-| Mascot | Enable mascot, size, shape, particle style/count, eye size, shade, hue, animation, sleep, position, and previews. |
+| Mascot | Enable mascot, size, shape, particle style/count, eye size, shade, particle colors, animation, sleep, position, and previews. |
 
 ### Appearance
 
 Theme controls colors; Flat/Skeu controls surface style. Choose/replace/remove a static background image. Surface opacity controls how solid surfaces appear over it; lower values reveal more image. Text/icons remain opaque. A missing image produces a warning; choose another or remove it. Background image selection requires the desktop API.
 
-### Names and avatars
+### Personalization
 
-Blank model names fall back to the global name, then model filename. Existing replies retain saved names. Avatar uploads accept PNG/JPG/JPEG; the UI rejects images over 20 MB. Removing an avatar or changing a display name does not alter model weights or capabilities. Prompt/sampling options are in Chat & Generation, not branding.
+Open **Settings → Personalization**, under Preferences. This combines the former **Avatar & Branding** and **Chat & Generation** pages. Use it for assistant names, avatars, response style, instructions, reusable personas, and model overrides. These preferences guide responses; they do not change model capabilities or tool permissions.
+
+#### Change the default assistant
+
+1. Under **Assistant identity**, set **Global LLM Name**, choose **Global LLM Avatar**, or toggle **Enable avatars**. Identity changes save as edited.
+2. Under **Default response preferences**, choose characteristics and optionally fill **Global Default System Prompt** with role, personality, speech, or behavioral instructions.
+3. Choose **Save defaults** to save response preferences. Closing Settings does not save pending prompt or characteristic edits.
+
+| Characteristic | Choices |
+| --- | --- |
+| Base style and tone | Default, Professional, Friendly, Candid, Quirky, Efficient, Cynical |
+| Response length | Short, Default, Detailed |
+| Warmth | Less, Default, More |
+| Enthusiasm | Less, Default, More |
+| Headers and lists | Less, Default, More |
+| Emoji | Less, Default, More |
+
+**Advanced generation** contains Temperature, Top-P, Top-K, Repeat penalty, and Max tokens. These are generation controls, separate from the personality characteristics. Specific custom instructions and the user's request take precedence over style preferences; actual adherence varies by model.
+
+#### Create and use a persona
+
+1. Under **Saved personas**, choose **Create persona**.
+2. Enter a **Persona name**, an optional **Description** and **Persona avatar**, characteristics, and optional **Custom instructions**. Both character personas and practical roles such as a study tutor are supported.
+3. Optionally expand **Advanced → Preferred model**; **Keep the current model** leaves the current choice in place when applying the persona.
+4. Choose **Save persona**.
+5. In Casual Chat, open the right sidebar and its **Persona** section. Choose the saved persona under **Persona for this conversation**. **Manage personas** opens the Personalization page.
+
+Use **Edit**, **Duplicate**, or **Delete** beside a saved persona to manage it. Deletion requires a second confirmation. A chat stores its own copy: editing or deleting a library persona does not rewrite existing chats. Choose **Reapply persona** in the sidebar to refresh a chat from the saved version; this discards chat-specific persona edits and may require confirmation. A deleted persona remains usable as the chat's saved copy until another persona or Default is selected.
+
+#### Customize only this conversation
+
+In Casual Chat's right sidebar, edit **System prompt → Instructions for this chat**, then choose **Save prompt**. This changes the current chat without changing the library persona or global/model defaults. For example, suggest “Explain step by step with examples” for a tutor, or “Keep answers short and avoid emoji” for a concise assistant. Present examples as text the user can enter, not as settings already applied.
+
+#### What Default means
+
+**Default · Use model/global settings** is an inheritance option, not a separate saved persona. The prompt precedence is **chat-specific prompt or selected persona → per-model prompt → global prompt → built-in assistant behavior**. Choosing Default clears the selected persona and its chat prompt override so model/global settings apply again.
+
+Characteristics inherit individually from model settings to global defaults when Default is active. A selected persona uses its own characteristics; its Default characteristic choices do not pull in conflicting global/model characteristics. Saving a chat-specific prompt without a named persona also replaces the default personality preferences. Names and avatars have their own fallback: a configured persona identity takes precedence, then the model identity, then global identity; blank model names ultimately use the model filename. Existing replies retain their saved names.
+
+#### Override one model
+
+Expand **Model overrides**, find the model, and set its name or upload its avatar. Expand that model's **Response preferences** for its prompt, characteristics, and **Advanced generation**. Choose **Save defaults** for response changes. Each characteristic offers **Use global setting** to restore inheritance for that characteristic. **Inherit all global defaults** clears all saved response-profile overrides for that model, including sampling and memory overrides; it does not clear the separate model name/avatar settings.
+
+Global/model avatar uploads accept PNG/JPG/JPEG; persona uploads also accept WebP. Images over 20 MB are rejected. Changing names or avatars does not change model weights. This guide explains the controls, not the user's currently selected persona or live settings; inspect authorized state or ask the user when that distinction matters.
 
 ### Notifications
 
@@ -26,13 +69,12 @@ Desktop switches cover task completion, execution errors/failures, context/token
 
 ### Mascot
 
-The cursor-following particle mascot stays inside Continuum and remains visible above dialogs. Size is 80–240 px. Shape offers Circle/Pill/Squircle/Robot/Cloud; particle style offers Dots/Asterisks/Squircles/Mixed. Particle count targets 200–2,400 on a complete grid, with actual counts varying slightly by shape. Eye size is 60–150%; Expression shade is Soft/Original/Bright. Hue is 0–360 degrees, with Reset hue. Animation mode is System/Full/Reduced; Reduced settles to a static face. Sleep after inactivity offers Never/1/5/15 minutes. Lock position, Reset position, and Reset mascot settings affect placement/preferences. Preview expression, Replay expression, and End preview only demonstrate expressions; they do not start tasks. Drag or use arrow keys on the focused mascot to move it; right-click opens its menu.
+The cursor-following particle mascot stays inside Continuum and remains visible above dialogs. Size is 80–240 px. Shape defaults to Cat and offers Circle/Pill/Squircle/Robot/Cloud/Cat/Bear/Ghost/Frog/Star/Crystal; particle style offers Dots/Asterisks/Squircles/Mixed. Particle count targets 200–2,400 on a complete grid, with actual counts varying slightly by shape. Curvature & depth is 0–100%, with cursor-directed surface lighting and subtle perspective. Eye size is 60–150%; Expression shade is Soft/Original/Bright. Particle colors offers Default expression colors or Theme primary for all expressions, replacing hue rotation. Animation mode is System/Full/Reduced; Reduced settles to a static face. Sleep after inactivity offers Never/1/5/15 minutes. Lock position, Reset position, and Reset mascot settings affect placement/preferences. Preview expression, Replay expression, and End preview only demonstrate expressions; they do not start tasks. Drag or use arrow keys on the focused mascot to move it; right-click opens its menu. New chat always displays the mascot illustration using these preferences, even when Enable mascot is off; that switch controls the floating companion.
 
 ## AI configuration
 
 | Tab | What belongs here |
 | --- | --- |
-| Chat & Generation | Global prompt/sampling and model overrides, with gaps between model entries. No Auto-Compress checkbox. |
 | Cloud Providers | Text/media connections, API credentials, tests, default tool image/video providers. |
 | Agents & Skills | Sub-agent model/budgets and global skill imports/activation. |
 | Tools & Permissions | Stop-after-failure thresholds and extra read-only runtime directories. Saved terminal approvals are in the Casual Chat right sidebar’s Permissions tab. |
@@ -53,4 +95,4 @@ Read the corresponding topic guide for detailed instructions. Current-chat memor
 
 **Usage & Costs** is described in usage-and-costs.md. Local-engine and API-server controls live on the engine page rather than a main-modal Engine & API tab.
 
-Sources: src/components/main-app/SettingsModal.jsx and its referenced panels; src/components/DirectorySettings.jsx; src/components/AvatarSettings.jsx; src/components/mascot/MascotSettings.jsx.
+Sources: src/components/main-app/SettingsModal.jsx and its referenced panels; src/components/settings/PersonalizationSettings.jsx; src/components/settings/PersonaLibrary.jsx; src/components/settings/CharacteristicsFields.jsx; src/components/ModelProfileSettings.jsx; src/components/RightSidebar.jsx; src/main/agentManager.js; src/main/profileSettings.js; src/main/settingsResolver.js; src/main/personality.js; src/components/DirectorySettings.jsx; src/components/AvatarSettings.jsx; src/components/mascot/MascotSettings.jsx.

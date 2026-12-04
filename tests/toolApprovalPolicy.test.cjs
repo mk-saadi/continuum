@@ -11,7 +11,7 @@ const rows = [
   ...['list', 'show', 'push', 'drop', 'clear'].map(action => ['git_stash', { action }, [['list', 'show', 'push'].includes(action) ? 'allow' : 'ask', 'ask', 'block', 'allow']]),
   ...['fetch', 'pull', 'push'].map(action => ['git_sync', { action }, ['allow', 'ask', 'block', 'allow']]),
   ['delete_project_file', {}, ['allow', 'ask', 'block', 'allow']],
-  ...['generate_image', 'approve_mcp_mutation'].map(tool => [tool, {}, ['ask', 'ask', 'block', 'allow']]),
+  ...['generate_image', 'generate_video', 'approve_mcp_mutation'].map(tool => [tool, {}, ['ask', 'ask', 'block', 'allow']]),
   ...['read_project_file', 'search_project_content', 'web_search', 'search_memory', 'spawn_sub_agent', 'delegate_task'].map(tool => [tool, {}, ['allow', 'allow', 'allow', 'allow']]),
   ...['write_project_file', 'write_file', 'apply_patch', 'edit_project_files', 'move_project_file', 'save_memory', 'update_plan'].map(tool => [tool, {}, ['allow', 'allow', 'block', 'allow']]),
   ['lsp_definition', {}, ['allow', 'block', 'block', 'allow']],

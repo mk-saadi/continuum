@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import { useActiveEffect } from "../context/ViewActivity.jsx";
+import React, { useState } from 'react';
 import { LuGitBranch } from 'react-icons/lu';
 import { TextField } from './FormControls';
 import { SettingsButton, SettingsCard, SettingsHint, SettingsMessage } from './settings/SettingsSection';
@@ -8,7 +9,8 @@ export default function GitIdentitySettings() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  useEffect(() => {
+  useActiveEffect(() => {
+    if (identity) return;
     let active = true;
     window.api.getConfig().then(config => { if (active) setIdentity(config.gitIdentity); })
       .catch(error => { if (active) setError(error.message); });

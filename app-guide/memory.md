@@ -25,3 +25,9 @@ The Settings Memory tab intentionally contains global memory defaults, saved mem
 Disabling memory does not remove messages already in the current conversation or delete saved facts. Deleting a saved memory does not erase its earlier mentions from chat history. Compression is documented separately in chat-and-context.md.
 
 Sources: src/components/MemoryTab.jsx; src/components/ModelProfileSettings.jsx; src/components/RightSidebar.jsx; src/components/main-app/SettingsModal.jsx.
+
+## Searching past chats
+
+Search memory searches stored message text, including saved alternate responses and archived or summarized message rows. It uses keywords: every search word must occur in the same message. Attachments, thinking, and tool outputs are not searched. Matches are excerpts rather than full messages.
+
+Results arrive in pages of up to five matches per selected store, with `has_more` and `next_cursor`. To retrieve all matches, the assistant must repeat the search using `next_cursor` as `cursor`, keeping the same query and filters, until `has_more` is false. An oldest-first search starts a separate pass; it does not fill the gap between two incomplete pages. If the assistant stops early or encounters a time limit, its answer should state that coverage is incomplete. Saved alternate-response matches include a `saved_variant_index`.

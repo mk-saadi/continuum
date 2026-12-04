@@ -43,6 +43,7 @@ app.whenReady().then(async () => {
     await esbuild.build({
       entryPoints: [path.join(__dirname, 'fixtures/chatPagination.jsx')],
       bundle: true,
+      loader: { '.png': 'dataurl' },
       outfile: path.join(directory, 'fixture.js'),
       define: { 'process.env.NODE_ENV': '"test"' },
       plugins: [stubDesktopChat],
@@ -205,7 +206,7 @@ app.whenReady().then(async () => {
       check(windowCount() === 5, 'short conversation must not paginate');
       check(mountedCount() <= 5, 'short conversation must not mount more rows than exist');
       window.renderScenario({ key: 'empty', sessionId: 'sess-empty', messages: [] });
-      await until(() => document.querySelector('[data-casual-empty]') && document.body.textContent.includes('What’s on your mind?'), 'empty conversation did not render');
+      await until(() => document.querySelector('[data-chat-empty]') && document.body.textContent.includes('What’s on your mind?'), 'empty conversation did not render');
       check(rows().length === 0, 'empty conversation must render no message rows');
 
       // --- 5. New message during streaming; full context preserved ------------
@@ -225,10 +226,27 @@ app.whenReady().then(async () => {
         'inference must receive the complete canonical context, not the rendered window',
       );
       check(window.__runDesktopChatCalls >= 1, 'generation must run after a send');
+      await until(() => document.querySelector('[data-transcript-list] strong')?.textContent === 'Streamed', 'bold must render before completion');
+      check(document.querySelector('[data-transcript-list] table td')?.textContent === 'Continuum', 'table must render while streaming');
+      check(window.sessionMessageCount('sess-stream') === 101, 'Markdown assertion must run before reply persistence');
+      // Watch only scroll calls after the final response is committed.
+      const completionNode = scroller();
+      const completionScrollTo = completionNode.scrollTo;
+      let completionScrolls = 0;
+      completionNode.scrollTo = function (...args) {
+        if (this.querySelector('[data-message-id="1002"]')?.textContent.includes('Finished.')) completionScrolls++;
+        return completionScrollTo.apply(this, args);
+      };
+
+      window.__finishStreamingReply();
       await until(
-        () => document.querySelector('[data-message-id="1002"]')?.textContent.includes('Streamed reply'),
+        () => document.querySelector('[data-message-id="1002"]')?.textContent.includes('Finished.'),
         'streamed assistant reply did not complete',
       );
+      await until(() => window.sessionMessageCount('sess-stream') === 102, 'reply persistence missing');
+      await tick(100);
+      check(completionScrolls === 0, 'completion must not force a scroll to the bottom');
+      completionNode.scrollTo = completionScrollTo;
       check(windowCount() === 15, 'completed reply must remain inside the logical window');
       assertBounded('after reply');
       check(window.sessionMessageCount('sess-stream') === 102, 'canonical history must include both new messages');

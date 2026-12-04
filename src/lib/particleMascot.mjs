@@ -8,6 +8,18 @@ export const MASCOT_STATES = Object.freeze({
     'error-xx': 'error', 'error-alt': 'error_alt'
 });
 
+// Critically damped blending keeps both value and velocity continuous when
+// another expression arrives before the previous transition has finished.
+export function stepMascotBlend(channel, target, dt) {
+    const frequency = 10;
+    const offset = channel.value - target;
+    const momentum = channel.velocity + frequency * offset;
+    const decay = Math.exp(-frequency * dt);
+    channel.value = target + (offset + momentum * dt) * decay;
+    channel.velocity = (channel.velocity - frequency * momentum * dt) * decay;
+    return channel.value;
+}
+
 // Geometry is immutable and shared by the floating face and settings preview.
 const gridCache = new Map();
 
@@ -15,7 +27,8 @@ export function createParticleMascot(canvas, initial = {}) {
     const ctx = canvas.getContext('2d');
     if (!ctx) return { update() {}, dispose() {} };
     let rafId = 0, ready = false, disposed = false, reduced = false, inView = true;
-    let eyeScale = 1, shade = 'original';
+    let depth = .65;
+    let eyeScale = 1, shade = 'original', expressionColor = null;
     let particleStyle = 'dot', particleType = 0;
     const PARTICLE_KEYS = ['dot', 'asterisk', 'squircle', 'mixed'];
     const SHADES = {
@@ -30,7 +43,7 @@ export function createParticleMascot(canvas, initial = {}) {
     const SIZE = 300;
     const CENTER = SIZE / 2;
     const RADIUS = 120;
-    const DEFAULT_COUNT = 900;
+    const DEFAULT_COUNT = 500;
     let particleCount = DEFAULT_COUNT;
     const DOT = 2.1;
     let particleRadius = DOT;
@@ -177,6 +190,14 @@ export function createParticleMascot(canvas, initial = {}) {
         NAMES.map(n => [n, n === "idle" ? 1 : 0])
     );
 
+    const blend = {
+        weights: Object.fromEntries(NAMES.map(name => [name, {value: weights[name], velocity: 0}])),
+        brightness: {value: STATES.idle.brightness, velocity: 0},
+        tracking: {value: 1, velocity: 0},
+        speed: {value: STATES.idle.speed, velocity: 0},
+        color: STATES.idle.color.map(value => ({value, velocity: 0}))
+    };
+
     const cur = {
         brightness: STATES.idle.brightness,
         tracking: 1,
@@ -237,7 +258,109 @@ export function createParticleMascot(canvas, initial = {}) {
     // FACE SHAPES
     // ============================================================
 
+    const capsule = (x, y, ax, ay, bx, by, r) => seg(x, y, ax, ay, bx, by) - r;
+    const smin = (a, b, k) => {
+        const h = clamp(.5 + .5 * (b - a) / k, 0, 1);
+        return lerp(b, a, h) - k * h * (1 - h);
+    };
+
+    // 5-pointed rounded star SDF
+    function star5(x, y, ro, ri, r) {
+        const sector = TAU / 5;
+        const a = Math.atan2(y, x) + Math.PI / 2;
+        const ha = Math.abs(((a % sector) + sector) % sector - sector / 2);
+        const len = Math.hypot(x, y);
+        const px = len * Math.cos(ha);
+        const py = len * Math.sin(ha);
+        const bx = ri * Math.cos(sector / 2);
+        const by = ri * Math.sin(sector / 2);
+        const d = seg(px, py, ro, 0, bx, by);
+        // Sign test: cross product against edge from (ro, 0) to (bx, by)
+        const cross = (px - ro) * by - py * (bx - ro);
+        return (cross < 0 ? -d : d) - r;
+    }
+
     const SHAPES = {
+        cat: {
+            label: "Cat",
+            ext: [118, 114],
+            sdf: (x, y) => {
+                const ax = Math.abs(x);
+                const head = smin(
+                    circ(x, y, 0, 8, 92),
+                    circ(ax, y, 34, 24, 66),
+                    24
+                );
+                const ear = Math.min(
+                    capsule(ax, y, 42, -52, 86, -104, 13),
+                    capsule(ax, y, 86, -104, 82, -26, 13),
+                    circ(ax, y, 66, -60, 22)
+                );
+                return smin(head, ear, 10);
+            }
+        },
+        bear: {
+            label: "Bear",
+            ext: [118, 114],
+            sdf: (x, y) => {
+                const ax = Math.abs(x);
+                const head = smin(
+                    circ(x, y, 0, 14, 94),
+                    box(x, y, 0, 34, 86, 58, 46),
+                    18
+                );
+                const ear = circ(ax, y, 74, -64, 34);
+                return smin(head, ear, 10);
+            }
+        },
+        ghost: {
+            label: "Ghost",
+            ext: [116, 118],
+            sdf: (x, y) => {
+                const ax = Math.abs(x);
+                const dome = Math.min(
+                    circ(x, y, 0, -22, 92),
+                    box(x, y, 0, 24, 92, 52, 10)
+                );
+                const skirt = Math.min(
+                    circ(x, y, 0, 84, 34),
+                    circ(ax, y, 60, 76, 32)
+                );
+                const arms = capsule(ax, y, 78, 8, 114, 24, 17);
+                return smin(Math.min(dome, skirt), arms, 14);
+            }
+        },
+        frog: {
+            label: "Frog",
+            ext: [122, 110],
+            sdf: (x, y) => {
+                const ax = Math.abs(x);
+                const body = smin(
+                    circ(x, y, 0, 22, 86),
+                    box(x, y, 0, 28, 108, 60, 56),
+                    18
+                );
+                const bumps = circ(ax, y, 52, -48, 42);
+                return smin(body, bumps, 14);
+            }
+        },
+        star: {
+            label: "Star",
+            ext: [122, 122],
+            sdf: (x, y) => star5(x, -y, 122, 74, 10)
+        },
+        crystal: {
+            label: "Crystal",
+            ext: [108, 122],
+            sdf: (x, y) => {
+                const ax = Math.abs(x);
+                const ay = Math.abs(y);
+                return Math.max(
+                    ax - 98,
+                    ax * 0.54 + ay * 0.84 - 114
+                ) - 6;
+            }
+        },
         circle: {
             label: "Circle",
             ext: [120, 120],
@@ -302,7 +425,7 @@ export function createParticleMascot(canvas, initial = {}) {
     };
 
     let dots = [];
-    let shape = "circle";
+    let shape = "cat";
     let shapeSince = performance.now() / 1000;
 
     function buildDots(name) {
@@ -357,7 +480,6 @@ export function createParticleMascot(canvas, initial = {}) {
                     d: Math.hypot(x / S.ext[0], y / S.ext[1]) * RADIUS,
                     ux: h ? x / h : 0, uy: h ? y / h : 0,
                     a: Math.atan2(y, x) + Math.PI,
-                    phase: hash(i * 37.7 + j * 91.3) * TAU,
                     mixedType: Math.floor(hash(i * 13.7 + j * 71.3 + 900) * 3),
                     edge: 1 - (1 - t) ** 2,
                     ant: !!S.ant && S.ant(x, y) < 1,
@@ -471,22 +593,10 @@ export function createParticleMascot(canvas, initial = {}) {
             }
 
 
-            // 07 — LISTENING
-            // Circular attention rings.
+            // Listening: open, pupil-free eyes with a gentle synchronized breath.
             case "listening": {
-                const radius =
-                    17 + Math.sin(time * .85 + side * .4) * .8;
-
-                const ring = smoothstep(
-                    3, 7,
-                    Math.abs(Math.hypot(x, y) - radius)
-                );
-
-                return lerp(
-                    ring,
-                    cutBox(x, y, 17, 2.5, 2),
-                    blink
-                );
+                const openness = 1 + Math.sin(time * 1.7) * .035;
+                return cutBox(x, y, 12.5, lerp(20 * openness, 2, blink), 10);
             }
 
 
@@ -620,14 +730,9 @@ export function createParticleMascot(canvas, initial = {}) {
 
         // --------------------------------------------------------
         // 01 — IDLE
-        // Sparse, slowly twinkling dots.
+        // Steady illumination with a subtle shared breathing displacement.
         // --------------------------------------------------------
         idle(d, t) {
-            const p = .5 + .5 * Math.sin(t * .85 + d.phase);
-            const twinkle = Math.pow(p, 8);
-
-            fx.b = twinkle * .15 - .025;
-            fx.s = twinkle * .075;
             fx.r = Math.sin(t * .43) * .25 * d.edge;
         },
 
@@ -638,7 +743,7 @@ export function createParticleMascot(canvas, initial = {}) {
         // --------------------------------------------------------
         thinking(d,t){let v=0;
             for(let k=0;k<3;k++)v+=Math.exp(-(((d.x-(k-1)*30)**2+(d.y-72)**2)/90))*Math.max(0,Math.sin(t*3-k*1.1));
-            fx.b=v*.6+Math.sin(t*.9+d.phase)*.03;fx.s=v*.7},
+            fx.b=v*.6;fx.s=v*.7},
 
 
         // --------------------------------------------------------
@@ -918,7 +1023,7 @@ export function createParticleMascot(canvas, initial = {}) {
             spriteContext.fill();
         }
     }
-    const LEVELS = 16;
+    const LEVELS = 32;
 
     const buckets = Array.from(
         { length: LEVELS },
@@ -960,32 +1065,22 @@ export function createParticleMascot(canvas, initial = {}) {
         const targetBrightness = target.brightness * shadeConfig.brightness;
 
 
-        // Smoothly blend expression weights.
-
-        for (const n of NAMES) {
-            weights[n] = lerp(
-                weights[n],
-                n === state ? 1 : 0,
-                k
-            );
+        // A soft start/finish without restarting the blend on interruption.
+        for (const name of NAMES) {
+            weights[name] = stepMascotBlend(blend.weights[name], name === state ? 1 : 0, dt);
         }
-
-        cur.brightness = lerp(
-            cur.brightness, targetBrightness, k
-        );
-
-        cur.tracking = lerp(
-            cur.tracking, target.tracking, k
-        );
+        cur.brightness = stepMascotBlend(blend.brightness, targetBrightness, dt);
+        cur.tracking = stepMascotBlend(blend.tracking, target.tracking, dt);
+        const speed = stepMascotBlend(blend.speed, target.speed, dt);
 
         let colorSettled = true;
         for (let i = 0; i < 3; i++) {
-            const base = target.color[i];
+            const base = (expressionColor || target.color)[i];
             const channel = shadeConfig.tint < 0
                 ? base * (1 + shadeConfig.tint)
                 : base + (255 - base) * shadeConfig.tint;
-            cur.color[i] = lerp(cur.color[i], channel, k);
-            if (Math.abs(cur.color[i] - channel) > .1) colorSettled = false;
+            cur.color[i] = stepMascotBlend(blend.color[i], channel, dt);
+            if (Math.abs(cur.color[i] - channel) > .1 || Math.abs(blend.color[i].velocity) > .1) colorSettled = false;
         }
 
         const rgb = cur.color.map(Math.round).join(",");
@@ -1000,7 +1095,7 @@ export function createParticleMascot(canvas, initial = {}) {
 
         // Animation time and pointer interpolation.
 
-        waveTime += dt * target.speed * calm;
+        waveTime += dt * speed * calm;
 
         look.x = calm ? lerp(look.x, pointer.x, k) : 0;
         look.y = calm ? lerp(look.y, pointer.y, k) : 0;
@@ -1140,12 +1235,26 @@ export function createParticleMascot(canvas, initial = {}) {
             }
 
 
-            // Directional cursor lighting.
-
-            const light =
-                (d.x / RADIUS * look.x +
-                 d.y / RADIUS * look.y) *
-                .12 * cur.tracking;
+            // Curved surface normals give the cursor light a coherent direction.
+            // No per-particle phases: only the shared light and expression affect shade.
+            const extent = SHAPES[shape].ext;
+            const u = x / (extent[0] * 1.12), v = y / (extent[1] * 1.12);
+            const bend = depth * .9;
+            const surfaceX = x * (1 - bend) + Math.sin(u * 1.15) * extent[0] * 1.02 * bend;
+            const surfaceY = y * (1 - bend) + Math.sin(v * 1.15) * extent[1] * 1.02 * bend;
+            const nx = Math.sin(u * 1.2), ny = Math.sin(v * 1.2);
+            const nz = Math.max(.08, Math.cos(u * 1.2) * Math.cos(v * 1.2));
+            const lx = -.46 + look.x * 2.2, ly = -.46 + look.y * 2.2, lz = .8;
+            const lambert = Math.max(0, (nx * lx + ny * ly + nz * lz) /
+                (Math.hypot(nx, ny, nz) * Math.hypot(lx, ly, lz)));
+            const light = (lambert * .96 - .46) * (.35 + depth * .65);
+            const yaw = look.x * .065 * depth, pitch = -look.y * .05 * depth;
+            const z = (nz - .4) * 115 * depth;
+            const rx = surfaceX * Math.cos(yaw) + z * Math.sin(yaw);
+            const rz = -surfaceX * Math.sin(yaw) + z * Math.cos(yaw);
+            const ry = surfaceY * Math.cos(pitch) - rz * Math.sin(pitch);
+            const pz = surfaceY * Math.sin(pitch) + rz * Math.cos(pitch);
+            const perspective = 750 / (750 - pz);
 
 
             // Shape appearance transition.
@@ -1188,9 +1297,9 @@ export function createParticleMascot(canvas, initial = {}) {
             ];
 
             bucket.push(
-                CENTER + x,
-                CENTER + y,
-                rad,
+                CENTER + rx * perspective,
+                CENTER + ry * perspective,
+                rad * perspective,
                 particleType === 3 ? d.mixedType : particleType
             );
         }
@@ -1225,7 +1334,7 @@ export function createParticleMascot(canvas, initial = {}) {
         ctx.globalAlpha = 1;
 
         // Reduced motion settles to a static image and wakes only for user changes.
-        const settled = NAMES.every(n => Math.abs(weights[n] - (n === state ? 1 : 0)) < .0001);
+        const settled = NAMES.every(n => Math.abs(weights[n] - (n === state ? 1 : 0)) < .0001 && Math.abs(blend.weights[n].velocity) < .001);
         if (calm || !settled || !colorSettled || Math.abs(cur.brightness - targetBrightness) > .0001) requestRender();
     }
 
@@ -1260,15 +1369,20 @@ export function createParticleMascot(canvas, initial = {}) {
     function update(options = {}) {
         const nextState = Object.hasOwn(MASCOT_STATES, options.state) ? MASCOT_STATES[options.state] : 'idle';
         state = nextState;
+        expressionColor = Array.isArray(options.color) && options.color.length === 3 && options.color.every(Number.isFinite)
+            ? options.color.map(value => Math.max(0, Math.min(255, value))) : null;
+        canvas.dataset.colorMode = options.colorMode === 'theme' ? 'theme' : 'expression';
         canvas.dataset.state = Object.hasOwn(MASCOT_STATES, options.state) ? options.state : 'idle';
+        depth = Math.max(0, Math.min(1, (options.depth ?? 65) / 100));
+        canvas.dataset.depth = String(Math.round(depth * 100));
         reduced = !!options.reduced;
         canvas.dataset.playback = reduced ? 'static' : 'animated';
         eyeScale = Math.max(.6, Math.min(1.5, (options.eyeSize ?? 100) / 100));
         shade = Object.hasOwn(SHADES, options.shade) ? options.shade : 'original';
         particleStyle = PARTICLE_KEYS.includes(options.particleStyle) ? options.particleStyle : 'dot';
         particleType = PARTICLE_KEYS.indexOf(particleStyle);
-        const nextCount = Math.round(Math.max(200, Math.min(2400, options.particleCount ?? 900)));
-        const nextShape = Object.hasOwn(SHAPES, options.shape) ? options.shape : 'circle';
+        const nextCount = Math.round(Math.max(200, Math.min(2400, options.particleCount ?? 500)));
+        const nextShape = Object.hasOwn(SHAPES, options.shape) ? options.shape : 'cat';
         if (!dots.length || nextCount !== particleCount || nextShape !== shape) {
             const changedShape = nextShape !== shape;
             particleCount = nextCount; shape = nextShape;
@@ -1279,7 +1393,7 @@ export function createParticleMascot(canvas, initial = {}) {
         canvas.dataset.particleStyle = particleStyle;
         canvas.dataset.eyeSize = String(Math.round(eyeScale * 100));
         canvas.dataset.shade = shade;
-        canvas.style.filter = options.hue ? `hue-rotate(${options.hue}deg)` : 'none';
+        canvas.style.filter = 'none';
         resize(); requestRender();
     }
     const intersection = typeof IntersectionObserver === 'function'

@@ -92,6 +92,19 @@ export function redactModelContent(value, options = {}) {
   return Object.fromEntries(Object.entries(value).map(([key, item]) => [key,
     (secretRedaction.isSecretName(key) || /^authorization$/i.test(key)) && typeof item === 'string' ? '[redacted]' : redactModelContent(item, options)]));
 }
+// Only bounded, content-free cursor state may bypass generic token redaction.
+// All result excerpts and nested fields still receive ordinary secret filtering.
+function validMemoryCursor(value) {
+  if (typeof value !== 'string' || value.length > 512 || !/^[A-Za-z0-9_-]+$/.test(value)) return false;
+  try {
+    const state = JSON.parse(atob(value.replace(/-/g, '+').replace(/_/g, '/')));
+    return Object.keys(state).sort().join(',') === 'c,cd,f,p,pd,v' &&
+      state.v === 1 && typeof state.f === 'string' && /^[a-f0-9]{16}$/.test(state.f) &&
+      [state.p, state.c].every(id => id === null || Number.isSafeInteger(id) && id > 0) &&
+      typeof state.pd === 'boolean' && typeof state.cd === 'boolean';
+  } catch { return false; }
+}
+
 export function formatToolResult(output, toolName = '', options = {}) {
   const formatted = formatUnredactedToolResult(output, toolName);
   // Only the native dispatcher may assert provenance. Never trust a field
@@ -100,6 +113,16 @@ export function formatToolResult(output, toolName = '', options = {}) {
     ['read_project_file', 'write_project_file', 'edit_project_files', 'str_replace_editor'].includes(toolName);
   let source = formatted.content;
   let hashes;
+  let searchCursor;
+  if (options.nativeTool === 'search_memory' && toolName === 'search_memory') {
+    try {
+      const result = JSON.parse(source);
+      if (result.has_more === true && validMemoryCursor(result.next_cursor)) {
+        searchCursor = result.next_cursor;
+        source = JSON.stringify({ ...result, next_cursor: null });
+      }
+    } catch { /* Unstructured or invalid cursors receive normal redaction. */ }
+  }
   if (trusted) {
     try {
       const result = typeof source === 'string' ? JSON.parse(source) : null;
@@ -114,6 +137,7 @@ export function formatToolResult(output, toolName = '', options = {}) {
   }
   let content = redactModelContent(source, options);
   if (hashes && Object.keys(hashes).length) content = JSON.stringify({ ...JSON.parse(content), ...hashes });
+  if (searchCursor) content = JSON.stringify({ ...JSON.parse(content), next_cursor: searchCursor });
   const redacted = JSON.stringify(content) !== JSON.stringify(formatted.content);
   const displayResult = redacted && formatted.displayResult && typeof formatted.displayResult === 'object' && !Array.isArray(formatted.displayResult)
     ? { ...formatted.displayResult, modelOutputRedacted: true } : formatted.displayResult;

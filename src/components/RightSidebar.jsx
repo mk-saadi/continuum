@@ -1,3 +1,5 @@
+import { ViewActivity, useActiveEffect } from "../context/ViewActivity.jsx";
+import { useModalActions } from "../context/UIStateContext.jsx";
 import Tooltip from "./Tooltip.jsx";
 import React, { useEffect, useRef, useState } from "react";
 import { formatUsd } from "../lib/costFormat.mjs";
@@ -110,7 +112,11 @@ const TOOL_STATUS_STYLE = {
 	unknown: "text-[var(--text-muted)]",
 };
 
-export default function RightSidebar({
+export default function RightSidebar(props) {
+  return <ViewActivity active={props.open}><RightSidebarContent {...props} /></ViewActivity>;
+}
+
+function RightSidebarContent({
 	open,
 	onClose,
 	sessionId,
@@ -141,7 +147,7 @@ export default function RightSidebar({
 			? activeReplyVariant(latestResponse).stats?.cost
 			: null;
 	const [sessionSpend, setSessionSpend] = useState(null);
-	useEffect(() => {
+	useActiveEffect(() => {
 		let active = true;
 		if (!open || !sessionId || !window.api?.getSessionCost) return;
 		const refresh = () =>
@@ -162,23 +168,24 @@ export default function RightSidebar({
 	}, [open, sessionId, runtime?.streaming, latestResponse?.stats?.cost?.total]);
 	const chatSpend = sessionSpend?.sessionId === sessionId ? sessionSpend : null;
 	const tabs = useRef([]);
+	const modalActions = useModalActions();
 	const [tab, setTab] = useState(isWorkspace ? "activity" : "persona");
 	// Agent-run timer: starts when a run begins, ticks each second, and
 	// clears as soon as the run ends (idle shows no timer).
 	const runActiveNow = Boolean(runtime && (runtime.streaming || runtime.loading || runtime.agentLoading));
 	const [runStartedAt, setRunStartedAt] = useState(null);
 	const [runNow, setRunNow] = useState(null);
+	// Track run boundaries even while hidden; only the visible clock ticks.
 	useEffect(() => {
-		if (runActiveNow) {
-			setRunStartedAt((prev) => prev ?? Date.now());
-			setRunNow(Date.now());
-			const timer = setInterval(() => setRunNow(Date.now()), 1000);
-			return () => clearInterval(timer);
-		}
-		setRunStartedAt(null);
-		setRunNow(null);
-		return undefined;
+		setRunStartedAt(runActiveNow ? Date.now() : null);
 	}, [runActiveNow]);
+	useActiveEffect(() => {
+		if (!runActiveNow) return;
+		setRunNow(Date.now());
+		const timer = setInterval(() => setRunNow(Date.now()), 1000);
+		return () => clearInterval(timer);
+	}, [runActiveNow]);
+
 	const runDuration =
 		runActiveNow && runStartedAt != null && runNow != null
 			? formatSessionDuration(runNow - runStartedAt)
@@ -192,6 +199,8 @@ export default function RightSidebar({
 	}, [isWorkspace, sessionId]);
 	const [prompt, setPrompt] = useState("");
 	const [savedPrompt, setSavedPrompt] = useState("");
+	const draftState = useRef(null);
+	draftState.current = { sessionId, prompt, savedPrompt };
 	const [notice, setNotice] = useState("");
 	const [saving, setSaving] = useState(false);
 	const [effectiveState, setEffectiveState] = useState(null);
@@ -206,7 +215,7 @@ export default function RightSidebar({
 	const isDirty = isPromptDirty(prompt, savedPrompt);
 	const presetExists = !sessionAgent?.id || agents.some((agent) => agent.id === sessionAgent.id);
 	const prevMode = useRef(isWorkspace);
-	useEffect(() => {
+	useActiveEffect(() => {
 		if (prevMode.current !== isWorkspace) {
 			prevMode.current = isWorkspace;
 			tabs.current = [];
@@ -216,7 +225,7 @@ export default function RightSidebar({
 		}
 	}, [isWorkspace, tab, sections]);
 
-	useEffect(() => {
+	useActiveEffect(() => {
 		let active = true;
 		setNotice("");
 		setConfirmReapply(false);
@@ -231,7 +240,8 @@ export default function RightSidebar({
 							? sessionAgent.system_prompt
 							: (result.effective.systemPrompt ?? "");
 						setEffectiveState(pendingPrompt ? { ...result, source: "chat" } : result);
-						setPrompt(nextPrompt);
+						const draft = draftState.current;
+						if (draft?.sessionId !== sessionId || !isPromptDirty(draft.prompt, draft.savedPrompt)) setPrompt(nextPrompt);
 						setSavedPrompt(nextPrompt);
 					}
 				})
@@ -247,7 +257,7 @@ export default function RightSidebar({
 			active = false;
 		};
 	}, [sessionId, modelId, sessionAgent, tuningVersion, settingsRevision, open]);
-	useEffect(() => {
+	useActiveEffect(() => {
 		const refresh = () => setSettingsRevision((value) => value + 1);
 		window.addEventListener("generation-settings-changed", refresh);
 		return () => window.removeEventListener("generation-settings-changed", refresh);
@@ -399,16 +409,16 @@ export default function RightSidebar({
 					className="text-[var(--accent)]"
 					aria-hidden="true"
 				/>
-				<h3 className="text-xs font-semibold">Active agent</h3>
+				<h3 className="text-xs font-semibold">Persona</h3>
 			</div>
 
 			<SelectField
-				label="Assistant for this conversation"
+				label="Persona for this conversation"
 				value={sessionAgent?.id || ""}
 				disabled={disabled || selecting}
 				onChange={handleAgentChange}
 			>
-				<option value="">Default assistant</option>
+				<option value="">Default · Use model/global settings</option>
 				{sessionAgent?.id && !presetExists && (
 					<option value={sessionAgent.id}>{sessionAgent.name} (saved profile)</option>
 				)}
@@ -423,6 +433,7 @@ export default function RightSidebar({
 			</SelectField>
 
 			<div className="mt-3 flex flex-wrap gap-2">
+                {modalActions?.openSettings && <button type="button" className={secondaryButton} onClick={() => modalActions.openSettings("personalization")}>Manage personas</button>}
 				{sessionAgent?.id && presetExists && (
 					<button
 						type="button"
@@ -434,7 +445,7 @@ export default function RightSidebar({
 							size={14}
 							aria-hidden="true"
 						/>{" "}
-						{confirmReapply ? "Click again to discard edits" : "Reapply preset"}
+						{confirmReapply ? "Click again to discard edits" : "Reapply persona"}
 					</button>
 				)}
 				{sessionAgent?.id && !presetExists && (
@@ -868,8 +879,8 @@ export default function RightSidebar({
 	// independent controls for the same setting.
 	const renderWorkspaceControls = () => (
 		<>
-			{renderSampling()}
-			{renderMemory()}
+			<ViewActivity active={open && tab === "generation"}>{renderSampling()}</ViewActivity>
+			<ViewActivity active={open && tab === "memory"}>{renderMemory()}</ViewActivity>
 			{renderResetBlock(true)}
             {open && tab === "controls" && <RememberedToolApprovals key={sessionId} sessionId={sessionId} projectId={projectId} />}
 		</>
@@ -978,8 +989,8 @@ export default function RightSidebar({
 							hidden={tab !== "persona"}
 							className={`sidebar-content ${panelClass}`}
 						>
-							{renderAgentSelect()}
-							{renderPromptForm()}
+							<ViewActivity active={open && tab === "persona"}>{renderAgentSelect()}</ViewActivity>
+							<ViewActivity active={open && tab === "persona"}>{renderPromptForm()}</ViewActivity>
 						</section>
 
 						<section
@@ -989,7 +1000,7 @@ export default function RightSidebar({
 							hidden={tab !== "generation"}
 							className={`sidebar-content ${panelClass}`}
 						>
-							{renderSampling()}
+							<ViewActivity active={open && tab === "generation"}>{renderSampling()}</ViewActivity>
 						</section>
                         <section role="tabpanel" id="controls-permissions" aria-labelledby="controls-tab-permissions"
                           hidden={tab !== "permissions"} className={`sidebar-content ${panelClass}`}>
@@ -1002,7 +1013,7 @@ export default function RightSidebar({
 							hidden={tab !== "memory"}
 							className={`sidebar-content ${panelClass}`}
 						>
-							{renderMemory()}
+							<ViewActivity active={open && tab === "memory"}>{renderMemory()}</ViewActivity>
 						</section>
 					</>
 				)}
@@ -1016,7 +1027,7 @@ export default function RightSidebar({
 							hidden={tab !== "activity"}
 							className={`sidebar-content ${panelClass}`}
 						>
-							{renderActivity()}
+							<ViewActivity active={open && tab === "activity"}>{renderActivity()}</ViewActivity>
 						</section>
 						<section
 							role="tabpanel"
@@ -1025,7 +1036,7 @@ export default function RightSidebar({
 							hidden={tab !== "agents"}
 							className={`sidebar-content ${panelClass}`}
 						>
-							{renderAgentsPanel()}
+							<ViewActivity active={open && tab === "agents"}>{renderAgentsPanel()}</ViewActivity>
 						</section>
 						<section
 							role="tabpanel"
@@ -1034,7 +1045,7 @@ export default function RightSidebar({
 							hidden={tab !== "controls"}
 							className={`sidebar-content ${panelClass}`}
 						>
-							{renderWorkspaceControls()}
+							<ViewActivity active={open && tab === "controls"}>{renderWorkspaceControls()}</ViewActivity>
 						</section>
 					</>
 				)}
@@ -1046,14 +1057,14 @@ export default function RightSidebar({
 							hidden={tab !== "context"}
 							className={`sidebar-content ${panelClass}`}
 						>
-							<ContextPanel
+							<ViewActivity active={open && tab === "context"}><ContextPanel
 								measurement={contextMeasurement}
 								liveTelemetry={contextLiveTelemetry}
 								runTelemetry={contextRunTelemetry}
 								sessionId={sessionId}
 								modelId={modelId}
-								active={tab === "context"}
-							/>
+								active={open && tab === "context"}
+							/></ViewActivity>
 						</section>
 				)}
 			</div>

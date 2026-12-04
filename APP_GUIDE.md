@@ -10,8 +10,9 @@ Read only the topic needed for the user's question. Paths below are relative to 
 | --- | --- |
 | First use, navigation, shortcuts | [Getting started](app-guide/getting-started.md) |
 | GGUF, loading, engine, local API | [Local models](app-guide/local-models.md) |
-| OpenRouter, API keys, cloud connections, image providers | [Cloud providers](app-guide/cloud-providers.md) |
+| OpenRouter, API keys, cloud connections, image and video generation providers | [Cloud providers](app-guide/cloud-providers.md) |
 | Chat controls, sampling, prompts, compression, attachments | [Chat and context](app-guide/chat-and-context.md) |
+| Personalizing the assistant, personality, tone, custom instructions, saved personas, names or avatars | [Personalization and settings](app-guide/appearance-and-settings.md) |
 | Remembering preferences, saved facts, past chats | [Memory](app-guide/memory.md) |
 | Projects, files, editing, previews, Git, recovery | [Workspaces and files](app-guide/workspaces-and-files.md) |
 | Approvals, permission modes, commands, failures | [Tools and permissions](app-guide/tools-and-permissions.md) |
@@ -24,6 +25,8 @@ Read only the topic needed for the user's question. Paths below are relative to 
 ## How to answer app-help questions
 
 Start with the exact navigation path and the steps needed. Explain unfamiliar options in plain language. Match current labels: the provider tab is **Cloud Providers**, not Providers or Models & Generation. Keep the initial answer short; expand when asked.
+
+For “How can I personalize you/the agent?”, read the Personalization section of the linked settings guide. Lead with **Settings → Personalization**, then explain default preferences, reusable personas, or current-chat instructions according to the user's goal. **Chat & Generation** and **Avatar & Branding** have been combined into Personalization. Saved personas are distinct from the execution profiles under **Agents & Skills**.
 
 For problems, distinguish possible causes from verified state. Reading this guide does not show whether a user's key is valid, memory is enabled, a model is loaded, or a task ran. Inspect available status with authorized tools or ask for the relevant error. Do not claim to have changed settings merely by explaining them. Never request a full API key in chat.
 

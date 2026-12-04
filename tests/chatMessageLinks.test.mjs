@@ -80,3 +80,11 @@ test('only explicitly labelled HTML code blocks offer Run beside Copy', () => {
     assert.match(html, /src="media:\/\/files\/tmp\/photo.png"/);
   }
 });
+
+
+test('generated video Markdown renders the inline video player', () => {
+  const html = render('![Generated video](/tmp/generated_media/result.mp4)');
+  assert.match(html, /<video/);
+  assert.match(html, /media:\/\/files\/tmp\/generated_media\/result.mp4/);
+  assert.doesNotMatch(html, /<img/);
+});

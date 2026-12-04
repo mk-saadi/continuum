@@ -5,10 +5,11 @@
 export async function runDesktopChat(options) {
 	window.__runDesktopChatCalls = (window.__runDesktopChatCalls || 0) + 1;
 	window.__inferenceMessages = options.messages;
-	options.onText?.("Streamed ");
+	options.onText?.("**Streamed** reply\n\n| Tool | Status |\n| --- | --- |\n| Continuum | Working |\n");
 	options.onStats?.({ total_tokens: 7 });
-	await new Promise((resolve) => setTimeout(resolve, 200));
-	options.onText?.("reply");
+	if (window.__runDesktopChatCalls === 1) await new Promise((resolve) => { window.__finishStreamingReply = resolve; });
+	else await new Promise((resolve) => setTimeout(resolve, 600));
+	options.onText?.("\nFinished.");
 	return {
 		message: { id: 9000 + window.__runDesktopChatCalls, role: "assistant", content: "Streamed reply", stats: { total_tokens: 7 } },
 	};

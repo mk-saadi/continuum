@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from "react";
+import { useActiveEffect } from "../context/ViewActivity.jsx";
+import React, { useState } from "react";
 import { NumberField, SelectField, CheckboxField } from "./FormControls";
 
 // Sub-agent task token budgets, next to Settings → General → Sub-Agent Model.
@@ -59,7 +60,8 @@ export default function SubagentBudgetSettings({ disabled = false }) {
 		);
 	};
 
-	useEffect(() => {
+	useActiveEffect(() => {
+		if (settings) return;
 		let active = true;
 		window.api
 			.getSubagentBudgets()

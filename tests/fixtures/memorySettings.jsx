@@ -12,7 +12,14 @@ const status = () => ({ servers: Object.entries(config.mcpServers).map(([name, d
 })) });
 function publish() { for (const callback of listeners) callback(status()); return { config: structuredClone(config) }; }
 window.chatAPI = { listToolRules: async () => [], deleteToolRule: async () => {} };
+const personaStore = new Map();
+let nextPersona = 0;
 window.api = {
+  listAgents: async () => [...personaStore.values()],
+  createAgent: async draft => { const persona = { ...draft, id: `persona-${++nextPersona}` }; personaStore.set(persona.id, persona); window.savedPersona = persona; return persona; },
+  updateAgent: async (id, draft) => { const persona = { ...draft, id }; personaStore.set(id, persona); window.savedPersona = persona; return persona; },
+  duplicateAgent: async id => { const persona = { ...personaStore.get(id), id: `persona-${++nextPersona}`, name: personaStore.get(id).name + ' (copy)' }; personaStore.set(persona.id, persona); return persona; },
+  deleteAgent: async id => { personaStore.delete(id); return { deleted: true }; },
   getWorkspaceNetworkStatus: async () => ({ available: true, effectivePolicy: 'standard_outbound' }),
   getAppSettings: async () => ({ mcpMode: 'manual', apiServerPort: 8080, disabledSkills: [], notificationEvents: {} }),
   getConfig: async () => ({ modelDirectory: '/models', appDataDirectory: '/data', engineIdleTimeoutMinutes: 15, workspaceNetwork: { policy: 'standard_outbound' } }),

@@ -484,3 +484,29 @@ test('explicit quick background success stays inline and never publishes a backg
     assert.deepEqual(manager.take(f.context), []);
   } finally { manager.events.removeListener('change', listener); }
 });
+
+test('later runs discover exact server IDs and invalid IDs return scoped recovery without losing the server', async () => {
+  const f = setup();
+  let finish;
+  const started = manager.start(f.context, 'controlled persistent server', null, () => new Promise(resolve => { finish = resolve; }), () => {}, true, false);
+  await delay(10);
+  await manager.closeRun(f.context, { normalCompletion: true });
+  const later = { ...f.context, runId: f.context.runId + '-discovery' };
+  manager.openRun(later); fixtureContexts.push(later);
+  const dispatch = (name, args) => require('./helpers/approvedNativeCommand.cjs')({ name, arguments: JSON.stringify(args), sessionId: later.sessionId, permissionMode: 'full_access', executionContext: contexts.createContext(later.sessionId, 'full_access', later.runId), backgroundContext: later });
+  try {
+    const inventory = await dispatch('get_command_status', {});
+    assert.equal(inventory.success, true);
+    assert.equal(inventory.commands[0].command_id, started.command_id);
+    const invalid = await dispatch('stop_background_command', { command_id: 'cmd_invented' });
+    assert.equal(invalid.code, 'COMMAND_NOT_FOUND');
+    assert.equal(invalid.commands[0].command_id, started.command_id);
+    assert.match(invalid.suggested_action, /Do not infer that the server stopped/);
+    const foreign = setup();
+    const hidden = await foreign.dispatch('get_command_status', {});
+    assert.deepEqual(hidden.commands, []);
+    const stopping = dispatch('stop_background_command', { command_id: started.command_id });
+    finish({ status: 'cancelled', reason: 'user_stopped', exitCode: null });
+    assert.equal((await stopping).status, 'cancelled');
+  } finally { finish({ status: 'cancelled', exitCode: null }); }
+});

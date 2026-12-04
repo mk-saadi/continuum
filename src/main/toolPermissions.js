@@ -309,6 +309,7 @@ function approvalDeniedMessage(kind) {
 	const label = {
 		tool: 'Tool',
 		image: 'Image generation',
+		video: 'Video generation',
 		system: 'System-affecting command',
 		outside: 'Outside-workspace write',
 	}[kind] || 'Tool';
@@ -360,8 +361,8 @@ async function evaluateTool({ name, args = {}, permissionMode, project, requestA
 	signal?.throwIfAborted();
 	const policyInput = { tool: name, args, mode, workspaceRoot: root, native, serverName, annotations, serverTrusted, trustedNativePlaywright, remembered: require('./rememberedToolRules').list(project?.id, sessionId) };
 	if (native) Object.assign(policyInput, nativeActivationFacts(name, args));
-	if (name === 'generate_image' && native && mode === 'workspace_write' && root && require('./db').isInitialized?.()) {
-		const provider = require('./cloudProviders').getActiveMediaModel('image');
+	if (['generate_image', 'generate_video'].includes(name) && native && mode === 'workspace_write' && root && require('./db').isInitialized?.()) {
+		const provider = require('./cloudProviders').getActiveMediaModel(name === 'generate_video' ? 'video' : 'image');
 		if (provider) { policyInput.imageProviderKey = require('./rememberedToolRules').providerKey(provider); policyInput.imageProviderLabel = provider.name; }
 	}
 	let policy = decideToolApproval(policyInput);
@@ -521,7 +522,7 @@ async function evaluateTool({ name, args = {}, permissionMode, project, requestA
 	// External mutations (image generation, MCP management, MCP-hosted tools)
 	// and unknown capabilities in ask_approval: one explicit approval prompt.
 	if (policy.decision === 'ask') {
-		const kind = native === true && name === 'generate_image' ? 'image' : 'tool';
+		const kind = native === true && name === 'generate_image' ? 'image' : native === true && name === 'generate_video' ? 'video' : 'tool';
 		return { mode, approved: await requestApproval(kind, name, args, approvalHandlerFn, signal, policy), imageProviderKey: policyInput.imageProviderKey };
 	}
 	return { mode, approved: Boolean(policy.savedRule), savedRule: policy.savedRule, imageProviderKey: policyInput.imageProviderKey };

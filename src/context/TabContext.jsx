@@ -16,6 +16,7 @@ import { PERMISSION_MODE_DEFAULTS } from '../lib/permissionModes.mjs';
 import { fetchSessionGroups } from '../lib/sessionGroups.mjs';
 
 const TabContext = createContext(null);
+const UtilityNavigationContext = createContext(null);
 const newTab = (modelId = '', projectId = null) => ({
   id: `tab_${crypto.randomUUID()}`,
   sessionId: crypto.randomUUID(),
@@ -220,7 +221,7 @@ export function TabProvider({ children }) {
   const value = useMemo(() => ({ ...state, activeTab: state.tabs.find(tab => tab.id === state.activeTabId),
     utilityPage, utilityTarget, openUtility, updateTab, openTab, openSessionTab, closeTab, closeAllTabs, cycleTab, activateTab, moveTab, markTabSaved }),
     [state, utilityPage, utilityTarget, openUtility, updateTab, openTab, openSessionTab, closeTab, closeAllTabs, cycleTab, activateTab, moveTab, markTabSaved]);
-  return <TabContext.Provider value={value}>{restored ? children : null}</TabContext.Provider>;
+  return <UtilityNavigationContext.Provider value={openUtility}><TabContext.Provider value={value}>{restored ? children : null}</TabContext.Provider></UtilityNavigationContext.Provider>;
 }
 
 export function useTabs() {
@@ -228,4 +229,4 @@ export function useTabs() {
   if (!value) throw new Error('TabProvider is required.');
   return value;
 }
-export function useUtilityNavigation() { return useContext(TabContext)?.openUtility; }
+export function useUtilityNavigation() { return useContext(UtilityNavigationContext); }

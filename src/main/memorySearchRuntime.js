@@ -20,7 +20,8 @@ function searchMemoryInWorker(request, signal) {
     const abort = () => { worker.terminate(); finish(signal.reason instanceof Error ? signal.reason : new Error('Memory search cancelled.')); };
     const timer = setTimeout(() => {
       worker.terminate();
-      finish(null, 'Search incomplete: the 30-second limit was reached. No result was returned in this pass. Try a narrower project, chat, or date filter, or order: "oldest".');
+      finish(null, JSON.stringify({ results: { facts: [], chats: [] }, has_more: true, next_cursor: null, timed_out: true,
+        instructions: 'Search incomplete: the 30-second limit was reached before a page was returned. No continuation cursor is available. Retry with a narrower project, chat, or date filter. Do not claim that no matches exist or that this search is complete.' }));
     }, 30500);
     worker.once('message', message => {
       worker.terminate();

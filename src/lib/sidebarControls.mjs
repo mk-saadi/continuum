@@ -133,3 +133,9 @@ export function summarizeActivity(input = {}) {
 		runActive: status !== "idle",
 	};
 }
+
+// The project overview also displays the workspace sidebar. Its visibility
+// must not be inferred from whether the conversation transcript is visible.
+export function isLeftSidebarVisible({ tabActive, pageVisible, view, open }) {
+  return Boolean(tabActive && pageVisible && open && view !== 'projects' && view !== 'tasks');
+}

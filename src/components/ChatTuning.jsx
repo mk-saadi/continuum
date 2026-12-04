@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from "react";
+import { useActiveEffect } from "../context/ViewActivity.jsx";
+import React, { useRef, useState } from "react";
 import { KnobField, NumberField } from "./FormControls";
 
 const controls = [
@@ -11,7 +12,7 @@ const controls = [
 
 const ChatTuning = ({ sessionId, modelId, onChanged, disabled = false }) => {
 	const [revision, setRevision] = useState(0);
-	useEffect(() => {
+	useActiveEffect(() => {
 		const changed = () => setRevision((value) => value + 1);
 		window.addEventListener("generation-settings-changed", changed);
 		return () => window.removeEventListener("generation-settings-changed", changed);
@@ -22,7 +23,7 @@ const ChatTuning = ({ sessionId, modelId, onChanged, disabled = false }) => {
 	const version = useRef(0);
 	const alive = useRef(true);
 
-	useEffect(() => {
+	useActiveEffect(() => {
 		alive.current = true;
 		let active = true;
 		version.current++;

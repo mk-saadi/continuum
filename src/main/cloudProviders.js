@@ -136,7 +136,9 @@ function saveCloudProvider({ id, name, baseUrl = DEFAULT_BASE_URL, modelId, apiK
 		throw new Error("Invalid API key.");
 	if (!CATEGORIES.has(category)) throw new Error("Invalid provider category.");
 	if (category === "text" && !["openai", "anthropic"].includes(apiType)) throw new Error("Invalid text API type.");
-	if (category === "media" && !["openrouter", "openai-images", "stable-diffusion"].includes(apiType)) throw new Error("Invalid media API type.");
+	if (category === "media" && !["openrouter", "openai-images", "video-api", "stable-diffusion"].includes(apiType)) throw new Error("Invalid media API type.");
+	if (category === "media" && mediaType === "video" && apiType === "stable-diffusion") throw new Error("Choose a video API type for video generation.");
+	if (category === "media" && mediaType === "image" && apiType === "video-api") throw new Error("Choose an image API type for image generation.");
 	if (category === "media" && !MEDIA_TYPES.has(mediaType)) throw new Error("Invalid media type.");
 	const settings = readSettings();
 	const index = settings.findIndex((row) => row.id === id);
@@ -193,6 +195,19 @@ function saveCloudProviderDefaults(input = {}) {
 	return defaults;
 }
 
+function mediaModelUnavailableReason(mediaType) {
+	if (!MEDIA_TYPES.has(mediaType)) throw new Error("Media type must be image or video.");
+	const label = mediaType === 'video' ? 'Video' : 'Image';
+	const id = getCloudProviderDefaults()[`default_${mediaType}_provider_id`];
+	const selection = `Settings → Cloud Providers → Media Models (Image & Video) → Default ${label} Model for Tools`;
+	if (!id) return `No default ${mediaType} provider is selected. Select a saved provider in the ${selection} dropdown; it saves immediately. Adding a provider alone does not select it.`;
+	const provider = readSettings().find(row => row.id === id && row.category === 'media' && row.mediaType === mediaType);
+	if (!provider) return `The default ${mediaType} provider no longer exists or has a different media type. Select a saved provider in ${selection}.`;
+	if (!provider.apiKey?.trim() && provider.apiType !== 'stable-diffusion')
+		return `The selected default ${mediaType} provider has no API key. Configure its credentials in Settings → Cloud Providers.`;
+	return null;
+}
+
 function getActiveMediaModel(mediaType = "image") {
 	if (!MEDIA_TYPES.has(mediaType)) throw new Error("Media type must be image or video.");
 	const key = mediaType === "image" ? "default_image_provider_id" : "default_video_provider_id";
@@ -221,15 +236,16 @@ function deleteCloudProvider(input) {
 	}
 	return result;
 }
-async function fetchCloudModels({ id, baseUrl, apiKey, apiType, includeMetadata = false }, { fetchImpl = nodeHttpFetch } = {}) {
+async function fetchCloudModels({ id, baseUrl, apiKey, apiType, mediaType, includeMetadata = false }, { fetchImpl = nodeHttpFetch } = {}) {
 	const saved = id ? readSettings().find(row => row.id === id) : null;
     baseUrl ??= saved?.baseUrl;
     apiType ??= saved?.apiType;
+    mediaType ??= saved?.mediaType;
 	let endpoint = apiType === "stable-diffusion"
 		? `${normalizeBaseUrl(baseUrl)}/sdapi/v1/options`
-		: `${normalizeBaseUrl(baseUrl)}/models`;
+		: `${normalizeBaseUrl(baseUrl)}/${apiType === "openrouter" && mediaType === "video" ? "videos/models" : "models"}`;
 
-	if (new URL(endpoint).hostname === "openrouter.ai") {
+	if (new URL(endpoint).hostname === "openrouter.ai" && mediaType !== "video") {
 		endpoint += endpoint.includes("?") ? "&output_modalities=all" : "?output_modalities=all";
 	}
 
@@ -590,6 +606,7 @@ module.exports = {
 	getCloudProviderDefaults,
 	saveCloudProviderDefaults,
 	getActiveMediaModel,
+	mediaModelUnavailableReason,
 	saveCloudProvider,
 	deleteCloudProvider,
 	validateChatProvider,

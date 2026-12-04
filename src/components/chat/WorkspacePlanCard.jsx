@@ -1,5 +1,6 @@
+import { useActiveEffect } from "../../context/ViewActivity.jsx";
 import { useToastMessage } from "../../hooks/useAppToast.jsx";
-import React, { memo, useCallback, useEffect, useRef, useState } from "react";
+import React, { memo, useCallback, useRef, useState } from "react";
 import { TbReload } from "react-icons/tb";
 
 // Read-only presentation of the durable Workspace task plan.
@@ -111,7 +112,7 @@ export function WorkspacePlanCard({ sessionId }) {
 		}
 	}, [api, sessionId]);
 
-	useEffect(() => {
+	useActiveEffect(() => {
 		// Reset immediately on session change so the previous task's plan is
 		// never shown under the new tab while the fresh read is in flight.
 		requestRef.current += 1;
@@ -121,7 +122,7 @@ export function WorkspacePlanCard({ sessionId }) {
 		load();
 	}, [load]);
 
-	useEffect(() => {
+	useActiveEffect(() => {
 		if (typeof api?.onPlanUpdated !== "function") return undefined;
 		const unsubscribe = api.onPlanUpdated((payload) => {
 			if (!payload || payload.sessionId !== sessionId) return;

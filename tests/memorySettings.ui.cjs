@@ -12,7 +12,7 @@ app.whenReady().then(async () => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'memory-settings-ui-'));
   const window = new BrowserWindow({ width: 700, height: 740, show: false, webPreferences: { sandbox: true } });
   try {
-    await esbuild.build({ entryPoints: [path.join(__dirname, 'fixtures/memorySettings.jsx')], bundle: true, outfile: path.join(directory, 'fixture.js'), define: { 'process.env.NODE_ENV': '"test"' } });
+    await esbuild.build({ entryPoints: [path.join(__dirname, 'fixtures/memorySettings.jsx')], bundle: true, loader: { '.png': 'dataurl', '.webp': 'dataurl', '.svg': 'dataurl' }, outfile: path.join(directory, 'fixture.js'), define: { 'process.env.NODE_ENV': '"test"' } });
     const assets = path.join(__dirname, '../dist/assets');
     const css = (await fs.readdir(assets)).find(name => name.endsWith('.css'));
     await fs.writeFile(path.join(directory, 'index.html'), `<html><head><link rel="stylesheet" href="${pathToFileURL(path.join(assets, css)).href}"></head><body><div id="root"></div><script src="fixture.js"></script></body></html>`);

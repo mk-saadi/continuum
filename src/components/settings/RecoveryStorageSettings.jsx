@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from "react";
+import { useActiveEffect } from "../../context/ViewActivity.jsx";
+import React, { useState } from "react";
 import { LuHardDrive } from "react-icons/lu";
 import { NumberField } from "../FormControls";
 import { SettingsButton, SettingsCard, SettingsMessage } from "./SettingsSection";
@@ -21,7 +22,7 @@ export default function RecoveryStorageSettings({ disabled = false }) {
 	const [notice, setNotice] = useState("");
 	const [busy, setBusy] = useState(false);
 
-	const refresh = async () => {
+	const refresh = async (preserveDrafts = false) => {
 		try {
 			const [value, usage] = await Promise.all([
 				window.api.getAppSettings(),
@@ -29,7 +30,7 @@ export default function RecoveryStorageSettings({ disabled = false }) {
 			]);
 			setSettings(value);
 			setStats(usage);
-			setDrafts({
+			if (!preserveDrafts || !settings) setDrafts({
 				recoveryRetentionDays: String(value.recoveryRetentionDays),
 				recoveryStorageCapMB: String(value.recoveryStorageCapMB),
 			});
@@ -39,8 +40,8 @@ export default function RecoveryStorageSettings({ disabled = false }) {
 		}
 	};
 
-	useEffect(() => {
-		if (window.api?.getAppSettings) refresh();
+	useActiveEffect(() => {
+		if (window.api?.getAppSettings) refresh(true);
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, []);
 

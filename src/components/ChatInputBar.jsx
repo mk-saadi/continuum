@@ -1,4 +1,4 @@
-import React, { forwardRef, memo, useCallback, useImperativeHandle, useLayoutEffect, useRef } from "react";
+import React, { forwardRef, memo, useCallback, useImperativeHandle, useLayoutEffect, useRef, useEffect, useState } from "react";
 import { GrAttachment } from "react-icons/gr";
 import { LuArrowUp } from "react-icons/lu";
 import "./modernComposer.css";
@@ -22,6 +22,7 @@ const ChatInputBar = memo(
 			sessionId,
 			settingsSessionId = sessionId,
 			onSubmit,
+			onComposingChange,
 			onQueue,
 			onSteer,
 			onStop,
@@ -53,6 +54,12 @@ const ChatInputBar = memo(
 		// This hook owns the local text and the cancellable 1-second storage debounce.
 		const { input: draftText, updateDraft, clearSubmitted } = useSessionDraft(sessionId);
 		const textarea = useRef(null);
+		const [focused, setFocused] = useState(false);
+		const hasDraft = Boolean(draftText.trim());
+		useEffect(() => {
+			onComposingChange?.(focused && hasDraft);
+			return () => onComposingChange?.(false);
+		}, [focused, hasDraft, onComposingChange]);
 
 		useImperativeHandle(
 			ref,
@@ -140,6 +147,8 @@ const ChatInputBar = memo(
 					className="max-h-[200px] sm:max-h-[350px] min-h-[38px] w-full resize-none overflow-y-hidden ui-radius-control py-[9px] text-sm leading-normal text-[var(--text-primary)] transition-colors duration-300 placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
 					value={draftText}
 					onChange={(event) => updateDraft(event.target.value)}
+					onFocus={() => setFocused(true)}
+					onBlur={() => setFocused(false)}
 					onPaste={(event) => {
 						if (!onPasteFiles) return;
 						const files = collectPastedFiles(event);

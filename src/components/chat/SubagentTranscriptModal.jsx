@@ -1,4 +1,5 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useActiveEffect } from "../../context/ViewActivity.jsx";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FiX } from "react-icons/fi";
 import { RiRobot2Line } from "react-icons/ri";
 
@@ -104,7 +105,7 @@ export default function SubagentTranscriptModal({ childSessionId, task, onClose 
 		};
 	}, []);
 
-	useEffect(() => {
+	useActiveEffect(() => {
 		let active = true;
 		let pending = false;
  let timer;
@@ -118,7 +119,7 @@ export default function SubagentTranscriptModal({ childSessionId, task, onClose 
 				if (active) {
 					setTranscript(result);
 					setError("");
- if (!result?.found || LIVE_STATUSES.has(result.status)) timer = setTimeout(load, 500);
+ if (!result?.found || LIVE_STATUSES.has(result.status)) timer = setTimeout(load, 1000);
 				}
 			} catch (cause) {
 				if (active) { setError(cause?.message ?? String(cause)); timer = setTimeout(load, 2000); }
@@ -135,7 +136,7 @@ export default function SubagentTranscriptModal({ childSessionId, task, onClose 
 
 	const live = transcript?.found && LIVE_STATUSES.has(transcript.status);
 
-	const messages = subagentMessages(transcript, task, childSessionId);
+	const messages = useMemo(() => subagentMessages(transcript, task, childSessionId), [transcript, task, childSessionId]);
 	useLayoutEffect(() => {
 		if (following.current && viewport.current) viewport.current.scrollTop = viewport.current.scrollHeight;
 	}, [transcript, childSessionId]);

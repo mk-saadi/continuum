@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from "react";
+import { useActiveEffect } from "../../context/ViewActivity.jsx";
+import React, { useState } from "react";
 import { NumberField } from "../FormControls";
 
 import { SettingsCard, SettingsMessage } from "./SettingsSection";
@@ -21,7 +22,7 @@ export default function ToolPermissionsSettings() {
 	const [saving, setSaving] = useState(false);
 	const [error, setError] = useState("");
 
-	useEffect(() => {
+	useActiveEffect(() => {
 		let active = true;
 		window.api
 			.getAppSettings()

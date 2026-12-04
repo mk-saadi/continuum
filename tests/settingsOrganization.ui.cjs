@@ -23,8 +23,8 @@ app.whenReady().then(async () => {
       const tab = id => document.querySelector('#settings-tab-' + id);
       const panel = id => document.querySelector('#settings-panel-' + id);
       check(tab('general').getAttribute('aria-selected') === 'true', 'General opens by default');
-      check(document.querySelectorAll('[role=tablist][aria-label="Settings sections"] [role=tab]').length === 13, '13 settings tabs');
-      const expected = {general:['Startup & background','Git identity','About Continuum','mk-saadi','https://github.com/mk-saadi'], generation:['Global default prompt & sampling','Model overrides'], models:['Cloud providers'], agents:['Sub-agents','Global skills'], permissions:['Stop after tool failures','Extra read-only runtime paths'], memory:['Global memory defaults','Saved memories'], storage:['Model Directory','App Data Directory','Workspace recovery storage','Offline document chat','Token history retention']};
+      check(document.querySelectorAll('[role=tablist][aria-label="Settings sections"] [role=tab]').length === 12, '12 settings tabs after personalization merge');
+      const expected = {general:['Startup & background','Git identity','About Continuum','mk-saadi','https://github.com/mk-saadi'], personalization:['Assistant identity','Default response preferences','Saved personas','Model overrides'], models:['Cloud providers'], agents:['Sub-agents','Global skills'], permissions:['Stop after tool failures','Extra read-only runtime paths'], memory:['Global memory defaults','Saved memories'], storage:['Model Directory','App Data Directory','Workspace recovery storage','Offline document chat','Token history retention']};
       for (const style of ['flat','skeu']) {
         document.documentElement.dataset.style = style;
         document.documentElement.dataset.appearance = style;
@@ -38,20 +38,22 @@ app.whenReady().then(async () => {
           }
         }
       }
-      tab('branding').click(); await tick();
-      check(!panel('branding').querySelector('details'), 'Branding contains identity only');
+      tab('personalization').click(); await tick();
+      check(panel('personalization').querySelector('#global-llm-name'), 'Personalization includes identity');
+      check(!tab('branding') && !tab('generation'), 'Legacy tabs merged');
       check(!panel('models').querySelector('details'), 'Cloud providers exclude generation');
       check(!panel('agents').textContent.includes('Git identity') && !panel('agents').textContent.includes('Stop after tool failures'), 'Agents excludes moved sections');
       check(!panel('storage').textContent.includes('Extra read-only runtime paths'), 'Runtime paths moved');
       check(!panel('memory').textContent.includes('Enable memory for this chat'), 'Current-chat toggle removed from modal');
-      for (const id of ['generation','memory']) {
+      for (const id of ['personalization','memory']) {
         tab(id).click(); await tick();
+        if (id === 'personalization') { [...panel(id).querySelectorAll('summary')].find(node => node.textContent === 'Model overrides').click(); await tick(); }
         const details = panel(id).querySelectorAll('details');
         for (const detail of details) { detail.open = true; }
         await tick(); await tick();
         check(!panel(id).textContent.includes('Auto-Compress Long Chats'), 'Compression stays outside Settings');
         check(id !== 'memory' || (!panel(id).textContent.includes('Model overrides') && details.length === 1), 'Memory has global defaults only');
-        const model = details[id === 'memory' ? 0 : 1];
+        const model = id === 'memory' ? details[0] : panel(id).querySelector('[data-model-profile]');
         const field = id === 'memory' ? model.querySelector('input[type=checkbox]') : model.querySelector('textarea');
         if (id === 'memory') field.closest('label').click();
         else {

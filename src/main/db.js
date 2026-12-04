@@ -665,12 +665,22 @@ function initDatabase(directory = require("./configStore").getConfig().appDataDi
       if (!connection.pragma('table_info(sessions)').some(column => column.name === 'project_id')) {
         connection.exec('ALTER TABLE sessions ADD COLUMN project_id TEXT REFERENCES projects(id) ON DELETE SET NULL');
       }
+      if (!connection.pragma('table_info(sessions)').some(column => column.name === 'title_generation_state')) {
+        connection.transaction(() => {
+          connection.exec("ALTER TABLE sessions ADD COLUMN title_generation_state TEXT NOT NULL DEFAULT 'pending'");
+          // Existing conversations must never be renamed by a later prompt.
+          connection.exec("UPDATE sessions SET title_generation_state = 'locked' WHERE title IS NOT NULL OR EXISTS (SELECT 1 FROM messages WHERE session_id = sessions.id)");
+        })();
+      }
       connection.exec('CREATE INDEX IF NOT EXISTS idx_sessions_project ON sessions(project_id)');
       if (!connection.pragma('table_info(sessions)').some(column => column.name === 'agent_profile')) {
         connection.exec('ALTER TABLE sessions ADD COLUMN agent_profile TEXT');
       }
       if (!connection.pragma('table_info(sessions)').some(column => column.name === 'memory_settings')) {
         connection.exec('ALTER TABLE sessions ADD COLUMN memory_settings TEXT');
+      }
+      if (!connection.pragma('table_info(agents)').some(column => column.name === 'characteristics')) {
+        connection.exec("ALTER TABLE agents ADD COLUMN characteristics TEXT NOT NULL DEFAULT '{}'");
       }
       // Seed once, so edited or deleted built-ins stay edited/deleted after restart.
       if (!connection.prepare("SELECT key FROM app_settings WHERE key = 'agents_seeded'").get()) {

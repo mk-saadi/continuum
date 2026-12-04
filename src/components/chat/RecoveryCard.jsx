@@ -1,5 +1,6 @@
+import { useActiveEffect } from "../../context/ViewActivity.jsx";
 import { useToastMessage } from "../../hooks/useAppToast.jsx";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useRef, useState } from "react";
 import { LuHistory } from "react-icons/lu";
 
 // Compact Workspace Recovery overview for the Activity tab. Chat-scoped:
@@ -18,7 +19,7 @@ export default function RecoveryCard({
   useToastMessage(error);
 	const wasRunning = useRef(running);
 
-	useEffect(() => {
+	useActiveEffect(() => {
 		let active = true;
 		setOverview(null);
 		setError("");
@@ -46,7 +47,7 @@ export default function RecoveryCard({
 	}, [sessionId]);
 
 	// Refresh when a run finishes so the card reflects fresh checkpoints.
-	useEffect(() => {
+	useActiveEffect(() => {
 		if (wasRunning.current && !running && sessionId && window.api?.getRecoveryOverview) {
 			window.api
 				.getRecoveryOverview(sessionId)

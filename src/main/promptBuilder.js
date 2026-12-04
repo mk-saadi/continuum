@@ -165,6 +165,8 @@ function buildSessionSystemPrompt({ sessionId, modelId, delegationAvailable = tr
 	prompt.content += `\n\n${require("./appGuide").instruction()}`;
 	const selectedSearch = getAppSettings().webSearchProvider;
 	if (selectedSearch) prompt.content += `\n\nDEFAULT WEB SEARCH: The user selected MCP server ${JSON.stringify(selectedSearch.serverName)}. Choose the appropriate enabled tool from that server for search, summaries, or page reading, following each advertised schema. Use this server for internet search instead of native DuckDuckGo. If it is unavailable, explain the settings/connection blocker; do not silently switch to native search. Native page reading remains available. Child workers cannot use MCP search: do searches in the parent and pass source URLs or evidence to workers.`;
+	const personality = require("./personality").personalityInstructions(effective.characteristics);
+	if (personality) prompt.content += `\n\n[RESPONSE PREFERENCES]\nUse these style preferences where appropriate. Specific custom instructions and the user's request take precedence.\n${personality}`;
 	const agent = getSessionAgent(sessionId);
 	if (effective.systemPrompt)
 		prompt.content += `\n\n[${agent ? `ACTIVE AGENT: ${agent.name}` : "ASSISTANT INSTRUCTIONS"}]\n${effective.systemPrompt}`;
@@ -340,6 +342,7 @@ function getToolContext(mcpTools = [], memoryEnabled = true, sessionId = null, p
 	const project = sessionId ? sessionProject(sessionId) : null;
 	const visible = (name, native = true) => isToolVisible(name, { permissionMode: require('./lspExecutionContext').currentMode(sessionId, permissionMode), project, native });
 	const imageGenerationConfigured = !!require('./cloudProviders').getActiveMediaModel('image');
+	const videoGenerationConfigured = !!require('./cloudProviders').getActiveMediaModel('video');
 	// ask_user is genuinely unavailable when Mid-Run Questions is off for
 	// the chat (calls soft-return a proceed notice), so it is hidden then
 	// rather than advertised. Without session+model identity the setting
@@ -352,6 +355,7 @@ function getToolContext(mcpTools = [], memoryEnabled = true, sessionId = null, p
 	}
 	const availableSessionTools = agentTools
 		.filter(tool => tool.function.name !== 'generate_image' || imageGenerationConfigured)
+		.filter(tool => tool.function.name !== 'generate_video' || videoGenerationConfigured)
 		.filter(tool => tool.function.name !== 'web_search' || !getAppSettings().webSearchProvider)
 		.filter(tool => visible(tool.function.name))
         .filter(tool => !require('./tools/lspTools').LSP_TOOL_NAMES.includes(tool.function.name) || require('./tools/lspTools').available(project))

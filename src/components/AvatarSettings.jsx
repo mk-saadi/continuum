@@ -16,7 +16,7 @@ import {
 const fileButtonClass =
 	"inline-flex cursor-pointer items-center justify-center gap-1.5 ui-radius-control border border-[var(--border)] bg-[var(--bg-secondary)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--surface-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]";
 
-export default function AvatarSettings({ avatars, models }) {
+export default function AvatarSettings({ avatars, models, section = 'all', renderModelSettings }) {
 	const material = useContext(SettingsMaterialContext);
 	const globalInputId = useId();
 	const { settings, update } = avatars;
@@ -67,9 +67,9 @@ export default function AvatarSettings({ avatars, models }) {
 
 	return (
 		<div className="space-y-3">
-			<SettingsCard
+			{section !== "models" && <SettingsCard
 				icon={LuUserRound}
-				title="Avatars & branding"
+				title="Assistant identity"
 				description="Choose the identity shown next to assistant replies."
 			>
 				<SettingsCheckRow
@@ -118,12 +118,12 @@ export default function AvatarSettings({ avatars, models }) {
 						</div>
 					)}
 				</div>
-			</SettingsCard>
+			</SettingsCard>}
 
-			<SettingsCard
+			{section !== "global" && <SettingsCard
 				icon={LuImages}
-				title="Model profiles"
-				description="Manage each model’s name and avatar. Blank names use the global name, then the model filename."
+				title="Model overrides"
+				description="Optional names, avatars, and response preferences for individual models. Unset fields inherit global defaults."
 			>
 				{!models.length ? (
 					<SettingsEmpty>No scanned models available.</SettingsEmpty>
@@ -132,6 +132,7 @@ export default function AvatarSettings({ avatars, models }) {
 						{models.map((model) => (
 							<ModelAvatarRow
 								key={model.id}
+                                settingsPanel={renderModelSettings?.(model)}
 								model={model}
 								displayName={
 									settings.perModelNames?.[model.modelPath || model.path || model.id] || ""
@@ -157,7 +158,7 @@ export default function AvatarSettings({ avatars, models }) {
 						))}
 					</ul>
 				)}
-			</SettingsCard>
+			</SettingsCard>}
 
 			<SettingsMessage tone="info">{busyId ? "Preparing avatar…" : ""}</SettingsMessage>
 			<SettingsMessage>{error}</SettingsMessage>
@@ -165,7 +166,7 @@ export default function AvatarSettings({ avatars, models }) {
 	);
 }
 
-function ModelAvatarRow({ model, displayName, onNameChange, avatarUrl, busy, disabled, onUpload, onRemove }) {
+function ModelAvatarRow({ settingsPanel, model, displayName, onNameChange, avatarUrl, busy, disabled, onUpload, onRemove }) {
 	const material = useContext(SettingsMaterialContext);
 	const inputId = useId();
 	return (
@@ -221,6 +222,7 @@ function ModelAvatarRow({ model, displayName, onNameChange, avatarUrl, busy, dis
 					Remove
 				</SettingsButton>
 			)}
+			{settingsPanel && <div className="w-full">{settingsPanel}</div>}
 		</li>
 	);
 }

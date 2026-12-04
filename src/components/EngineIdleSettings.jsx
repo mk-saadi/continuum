@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from "react";
+import { useActiveEffect } from "../context/ViewActivity.jsx";
+import React, { useState } from "react";
 import { LuTimer } from "react-icons/lu";
 import { SelectField } from "./FormControls";
 import { SettingsCard, SettingsMessage } from "./settings/SettingsSection";
@@ -7,7 +8,7 @@ export default function EngineIdleSettings({ embedded = false } = {}) {
 	const [minutes, setMinutes] = useState(null);
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState("");
-	useEffect(() => {
+	useActiveEffect(() => {
 		let active = true;
 		window.api
 			.getConfig()

@@ -4,6 +4,8 @@ import { useLayoutEffect, useState } from 'react';
 // Nesting inside the active modal avoids its inert background; a manual popover
 // lifts the mascot above the dialog and its backdrop without taking focus.
 export function useMascotLayer() {
+    const [modalOpen, setModalOpen] = useState(false);
+    const [previewOpen, setPreviewOpen] = useState(false);
     const [host] = useState(() => {
         const element = document.createElement('div');
         element.className = 'continuum-mascot-layer';
@@ -24,6 +26,9 @@ export function useMascotLayer() {
                     dialogs = [...dialogs.filter(item => item !== dialog), dialog];
                 }
             }
+            setModalOpen(dialogs.length > 0);
+            // Preview content owns the entire viewer surface, including full view.
+            setPreviewOpen(dialogs.some(dialog => dialog.classList.contains('continuum-preview-modal')));
             const parent = dialogs.at(-1) || document.body;
             if (host.parentNode !== parent) {
                 if (host.matches(':popover-open')) host.hidePopover();
@@ -47,5 +52,5 @@ export function useMascotLayer() {
             host.remove();
         };
     }, [host]);
-    return host;
+    return {host, modalOpen, previewOpen};
 }

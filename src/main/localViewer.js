@@ -30,8 +30,8 @@ function createViewer({ window, WebContentsView, projectFor, gateway, contexts, 
   const send = (name, payload) => { if (!window.isDestroyed()) window.webContents.send(name, payload); };
   const publish = tab => { if (tabs.get(tab.id) === tab) send('viewer:changed', snapshot(tab)); };
   function owned(id) { const tab = tabs.get(id); if (!tab) throw new Error('Preview tab is closed.'); return tab; }
-  function detach(tab) { if (tab.attached) { if (!window.isDestroyed()) window.contentView.removeChildView(tab.view); tab.attached = false; } }
-  function hide() { for (const tab of tabs.values()) detach(tab); active = null; }
+  function hide(tab) { if (tab.attached && tab.visible) { tab.view.setVisible(false); tab.visible = false; } }
+  function detach(tab) { if (tab.attached) { if (!window.isDestroyed()) window.contentView.removeChildView(tab.view); tab.attached = false; tab.visible = false; } }
   function navigate(tab, url) {
     if (tabs.get(tab.id) !== tab) return;
     tab.loading = true; tab.error = ''; publish(tab);
@@ -49,6 +49,7 @@ function createViewer({ window, WebContentsView, projectFor, gateway, contexts, 
     const view = new WebContentsView({ webPreferences: { partition: partitionFor(project.root_path),
       sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true, devTools: false,
       backgroundThrottling: true, spellcheck: false } });
+    view.setBackgroundColor('#303236');
     const tab = { id, sessionId, commandId, view, url, title: new URL(url).host, loading: true, error: '', attached: false };
     tabs.set(id, tab);
     const wc = view.webContents;
@@ -101,10 +102,10 @@ function createViewer({ window, WebContentsView, projectFor, gateway, contexts, 
     return tabs.has(tab.id) ? snapshot(tab) : result;
   }
   function present({ id, bounds, suspended = false }) {
-    for (const tab of tabs.values()) if (tab.id !== id || suspended) detach(tab);
+    for (const tab of tabs.values()) if (tab.id !== id || suspended) hide(tab);
     if (!id || suspended) { active = null; return; }
     const tab = owned(id);
-    if (tab.error) { detach(tab); return; }
+    if (tab.error) { hide(tab); return; }
     const size = window.getContentBounds();
     const zoom = window.webContents.getZoomFactor?.() || 1;
     if (!bounds || !['x', 'y', 'width', 'height'].every(key => Number.isFinite(bounds[key]))) throw new Error('Invalid preview bounds.');
@@ -114,8 +115,12 @@ function createViewer({ window, WebContentsView, projectFor, gateway, contexts, 
     const height = Math.max(0, Math.min(size.height - y, Math.round(bounds.height * zoom)));
     if (!width || !height) return;
     const boundsKey = `${x},${y},${width},${height}`;
-    if (tab.boundsKey !== boundsKey) { tab.view.setBounds({ x, y, width, height }); tab.boundsKey = boundsKey; }
-    if (!tab.attached) { window.contentView.addChildView(tab.view); tab.attached = true; }
+    const reattaching = !tab.attached;
+    if (reattaching) { window.contentView.addChildView(tab.view); tab.attached = true; }
+    // Keep each native surface parented for its lifetime. Reparenting during
+    // tab switches can leave its compositor surface blank on desktop drivers.
+    if (reattaching || tab.boundsKey !== boundsKey) { tab.view.setBounds({ x, y, width, height }); tab.boundsKey = boundsKey; }
+    if (!tab.visible) { tab.view.setVisible(true); tab.visible = true; }
     active = id;
   }
   function close(id) {
@@ -135,8 +140,9 @@ function createViewer({ window, WebContentsView, projectFor, gateway, contexts, 
     throw new Error('Unsupported preview action.');
   }
   function dispose() { disposed = true; for (const id of [...tabs.keys()]) close(id); }
-  // Hide immediately on host resize; renderer reports fresh content-area bounds.
-  window.on('resize', hide);
+  // Keep the native view attached through host resize/fullscreen transitions.
+  // Renderer layout reports update its bounds in place; a late native resize
+  // event must not hide a surface whose layout was already reported.
   window.webContents.on('did-start-navigation', (_event, _url, _inPlace, isMainFrame) => { if (isMainFrame && !_inPlace) for (const id of [...tabs.keys()]) close(id); });
   window.once('close', dispose);
   window.once('closed', dispose);

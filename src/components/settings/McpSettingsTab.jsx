@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from "react";
+import { useActiveEffect } from "../../context/ViewActivity.jsx";
+import React, { useState } from "react";
 import { LuBot, LuPlug, LuSlidersHorizontal } from "react-icons/lu";
 import { SelectField } from "../FormControls";
 import IntegrationsTab from "../IntegrationsTab";
@@ -21,7 +22,7 @@ export default function McpSettingsTab(props) {
 	const [saving, setSaving] = useState(false);
 	const [modeError, setModeError] = useState("");
 
-	useEffect(() => {
+	useActiveEffect(() => {
 		let active = true;
 		window.api
 			.getAppSettings()
