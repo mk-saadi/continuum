@@ -254,4 +254,29 @@ async function revealFile(projectId, relativePath) {
   if (!(await fs.stat(target)).isFile()) throw new Error('Select a regular file.');
   require('electron').shell.showItemInFolder(target);
 }
-module.exports = { searchText, searchFiles, writeFile, resolvePreviewFile, revealFile, listDirectory, readFile, gitStatus, repositoryInfo };
+async function mutableTarget(projectId, relativePath) {
+  if (typeof relativePath !== 'string' || !relativePath || relativePath.split(/[\\/]/).some(part => part === '..' || part === '.git'))
+    throw new Error('Select a workspace file or folder.');
+  const target = await targetFor(projectId, relativePath);
+  if (target === await targetFor(projectId)) throw new Error('The workspace root cannot be changed.');
+  if ((await fs.lstat(target)).isSymbolicLink()) throw new Error('Symlinks cannot be changed from the file tree.');
+  return target;
+}
+async function renameEntry(projectId, relativePath, name) {
+  if (typeof name !== 'string' || !name.trim() || /[\\/\0]/.test(name) || ['.', '..', '.git'].includes(name))
+    throw new Error('Enter a file or folder name without path separators.');
+  const source = await mutableTarget(projectId, relativePath);
+  const nextPath = path.posix.join(path.posix.dirname(relativePath), name);
+  const destination = await targetFor(projectId, nextPath);
+  if (source === destination) return { path: nextPath };
+  try { await fs.lstat(destination); throw new Error('A file or folder with that name already exists.'); }
+  catch (error) { if (error.code !== 'ENOENT') throw error; }
+  await fs.rename(source, destination);
+  return { path: nextPath };
+}
+async function deleteEntry(projectId, relativePath) {
+  const target = await mutableTarget(projectId, relativePath);
+  await require('electron').shell.trashItem(target);
+  return { deleted: true };
+}
+module.exports = { renameEntry, deleteEntry, searchText, searchFiles, writeFile, resolvePreviewFile, revealFile, listDirectory, readFile, gitStatus, repositoryInfo };

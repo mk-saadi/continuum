@@ -17,5 +17,12 @@
   "loadMode": "auto",
   "moeExpertCount": null,
   "mmprojOffload": true,
-  "mtp": true
+  "mtp": true,
+  "lazyMode": "auto",
+  "autoFit": true,
+  "moePlacement": "default",
+  "moeCpuLayers": 0,
+  "moeCacheMiB": 0,
+  "moeCacheCpuShare": 0,
+  "mtpDraftMax": null
 }

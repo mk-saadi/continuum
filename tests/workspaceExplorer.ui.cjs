@@ -14,7 +14,7 @@ if (!process.versions.electron) {
     window.webContents.on('console-message', (_event, _level, message) => console.log(message));
     try {
       await require('esbuild').build({ stdin: { contents: `
-        import React, { useState } from 'react';
+        import React, { useState } from 'react'; import {ToastProvider} from 'react-toast-master';
         import { createRoot } from 'react-dom/client';
         import Sidebar from './src/components/Sidebar.jsx';
         import ResizableSidebar from './src/components/ResizableSidebar.jsx';
@@ -35,6 +35,8 @@ if (!process.versions.electron) {
         window.gitConnected = true;
         window.isRepository = true;
         window.api = {
+          renameWorkspaceEntry: async (...args) => { window.renameArgs = args; return {path: args[2]}; },
+          deleteWorkspaceEntry: async (...args) => { window.deleteArgs = args; },
           getWorkspaceRepository: async () => ({ available: window.isRepository }),
           getRecoveryChangedFiles: async () => { await new Promise(resolve => setTimeout(resolve, 250)); return { files: [{path:'src/app.js',status:'modified',added:1,deleted:1}], branch:'main' }; },
           getRecoveryFileDiff: async () => ({ text: ['@@ -10000,100 +10000,100 @@', ...Array.from({length:100}, (_, i) => ['-const answer = 41; // ' + 'original '.repeat(40), '+const answer = 42; // ' + 'updated '.repeat(40)]).flat()].join(String.fromCharCode(10)) }),
@@ -56,7 +58,7 @@ if (!process.versions.electron) {
             </WorkspaceSplit>
           </div>;
         }
-        createRoot(document.getElementById('root')).render(<Demo />);
+        createRoot(document.getElementById('root')).render(<ToastProvider><Demo /></ToastProvider>);
       `, resolveDir: process.cwd(), loader: 'jsx' }, bundle: true, outfile: path.join(directory, 'app.js'), loader: { '.css': 'empty' } });
       const cssFiles = (await fs.readdir(path.join(process.cwd(), 'dist/assets'))).filter(file => /\.css$/.test(file));
       await fs.writeFile(path.join(directory, 'style.css'), (await Promise.all(cssFiles.map(file => fs.readFile(path.join(process.cwd(), 'dist/assets', file), 'utf8')))).join('\n'));
@@ -78,6 +80,17 @@ if (!process.versions.electron) {
         check(getComputedStyle(sidebar.querySelector('aside')).borderRightWidth === '1px', 'casual sidebar border');
         window.setWorkspace(true); await wait(); button('Files').click(); await wait();
         check(button('README.md'), 'root file listed');
+        button('README.md').dispatchEvent(new MouseEvent('contextmenu', {bubbles:true,cancelable:true})); await wait();
+        check(document.querySelector('[role="listbox"]'), 'right click opens shared select menu');
+        button('Rename').click(); await wait();
+        const nameInput = document.querySelector('[aria-label="New name"]');
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(nameInput, 'renamed.md');
+        nameInput.dispatchEvent(new Event('input', {bubbles:true})); await wait();
+        button('Rename').click(); await wait();
+        check(window.renameArgs.join('|') === 'project|README.md|renamed.md', 'rename submits new name');
+        document.querySelector('button[aria-label^="Actions for README.md"]').click(); await wait();
+        button('Delete').click(); await wait(); button('Move to trash').click(); await wait();
+        check(window.deleteArgs.join('|') === 'project|README.md', 'delete submits selected entry'); console.log('Tree context menu, rename and delete checks passed.');
         check(window.explorerTimers.size === 1, 'one explorer poll timer');
         for (let i = 0; i < 5; i++) {
           window.setExplorerActive(false); await wait(); check(window.explorerTimers.size === 0, 'hidden explorer has no poll timer');
@@ -97,7 +110,7 @@ if (!process.versions.electron) {
         const preview = document.querySelector('[aria-label="File preview"]');
         preview.style.setProperty('--text-primary', 'rgb(12, 34, 56)');
         preview.style.setProperty('--text-muted', 'rgb(65, 43, 21)');
-        check(getComputedStyle(preview.querySelector('header span[title]')).color === 'rgb(12, 34, 56)', 'file title follows theme');
+        check(getComputedStyle(preview.querySelector('header span.truncate')).color === 'rgb(12, 34, 56)', 'file title follows theme');
         check(getComputedStyle(preview.querySelector('[aria-label="Refresh preview"]')).color === 'rgb(12, 34, 56)', 'refresh follows theme');
         check(!preview.textContent.includes('Read only'), 'read only label removed');
         document.querySelector('[aria-label="Toggle line wrap"]').click(); await wait();

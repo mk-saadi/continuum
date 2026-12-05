@@ -1,7 +1,7 @@
 /* Shared low-profile key material. Existing component dimensions/radii win.
    Fields, selection rows and bare embedded triggers keep their own styles.
    Selected segmented tabs share the secondary key; tab-motion moves its material. */
-html[data-theme][data-appearance="skeu"] :is(button:is(.sk-button, .sk-icon-button, .material-primary, .material-control), button.settings-modal-tab, .appearance-style-choice > .radio-field, label.ui-secondary-button.sk-button[for]):not(.material-tab, .sk-tab, [role="tab"]:not(.settings-modal-tab), [data-bare-trigger="true"]),
+html[data-theme][data-appearance="skeu"] :is(button:is(.sk-button, .sk-icon-button, .material-primary, .material-control), button.settings-modal-tab, .appearance-style-choice > .radio-field, label.ui-secondary-button.sk-button[for], summary.ui-secondary-button.sk-button):not(.material-tab, .sk-tab, [role="tab"]:not(.settings-modal-tab), [data-bare-trigger="true"]),
 html[data-theme][data-appearance="skeu"] :is(.ui-tab-strip, #right-sidebar .bc-filters) button:is([aria-selected="true"], [aria-pressed="true"]),
 html[data-theme][data-appearance="skeu"] .tool-detail-tabs > button[role="tab"][aria-selected="true"],
 html[data-theme][data-appearance="skeu"] .continuum-preview-tab.is-selected,
@@ -16,7 +16,7 @@ html[data-theme][data-appearance="skeu"] :is(.app-page-tab, .app-utility-tab)[da
   --sk-key-seam: rgb(0 0 0 / .2);
 }
 /* Override the previous hover material as well as its idle face. */
-html[data-theme][data-appearance="skeu"] :is(button:is(.sk-button, .sk-icon-button, .material-primary, .material-control), button.settings-modal-tab, .appearance-style-choice > .radio-field, label.ui-secondary-button.sk-button[for]):not(.material-tab, .sk-tab, [role="tab"]:not(.settings-modal-tab), [data-bare-trigger="true"]):is(*, :hover, :active),
+html[data-theme][data-appearance="skeu"] :is(button:is(.sk-button, .sk-icon-button, .material-primary, .material-control), button.settings-modal-tab, .appearance-style-choice > .radio-field, label.ui-secondary-button.sk-button[for], summary.ui-secondary-button.sk-button):not(.material-tab, .sk-tab, [role="tab"]:not(.settings-modal-tab), [data-bare-trigger="true"]):is(*, :hover, :active),
 html[data-theme][data-appearance="skeu"] :is(.ui-tab-strip, #right-sidebar .bc-filters) button:is([aria-selected="true"], [aria-pressed="true"]):is(*, :hover, :active),
 html[data-theme][data-appearance="skeu"] .tool-detail-tabs > button[role="tab"][aria-selected="true"]:is(*, :hover, :active),
 html[data-theme][data-appearance="skeu"] .continuum-preview-tab.is-selected,
@@ -30,18 +30,18 @@ html[data-theme][data-appearance="skeu"] :is(.app-page-tab, .app-utility-tab)[da
   transform: none;
   transition: transform 75ms ease-out, box-shadow 90ms ease-out, filter 120ms ease, border-color 120ms ease;
 }
-html[data-theme][data-appearance="skeu"] :is(button:is(.sk-button, .sk-icon-button, .material-primary, .material-control), button.settings-modal-tab, .appearance-style-choice > .radio-field, label.ui-secondary-button.sk-button[for]):not(.material-tab, .sk-tab, [role="tab"]:not(.settings-modal-tab), [data-bare-trigger="true"]):is(.sk-primary, .material-primary, [aria-pressed="true"], [aria-selected="true"], [data-selected="true"]) {
+html[data-theme][data-appearance="skeu"] :is(button:is(.sk-button, .sk-icon-button, .material-primary, .material-control), button.settings-modal-tab, .appearance-style-choice > .radio-field, label.ui-secondary-button.sk-button[for], summary.ui-secondary-button.sk-button):not(.material-tab, .sk-tab, [role="tab"]:not(.settings-modal-tab), [data-bare-trigger="true"]):is(.sk-primary, .material-primary, [aria-pressed="true"], [aria-selected="true"], [data-selected="true"]) {
   --sk-key-material: var(--accent);
   --sk-key-ink: var(--on-accent);
 }
-html[data-theme][data-appearance="skeu"][data-theme-mode="light"] :is(button:is(.sk-button, .sk-icon-button, .material-primary, .material-control), button.settings-modal-tab, .appearance-style-choice > .radio-field, label.ui-secondary-button.sk-button[for]) {
+html[data-theme][data-appearance="skeu"][data-theme-mode="light"] :is(button:is(.sk-button, .sk-icon-button, .material-primary, .material-control), button.settings-modal-tab, .appearance-style-choice > .radio-field, label.ui-secondary-button.sk-button[for], summary.ui-secondary-button.sk-button) {
   --sk-key-highlight: rgb(255 255 255 / .4);
   --sk-key-left: rgb(255 255 255 / .12);
   --sk-key-seam: rgb(0 0 0 / .1);
 }
 /* Light secondary keys need a softer seam and bevel than accent keys.
    Keep these variables shared by normal, hovered and pressed states. */
-html[data-theme][data-appearance="skeu"][data-theme-mode="light"] :is(button:is(.sk-button, .sk-icon-button, .material-primary, .material-control), button.settings-modal-tab, .appearance-style-choice > .radio-field, label.ui-secondary-button.sk-button[for]):not(.material-tab, .sk-tab, [role="tab"]:not(.settings-modal-tab), [data-bare-trigger="true"], .sk-primary, .material-primary, [aria-pressed="true"], [aria-selected="true"], [data-selected="true"]),
+html[data-theme][data-appearance="skeu"][data-theme-mode="light"] :is(button:is(.sk-button, .sk-icon-button, .material-primary, .material-control), button.settings-modal-tab, .appearance-style-choice > .radio-field, label.ui-secondary-button.sk-button[for], summary.ui-secondary-button.sk-button):not(.material-tab, .sk-tab, [role="tab"]:not(.settings-modal-tab), [data-bare-trigger="true"], .sk-primary, .material-primary, [aria-pressed="true"], [aria-selected="true"], [data-selected="true"]),
 html[data-theme][data-appearance="skeu"][data-theme-mode="light"] :is(.ui-tab-strip, #right-sidebar .bc-filters) button:is([aria-selected="true"], [aria-pressed="true"]),
 html[data-theme][data-appearance="skeu"][data-theme-mode="light"] .tool-detail-tabs > button[role="tab"][aria-selected="true"] ,
 html[data-theme][data-appearance="skeu"][data-theme-mode="light"] .continuum-preview-tab.is-selected ,
@@ -54,28 +54,28 @@ html[data-theme][data-appearance="skeu"][data-theme-mode="light"] :is(.app-page-
   --sk-key-contact: rgb(0 0 0 / .08);
   --sk-key-seam: rgb(0 0 0 / .045);
 }
-html[data-theme][data-appearance="skeu"][data-theme-mode="dark"] :is(button:is(.sk-button, .sk-icon-button, .material-primary, .material-control), button.settings-modal-tab, .appearance-style-choice > .radio-field, label.ui-secondary-button.sk-button[for]):not(.material-tab, .sk-tab, [role="tab"]:not(.settings-modal-tab), [data-bare-trigger="true"]):is(.sk-primary, .material-primary, [aria-pressed="true"], [aria-selected="true"], [data-selected="true"]) {
+html[data-theme][data-appearance="skeu"][data-theme-mode="dark"] :is(button:is(.sk-button, .sk-icon-button, .material-primary, .material-control), button.settings-modal-tab, .appearance-style-choice > .radio-field, label.ui-secondary-button.sk-button[for], summary.ui-secondary-button.sk-button):not(.material-tab, .sk-tab, [role="tab"]:not(.settings-modal-tab), [data-bare-trigger="true"]):is(.sk-primary, .material-primary, [aria-pressed="true"], [aria-selected="true"], [data-selected="true"]) {
   --sk-key-highlight: rgb(255 255 255 / .6);
 }
-html[data-theme][data-appearance="skeu"] :is(button:is(.sk-button, .sk-icon-button, .material-primary, .material-control), button.settings-modal-tab, .appearance-style-choice > .radio-field, label.ui-secondary-button.sk-button[for]):not(.material-tab, .sk-tab, [role="tab"]:not(.settings-modal-tab), [data-bare-trigger="true"]):is(.sk-danger, .material-control--danger, .tasks-button--danger):not(.sk-primary, .material-primary) {
+html[data-theme][data-appearance="skeu"] :is(button:is(.sk-button, .sk-icon-button, .material-primary, .material-control), button.settings-modal-tab, .appearance-style-choice > .radio-field, label.ui-secondary-button.sk-button[for], summary.ui-secondary-button.sk-button):not(.material-tab, .sk-tab, [role="tab"]:not(.settings-modal-tab), [data-bare-trigger="true"]):is(.sk-danger, .material-control--danger, .tasks-button--danger):not(.sk-primary, .material-primary) {
   color: var(--error);
 }
 @media (hover: hover) {
-  html[data-theme][data-appearance="skeu"] :is(button:is(.sk-button, .sk-icon-button, .material-primary, .material-control), button.settings-modal-tab, .appearance-style-choice > .radio-field, label.ui-secondary-button.sk-button[for]):not(.material-tab, .sk-tab, [role="tab"]:not(.settings-modal-tab), [data-bare-trigger="true"], :disabled, [aria-disabled="true"]):hover { filter: brightness(1.045); }
-  html[data-theme][data-appearance="skeu"] :is(button:is(.sk-button, .sk-icon-button, .material-primary, .material-control), button.settings-modal-tab, .appearance-style-choice > .radio-field, label.ui-secondary-button.sk-button[for]):not(.material-tab, .sk-tab, [role="tab"]:not(.settings-modal-tab), [data-bare-trigger="true"], :disabled, [aria-disabled="true"]):is(.sk-primary, .material-primary, [aria-pressed="true"], [aria-selected="true"], [data-selected="true"]):hover { filter: brightness(1.06); }
+  html[data-theme][data-appearance="skeu"] :is(button:is(.sk-button, .sk-icon-button, .material-primary, .material-control), button.settings-modal-tab, .appearance-style-choice > .radio-field, label.ui-secondary-button.sk-button[for], summary.ui-secondary-button.sk-button):not(.material-tab, .sk-tab, [role="tab"]:not(.settings-modal-tab), [data-bare-trigger="true"], :disabled, [aria-disabled="true"]):hover { filter: brightness(1.045); }
+  html[data-theme][data-appearance="skeu"] :is(button:is(.sk-button, .sk-icon-button, .material-primary, .material-control), button.settings-modal-tab, .appearance-style-choice > .radio-field, label.ui-secondary-button.sk-button[for], summary.ui-secondary-button.sk-button):not(.material-tab, .sk-tab, [role="tab"]:not(.settings-modal-tab), [data-bare-trigger="true"], :disabled, [aria-disabled="true"]):is(.sk-primary, .material-primary, [aria-pressed="true"], [aria-selected="true"], [data-selected="true"]):hover { filter: brightness(1.06); }
 }
-html[data-theme][data-appearance="skeu"] :is(button:is(.sk-button, .sk-icon-button, .material-primary, .material-control), button.settings-modal-tab, .appearance-style-choice > .radio-field, label.ui-secondary-button.sk-button[for]):not(.material-tab, .sk-tab, [role="tab"]:not(.settings-modal-tab), [data-bare-trigger="true"], :disabled, [aria-disabled="true"]):active {
+html[data-theme][data-appearance="skeu"] :is(button:is(.sk-button, .sk-icon-button, .material-primary, .material-control), button.settings-modal-tab, .appearance-style-choice > .radio-field, label.ui-secondary-button.sk-button[for], summary.ui-secondary-button.sk-button):not(.material-tab, .sk-tab, [role="tab"]:not(.settings-modal-tab), [data-bare-trigger="true"], :disabled, [aria-disabled="true"]):active {
   transform: translateY(1px);
   filter: brightness(.975);
   box-shadow: inset 0 1px 1px rgb(0 0 0 / .125), inset 1px 0 1px rgb(0 0 0 / .04), inset -1px 0 1px var(--sk-key-edge), inset 0 -1px 2px var(--sk-key-left), inset 0 0 3px rgb(0 0 0 / .063), 0 0 0 1px var(--sk-key-seam), 0 .5px 1px var(--sk-key-contact);
 }
-html[data-theme][data-appearance="skeu"] :is(button:is(.sk-button, .sk-icon-button, .material-primary, .material-control), button.settings-modal-tab, .appearance-style-choice > .radio-field, label.ui-secondary-button.sk-button[for]):not(.material-tab, .sk-tab, [role="tab"]:not(.settings-modal-tab), [data-bare-trigger="true"]):is(:disabled, [aria-disabled="true"]) {
+html[data-theme][data-appearance="skeu"] :is(button:is(.sk-button, .sk-icon-button, .material-primary, .material-control), button.settings-modal-tab, .appearance-style-choice > .radio-field, label.ui-secondary-button.sk-button[for], summary.ui-secondary-button.sk-button):not(.material-tab, .sk-tab, [role="tab"]:not(.settings-modal-tab), [data-bare-trigger="true"]):is(:disabled, [aria-disabled="true"]) {
   opacity: .5;
   filter: grayscale(.3);
   transform: none;
 }
 @media (prefers-reduced-motion: reduce) {
-  html[data-theme][data-appearance="skeu"] :is(button:is(.sk-button, .sk-icon-button, .material-primary, .material-control), button.settings-modal-tab, .appearance-style-choice > .radio-field, label.ui-secondary-button.sk-button[for]) { transition: none; }
+  html[data-theme][data-appearance="skeu"] :is(button:is(.sk-button, .sk-icon-button, .material-primary, .material-control), button.settings-modal-tab, .appearance-style-choice > .radio-field, label.ui-secondary-button.sk-button[for], summary.ui-secondary-button.sk-button) { transition: none; }
 }
 
 /* Descriptions must follow the selected key's ink, not the page's muted ink. */

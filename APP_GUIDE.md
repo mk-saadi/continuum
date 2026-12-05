@@ -8,18 +8,18 @@ Read only the topic needed for the user's question. Paths below are relative to 
 
 | Question or topic | Read |
 | --- | --- |
-| First use, navigation, shortcuts | [Getting started](app-guide/getting-started.md) |
+| First use, navigation, default keyboard shortcuts | [Getting started](app-guide/getting-started.md) |
 | GGUF, loading, engine, local API | [Local models](app-guide/local-models.md) |
 | OpenRouter, API keys, cloud connections, image and video generation providers | [Cloud providers](app-guide/cloud-providers.md) |
 | Chat controls, sampling, prompts, compression, attachments | [Chat and context](app-guide/chat-and-context.md) |
 | Personalizing the assistant, personality, tone, custom instructions, saved personas, names or avatars | [Personalization and settings](app-guide/appearance-and-settings.md) |
 | Remembering preferences, saved facts, past chats | [Memory](app-guide/memory.md) |
 | Projects, files, editing, previews, Git, recovery | [Workspaces and files](app-guide/workspaces-and-files.md) |
-| Approvals, permission modes, commands, failures | [Tools and permissions](app-guide/tools-and-permissions.md) |
+| Approvals, permission modes, commands, failures, Workspace Code Mode | [Tools and permissions](app-guide/tools-and-permissions.md) |
 | Every sub-agent option, budgets, skills | [Agents and skills](app-guide/agents-and-skills.md) |
 | Creating tasks, all triggers, missed runs, background operation | [Scheduled tasks](app-guide/scheduled-tasks.md) |
 | MCP servers, tool switches, web search | [MCP and web search](app-guide/mcp-and-web-search.md) |
-| All Settings tabs, names, avatars, themes, mascot, alerts, storage | [Settings reference](app-guide/appearance-and-settings.md) |
+| All Settings tabs, configuring keyboard shortcuts, names, avatars, themes, mascot, alerts, storage | [Settings reference](app-guide/appearance-and-settings.md) |
 | Tokens, costs, cache, pricing, missing usage | [Usage and costs](app-guide/usage-and-costs.md) |
 
 ## How to answer app-help questions

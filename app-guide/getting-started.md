@@ -17,18 +17,37 @@ Use Casual Chat for general conversation. Use a Workspace when work belongs to a
 
 Settings normally opens on **General**. Feature-specific shortcuts can open their relevant Settings tab. Local engine controls are on the engine page, separate from the main Settings modal. Tasks has its own list, editor, results, and history.
 
+These are the default bindings; you can change them in **Settings → Keyboard Shortcuts**. On Mac, use Command in place of Ctrl.
+
 | Shortcut | Action |
 | --- | --- |
-| Ctrl+[ | Toggle left sidebar |
-| Ctrl+] | Toggle right sidebar |
+| Ctrl+T | New casual chat, including when you are in a workspace |
+| Ctrl+Shift+T | New chat in the current workspace; does nothing outside a workspace |
+| Ctrl+Shift+S | Open Tasks |
+| Ctrl+Shift+E | Open Engine |
+| Ctrl+Shift+F | Close or reopen the workspace file view |
+| Ctrl+K | Search chats in the current workspace, or casual/all chats when no workspace is selected |
+| Ctrl+Shift+P | Open command spotlight (All Commands) |
 | Ctrl+. | Open Settings |
 | Ctrl+M | Open model picker |
-| Ctrl+Shift+P | Open command spotlight |
+| Ctrl+Shift+M | Enable / disable the floating mascot |
+| Ctrl+[ | Toggle left sidebar |
+| Ctrl+] | Toggle right sidebar |
+| Ctrl+W | Close the current chat tab |
+| Ctrl+Shift+W | Close all chat tabs |
+| Ctrl+PageUp | Previous chat tab |
+| Ctrl+PageDown | Next chat tab |
 
-Spotlight searches commands, chats, saved messages, workspaces, themes, models, and MCP servers. Use arrows and Enter to select, Escape to go back, and Backspace from an empty submenu. Search more messages continues bounded message search.
+The file-view shortcut works in an active workspace chat. It reopens the last file viewed in that workspace during the current app session; if no file has been opened, it does nothing. It does not choose a new file for you. Closing a file view is separate from closing a chat tab. Chat-tab close shortcuts do nothing on Tasks or Engine.
+
+Ctrl+Shift+Tab and Ctrl+Tab also switch to the previous and next chat tabs while those actions retain their default bindings.
+
+To change a binding, see [Configure keyboard shortcuts](appearance-and-settings.md#keyboard-shortcuts).
+
+Spotlight searches commands, chats, saved messages, workspaces, themes, models, and MCP servers. Use arrows and Enter to select, Escape to go back, and Backspace from an empty submenu. Search more messages continues bounded message search. All Commands includes Tasks, Engine, New workspace chat, and Close / reopen file view. Settings, the model-picker modal, and sidebar toggles are accessed through their controls or keyboard shortcuts rather than entries in All Commands.
 
 ## Why can't I send yet?
 
 Check the selected model, engine/provider status, and any attachment warnings. A configured provider is not the same as a selected chat model. A local model must finish loading before it can answer. An attachment needing attention can block sending until resolved.
 
-Sources: README.md; src/components/CommandSpotlight.jsx; src/components/RightSidebar.jsx; src/components/main-app/SettingsModal.jsx.
+Sources: src/lib/keyboardShortcuts.mjs; src/lib/tabShortcuts.mjs; src/components/TabBar.jsx; src/components/settings/KeyboardShortcuts.jsx; README.md; src/components/CommandSpotlight.jsx; src/components/RightSidebar.jsx; src/components/main-app/SettingsModal.jsx.

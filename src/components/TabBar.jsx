@@ -66,14 +66,15 @@ export default function TabBar({ projects = [] }) {
 			if (event.repeat) return;
 			if ((shortcut === "previous" || shortcut === "next") && tabs.length < 2 && !utilityPage) return;
 			focusShortcutTab.current = true;
-			if (shortcut === "new") openTab(activeTab?.modelId || "");
+			if (shortcut === "new") openTab(activeTab?.modelId || "", null);
+			else if (shortcut === "new-workspace") { if (activeTab?.projectId && !utilityPage) openTab(activeTab.modelId || "", activeTab.projectId); }
 			else if (shortcut === "close") { if (!utilityPage) closeTab(activeTabId); }
 			else if (shortcut === "close-all") { if (!utilityPage) closeAllTabs(); }
 			else cycleTab(shortcut === "previous" ? -1 : 1);
 		};
 		window.addEventListener("keydown", handleKeyDown);
 		return () => window.removeEventListener("keydown", handleKeyDown);
-	}, [activeTab?.modelId, activeTabId, tabs.length, openTab, closeTab, closeAllTabs, cycleTab, utilityPage]);
+	}, [activeTab?.projectId, activeTab?.modelId, activeTabId, tabs.length, openTab, closeTab, closeAllTabs, cycleTab, utilityPage]);
 	return (
         <div className="app-tabbar material-tabbar sk-toolbar flex h-8 shrink-0 min-w-0">
           <div className="app-tabbar-utilities flex shrink-0 items-center gap-1 border-r border-[var(--border)] px-2" aria-label="App pages">

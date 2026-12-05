@@ -129,6 +129,10 @@ async function scanDirectoryForModels(dir) {
 			if (entry.isDirectory()) {
 				models.push(...await scanDirectoryForModels(fullPath));
 			} else if (entry.isFile() && /\.gguf$/i.test(entry.name) && !isProjector(entry.name)) {
+				// Split GGUFs load through shard 1; later shards can contain only tensors
+				// (for example an engram) and must not become selectable models.
+				const shard = entry.name.match(/-(\d{5})-of-(\d{5})\.gguf$/i);
+				if (shard && Number(shard[1]) !== 1) continue;
 				try {
 					const matches = projectors.filter(projector =>
 						projector.name.replace(/[-_.]?mmproj[-_.]?/i, '').toLowerCase() === entry.name.toLowerCase());

@@ -348,7 +348,7 @@ function serializeEngines() {
 // remain (sub-agent default, capability probe).
 function getEngineConfig(modelPath = null) {
 	const entry = getEngine(modelPath);
-	if (!entry || !entry.childProcess || ["stopped", "idle_unloaded"].includes(entry.contextStatus))
+	if (!entry || !entry.childProcess || ["stopped", "stopping", "idle_unloaded"].includes(entry.contextStatus))
 		return null;
 	return {
 		port: entry.port,
@@ -672,12 +672,12 @@ async function launchProcess(command, model = null, config = null) {
 				broadcastEngineStatus();
 			},
 			onStatus: async (contextStatus, error = null) => {
-				if (engines.get(modelPath) !== entry || entry.childProcess !== proc) return;
+				if (engines.get(modelPath) !== entry || entry.childProcess !== proc || entry.lifecycle?.stopping) return;
 				if (contextStatus === 'ready' || contextStatus === 'warmup-failed') {
 					let capabilities = null;
 					try { capabilities = await require('./src/main/modelCapabilities').queryCapabilities(port); }
 					catch { /* Older engines leave media support unknown. */ }
-					if (engines.get(modelPath) !== entry || entry.childProcess !== proc) return;
+					if (engines.get(modelPath) !== entry || entry.childProcess !== proc || entry.lifecycle?.stopping) return;
 					entry.capabilities = capabilities;
 				}
 				if (contextStatus === 'warming' && !entry.loadedAt) entry.loadedAt = Date.now();
@@ -979,6 +979,10 @@ async function stopEngine(modelPath, reason = "user-unload", component = "model-
 	}
 	entry.idleService?.dispose();
 	entry.startupHandler?.cancel();
+	entry.contextStatus = "stopping";
+	entry.loadProgress = 0;
+	entry.warmupError = null;
+	broadcastEngineStatus();
 	const proc = entry.childProcess;
 	const pid = entry.childPid;
 	try {

@@ -21,6 +21,7 @@ app.whenReady().then(async () => {
           paths: [
             { path: 'a.txt', recorded: 'file', current: 'file', status: 'modified',
               diff: { identical: false, truncated: false, hunks: [{ oldStart: 1, oldCount: 1, newStart: 1, newCount: 1, oldLines: ['old'], newLines: ['new'] }] } },
+            { path: 'same.txt', recorded: 'file', current: 'file', status: 'unchanged', recordedSize: 4 },
             { path: 'big.bin', recorded: 'uncaptured', current: 'file', status: 'unavailable', reason: 'too_large' },
           ],
         };
@@ -65,8 +66,19 @@ app.whenReady().then(async () => {
       for (let i = 0; i < 80 && !text().includes('This chat (2)'); i++) await tick();
       check(text().includes('Other chats in this workspace'), 'other-chat checkpoints separated, origin kept');
       for (let i = 0; i < 80 && !text().includes('a.txt'); i++) await tick();
+      check(!text().includes('same.txt'), 'unchanged paths hidden initially');
+      const show = [...document.querySelectorAll('label')].find(l => l.textContent.includes('Show unchanged paths')).querySelector('input');
+      show.click(); await tick();
+      check(text().includes('same.txt'), 'unchanged paths can be shown');
+      const search = document.querySelector('[aria-label="Search checkpoint files"]');
+      const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+      setValue.call(search, 'no-match'); search.dispatchEvent(new Event('input', {bubbles:true})); await tick();
+      check(text().includes('No matching differences'), 'search empty state explains filtering');
+      check(!text().includes('a.txt'), 'search hides nonmatching paths');
+      setValue.call(search, ''); search.dispatchEvent(new Event('input', {bubbles:true})); await tick();
+      check(text().includes('How to recover a file'), 'inline help present');
       check(text().includes('Partial capture'), 'partial coverage called out, not complete');
-      check(text().includes('unavailable (too_large)'), 'uncapturable path labeled with reason');
+      check(text().includes('Not captured (too_large)'), 'uncapturable path labeled with reason');
       const preview = [...document.querySelectorAll('button')].find(b => b.textContent === 'Preview restore');
       check(preview && !preview.disabled, 'preview available');
       preview.click(); await tick(); await tick();
@@ -81,8 +93,10 @@ app.whenReady().then(async () => {
       check((await (async () => window.restored)()).length === 1, 'restore dispatched once after confirm');
       check(text().includes('pre-restore point was saved first'), 'pre-restore preservation reported');
       check(!window.closed, 'closing state untouched by actions so far');
-      const pin = [...document.querySelectorAll('button')].find(b => b.textContent.startsWith('Pin ('));
+      const pin = [...document.querySelectorAll('button')].find(b => b.textContent === 'Pin checkpoint');
       check(pin, 'pin control present');
+      pin.click(); await tick(); await tick();
+      check([...document.querySelectorAll('button')].some(b => b.textContent === 'Unpin checkpoint'), 'pin label updates immediately');
     })()`);
     console.log('Recovery modal history, detail, preview, confirm-restore, and pin controls passed.');
   } finally {

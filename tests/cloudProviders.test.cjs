@@ -528,3 +528,20 @@ test('video providers accept the video API and reject incompatible image APIs', 
   assert.throws(() => saveCloudProvider({ ...provider, apiType: 'stable-diffusion' }), /video API type/);
   assert.throws(() => saveCloudProvider({ ...provider, mediaType: 'image', apiType: 'video-api' }), /image API type/);
 });
+
+for (const stream of [true, false]) {
+  for (const choice of [{ type: 'function', function: { name: 'update_plan' } }, 'none', 'required', undefined]) {
+    test(`OpenAI-compatible transport preserves plan tool choice ${JSON.stringify(choice)} (stream=${stream})`, async () => {
+      saveCloudProvider({ id: 'plan-choice', name: 'Plan choice fixture', baseUrl: 'https://fixture.invalid/v1', modelId: 'fixture', apiKey: 'test-key' });
+      const tools = [{ type: 'function', function: { name: 'update_plan', parameters: { type: 'object' } } }];
+      let sent;
+      const fetch = createCloudFetch({ type: 'cloud', provider: 'plan-choice', model: 'fixture' }, { stream,
+        fetchImpl: async (_url, options) => { sent = JSON.parse(options.body); return new Response(JSON.stringify({ choices: [{ message: { content: 'done' } }] }), { headers: { 'content-type': 'application/json' } }); },
+      });
+      await fetch('cloud:fixture', { body: JSON.stringify({ messages: [{ role: 'user', content: 'Update the plan.' }], tools, tool_choice: choice }) });
+      assert.deepEqual(sent.tools, tools);
+      assert.deepEqual(sent.tool_choice, choice ?? 'auto');
+      assert.equal(sent.stream, stream);
+    });
+  }
+}

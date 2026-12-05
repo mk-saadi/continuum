@@ -1,5 +1,6 @@
 import { useActiveEffect } from "../../context/ViewActivity.jsx";
-import { modelDisplayName } from "../../lib/modelDisplay.mjs";
+import { modelIdentity } from "../../lib/modelDisplay.mjs";
+import { headerModelName } from "../../lib/headerModelName.mjs";
 import { LuRefreshCw } from "react-icons/lu";
 import React, { useState } from 'react';
 import TokenChart from './TokenChart';
@@ -46,6 +47,7 @@ export default function TokenHistory({ section = 'all', includeCosts = true }) {
   const [months, setMonths] = useState(12);
   const [retention, setRetention] = useState(12);
   const [projects, setProjects] = useState([]);
+  const [providers, setProviders] = useState([]);
   const [history, setHistory] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -54,6 +56,7 @@ export default function TokenHistory({ section = 'all', includeCosts = true }) {
   useActiveEffect(() => {
     let active = true;
     window.api.listProjects().then(value => { if (active) setProjects(value); }).catch(error => { if (active) setError(error.message); });
+    window.api.getCloudProviders?.().then(value => { if (active) setProviders(value); }).catch(error => { if (active) setError(error.message); });
     return () => { active = false; };
   }, []);
   useActiveEffect(() => {
@@ -103,6 +106,10 @@ export default function TokenHistory({ section = 'all', includeCosts = true }) {
   const showCosts = includeCosts && costs && (costs.billableTurns > 0 || costs.notApplicableTurns > 0);
   const modelCosts = (history?.models ?? []).filter(model => typeof model.costTotal === 'number' || (model.costMeasuredTurns ?? 0) > 0);
   const models = history?.models ?? [];
+  const providerName = model => {
+    const { providerId } = modelIdentity(model.modelId, model.provider);
+    return providerId === 'local' ? 'Local' : providers.find(provider => provider.id === providerId)?.name || 'Unknown provider';
+  };
   return <div className="space-y-3">
     {section !== 'retention' && <>
       <SettingsCard
@@ -122,9 +129,9 @@ export default function TokenHistory({ section = 'all', includeCosts = true }) {
             {[1, 3, 6, 12].map(value => <option key={value} value={value}>{value} month{value > 1 ? 's' : ''}</option>)}
           </SelectField>
           {models.length > 0 ? (
-            <SelectField label="Model" value={modelId} onChange={event => setModelId(event.target.value)}>
+            <SelectField label="Model" menuMinWidth={560} value={modelId} onChange={event => setModelId(event.target.value)}>
               <option value="">All models</option>
-              {models.map(model => <option key={`${model.provider ?? ''}:${model.modelId}`} value={model.modelId}>{modelDisplayName(model.modelId)}{model.provider ? ` · ${model.provider}` : ''}</option>)}
+              {models.map(model => <option key={`${model.provider ?? ''}:${model.modelId}`} value={model.modelId}>{headerModelName(model.modelId)} · {providerName(model)}</option>)}
             </SelectField>
           ) : null}
           <div className="flex items-end">
@@ -169,8 +176,8 @@ export default function TokenHistory({ section = 'all', includeCosts = true }) {
               <table className="w-full text-left text-[11px]">
                 <thead><tr className="border-b border-[var(--border)] text-[var(--text-muted)]"><th className="py-1 pr-4 font-medium">Model</th><th className="py-1 pr-4 font-medium">Provider</th><th className="py-1 pr-4 font-medium">Turns</th><th className="py-1 font-medium">Cost</th></tr></thead>
                 <tbody>{modelCosts.map(model => <tr key={`${model.provider ?? ''}:${model.modelId}`} className="border-b border-[var(--border)] last:border-0">
-                  <td className="py-1 pr-4 break-all">{modelDisplayName(model.modelId)}</td>
-                  <td className="py-1 pr-4">{model.provider ?? '—'}</td>
+                  <td className="py-1 pr-4 break-all">{headerModelName(model.modelId)}</td>
+                  <td className="py-1 pr-4">{providerName(model)}</td>
                   <td className="py-1 pr-4 tabular-nums">{model.turns ?? 0}</td>
                   <td className="py-1 tabular-nums">{typeof model.costTotal === 'number' ? formatUsd(model.costTotal) : '—'}{(model.costMeasuredTurns ?? 0) < (model.turns ?? 0) ? ' (partial)' : ''}</td>
                 </tr>)}</tbody>

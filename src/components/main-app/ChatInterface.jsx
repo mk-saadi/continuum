@@ -1,3 +1,5 @@
+const lastViewedWorkspaceFiles = new Map();
+import { TextAreaField } from "../FormControls.jsx";
 import ChatWelcome from './ChatWelcome';
 import { ViewActivity, usePageVisible } from "../../context/ViewActivity.jsx";
 import "./casualEmptyState.css";
@@ -347,19 +349,27 @@ export function ChatInterface({
 	const [steeringBusy, setSteeringBusy] = useState(false);
 	const [steeringError, setSteeringError] = useState("");
 	const [steeringExpanded, setSteeringExpanded] = useState(true);
+	const [codeModeEnabled, setCodeModeEnabled] = useState(false);
+	const [codeModeBusy, setCodeModeBusy] = useState(false);
+	const [codeModeError, setCodeModeError] = useState("");
 	const [allowMidRunQuestions, setAllowMidRunQuestions] = useState(false);
 	const [midRunQuestionsBusy, setMidRunQuestionsBusy] = useState(true);
 	const [midRunQuestionsError, setMidRunQuestionsError] = useState("");
 	useEffect(() => {
 		let current = true;
 		setAllowMidRunQuestions(false);
+		setCodeModeEnabled(false);
+		setCodeModeError("");
 		setMidRunQuestionsError("");
 		setMidRunQuestionsBusy(true);
 		if (palace.sessionId && selectedModel)
 			window.api
 				.getEffectiveSettings(palace.sessionId, selectedModel)
 				.then((result) => {
-					if (current) setAllowMidRunQuestions(result.effective.allowMidRunQuestions === true);
+					if (current) {
+                        setAllowMidRunQuestions(result.effective.allowMidRunQuestions === true);
+                        setCodeModeEnabled(result.effective.codeModeEnabled === true);
+                    }
 				})
 				.catch((error) => {
 					if (current) setMidRunQuestionsError(error.message);
@@ -372,6 +382,18 @@ export function ChatInterface({
 			current = false;
 		};
 	}, [palace.sessionId, selectedModel]);
+	async function changeCodeMode(value) {
+		setCodeModeBusy(true);
+		setCodeModeError("");
+		try {
+			const result = await window.api.saveSessionMemorySettings(palace.sessionId, selectedModel, { codeModeEnabled: value });
+			setCodeModeEnabled(result.effective.codeModeEnabled === true);
+		} catch (error) {
+			setCodeModeError(error.message);
+		} finally {
+			setCodeModeBusy(false);
+		}
+	}
 	async function changeMidRunQuestions(value) {
 		setMidRunQuestionsBusy(true);
 		setMidRunQuestionsError("");
@@ -691,6 +713,18 @@ export function ChatInterface({
 		},
 		[isWorkspaceChat, chatProjectId],
 	);
+	const lastWorkspaceFiles = useRef(lastViewedWorkspaceFiles);
+	useEffect(() => {
+		if (chatProjectId && selectedWorkspaceFile) lastWorkspaceFiles.current.set(chatProjectId, selectedWorkspaceFile);
+	}, [chatProjectId, selectedWorkspaceFile]);
+	useEffect(() => {
+		const toggle = () => {
+			if (!tabActive || !pageVisible || view !== "chat" || !chatProjectId) return;
+			setSelectedWorkspaceFile(current => current ? null : lastWorkspaceFiles.current.get(chatProjectId) || null);
+		};
+		window.addEventListener('continuum:toggle-file-view', toggle);
+		return () => window.removeEventListener('continuum:toggle-file-view', toggle);
+	}, [tabActive, pageVisible, view, chatProjectId]);
 	const closeWorkspaceFile = useCallback(() => setSelectedWorkspaceFile(null), []);
 	useEffect(() => setSelectedWorkspaceFile(null), [chatProjectId]);
 	const compactionActivity = useCompactionActivity(palace.api, palace.sessionId, true, presentationActive);
@@ -916,7 +950,7 @@ export function ChatInterface({
 			setLoading(false);
 		}
 	};
-	const startProjectChat = async (projectId, text, initialPermissionMode) => {
+	const startProjectChat = async (projectId, text, initialPermissionMode, initialCodeMode = false) => {
 		if (busyRef.current || agentLoading)
 			throw new Error("Wait for the current chat operation to finish.");
 		if (!chatAvailable || !selectedModel)
@@ -926,6 +960,7 @@ export function ChatInterface({
 		try {
 			const id = crypto.randomUUID();
 			await palace.api.getOrCreateSession(id, selectedModel, projectId);
+			if (initialCodeMode) await window.api.saveSessionMemorySettings(id, selectedModel, { codeModeEnabled: true });
 			if (initialPermissionMode) {
 				await window.memoryPalace?.setPermissionMode?.(id, initialPermissionMode);
 				setPermissionBySession((current) => ({ ...current, [id]: initialPermissionMode }));
@@ -1156,7 +1191,8 @@ export function ChatInterface({
 	// non-Latin keyboard layouts still trigger on the physical F key.
 	useEffect(() => {
 		const onFindKey = (event) => {
-			if (event.target.closest?.('[aria-label="File preview"]')) return;
+            if ([...document.querySelectorAll('[data-file-editor]')].some(node => node.getClientRects().length)) return;
+			if (event.target.closest?.('[data-file-editor], [aria-label="File preview"]')) return;
 			if (event.key === "Escape" && findOpen) {
 				closeFindRef.current?.();
 				return;
@@ -1561,6 +1597,14 @@ export function ChatInterface({
 				streaming: true,
 				...identity,
 			};
+			if (edit) {
+				setEditing(null);
+				setMessages((previous) => {
+					const index = previous.findIndex(message => message.id === edit.id);
+					if (index < 0) return previous;
+					return [...previous.slice(0, index), { ...previous[index], content: text }, assistantMsg];
+				});
+			}
 			setStreaming(true);
 			const controller = new AbortController();
 			abortRef.current = controller;
@@ -1600,7 +1644,6 @@ export function ChatInterface({
 				// the turn failed early, which surfaced as "Session not found."
 				// on the next launch.
 				onTabSaved?.(palace.sessionId);
-				if (edit) setEditing(null);
 				let attachments = [];
 				if (!queued && !edit && !retry && selectedFiles.length) {
 					if (!window.api?.stageAttachments)
@@ -1618,10 +1661,10 @@ export function ChatInterface({
 					clearFiles();
 					setQuotedSelection("");
 				}
-				const saved = await loadDisplaySession(palace.sessionId);
+				const saved = edit ? null : await loadDisplaySession(palace.sessionId);
 				if (!edit && !retry && saved?.messages?.length === 1 && saved.title && sessionIdRef.current === palace.sessionId)
 					onTabUpdate?.({ title: saved.title });
-				setMessages((previous) => [
+				if (!edit) setMessages((previous) => [
 					...reconcileMessageSnapshot(previous, saved ? displayMessages(saved) : []),
 					assistantMsg,
 				]);
@@ -2347,7 +2390,7 @@ export function ChatInterface({
 													data-message-id={msg.id}
 													className={`group flex min-w-0 flex-col transition-[opacity,transform] duration-300 starting:opacity-0 starting:translate-y-1 motion-reduce:transition-none ${
 														msg.role === "user"
-															? `${isWorkspaceChat ? "max-w-[85%]" : "max-w-[75%]"} self-end items-end`
+														? `${isEditing ? "w-full max-w-full" : isWorkspaceChat ? "max-w-[85%]" : "max-w-[75%]"} self-end items-end`
 															: "w-full self-start items-start"
 													}`}
 												>
@@ -2366,14 +2409,14 @@ export function ChatInterface({
 													{isEditing ? (
 														<div className="flex w-full flex-col gap-2.5">
 															<form
-																className="flex flex-col gap-2 w-full"
+																className="flex w-full min-w-0 flex-col gap-3"
 																onSubmit={(event) => {
 																	event.preventDefault();
 																	sendMessage(msg);
 																}}
 															>
-																<textarea
-																	className="max-h-[300px] min-h-[150px] w-full! resize-y ui-radius-surface border border-[var(--accent)] bg-[var(--surface-raised)] p-3 text-sm leading-relaxed text-[var(--text-primary)] outline-none select-text"
+																<TextAreaField
+																	variant="composer" className="w-full" inputClassName="max-h-[300px] min-h-[150px] resize-y select-text"
 																	aria-label="Edit message"
 																	autoFocus
 																	value={editText}
@@ -2851,6 +2894,10 @@ export function ChatInterface({
 								midRunQuestionsBusy={midRunQuestionsBusy}
 								midRunQuestionsError=""
 								midRunQuestionsLocked={isWorkspaceChat}
+								codeModeEnabled={codeModeEnabled}
+								onCodeModeChange={changeCodeMode}
+								codeModeBusy={codeModeBusy || midRunQuestionsBusy}
+								codeModeError={codeModeError}
 								onPermissionModeChange={changePermissionMode}
 								ref={composerRef}
 								sessionId={palace.sessionId}

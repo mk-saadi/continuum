@@ -1,4 +1,5 @@
 import { ViewActivity, usePageVisible } from "../../context/ViewActivity.jsx";
+import KeyboardShortcuts from "../settings/KeyboardShortcuts.jsx";
 import MascotSettings from '../mascot/MascotSettings';
 import { nextRadioChoice } from "../../lib/radioChoices.mjs";
 import { themes, themeGroups } from "../../lib/themes.mjs";
@@ -50,6 +51,7 @@ import {
 
 const tabs = [
   { id: "general", group: "Preferences", label: "General", icon: LuHardDrive, description: "Startup, background behavior, and app information." },
+  { id: "shortcuts", group: "Preferences", label: "Keyboard Shortcuts", icon: LuHardDrive, description: "Customize keyboard controls for navigation and chats." },
   { id: "appearance", group: "Preferences", label: "Appearance", icon: LuPalette, description: "Themes, backgrounds, and visual effects." },
   { id: "personalization", group: "Preferences", label: "Personalization", icon: LuUserRound, description: "Assistant identity, response preferences, and saved personas." },
   { id: "notifications", group: "Preferences", label: "Notifications", icon: LuBell, description: "Choose when the app alerts you." },
@@ -284,6 +286,7 @@ function SettingsModal({
 							</p>
 						</div>
 
+                        <LazyPanel id="shortcuts" visited={visited} hidden={tab !== "shortcuts"}><KeyboardShortcuts /></LazyPanel>
                         <LazyPanel id="general" visited={visited} hidden={tab !== "general"}><GeneralSettingsTab /></LazyPanel>
                         <LazyPanel id="permissions" visited={visited} hidden={tab !== "permissions"}>
                           <ToolPermissionsSettings />

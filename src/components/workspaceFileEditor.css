@@ -64,3 +64,7 @@
 .file-markdown-preview { padding: 16px 20px; min-width: 0; overflow-wrap: anywhere; }
 .file-markdown-code { min-width: 0; overflow-x: auto; margin: 12px 0; }
 .file-markdown-preview img { max-width: 100%; }
+
+.is-editing .file-active-line {
+ background-color: color-mix(in srgb, var(--code-text) 6%, transparent);
+}

@@ -23,11 +23,24 @@ test('workspace browsing bounds reads and rejects paths outside the project', as
     const service = { exports: {} };
     vm.runInNewContext(await fs.readFile(path.join(__dirname, '../src/main/workspaceExplorer.js'), 'utf8'), {
       module: service, Buffer, process, URL,
-      require: name => name === 'electron' ? { shell: { showItemInFolder: target => { revealed = target; } } } : name === './projectManager' ? { getProject: id => {
+      require: name => name === 'electron' ? { shell: { trashItem: async target => { await fs.rm(target, { recursive: true }); }, showItemInFolder: target => { revealed = target; } } } : name === './projectManager' ? { getProject: id => {
         assert.equal(id, 'project'); return { root_path: root };
       } } : name === './tools/fileMutationQueue' ? require('../src/main/tools/fileMutationQueue') : name === './workspaceGit' ? require('../src/main/workspaceGit') : name === './toolPermissions' ? require('../src/main/toolPermissions') : require(name),
     });
     const { listDirectory, readFile, gitStatus, repositoryInfo } = service.exports;
+    await fs.mkdir(path.join(root, 'rename-folder'));
+    await fs.writeFile(path.join(root, 'rename-folder', 'draft.txt'), 'draft');
+    assert.equal((await service.exports.renameEntry('project', 'rename-folder', 'renamed')).path, 'renamed');
+    assert.equal(await fs.readFile(path.join(root, 'renamed', 'draft.txt'), 'utf8'), 'draft');
+    await service.exports.renameEntry('project', 'renamed/draft.txt', 'new.txt');
+    await assert.rejects(service.exports.renameEntry('project', 'renamed/new.txt', '../outside'), /name/);
+    await assert.rejects(service.exports.renameEntry('project', 'renamed', 'src'), /already exists/);
+    await assert.rejects(service.exports.deleteEntry('project', '.'), /root/);
+    await assert.rejects(service.exports.deleteEntry('project', '.git'), /workspace/);
+    await assert.rejects(service.exports.deleteEntry('project', 'escape'), /escapes/);
+    await service.exports.deleteEntry('project', 'renamed');
+    await assert.rejects(fs.stat(path.join(root, 'renamed')), { code: 'ENOENT' });
+
     assert.equal((await readFile('project', 'image.png')).kind, 'image');
     const video = await readFile('project', 'video.mp4');
     assert.equal(video.kind, 'video');

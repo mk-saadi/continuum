@@ -40,6 +40,27 @@ try {
   assert.equal(plain.quantization, 'BF16');
   assert.equal(plain.paramSize, '1.5B');
   assert.equal(plain.sizeFormatted, '0.00 B');
+  // Only the entry shard carries architecture/MTP metadata. Tensor-only
+  // companions must not appear as independent models with missing capabilities.
+  const splitDir = path.join(root, 'split'); fs.mkdirSync(splitDir);
+  const firstName = 'Qwen4-35B-A3B-UD-IQ3_S-00001-of-00002.gguf';
+  const secondName = 'Qwen4-35B-A3B-UD-IQ3_S-00002-of-00002.gguf';
+  const u32 = value => { const b = Buffer.alloc(4); b.writeUInt32LE(value); return b; };
+  const u64 = value => { const b = Buffer.alloc(8); b.writeBigUInt64LE(BigInt(value)); return b; };
+  const str = value => { const b = Buffer.from(value); return Buffer.concat([u64(b.length), b]); };
+  fs.writeFileSync(path.join(splitDir, firstName), Buffer.concat([
+    Buffer.from('GGUF'), u32(3), u64(0), u64(2),
+    str('general.architecture'), u32(8), str('qwen4exp'),
+    str('qwen4exp.nextn_predict_layers'), u32(4), u32(1),
+  ]));
+  fs.writeFileSync(path.join(splitDir, secondName), Buffer.concat([Buffer.from('GGUF'), u32(3), u64(0), u64(0)]));
+  const splitModels = await scanDirectoryForModels(splitDir);
+  assert.equal(splitModels.length, 1);
+  assert.equal(splitModels[0].modelPath, path.join(splitDir, firstName));
+  assert.equal(splitModels[0].architecture, 'qwen4exp');
+  assert.equal(splitModels[0].mtpLayers, 1);
+  fs.unlinkSync(path.join(splitDir, firstName));
+  assert.deepEqual(await scanDirectoryForModels(splitDir), [], 'orphan companion shards are not loadable models');
   console.log('Model metadata, recursive scanning, projector filtering and association passed.');
 } finally {
   fs.rmSync(root, {recursive: true, force: true});

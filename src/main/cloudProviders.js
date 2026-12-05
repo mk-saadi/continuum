@@ -465,7 +465,7 @@ function prepareCloudPayload(original, target, provider, stream = true) {
 					model: target.model,
 					messages: original.messages.map(message => ({ ...message, content: Array.isArray(message.content) ? message.content.map(part => part.type === 'input_video' ? { type: 'video_url', video_url: { url: `data:${part.input_video.format === 'video/quicktime' ? 'video/mov' : part.input_video.format};base64,${part.input_video.data}` } } : part) : message.content })),
 					...(stream ? { stream: true, stream_options: { include_usage: true } } : { stream: false }),
-					...(original.tools?.length ? { tools: original.tools, tool_choice: "auto" } : {}),
+					...(original.tools?.length ? { tools: original.tools, tool_choice: original.tool_choice ?? "auto" } : {}),
 					...(mapped.maxTokens > 0 ? { max_tokens: mapped.maxTokens } : {}),
 					...mapped.fields,
 					...cacheFields,

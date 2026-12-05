@@ -11,7 +11,7 @@ app.whenReady().then(async () => {
     await esbuild.build({ stdin: { contents: `
       import React from 'react'; import {createRoot} from 'react-dom/client';
       import ChatMessage from './src/components/ChatMessage.jsx';
-      const steps=[{id:'thought',type:'thought',content:'Private activity text'},
+      const steps=[{id:'progress',type:'text',content:'Working **bold** text with [link](https://example.com).'}, {id:'thought',type:'thought',content:'Private activity text'},
       {id:'failure',type:'tool_call',toolName:'web_search',status:'error',error:'Search unavailable',args:{query:'pricing'}},
       {id:'success',type:'tool_call',toolName:'web_search',status:'complete',result:'Found results'},
       {id:'question',type:'tool_call',toolName:'ask_user',status:'complete',args:{question:'Which option?'},result:'First'}];
@@ -19,7 +19,7 @@ app.whenReady().then(async () => {
       const createRootOnce=createRoot(document.getElementById('root')); window.render();
     `, loader: 'jsx', resolveDir: process.cwd() }, bundle: true, outfile: path.join(directory, 'fixture.js'), define: { 'process.env.NODE_ENV': '"test"' } });
     const assets = path.join(process.cwd(), 'dist/assets');
-    await fs.copyFile(path.join(assets, (await fs.readdir(assets)).find(name => name.endsWith('.css'))), path.join(directory, 'fixture.css'));
+    await fs.copyFile(path.join(assets, (await fs.readdir(assets)).find(name => name.startsWith('index-') && name.endsWith('.css'))), path.join(directory, 'fixture.css'));
     await fs.writeFile(path.join(directory, 'index.html'), '<link rel="stylesheet" href="fixture.css"><style>:root{--surface:#242424;--subtle-border:#454545;--error:#ff0000}</style><div id="root"></div><script src="fixture.js"></script>');
     await window.loadFile(path.join(directory, 'index.html'));
     await window.webContents.executeJavaScript(`(async()=>{
@@ -65,6 +65,21 @@ app.whenReady().then(async () => {
       check(getComputedStyle(thought).backgroundColor==='rgba(0, 0, 0, 0)','Collapsed thought is transparent');
       thought.querySelector('summary').click(); await tick();
       check(getComputedStyle(thought).backgroundColor!=='rgba(0, 0, 0, 0)','Expanded thought has background');
+      const baselineThought=getComputedStyle(thought);
+      const baselineContent=getComputedStyle(thought.querySelector('.chat-thought-content'));
+      const expected=[baselineThought.backgroundColor,baselineContent.borderLeftWidth,baselineContent.paddingLeft,baselineContent.color];
+      for(const appearance of ['flat','skeu']) {
+        document.documentElement.dataset.theme='dark';
+        document.documentElement.dataset.appearance=appearance;
+        const block=getComputedStyle(thought),content=getComputedStyle(thought.querySelector('.chat-thought-content'));
+        check(JSON.stringify([block.backgroundColor,content.borderLeftWidth,content.paddingLeft,content.color])===JSON.stringify(expected),'Thought matches Flat: '+appearance);
+        const progress=document.querySelector('[aria-label="Activity details"] > .assistant-markdown');
+        const final=document.querySelector('[aria-label="Reply activity"]').parentElement.querySelector(':scope > .assistant-markdown');
+        check(progress.querySelector('strong')&&progress.querySelector('a'),'Progress renders Markdown');
+        check(getComputedStyle(progress).color===getComputedStyle(final).color,'Progress and final colors match: '+appearance);
+        check(getComputedStyle(progress).fontSize===getComputedStyle(final).fontSize,'Progress and final sizes match: '+appearance);
+      }
+      delete document.documentElement.dataset.theme; delete document.documentElement.dataset.appearance;
       const tool=document.querySelector('[data-tool="web_search"]');
       check(getComputedStyle(tool).backgroundColor==='rgba(0, 0, 0, 0)','Collapsed tool has no background');
       check(getComputedStyle(tool).borderTopColor==='rgba(0, 0, 0, 0)','Failed tool has transparent border');

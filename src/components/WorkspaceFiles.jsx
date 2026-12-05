@@ -1,12 +1,13 @@
 import { useActiveEffect } from "../context/ViewActivity.jsx";
 import "./workspaceTextSearch.css";
-import { TextField } from "./FormControls.jsx";
+import { TextField, SelectField } from "./FormControls.jsx";
 import WorkspaceFileEditor from "./WorkspaceFileEditor.jsx";
 import Tooltip from "./Tooltip.jsx";
 import WorkspaceChanges, { WORKSPACE_CHANGES } from "./WorkspaceChanges.jsx";
 import React, { useEffect, useRef, useState, useMemo } from "react";
 import DiffReviewModal from "./chat/DiffReviewModal.jsx";
 import {
+	FiMoreVertical,
 	FiChevronDown,
 	FiChevronRight,
 	FiFile,
@@ -78,7 +79,7 @@ function fileLanguage(path) {
 	);
 }
 
-function Directory({ projectId, path = ".", depth = 0, selectedPath, onSelect, refresh, modified }) {
+function Directory({ projectId, path = ".", depth = 0, selectedPath, onSelect, refresh, modified, onAction }) {
 	const [state, setState] = useState({ loading: true });
 	const [expanded, setExpanded] = useState({});
 
@@ -118,6 +119,11 @@ function Directory({ projectId, path = ".", depth = 0, selectedPath, onSelect, r
 		<ul aria-label={path === "." ? "Workspace files" : path}>
 			{state.items.map((item) => (
 				<li key={item.path}>
+                    <div className="flex items-center" onContextMenu={event => {
+                        event.preventDefault(); event.stopPropagation();
+                        const trigger = event.currentTarget.querySelector('[aria-haspopup="listbox"]');
+                        if (trigger?.getAttribute('aria-expanded') !== 'true') trigger?.click();
+                    }}>
 					<Tooltip content={item.path}>
 						<button
 							type="button"
@@ -130,7 +136,7 @@ function Directory({ projectId, path = ".", depth = 0, selectedPath, onSelect, r
 									: onSelect(item.path)
 							}
 							style={{ paddingLeft: 12 + depth * 14 }}
-							className={`workspace-file-row sk-hover-surface flex w-full cursor-pointer ui-radius-control items-center gap-2 py-1.5 pr-3 text-left text-xs hover:bg-[var(--surface-hover)] ${selectedPath === item.path ? "bg-[var(--surface-hover)] text-[var(--accent)]" : ""}`}
+							className={`workspace-file-row sk-hover-surface flex min-w-0 flex-1 cursor-pointer ui-radius-control items-center gap-2 py-1.5 pr-3 text-left text-xs hover:bg-[var(--surface-hover)] ${selectedPath === item.path ? "bg-[var(--surface-hover)] text-[var(--accent)]" : ""}`}
 						>
 							{item.directory ? (
 								<>
@@ -159,9 +165,14 @@ function Directory({ projectId, path = ".", depth = 0, selectedPath, onSelect, r
 							</span>
 						</button>
 					</Tooltip>
+                    <SelectField aria-label={`Actions for ${item.path}`} value="" placeholder="Actions"
+                        className="shrink-0 w-7" iconOnly hideChevron bareTrigger icon={<FiMoreVertical />}
+                        items={[{ value: "rename", label: "Rename" }, { value: "delete", label: "Delete" }]}
+                        onChange={event => onAction(item, event.target.value)} />
+                    </div>
 					{item.directory && expanded[item.path] && (
 						<Directory
-							{...{ projectId, selectedPath, onSelect, refresh, modified }}
+							{...{ projectId, selectedPath, onSelect, refresh, modified, onAction }}
 							path={item.path}
 							depth={depth + 1}
 						/>
@@ -320,12 +331,31 @@ export const WorkspaceFiles = React.memo(function WorkspaceFiles({
 	active = true,
 }) {
 	const [refresh, setRefresh] = useState(0);
+	const [action, setAction] = useState(null);
+    const [name, setName] = useState("");
+    const [actionError, setActionError] = useState("");
+    const [busy, setBusy] = useState(false);
+    const onAction = (item, kind) => { setAction({ item, kind }); setName(item.name); setActionError(""); };
+    async function applyAction(event) {
+        event.preventDefault();
+        if (busy) return;
+        setBusy(true); setActionError("");
+        try {
+            const { item, kind } = action;
+            const result = kind === "rename"
+                ? await window.api.renameWorkspaceEntry(projectId, item.path, name)
+                : await window.api.deleteWorkspaceEntry(projectId, item.path);
+            window.dispatchEvent(new CustomEvent("workspace-entry-changed", { detail: { projectId, oldPath: item.path, newPath: kind === "rename" ? result.path : null } }));
+            setRefresh(value => value + 1); setAction(null);
+        } catch (error) { setActionError(error.message); }
+        finally { setBusy(false); }
+    }
 	const [searchOpen, setSearchOpen] = useState(false);
 	const [searching, setSearching] = useState(false);
 	const searchToggle = useRef(null);
 	const [modified, setModified] = useState(new Set());
 	const [hasRepository, setHasRepository] = useState(false);
-	useEffect(() => setSearching(false), [projectId]);
+	useEffect(() => { setSearching(false); setAction(null); setActionError(""); }, [projectId]);
 	useActiveEffect(() => {
 		let cancelled = false;
 		setHasRepository(false);
@@ -432,7 +462,13 @@ export const WorkspaceFiles = React.memo(function WorkspaceFiles({
 				</div>
 			</div>
 			</div>
-			{searchOpen && (
+			{action && <form onSubmit={applyAction} className="border-b border-[var(--border)] p-3 space-y-2 text-xs">
+                <p className="break-all">{action.kind === "rename" ? "Rename" : "Move to trash:"} {action.item.path}{action.kind === "delete" && action.item.directory ? " and all its contents?" : ""}</p>
+                {action.kind === "rename" && <TextField autoFocus aria-label="New name" value={name} onChange={event => setName(event.target.value)} onKeyDown={event => { if (event.key === "Escape" && !busy) setAction(null); }} />}
+                {actionError && <p role="alert">{actionError}</p>}
+                <div className="flex gap-2"><button disabled={busy} type="submit" className="material-control sk-button px-2 py-1">{busy ? "Working…" : action.kind === "rename" ? "Rename" : "Move to trash"}</button><button disabled={busy} type="button" onClick={() => setAction(null)}>Cancel</button></div>
+            </form>}
+            {searchOpen && (
 				<FileSearch
 					key={projectId}
 					projectId={projectId}
@@ -455,7 +491,7 @@ export const WorkspaceFiles = React.memo(function WorkspaceFiles({
 			>
 				<Directory
 					key={projectId}
-					{...{ projectId, selectedPath, onSelect, refresh, modified }}
+					{...{ projectId, selectedPath, onSelect, refresh, modified, onAction }}
 				/>
 			</div>
 		</section>
@@ -523,6 +559,24 @@ export const WorkspaceFilePreview = React.memo(function WorkspaceFilePreview({
 	onAddToChat,
 }) {
 	const drafts = useRef({});
+    useEffect(() => {
+        const changed = ({ detail }) => {
+            if (detail.projectId !== projectId) return;
+            const remap = old => old === detail.oldPath || old.startsWith(detail.oldPath + "/");
+            for (const key of Object.keys(drafts.current)) {
+                const [id, file] = JSON.parse(key);
+                if (id !== projectId || !remap(file)) continue;
+                if (detail.newPath) drafts.current[JSON.stringify([id, detail.newPath + file.slice(detail.oldPath.length)])] = drafts.current[key];
+                delete drafts.current[key];
+            }
+            if (remap(path)) {
+                if (detail.newPath) onSelectFile?.(detail.newPath + path.slice(detail.oldPath.length));
+                else onClose();
+            }
+        };
+        window.addEventListener("workspace-entry-changed", changed);
+        return () => window.removeEventListener("workspace-entry-changed", changed);
+    }, [projectId, path, onSelectFile, onClose]);
 	const [refresh, setRefresh] = useState(0);
 	const requestKey = JSON.stringify([projectId, path, refresh]);
 	const [loadedFile, setLoadedFile] = useState(null);

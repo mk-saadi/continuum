@@ -12,7 +12,7 @@ app.whenReady().then(async () => {
    import React, {useRef} from 'react'; import {createRoot} from 'react-dom/client';
    import Editor from './src/components/WorkspaceFileEditor.jsx';
    window.api = {writeWorkspaceFile: async (...args) => { window.savedArgs = args; }};
-   function Demo() { const drafts = useRef({}); const [wrap, setWrap] = React.useState(false); window.setWrap = setWrap; return <Editor onAddToChat={excerpt => { window.fileExcerpt = excerpt; }} wrap={wrap} projectId="project" path="test.js" language="javascript" content="const hello = hello;" drafts={drafts}>{text => <pre>{text}</pre>}</Editor>; }
+   function Demo() { const drafts = useRef({}); const [wrap, setWrap] = React.useState(false); window.setWrap = setWrap; const [editing, setEditing] = React.useState(false); return <><button onClick={() => setEditing(!editing)}>{editing ? "Preview" : "Edit"}</button><button aria-label="Find in file" onClick={() => document.querySelector("[data-file-editor]").dispatchEvent(new KeyboardEvent("keydown", {key:"f",ctrlKey:true,bubbles:true}))}>Find</button><Editor editMode={editing} onAddToChat={excerpt => { window.fileExcerpt = excerpt; }} wrap={wrap} projectId="project" path="test.js" language="javascript" content="const hello = hello;" drafts={drafts}>{text => <pre>{text}</pre>}</Editor></>; }
    createRoot(document.getElementById('root')).render(<Demo/>);
   `, resolveDir: process.cwd(), loader: 'jsx' }, bundle: true, outfile: directory + '/app.js', loader: { '.css': 'empty' } });
   const styles = (await fs.readdir('dist/assets')).filter(file => file.endsWith('.css'));
@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
    check(window.fileExcerpt === 'test.js:1' + String.fromCharCode(10,10) + 'const hello = hello;', 'preview adds source without gutter numbers');
    check(!window.savedArgs, 'adding selection does not save file');
    window.getSelection().removeAllRanges(); await wait();
-   document.querySelector('[aria-label="Find in file"]').click(); await wait();
+   window.dispatchEvent(new KeyboardEvent('keydown', {key:'f',ctrlKey:true,bubbles:true,cancelable:true})); await wait();
    check(!document.querySelector('textarea'), 'preview find keeps preview mode');
    const previewInput = document.querySelector('input');
    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(previewInput,'hello'); previewInput.dispatchEvent(new Event('input',{bubbles:true})); await wait();
@@ -58,9 +58,13 @@ app.whenReady().then(async () => {
    document.dispatchEvent(new PointerEvent('pointerup', {bubbles:true})); await wait();
    document.querySelector('[aria-label="Add file selection to chat"]').click(); await wait();
    check(window.fileExcerpt === 'test.js:1 (unsaved edits)' + String.fromCharCode(10,10) + 'hello', 'edit adds current selected draft with provenance');
-   document.querySelector('[aria-label="Undo file edit"]').click(); await wait(); check(editor.value === 'const hello = hello;', 'undo');
+   document.querySelector('[aria-label="Undo file edit"]').click(); await wait(); check(editor.value === 'const hello = hello;', 'undo'); check(editor.selectionStart !== editor.value.length, 'undo restores caret instead of jumping to end');
    document.querySelector('[aria-label="Redo file edit"]').click(); await wait(); check(editor.value.endsWith('edited'), 'redo');
    editor.dispatchEvent(new KeyboardEvent('keydown', {key:'s',ctrlKey:true,bubbles:true})); await wait(); check(window.savedArgs[2] === editor.value && window.savedArgs[3] === 'const hello = hello;', 'save expected content');
+   editor.dispatchEvent(new KeyboardEvent('keydown', {key:'f',ctrlKey:true,bubbles:true})); await wait();
+   check(document.querySelector('[role="search"] .text-field-frame'), 'find uses shared form field');
+   editor.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape',bubbles:true})); await wait();
+   check(!document.querySelector('[role="search"]'), 'escape from editor closes find');
    editor.dispatchEvent(new KeyboardEvent('keydown', {key:'f',ctrlKey:true,bubbles:true})); await wait();
    const input = document.querySelector('input');
    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'hello'); input.dispatchEvent(new Event('input',{bubbles:true})); await wait();

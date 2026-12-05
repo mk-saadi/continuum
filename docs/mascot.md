@@ -56,3 +56,5 @@ Cat is the default shape for new or reset settings. Existing saved shape choices
 Default size is 156 px and density is approximately 500 particles. Default/reset placement follows the active composer center; dragging or keyboard movement saves a custom position. Existing saved preferences are preserved.
 
 The floating companion is temporarily hidden while the preview viewer is open (including full view), so it cannot cover preview content or controls. Closing the viewer restores normal visibility without changing the saved enable preference. Other dialogs retain their mascot behavior.
+
+Hovering a resting mascot starts an Excited greeting, then becomes Annoyed after three continuous seconds. Leaving holds the current reaction for two more seconds before easing back to Idle/Sleepy; leaving early cancels the annoyance timer. Returning during this hold keeps the current reaction. Task activity, attention, hiding, and page visibility changes clear hover reactions. Annoyed uses pupil-free, inward-sloping half-lidded eyes and is available in expression previews.

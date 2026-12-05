@@ -104,7 +104,7 @@ test('trusted bundled navigation resolves with chat identity and hands credentia
   const recovery = require('../src/main/recoveryBoundary');
   const previous = [permissions.sessionProject, previews.createHandlers, recovery.shouldScanMcpCall];
   const calls = [], routes = [], authentications = [];
-  let fail = false, cleaned = 0;
+  let fail = false, cleaned = 0, browserResult = {content: []}, browserError;
   permissions.sessionProject = () => ({root_path: directory});
   recovery.shouldScanMcpCall = async () => false;
   previews.createHandlers = () => ({
@@ -122,7 +122,12 @@ test('trusted bundled navigation resolves with chat identity and hands credentia
   const manager = new McpManager({configPath: path.join(directory, 'mcp.json'), getMcpMode: () => 'manual',
     createConnection: async () => ({setNotificationHandler() {}, listTools: async () => ({tools}),
       authenticatePreview: async cookie => authentications.push(cookie),
-      callTool: async call => {calls.push(call); return {content: []};}, async close() {}})});
+      callTool: async (call, _schema, requestOptions) => {
+        calls.push(call);
+        if (call.arguments.url?.startsWith('http://127.2.3.4:')) assert.equal(requestOptions.timeout, 90000);
+        if (browserError) throw browserError;
+        return browserResult;
+      }, async close() {}})});
   try {
     await manager.saveConfig({mcpServers: {'playwright-native': nativePlaywrightConfig(directory), custom: {command: 'custom', args: [], enabled: true}}});
     const options = {sessionId: 'chat', permissionMode: 'workspace_write', permissionGranted: true};
@@ -135,10 +140,21 @@ test('trusted bundled navigation resolves with chat identity and hands credentia
     await manager.callTool('playwright-native', 'browser_navigate', {url: 'https://example.com'}, options);
     await manager.callTool('custom', 'browser_navigate', {url: logical}, options);
     assert.equal(routes.length, 1);
+    browserResult = {isError: true, content: [{type: 'text', text: 'TimeoutError: browserBackend.callTool: Timeout 60000ms exceeded.'}]};
+    const timeoutResult = JSON.parse(await manager.callTool('playwright-native', 'browser_navigate', {url: logical}, options));
+    assert.equal(timeoutResult.isError, true);
+    assert.equal(cleaned, 0, 'returned navigation timeout must preserve preview');
+    browserError = Error('MCP error -32001: Request timed out');
+    await assert.rejects(manager.callTool('playwright-native', 'browser_navigate', {url: logical}, options), /timed out/);
+    assert.equal(cleaned, 0, 'thrown navigation timeout must preserve preview');
+    browserError = undefined;
+    browserResult = {isError: true, content: [{type: 'text', text: 'net::ERR_CONNECTION_REFUSED'}]};
+    await manager.callTool('playwright-native', 'browser_navigate', {url: logical}, options);
+    assert.equal(cleaned, 1, 'other navigation failures still clean up');
     fail = true;
     const count = calls.length;
     await assert.rejects(manager.callTool('playwright-native', 'browser_navigate', {url: logical}, options), /Authentication unavailable/);
-    assert.equal(calls.length, count); assert.equal(cleaned, 1);
+    assert.equal(calls.length, count); assert.equal(cleaned, 2);
   } finally {
     [permissions.sessionProject, previews.createHandlers, recovery.shouldScanMcpCall] = previous;
     await manager.close(); await fs.rm(directory, {recursive: true, force: true});

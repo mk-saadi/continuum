@@ -226,6 +226,10 @@ export function AgentSettingsPopover({
 	onMidRunQuestionsChange,
 	midRunQuestionsBusy,
 	midRunQuestionsLocked = false,
+    codeModeEnabled = false,
+    onCodeModeChange,
+    codeModeBusy = false,
+    codeModeError = "",
 	activeChatProvider = { type: "local" },
 }) {
 	const [isOpen, setIsOpen] = useState(false);
@@ -340,7 +344,18 @@ export function AgentSettingsPopover({
 							onChange={(e) => onMidRunQuestionsChange?.(e.target.checked)}
 						/>
 
-						{/* 2. Reasoning: one capability-driven control. Automatic,
+						{midRunQuestionsLocked && <div>
+                            <CheckboxField
+                                label="Code Mode · Experimental"
+                                hint="Combine reads using JavaScript to reduce steps and context usage. Edits and commands use ordinary tools."
+                                checked={codeModeEnabled}
+                                disabled={disabled || codeModeBusy}
+                                onChange={event => onCodeModeChange?.(event.target.checked)}
+                            />
+                            {codeModeError && <p role="alert" className="mt-1 text-[var(--text-muted)]">{codeModeError}</p>}
+                        </div>}
+
+                        {/* 2. Reasoning: one capability-driven control. Automatic,
 						    Off, efforts, and a numeric budget are offered only when
 						    the selected model/provider supports them. */}
 						<div className="border-t border-[var(--subtle-border)] pt-2.5">

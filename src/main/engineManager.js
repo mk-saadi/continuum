@@ -186,6 +186,14 @@ function buildLlamaServerArgs(model, input, port) {
 	// Deprecated --mlock and --load-mode must never be emitted as "--load-mode auto";
 	// load mode goes last so it wins over the legacy mlock alias when both are present.
 	if (config.loadMode !== "auto") args.push("--load-mode", config.loadMode);
+	if (config.lazyMode !== "auto") args.push("--lazy-mode", config.lazyMode);
+	if (!config.autoFit) args.push("--fit", "off");
+	if (config.moePlacement === "cpu") args.push("--cpu-moe");
+	if (config.moePlacement === "partial") args.push("--n-cpu-moe", String(config.moeCpuLayers));
+	if (config.moeCacheMiB > 0) {
+		args.push("--moe-cache-mib", String(config.moeCacheMiB));
+		args.push("--moe-cache-cpu-share", String(config.moeCacheCpuShare));
+	}
 	// The installed server has no --expert-count flag; the supported mechanism is the
 	// GGUF metadata override `<arch>.expert_count`, which the loader applies in place of
 	// the file value (even when the file omits the key). Skip it without a usable architecture.
@@ -201,7 +209,10 @@ function buildLlamaServerArgs(model, input, port) {
 	// the nextn tensors as unused and generation runs with no speculation at all.
 	// Files without those layers keep the non-speculative path.
 	const mtpLayers = Number.isSafeInteger(model.mtpLayers) && model.mtpLayers > 0 ? model.mtpLayers : 0;
-	if (config.mtp && mtpLayers > 0) args.push("--spec-type", "draft-mtp");
+	if (config.mtp && mtpLayers > 0) {
+		args.push("--spec-type", "draft-mtp");
+		if (config.mtpDraftMax !== null) args.push("--spec-draft-n-max", String(config.mtpDraftMax));
+	}
 	if (config.chatTemplate !== "auto") args.push("--chat-template", config.chatTemplate);
 	args.push("--reasoning-format", config.reasoningFormat);
 	if (config.seed !== undefined) args.push("-s", String(config.seed));

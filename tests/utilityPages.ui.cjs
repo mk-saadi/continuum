@@ -15,6 +15,7 @@ app.whenReady().then(async () => {
     import { terminalLogStore } from './src/lib/terminalLogStore.mjs';
     window.emitLog = entry => { terminalLogStore.append(entry); terminalLogStore.flush(); };
     import PageChrome from './src/components/main-app/PageChrome.jsx';
+    import HibernatingTab from './src/components/main-app/HibernatingTab.jsx';
     import Header from './src/components/main-app/Header.jsx';
     import { SettingsModalSlot } from './src/App.jsx';
     import { createRoot } from 'react-dom/client';
@@ -25,7 +26,7 @@ app.whenReady().then(async () => {
     window.terminalAPI = { status: async () => ({ running: false }), onStatus: () => () => {} };
     function Fixture() {
       const tabs = useTabs(); window.tabs = tabs; const host = useRef(null); const [engines, setEngines] = useState([]); window.setEngines = setEngines;
-      return <><CommandSpotlight /><TabBar /><div ref={host} className="shrink-0" /><div style={tabs.utilityPage ? { display: 'none' } : undefined}><PageChrome utilityPage={tabs.utilityPage} host={host.current}><Header contextStatus={engines[0]?.contextStatus} engineRunning={engines[0]?.isLoaded} modelName="Example model" palace={{ totalTokens: null }} pageTitle={tabs.utilityPage === 'tasks' ? 'Tasks' : 'Local engine'} sidebarsDisabled={!!tabs.utilityPage} /><SettingsModalSlot active={true} palace={{ api: {} }} avatars={{ settings: {} }} models={[]} /></PageChrome></div>{tabs.utilityPage === 'engine' ? <EnginePage engines={engines} /> : <div id="page">{tabs.utilityPage || 'chat'}</div>}</>;
+      return <><CommandSpotlight /><TabBar /><div id="utility-header-host" ref={host} className="shrink-0" /><HibernatingTab active={true} busy={false} delay={40}><div style={tabs.utilityPage ? { display: 'none' } : undefined}><PageChrome utilityPage={tabs.utilityPage} host={host.current}><Header contextStatus={engines[0]?.contextStatus} engineRunning={engines[0]?.isLoaded} modelName="Example model" palace={{ totalTokens: null }} pageTitle={tabs.utilityPage === 'tasks' ? 'Tasks' : 'Local engine'} sidebarsDisabled={!!tabs.utilityPage} /><SettingsModalSlot active={true} palace={{ api: {} }} avatars={{ settings: {} }} models={[]} /></PageChrome></div></HibernatingTab>{tabs.utilityPage === 'engine' ? <EnginePage engines={engines} /> : <div id="page">{tabs.utilityPage || 'chat'}</div>}</>;
     }
     createRoot(document.getElementById('root')).render(<TabProvider><UIStateProvider><Fixture /></UIStateProvider></TabProvider>);
   `, resolveDir: process.cwd(), loader: 'jsx' }, bundle: true, outfile: path.join(dir, 'app.js'), loader: { '.css': 'empty' } });
@@ -34,7 +35,7 @@ app.whenReady().then(async () => {
   await fs.writeFile(path.join(dir, 'index.html'), styles.map(name => `<link rel="stylesheet" href="file://${assets}/${name}">`).join('') + '<style>html,body{margin:0;height:100%;overflow:hidden}#root{height:100vh;display:flex;flex-direction:column}</style><div id="root"></div><script src="app.js"></script>');
   await win.loadFile(path.join(dir, 'index.html'));
   const check = await win.webContents.executeJavaScript(`(async () => {
-    const wait = async fn => { for (let i = 0; i < 100; i++) { if (fn()) return; await new Promise(r => setTimeout(r, 20)); } throw Error('Timed out'); };
+    const wait = async fn => { for (let i = 0; i < 100; i++) { if (fn()) return; await new Promise(r => setTimeout(r, 20)); } throw Error('Timed out: ' + fn.toString()); };
     const assert = (v, m) => { if (!v) throw Error(m); };
     await wait(() => document.querySelector('[aria-label="Engine"]'));
     const initial = window.tabs.tabs.length;
@@ -83,7 +84,7 @@ app.whenReady().then(async () => {
     for (const stage of ['loading', 'warming', 'ready', 'stopped']) {
       window.setEngines([{ modelPath: '/models/example.gguf', modelName: 'Example model', contextStatus: stage, isLoaded: stage === 'ready' }]);
       const pending = stage === 'loading' || stage === 'warming';
-      await wait(() => document.querySelectorAll('.model-load-track').length === (pending ? 2 : 0));
+      await wait(() => document.querySelectorAll('.chat-header .model-load-track').length === (pending ? 1 : 0));
     }
 
     document.querySelector('[aria-label="Engine"]').click();
@@ -97,8 +98,12 @@ app.whenReady().then(async () => {
     assert(window.saved.apiServerPort === 9090, 'Port save failed');
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'w', ctrlKey: true, bubbles: true }));
     assert(window.tabs.tabs.length === initial, 'Close shortcut closed chat beneath utility');
+    // Let an idle pane reach the suspension delay while it owns a utility header.
+    await new Promise(resolve => setTimeout(resolve, 100));
     window.tabs.activateTab(window.tabs.activeTabId);
     await wait(() => !window.tabs.utilityPage);
+    await wait(() => document.querySelector('#utility-header-host').children.length === 0);
+    assert([...document.querySelectorAll('.chat-header')].filter(el => el.getBoundingClientRect().height > 0).length === 1, 'Returning from utility must show exactly one header');
     return 'Utility navigation, fixed buttons, API save, and close protection passed';
   })()`);
   console.log(check);

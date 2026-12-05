@@ -3,6 +3,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { FiArrowLeft, FiChevronRight, FiCommand, FiSearch, FiLoader } from 'react-icons/fi';
 import { useTabs } from '../context/TabContext.jsx';
 import { useLeftSidebar, useRightSidebar, useTheme, useModalActions, useModalState } from '../context/UIStateContext.jsx';
+import { shortcutBinding } from '../lib/keyboardShortcuts.mjs';
+import { toggleMascotEnabled } from '../lib/mascotStore.mjs';
 import { getAppShortcut } from '../lib/appShortcuts.mjs';
 import { APPEARANCES, setAppearance } from '../lib/appearance.mjs';
 import { themeGroups } from '../lib/themes.mjs';
@@ -14,7 +16,6 @@ const COMMANDS = [
   ['chats', 'Search chats', 'Find a conversation by title'],
   ['workspace', 'Go to workspace', 'Choose a workspace or open all workspaces'],
   ['workspace-search', 'Search workspaces', 'Find a workspace by name'],
-  ['models', 'Open model load modal', 'Browse local and cloud models', 'Ctrl+M'],
   ['style', 'Change UI style', 'Flat, Material Glass, or Skeu'],
   ['themes', 'Change theme', 'Choose a color palette'],
   ['load', 'Load model', 'Choose a local model and review its load settings'],
@@ -22,10 +23,10 @@ const COMMANDS = [
   ['enable', 'Enable MCP servers', 'Choose servers to enable'],
   ['disable', 'Disable MCP servers', 'Choose servers to disable'],
   ['casual', 'Go to casual chat', 'Open a new casual conversation'],
+  ['engine', 'Go to engine', 'View and manage engines'],
+  ['file', 'Close / reopen file view', 'Reopen the last file viewed in this workspace'],
+  ['new-workspace', 'New workspace chat', 'Start a chat in the current workspace'],
   ['tasks', 'Go to scheduled tasks', 'View and manage scheduled tasks'],
-  ['settings', 'Open settings', 'Configure the application', 'Ctrl+.'],
-  ['left', 'Toggle left sidebar', 'Show or hide navigation', 'Ctrl+['],
-  ['right', 'Toggle right sidebar', 'Show or hide conversation details', 'Ctrl+]'],
 ];
 
 export default function CommandSpotlight({ projects = [], models = [], engines = [], onLoadedModel }) {
@@ -51,7 +52,8 @@ export default function CommandSpotlight({ projects = [], models = [], engines =
 
   useEffect(() => {
     const handler = event => {
-      if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'k') {
+      if (event.target.closest?.('[data-shortcut-recorder="true"]')) return;
+      if (getAppShortcut(event) === 'search-chats') {
         if (modals?.settingsOpen || modals?.modelSelectorOpen || configuring || document.querySelector('dialog[open]')) return;
         event.preventDefault(); event.stopImmediatePropagation();
         setChatProjectId(tabs.activeTab?.projectId ?? null); enter('chats'); setOpen(true); return;
@@ -67,11 +69,14 @@ export default function CommandSpotlight({ projects = [], models = [], engines =
       } else if (command === 'left') left?.toggle();
       else if (command === 'right') right?.toggle();
       else if (command === 'settings') actions?.openSettings();
+      else if (command === 'mascot') void toggleMascotEnabled();
       else if (command === 'models') actions?.openModelSelector();
+      else if (command === 'tasks' || command === 'engine') tabs.openUtility(command);
+      else if (command === 'file' && !tabs.utilityPage) window.dispatchEvent(new Event('continuum:toggle-file-view'));
     };
     window.addEventListener('keydown', handler, true);
     return () => window.removeEventListener('keydown', handler, true);
-  }, [open, configuring, left, right, actions, modals, tabs.activeTab?.projectId]);
+  }, [open, configuring, left, right, actions, modals, tabs]);
 
   useEffect(() => {
     const searchChats = event => {
@@ -134,12 +139,14 @@ export default function CommandSpotlight({ projects = [], models = [], engines =
     else if (id === 'settings') { close(); actions.openSettings(); }
     else if (id === 'left') left.toggle();
     else if (id === 'right') right.toggle();
-    else if (id === 'tasks') { tabs.openUtility('tasks'); close(); }
+    else if (id === 'tasks' || id === 'engine') { tabs.openUtility(id); close(); }
+    else if (id === 'file') { if (!tabs.utilityPage) window.dispatchEvent(new Event('continuum:toggle-file-view')); close(); }
+    else if (id === 'new-workspace') { if (tabs.activeTab?.projectId && !tabs.utilityPage) tabs.openTab(tabs.activeTab.modelId || '', tabs.activeTab.projectId); close(); }
     else if (id === 'casual') { tabs.openTab(tabs.activeTab?.modelId || '', null); close(); }
     else { setChatProjectId(null); enter(id); }
   };
   let rows;
-  if (!step) rows = COMMANDS.map(([id, label, description, shortcut]) => ({ id, label, description, shortcut, next: !['models','settings','left','right','tasks','casual'].includes(id), run: () => chooseCommand(id) }));
+  if (!step) rows = COMMANDS.map(([id, label, description]) => ({ id, label, description, shortcut: shortcutBinding(id), next: !['tasks', 'engine', 'file', 'new-workspace', 'casual'].includes(id), run: () => chooseCommand(id) }));
   else if (step === 'workspace' || step === 'workspace-search') rows = [
     ...(step === 'workspace' ? [{ id: 'all', label: 'All workspaces', description: 'Open workspace overview', run: () => navigate({ view: 'projects' }) }] : []),
     ...projects.map(project => ({ id: project.id, label: project.name, description: project.root_path, run: () => navigate({ view: 'project', projectId: project.id }) })),

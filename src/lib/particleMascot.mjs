@@ -3,7 +3,7 @@
 export const MASCOT_STATES = Object.freeze({
     idle: 'idle', thinking: 'thinking', 'thinking-scan': 'thinkscan',
     working: 'processing', analytical: 'analytical', terminal: 'terminal',
-    listening: 'listening', happy: 'happy', excited: 'excited', confused: 'confused',
+    listening: 'listening', happy: 'happy', excited: 'excited', annoyed: 'annoyed', confused: 'confused',
     sleepy: 'sleep', laughing: 'laughing', 'error-nan': 'nan',
     'error-xx': 'error', 'error-alt': 'error_alt'
 });
@@ -124,6 +124,14 @@ export function createParticleMascot(canvas, initial = {}) {
             speed: 1,
             tracking: .8
         },
+        annoyed: {
+            label: "Annoyed",
+            desc: "A little personal space, please",
+            color: [235,152,126],
+            brightness: .7,
+            speed: .6,
+            tracking: .35
+        },
         confused: {
             label: "Confused",
             desc: "Not following",
@@ -179,7 +187,7 @@ export function createParticleMascot(canvas, initial = {}) {
     const NAMES = [
         "idle", "thinking", "thinkscan", "processing",
         "analytical", "terminal", "listening", "happy",
-        "excited", "confused", "sleep", "laughing",
+        "excited", "annoyed", "confused", "sleep", "laughing",
         "nan", "error", "error_alt"
     ];
 
@@ -522,6 +530,7 @@ export function createParticleMascot(canvas, initial = {}) {
         confused: t => [
             Math.sin(t * .43) * 5, -4
         ],
+        annoyed: () => [0, 3],
         analytical: t => [0, 4],
         listening: t => [0, 2]
     };
@@ -611,6 +620,15 @@ export function createParticleMascot(canvas, initial = {}) {
             case "excited":{const sc=1+Math.sin(time*2.4)*.1+Math.max(0,Math.sin(time*5.3))*.06;
             return smoothstep(.85,1.15,Math.pow(Math.abs(x)/(16*sc),.8)+Math.pow(Math.abs(y)/(25*sc),.8))}
 
+
+            // Half-lidded eyes with inward-sloping lids: mildly irritated, pupil-free.
+            case "annoyed": {
+                const slit = smoothstep(-2, 2, Math.max(
+                    box(x, y, 0, 3, 18, 8, 5),
+                    -3 - side * x * .35 - y
+                ));
+                return lerp(slit, cutBox(x, y, 17, 2, 2), blink);
+            }
 
             // 10 — CONFUSED
             // One ring and one tilted square.
@@ -837,6 +855,7 @@ export function createParticleMascot(canvas, initial = {}) {
         // 09 — EXCITED
         // Small expanding fireworks.
         // --------------------------------------------------------
+        annoyed() {},
         excited(d,t){let v=0;
             for(let k=0;k<3;k++){const c=t*.45+k/3,id=Math.floor(c),ph=c-id,
             cx=(hash(id*3.1+k*7.7)-.5)*170,cy=(hash(id*5.3+k*2.9)-.5)*170;

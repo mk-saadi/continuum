@@ -142,6 +142,11 @@ export function WorkspacePlanCard({ sessionId }) {
 	const blocked = steps.filter((step) => step.status === "blocked").length;
 	const pending = steps.filter((step) => step.status === "pending").length;
 	const allComplete = total > 0 && completed === total;
+	// SQLite timestamps are UTC and lack an explicit timezone suffix.
+	const updatedDate = plan?.updatedAt ? new Date(/(?:Z|[+-]\d{2}:?\d{2})$/.test(plan.updatedAt)
+		? plan.updatedAt : `${plan.updatedAt.replace(" ", "T")}Z`) : null;
+	const updatedLabel = updatedDate && Number.isFinite(updatedDate.getTime())
+		? updatedDate.toLocaleString() : null;
 	const headingId = `workspace-plan-heading-${sessionId ?? "none"}`;
 
 	if (!plan && !error) return null;
@@ -204,6 +209,11 @@ export function WorkspacePlanCard({ sessionId }) {
 							className="mt-2 text-[11px] leading-relaxed text-[var(--text-secondary)]"
 						>
 							{plan.objective}
+						</p>
+					) : null}
+					{updatedLabel ? (
+						<p data-plan-updated="" className="mt-2 text-[10px] text-[var(--text-muted)]">
+							Plan last updated <time dateTime={updatedDate.toISOString()}>{updatedLabel}</time>
 						</p>
 					) : null}
 					<p data-plan-progress="" className="mt-2 text-[11px] text-[var(--text-muted)]">

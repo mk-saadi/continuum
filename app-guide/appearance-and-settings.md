@@ -7,10 +7,23 @@ Open Settings normally to start on **General**. The sidebar is grouped into Pref
 | Tab | Sections and purpose |
 | --- | --- |
 | General | Startup & background: keep running in tray; start at login. Git identity: commit name/email and Save identity. About Continuum: package author name and GitHub profile. The author link is not the user's Git login. |
+| Keyboard Shortcuts | Customize navigation and chat bindings; clear shortcuts, reset individual actions, or restore all defaults. |
 | Appearance | Visual effects (Flat/Skeu), Color theme, Background image, Surface opacity. |
 | Personalization | Global assistant identity and response preferences; saved personas; optional model identity/prompt/style overrides; collapsed advanced generation controls. |
 | Notifications | Desktop notifications and event switches; notification sounds, volume, and previews. |
 | Mascot | Enable mascot, size, shape, particle style/count, eye size, shade, particle colors, animation, sleep, position, and previews. |
+
+### Keyboard shortcuts
+
+Open **Settings → Keyboard Shortcuts**, under Preferences. The [navigation shortcut table](getting-started.md#navigation) lists the defaults, including separate bindings for **New casual chat** (Ctrl+T) and **New chat in current workspace** (Ctrl+Shift+T).
+
+1. Select the shortcut button beside an action. It changes to **Press shortcut…**.
+2. Press a new combination with Ctrl, or Command on Mac. Shift is optional; Alt combinations are not supported.
+3. The new binding saves immediately and takes effect without restarting or a separate Save button.
+
+If the combination is already assigned to another listed action, an error names that action. Change or clear the other binding first. Ctrl+Tab and Ctrl+Shift+Tab are reserved for switching tabs and cannot be assigned here.
+
+While recording, press **Escape** to cancel or **Delete** / **Backspace** to clear the binding; the action then shows **Unassigned**. Choose **Reset** beside an action to restore its default. If that default is in use by another action, resolve the conflict first. **Restore all defaults** resets every binding at once. Bindings are saved locally for this app installation and apply across workspaces.
 
 ### Appearance
 
@@ -69,6 +82,8 @@ Desktop switches cover task completion, execution errors/failures, context/token
 
 ### Mascot
 
+**Ctrl+Shift+M** toggles **Enable mascot** and saves the change immediately. Customize the binding in **Settings → Keyboard Shortcuts**. This controls the floating companion; the new-chat illustration still appears.
+
 The cursor-following particle mascot stays inside Continuum and remains visible above dialogs. Size is 80–240 px. Shape defaults to Cat and offers Circle/Pill/Squircle/Robot/Cloud/Cat/Bear/Ghost/Frog/Star/Crystal; particle style offers Dots/Asterisks/Squircles/Mixed. Particle count targets 200–2,400 on a complete grid, with actual counts varying slightly by shape. Curvature & depth is 0–100%, with cursor-directed surface lighting and subtle perspective. Eye size is 60–150%; Expression shade is Soft/Original/Bright. Particle colors offers Default expression colors or Theme primary for all expressions, replacing hue rotation. Animation mode is System/Full/Reduced; Reduced settles to a static face. Sleep after inactivity offers Never/1/5/15 minutes. Lock position, Reset position, and Reset mascot settings affect placement/preferences. Preview expression, Replay expression, and End preview only demonstrate expressions; they do not start tasks. Drag or use arrow keys on the focused mascot to move it; right-click opens its menu. New chat always displays the mascot illustration using these preferences, even when Enable mascot is off; that switch controls the floating companion.
 
 ## AI configuration
@@ -95,4 +110,4 @@ Read the corresponding topic guide for detailed instructions. Current-chat memor
 
 **Usage & Costs** is described in usage-and-costs.md. Local-engine and API-server controls live on the engine page rather than a main-modal Engine & API tab.
 
-Sources: src/components/main-app/SettingsModal.jsx and its referenced panels; src/components/settings/PersonalizationSettings.jsx; src/components/settings/PersonaLibrary.jsx; src/components/settings/CharacteristicsFields.jsx; src/components/ModelProfileSettings.jsx; src/components/RightSidebar.jsx; src/main/agentManager.js; src/main/profileSettings.js; src/main/settingsResolver.js; src/main/personality.js; src/components/DirectorySettings.jsx; src/components/AvatarSettings.jsx; src/components/mascot/MascotSettings.jsx.
+Sources: src/components/settings/KeyboardShortcuts.jsx; src/lib/keyboardShortcuts.mjs; src/components/main-app/SettingsModal.jsx and its referenced panels; src/components/settings/PersonalizationSettings.jsx; src/components/settings/PersonaLibrary.jsx; src/components/settings/CharacteristicsFields.jsx; src/components/ModelProfileSettings.jsx; src/components/RightSidebar.jsx; src/main/agentManager.js; src/main/profileSettings.js; src/main/settingsResolver.js; src/main/personality.js; src/components/DirectorySettings.jsx; src/components/AvatarSettings.jsx; src/components/mascot/MascotSettings.jsx.

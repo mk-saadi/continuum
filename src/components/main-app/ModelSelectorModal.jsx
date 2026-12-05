@@ -170,13 +170,18 @@ export default function ModelSelectorModal({
 	// provider no longer offers are pruned whenever its model list is refreshed.
 	const [favoritesByProvider, setFavoritesByProvider] = useState({});
 	useEffect(() => {
-		try {
-			const stored = JSON.parse(localStorage.getItem("cloud-model-favorites") || "{}");
-			if (stored && typeof stored === "object" && !Array.isArray(stored))
-				setFavoritesByProvider(stored);
-		} catch {
-			// Corrupt favorites are ignored; the picker starts with none.
-		}
+		const readFavorites = () => {
+			try {
+				const stored = JSON.parse(localStorage.getItem("cloud-model-favorites") || "{}");
+				if (stored && typeof stored === "object" && !Array.isArray(stored))
+					setFavoritesByProvider(stored);
+			} catch {
+				// Corrupt favorites are ignored; the picker starts with none.
+			}
+		};
+		readFavorites();
+		window.addEventListener("cloud-model-favorites-changed", readFavorites);
+		return () => window.removeEventListener("cloud-model-favorites-changed", readFavorites);
 	}, []);
 	const persistFavorites = (next) => {
 		setFavoritesByProvider(next);

@@ -21,7 +21,7 @@ const context = {
       saveLoadConfig: (modelId) => configCalls.push(['save', modelId]),
       forgetLoadConfig: (modelId) => configCalls.push(['forget', modelId]),
     };
-    if (name === './src/main/engineManager') return { ...mainRequire(name), resolveEngineCommand: () => '/fixture/llama', createStartupHandler: ({ onStatus }) => ({ onOutput: () => onStatus('warming'), cancel() {} }) };
+    if (name === './src/main/engineManager') return { ...mainRequire(name), resolveEngineCommand: () => '/fixture/llama', createStartupHandler: ({ onStatus }) => ({ onOutput: () => onStatus('warming'), reportStatus: onStatus, cancel() {} }) };
     if (name === 'child_process') return { spawn(command, args, options) {
       spawnCommand = command; spawnArgs = args; spawnOptions = options ?? args;
       const child = new EventEmitter(); child.stdout = new EventEmitter(); child.stderr = new EventEmitter(); child.pid = 42 + children.length;
@@ -117,7 +117,17 @@ vm.runInContext('mainWindow = testWindow;', context);
   assert.match(duplicate.error, /already loaded/);
 
   // Unloading one model leaves the other running.
+  const unloadingEntry = context.enginesForTest.get('/tmp/model with spaces.gguf');
+  unloadingEntry.startupHandler.reportStatus('warming');
+  assert.equal(unloadingEntry.contextStatus, 'warming');
   assert.equal((await handlers.get('engine:unload')({}, { modelId: '/tmp/model with spaces.gguf' })).success, true);
+  const unloadingStatus = (await status()).engines.find(engine => engine.modelPath === '/tmp/model with spaces.gguf');
+  assert.equal(unloadingStatus.contextStatus, 'stopping', 'unload clears warming before process exit');
+  assert.equal(unloadingStatus.isLoaded, false);
+  assert.equal(unloadingStatus.loadProgress, 0);
+  await unloadingEntry.startupHandler.reportStatus('warming');
+  await unloadingEntry.startupHandler.reportStatus('ready');
+  assert.equal(unloadingEntry.contextStatus, 'stopping', 'late startup callbacks cannot revive an unloading engine');
   firstChild.emit('exit', 0, 'SIGTERM');
   firstChild.emit('close', 0, 'SIGTERM');
   assert.equal(context.enginesForTest.size, 1);

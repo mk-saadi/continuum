@@ -199,6 +199,8 @@ contextBridge.exposeInMainWorld('api', {
   listWorkspaceDirectory: (projectId, relativePath = '.') => ipcRenderer.invoke('workspace:list-directory', { projectId, relativePath }),
   resolveWorkspacePreviewFile: (projectId, href) => ipcRenderer.invoke('workspace:resolve-preview-file', { projectId, href }),
   revealWorkspaceFile: (projectId, relativePath) => ipcRenderer.invoke('workspace:reveal-file', { projectId, relativePath }),
+  renameWorkspaceEntry: (projectId, relativePath, name) => ipcRenderer.invoke('workspace:rename-entry', { projectId, relativePath, name }),
+  deleteWorkspaceEntry: (projectId, relativePath) => ipcRenderer.invoke('workspace:delete-entry', { projectId, relativePath }),
   writeWorkspaceFile: (projectId, relativePath, content, expectedContent) => ipcRenderer.invoke('workspace:write-file', { projectId, relativePath, content, expectedContent }),
   readWorkspaceFile: (projectId, relativePath) => ipcRenderer.invoke('workspace:read-file', { projectId, relativePath }),
   getRecoveryFileDiff: (sessionId, relPath) => ipcRenderer.invoke('recovery:file-diff', { sessionId, relPath }),

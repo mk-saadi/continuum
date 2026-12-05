@@ -803,7 +803,7 @@ export const RadioGroupField = forwardRef(function RadioGroupField(
 });
 
 export const TextAreaField = forwardRef(function TextAreaField(
-	{ label, hint, id: suppliedId, className, inputClassName = "", required, ...inputProps },
+	{ label, hint, id: suppliedId, className, inputClassName = "", variant = "default", required, ...inputProps },
 	ref,
 ) {
 	const generatedId = useId();
@@ -816,14 +816,14 @@ export const TextAreaField = forwardRef(function TextAreaField(
 			required={required}
 			className={className}
 		>
-			<div className="text-field-frame material-well sk-well flex text-[var(--text-primary)]">
+			<div className={variant === "composer" ? "modern-composer material-chat-composer sk-composer relative flex w-full px-3.5 py-2.5 text-[var(--text-primary)]" : "text-field-frame material-well sk-well flex text-[var(--text-primary)]"}>
 				<textarea
 					{...inputProps}
 					id={id}
 					ref={ref}
 					required={required}
 					aria-describedby={hint ? `${id}-hint` : undefined}
-					className={`min-w-0 w-full ui-radius-inherit bg-transparent px-3 py-2 text-xs outline-none placeholder:text-[var(--text-muted)] ${inputClassName} placeholder:text-xs`}
+					className={`min-w-0 w-full ui-radius-inherit bg-transparent ${variant === "composer" ? "border-0 py-[9px] text-sm leading-relaxed outline-none focus:outline-none focus-visible:outline-none shadow-none" : "px-3 py-2 text-xs outline-none placeholder:text-xs"} placeholder:text-[var(--text-muted)] ${inputClassName}`}
 				/>
 			</div>
 		</FieldShell>

@@ -39,7 +39,7 @@ function positiveInteger(value) {
 function resolveOffload(config, layerCount) {
 	const notes = [];
 	const requested = config.gpuOffload;
-	const fullRequest = requested === "auto" || requested === undefined || requested === null;
+	const fullRequest = requested === "all" || requested === "auto" || requested === undefined || requested === null;
 	let offloadFraction = 1;
 	if (!fullRequest) {
 		const requestedLayers = Number(requested);
@@ -106,8 +106,10 @@ export function estimateMemoryUsage({ model = {}, config = {}, projectorBytes = 
 	const offload = resolveOffload(config, layerCount);
 	notes.push(...offload.notes);
 
-	const weightsVramMiB = weightBytes === null ? null : (weightBytes * offload.offloadFraction) / MIB;
-	const weightsRamMiB = weightBytes === null ? null : (weightBytes * (1 - offload.offloadFraction)) / MIB;
+	const expertPlacementUnknown = (config.moePlacement && config.moePlacement !== "default") || config.moeCacheMiB > 0;
+	if (expertPlacementUnknown) notes.push("expert-placement-unknown");
+	const weightsVramMiB = weightBytes === null || expertPlacementUnknown ? null : (weightBytes * offload.offloadFraction) / MIB;
+	const weightsRamMiB = weightBytes === null || expertPlacementUnknown ? null : (weightBytes * (1 - offload.offloadFraction)) / MIB;
 
 	const kv = estimateKvMiB(model, config, layerCount);
 	notes.push(...kv.notes);

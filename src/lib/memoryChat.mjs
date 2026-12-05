@@ -20,7 +20,8 @@ import reasoningControls from './reasoningControls.cjs';
 export const REASONING_LOOP_NOTICE = '[System: Reasoning loop detected and terminated. Output may be incomplete.]';
 import { formatToolResult, boundNativeFilePage, NATIVE_RESULT, hasToolImages, moveToolImagesToUser, rejectsToolImages, redactToolMedia } from './toolResultFormatter.mjs';
 import { mergeMetrics, phaseStats, mergePhaseStats, turnPromptTelemetry } from './completionStats.mjs';
-import { prematureStopReason } from './taskContinuation.mjs';
+import { prematureStopReason, needsPlanReconciliation } from './taskContinuation.mjs';
+import { createPlanMilestones, preservesPlanScope } from './planMilestones.mjs';
 import { createThinkingStream } from './thinkingStream.mjs';
 
 // Convert native definitions to the OpenAI-compatible format llama-server uses.
@@ -547,6 +548,38 @@ export async function runMemoryChat({
   let turnCount = 0, round = 0, executionState = 'running';
   let incompleteRetries = 0, retryOutputBudget = null;
   let taskContinuations = 0;
+  let planReconciliationStarted = false, planReconciliationRounds = 0;
+  const planMilestones = createPlanMilestones();
+  let milestoneCheckpoint = null, milestoneTools = null;
+  const milestoneActive = () => milestoneCheckpoint !== null && !taskScopeChanged;
+  const releaseMilestone = () => {
+    milestoneCheckpoint = null;
+    if (milestoneTools) tools = milestoneTools;
+    milestoneTools = null;
+    for (let i = history.length - 1; i >= 0; i--) if (history[i].workspacePlanMilestone) history.splice(i, 1);
+  };
+  const reconciliationActive = () => planReconciliationStarted && !taskScopeChanged;
+  const requestTools = available => milestoneActive()
+    ? available.filter(tool => tool.function.name === 'update_plan').map(tool => ({
+        ...tool, function: { ...tool.function, parameters: { type: 'object', additionalProperties: false,
+          properties: {
+            action: { type: 'string', enum: ['update'] },
+            expected_revision: { type: 'integer', minimum: 1 },
+            steps: { type: 'array', minItems: 1, maxItems: milestoneCheckpoint.stepIds.length, items: {
+              type: 'object', additionalProperties: false, required: ['id', 'status'], properties: {
+                id: { type: 'integer', enum: milestoneCheckpoint.stepIds },
+                status: { type: 'string', enum: ['pending', 'in_progress', 'completed', 'blocked'] },
+                note: { type: 'string' },
+              },
+            } },
+          }, required: ['action', 'steps'],
+        } },
+      }))
+    : reconciliationActive()
+    ? (planReconciliationRounds < 2 ? available.filter(tool => tool.function.name === 'update_plan') : [])
+    : available;
+  const requestToolChoice = () => finalResponseOnly || (reconciliationActive() && planReconciliationRounds >= 2) ? 'none'
+    : milestoneActive() ? { type: 'function', function: { name: 'update_plan' } } : 'auto';
   // Workspace runs (casualMode === false) have no fixed turn/round ceiling:
   // long tasks continue until completion, cancellation, or a genuine blocker.
   // Casual runs keep the bounded budget with user-approved continuation, so
@@ -609,7 +642,10 @@ export async function runMemoryChat({
     }
   };
   const injectSteering = instructions => {
-    if (instructions.length) taskScopeChanged = true;
+    if (instructions.some(instruction => !preservesPlanScope(instruction.content))) {
+      taskScopeChanged = true;
+      releaseMilestone();
+    }
     for (const instruction of instructions) {
       // A genuine user instruction, never a tool result or an assistant
       // summary. The framing is the minimum needed to distinguish it from the
@@ -704,9 +740,15 @@ export async function runMemoryChat({
       for (let i = history.length - 1; i >= 0; i--) if (history[i].workspacePlanState || history[i].workspacePlan) history.splice(i, 1);
       if (state) history.splice(1, 0, state);
     }
+    if (milestoneActive()) {
+      const task = getTaskState ? await getTaskState() : null;
+      signal?.throwIfAborted();
+      if (!task?.plan || task.canContinue === false) releaseMilestone();
+    }
     const phaseStart = round === 1 ? startTime : now();
     if (getChatTools && !finalResponseOnly) {
       tools = await getChatTools();
+      if (milestoneActive()) milestoneTools = tools;
       allowedNames = new Set(tools.map(tool => tool.function.name));
       signal?.throwIfAborted();
     }
@@ -720,14 +762,16 @@ export async function runMemoryChat({
       activeReasoning = legacyLocalReasoning({ reasoningEffort, thinkingBudget: params.thinking_budget,
         localModel, contextSize: activeReasoningContext });
     }
-    if (finalResponseOnly) tools = [];
+    if (milestoneActive() && !tools.some(tool => tool.function.name === 'update_plan')) releaseMilestone();
+    tools = finalResponseOnly ? [] : requestTools(tools);
+    allowedNames = new Set(tools.map(tool => tool.function.name));
     if (refreshMemoryContext) {
       const position = history.findIndex(message => message.memoryContext);
       if (position >= 0) history[position] = await refreshMemoryContext(history);
     }
     let requestPayload = {
       model: modelId, messages: imagesInUserRole ? moveToolImagesToUser(sanitizeChatMessages(history, decodeImage, { workspaceRoot })) : sanitizeChatMessages(history, decodeImage, { workspaceRoot }), tools,
-      tool_choice: finalResponseOnly ? 'none' : 'auto',
+      tool_choice: requestToolChoice(),
       cache_prompt: true,
       ...reasoningRequestFields(activeReasoning, cloud),
       stream: true, stream_options: { include_usage: true },
@@ -766,7 +810,13 @@ export async function runMemoryChat({
           const index = history.findIndex(message => message.memoryContext);
           if (index >= 0) history[index] = await refreshMemoryContext(history);
         }
-        tools = finalResponseOnly ? [] : getChatTools ? await getChatTools() : tools;
+        const refreshedTools = getChatTools ? await getChatTools() : milestoneTools ?? tools;
+        if (milestoneActive()) {
+          milestoneTools = refreshedTools;
+          if (!refreshedTools.some(tool => tool.function.name === 'update_plan')) releaseMilestone();
+        }
+        tools = finalResponseOnly ? [] : requestTools(refreshedTools);
+        requestPayload.tool_choice = requestToolChoice();
         allowedNames = new Set(tools.map(tool => tool.function.name));
         const updated = { ...params, ...(getSamplingParams ? await getSamplingParams() : {}) };
         if (getReasoning) activeReasoning = await getReasoning({ contextSize: contextWindowLimit ?? activeReasoningContext });
@@ -960,7 +1010,7 @@ export async function runMemoryChat({
         phase: latest, telemetry: turnPromptTelemetry(phases) });
     } catch { /* Telemetry listeners must not break the tool loop. */ }
     // A provider that ignores tool_choice:none must not create an endless loop.
-    if (finalResponseOnly && result.toolCalls.length) {
+    if ((finalResponseOnly || (reconciliationActive() && planReconciliationRounds >= 2)) && result.toolCalls.length) {
       if (overflowPending) {
         const notice = '\n\n[System: Task incomplete: tool-batch-unresolved; tool execution stopped.]';
         text += notice; onText(notice);
@@ -971,6 +1021,12 @@ export async function runMemoryChat({
     }
     if (!result.toolCalls.length) {
       signal?.throwIfAborted();
+      if (milestoneActive() && !result.loopDetected && !['content_filter', 'refusal', 'length', 'max_tokens', 'model_length'].includes(result.finishReason)) {
+        releaseMilestone();
+        history.push({ role: 'assistant', content: result.content || null });
+        history.push({ role: 'system', content: 'The bounded plan checkpoint ended without an update. Continue the original authorized task from saved results; do not replay work or repeat this checkpoint.' });
+        continue;
+      }
       if (waitForCommands && !finalResponseOnly) {
         let resume;
         onCommandWaiting(true);
@@ -1008,13 +1064,21 @@ export async function runMemoryChat({
       }
       const task = !casualMode && projectId && getTaskState ? await getTaskState() : null;
       signal?.throwIfAborted();
-      let reason = !finalResponseOnly && !taskScopeChanged && prematureStopReason({ ...result, plan: task?.plan, userText: task?.userText });
-      if (!reason && taskContinuations && !taskScopeChanged && task?.plan?.steps?.some(step => ['pending', 'in_progress'].includes(step.status)) &&
+      let reason = !planReconciliationStarted && !finalResponseOnly && !taskScopeChanged && prematureStopReason({ ...result, plan: task?.plan, userText: task?.userText });
+      if (!reason && !planReconciliationStarted && taskContinuations && !taskScopeChanged && task?.plan?.steps?.some(step => ['pending', 'in_progress'].includes(step.status)) &&
           /^(?:ok(?:ay)?|sure|understood|continuing|working on it)[.!…\s]*$/i.test(result.content.trim())) reason = 'non-progress-response';
       if (reason && task?.canContinue !== false && taskContinuations < 2) {
         taskContinuations++;
         history.push({ role: 'assistant', content: result.content || null });
         history.push({ role: 'user', content: '[Runtime continuation] Your response ended with unfinished work (' + reason + '). Continue the current authorized task from the saved results. Do not replay completed operations. Respect newer user instructions, permissions, budgets and blockers. Use tools only when needed; if finished, give the final answer; if blocked or unable to continue, explain the incomplete status and reason.' });
+        continue;
+      }
+      if (!reason && !planReconciliationStarted && !finalResponseOnly && !taskScopeChanged &&
+          task?.canContinue !== false && tools.some(tool => tool.function.name === 'update_plan') &&
+          needsPlanReconciliation({ ...result, plan: task?.plan, userText: task?.userText })) {
+        planReconciliationStarted = true;
+        history.push({ role: 'assistant', content: result.content || null });
+        history.push({ role: 'user', content: '[Plan reconciliation] Before your final answer, reconcile this task’s plan with the results already obtained. Use update_plan to batch supported status changes; retain genuinely unfinished steps or record blockers honestly. Do not execute or repeat task work, add scope, or mark unsupported completion. Only plan tools are available for this single checkpoint (at most two tool rounds, including a get if needed). Then give the final answer even if steps remain unfinished.' });
         continue;
       }
       const terminalLimit = (overflowPending) ? 'tool-batch-unresolved' : result.loopDetected ? 'reasoning-loop' : ['content_filter', 'refusal'].includes(result.finishReason)
@@ -1029,6 +1093,8 @@ export async function runMemoryChat({
       onStats({ ...mergePhaseStats(phases, startTime), raw: phases.map(phase => phase.raw) });
       return text;
     }
+    if (milestoneActive()) milestoneCheckpoint.rounds++;
+    if (reconciliationActive()) planReconciliationRounds++;
     toolRounds++;
     // Capture the boundary before writes reset the budget: finish this batch,
     // then yield if this generation already reached its limit. The budget only
@@ -1093,6 +1159,10 @@ export async function runMemoryChat({
         entry.step.status = isIntentionalCommandStop(result) ? 'complete'
           : result?.isError || result?.success === false || failure ? 'error' : 'complete';
         if (failure) entry.step.error = failure;
+        if (!casualMode && projectId && !taskScopeChanged && !planReconciliationStarted) {
+          planMilestones.observe({ name: entry.call.function.name, args: entry.step.args,
+            status: entry.step.status, result });
+        }
         // Successful file writes extend the casual turn budget. The reset only
         // matters where the counters gate execution (casual runs); workspace
         // runs have no ceiling, so no reset is applied there.
@@ -1225,8 +1295,36 @@ export async function runMemoryChat({
         if (call.function.name.startsWith('lsp_')) entry.lspStarted = now();
         publishSteps(true);
         scheduledTools++;
+        const activationRequest = { ...requestPayload, advertisedManifest, messages: history.map(message => ({ ...message })) };
+        const executeNestedTool = async (name, args, executionSignal) => {
+          signal?.throwIfAborted();
+          executionSignal?.throwIfAborted();
+          if (executionLimits?.maxToolCalls != null && scheduledTools >= executionLimits.maxToolCalls)
+            throw new Error('Scheduled task reached its tool-call limit.');
+          const id = `${call.id}:nested:${scheduledTools++}`;
+          const nestedCall = { id, function: { name, arguments: JSON.stringify(args) } };
+          const nestedStep = { id, parentToolCallId: call.id, type: 'tool_call', toolName: name,
+            ...resolveTool(name), args, status: 'running' };
+          executionSteps.push(nestedStep);
+          publishSteps(true);
+          const nested = { call: nestedCall, step: nestedStep, outcome: null, failure: null };
+          try {
+            if (!allowedNames.has(name)) throw new Error('Tool is not advertised for this request.');
+            if (toolFailureCircuitBreaker?.abortReason) throw new Error(toolFailureCircuitBreaker.abortReason);
+            const notice = projectToolLoopGuard?.inspect(name, args);
+            if (notice) throw new Error(notice);
+            nested.outcome = await executeTool({ id, name, arguments: JSON.stringify(args), modelId },
+              { ...activationRequest, executionSignal });
+          } catch (error) { nested.failure = error; }
+          await settleEntry(nested);
+          executionSignal?.throwIfAborted();
+          if (nestedStep.status === 'error') throw new Error(nestedStep.error ?? 'Nested tool failed. Inspect its execution record.');
+          const content = nested.historyMessage.content;
+          if (typeof content !== 'string') throw new Error('Use the direct tool to inspect media; Code Mode supports text results only.');
+          try { return JSON.parse(content); } catch { return content; }
+        };
         const dispatched = executeTool({ name: call.function.name, arguments: call.function.arguments, modelId, id: call.id },
-          { ...requestPayload, advertisedManifest, messages: history.map(message => ({ ...message })) });
+          { ...activationRequest, executeNestedTool });
         if (SUB_AGENT_TOOL_NAMES.has(call.function.name)) {
           // Dispatched ahead: settled after the rest of the batch, in call
           // order. The no-op catch keeps a rejection from going unhandled
@@ -1250,6 +1348,22 @@ export async function runMemoryChat({
       if (!SUB_AGENT_TOOL_NAMES.has(call.function.name)) await drainPending();
     }
     await drainPending();
+    const planBatch = planMilestones.finishBatch();
+    if (milestoneActive()) {
+      if (planBatch.updated || milestoneCheckpoint.rounds >= 2) releaseMilestone();
+    } else if (planBatch.milestone && !finalResponseOnly && !overflowPending && !casualMode && projectId &&
+        !taskScopeChanged && !planReconciliationStarted && getTaskState && tools.some(tool => tool.function.name === 'update_plan')) {
+      const task = await getTaskState();
+      signal?.throwIfAborted();
+      if (task?.canContinue !== false && task?.plan?.steps?.some(step => ['pending', 'in_progress'].includes(step.status)) &&
+          !/\b(?:stop|cancel|pause|don't continue|do not continue)\b/i.test(task.userText ?? '')) {
+        milestoneTools = tools;
+        milestoneCheckpoint = { rounds: 0, stepIds: task.plan.steps.map(step => step.id) };
+        history.push({ role: 'system', workspacePlanMilestone: true,
+          content: '[Plan milestone: ' + planBatch.milestone + '] The runtime observed task activity entering this phase; this is not proof that any step is completed. Before continuing, call update_plan action="update" to reconcile the current plan from existing results. Reconcile every step already finished, not just the upcoming step. Batch finished steps and the actual current step; preserve incomplete work and blockers. Do not mark a step complete solely because this notice appeared, rerun work, or add scope. This bounded checkpoint allows only plan tools for at most two rounds, then normal tools return. Current plan revision: ' + task.plan.revision + '. Steps: ' +
+            JSON.stringify(task.plan.steps.map(({ id, description, status }) => ({ id, description: description?.slice(0, 120), status }))) });
+      }
+    }
     if (automaticStop) {
       onTaskIncomplete({ reason: 'automatic-read-interrupted', detail: automaticStop });
       const notice = '\n\n[System: Task incomplete: automatic reads interrupted due to ' + automaticStop + '.]';

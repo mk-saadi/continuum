@@ -6,7 +6,7 @@ test('requested shortcut bindings and keyboard guards', () => {
   for (const [key, command] of [['[','left'],[']','right'],['.','settings'],['m','models']]) {
     assert.equal(getAppShortcut(event(key)), command);
     assert.equal(getAppShortcut(event(key, { ctrlKey: false, metaKey: true })), command);
-    assert.equal(getAppShortcut(event(key, { shiftKey: true })), null);
+    assert.equal(getAppShortcut(event(key, { shiftKey: true })), key === 'm' ? 'mascot' : null);
   }
   assert.equal(getAppShortcut(event('P', { shiftKey: true })), 'spotlight');
   for (const guard of [{ ctrlKey: false }, { altKey: true }, { isComposing: true }, { repeat: true }])

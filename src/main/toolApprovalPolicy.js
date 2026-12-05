@@ -29,7 +29,11 @@ const TOOL_CAPABILITIES = Object.freeze({
   create_scheduled_task: CAPABILITIES.TASK_WRITE, update_scheduled_task: CAPABILITIES.TASK_WRITE, manage_scheduled_task: CAPABILITIES.TASK_WRITE,
 	// LSP
 	...Object.fromEntries(['lsp_definition', 'lsp_references', 'lsp_document_symbols', 'lsp_workspace_symbols', 'lsp_hover', 'lsp_diagnostics'].map(name => [name, CAPABILITIES.LSP])),
+	list_file_checkpoints: CAPABILITIES.READ,
+	inspect_file_checkpoint: CAPABILITIES.READ,
+	restore_file_checkpoint: CAPABILITIES.WORKSPACE_WRITE,
 	// READ
+	execute_code: CAPABILITIES.READ,
 	manage_native_tools: CAPABILITIES.READ,
 	find_and_prepare_mcp_tools: CAPABILITIES.EXTERNAL_MUTATION,
 	get_recent_chat_history: CAPABILITIES.READ,

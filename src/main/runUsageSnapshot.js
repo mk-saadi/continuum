@@ -2,7 +2,7 @@
 
 // Live snapshots describe completed requests plus the current request, never a
 // delta. Replace the prior snapshot rather than adding it again.
-function runUsageSnapshot({ phases = [], current, estimates, previous = null, now = Date.now() }) {
+function runUsageSnapshot({ phases = [], current, estimates, previous = null, now = performance.now() }) {
     const requests = [...phases, current];
     const known = estimates.filter(value => Number.isFinite(value.totalCost));
     const sum = key => {
@@ -10,6 +10,8 @@ function runUsageSnapshot({ phases = [], current, estimates, previous = null, no
         return values.length ? values.reduce((total, value) => total + value, 0) : null;
     };
     const promptTokens = sum('promptTokens'), completionTokens = sum('completionTokens');
+    // Request timestamps come from runMemoryChat's monotonic performance clock.
+    // A wall-clock timestamp here would turn uptime into time since 1970.
     const startTime = previous?.startTime ?? requests[0]?.startTime ?? now;
     return {
         startTime, endTime: now, time: Math.max(0, (now - startTime) / 1000),

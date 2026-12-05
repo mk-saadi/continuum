@@ -5,6 +5,7 @@
 const runs = new Map();
 const groups = Object.freeze({
   files: ['list_directory', 'search_project_content', 'read_project_file'],
+  recovery: ['list_file_checkpoints', 'inspect_file_checkpoint', 'restore_file_checkpoint'],
   editing: ['edit_project_files', 'write_project_file', 'apply_patch', 'move_project_file', 'delete_project_file'],
   lsp: ['lsp_definition', 'lsp_references', 'lsp_document_symbols', 'lsp_workspace_symbols', 'lsp_hover', 'lsp_diagnostics'],
   commands: ['execute_command', 'run_tests', 'get_command_status', 'stop_background_command'],
@@ -67,6 +68,7 @@ function manage({ action, groups: requested = [], tool_names: requestedTools = [
     throw new Error('Activate either exact tool_names or nonempty groups.');
   const available = new Set(availableTools.map(item => item.function.name));
   const descriptions = {
+    recovery: 'Inspect and restore workspace file checkpoints without Git',
     files: 'List, search and read source files', editing: 'Exact replacement, atomic batch edits, patch, move and delete files',
     lsp: 'Code intelligence: definitions, references, symbols, hover and diagnostics', commands: 'Run tests and manage background commands',
     git_read: 'Inspect Git history, branches and blame (read-only alternatives to shell git commands)', git_write: 'Stage, unstage, commit, branch, switch, sync and stash (use instead of shell git add/commit/push/etc); original approvals apply',

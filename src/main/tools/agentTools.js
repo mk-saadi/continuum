@@ -29,7 +29,9 @@ const define = (name, description, properties, required = []) => ({
 });
 const { lspTools, LSP_TOOL_NAMES, executeLspTool } = require('./lspTools');
 const agentTools = [
+  require('../codeMode').definition,
   ...require('./scheduledTaskTools').definitions,
+  ...require('./recoveryTools').definitions,
 	require('../nativeToolActivation').tool,
 	...lspTools,
 	define('find_and_prepare_mcp_tools', "Find enabled external tools by capability; prepare matches for this run. Ambiguity returns choices; disabled servers need setup. Read Only searches without preparation. Call advertised tools directly; prepared schemas appear next request. No permission grant.", { query: { type: 'string', minLength: 1, maxLength: 500 }, limit: { type: 'integer', minimum: 1, maximum: 10 }, cursor: string('Search continuation'), server_names: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 1 } }, ['query']),
@@ -2691,8 +2693,8 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
         const availability = require('../toolPermissions').toolAvailability(name, {permissionMode, project, args});
         if (availability.state === 'unavailable') return require('../executionCapabilities').commandBackend(permissionMode, project?.root_path);
         if (availability.decision === 'block') throw Object.assign(new Error(availability.reason), {code: 'PERMISSION_DENIED'});
-        if (permissionMode === 'workspace_write' && project?.root_path) {
-            const gitWrite = ['git_stage', 'git_unstage', 'git_commit', 'git_create_branch', 'git_switch', 'git_sync'].includes(name) ||
+        if ((permissionMode === 'workspace_write' || name === 'restore_file_checkpoint') && project?.root_path) {
+            const gitWrite = ['restore_file_checkpoint', 'git_stage', 'git_unstage', 'git_commit', 'git_create_branch', 'git_switch', 'git_sync'].includes(name) ||
                 (name === 'git_stash' && ['push', 'pop'].includes(args.action));
             const fileWrite = ['write_project_file', 'str_replace_editor', 'edit_project_files', 'apply_patch', 'delete_project_file', 'move_project_file', 'execute_command', 'run_tests'].includes(name);
             if (gitWrite && require('../backgroundCommands').workspaceBusy(project.root_path))
@@ -2735,6 +2737,7 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
             const snapshot = attachment.version_id ? await require('../attachmentStore').verified(require('../attachmentStore').version(attachment.version_id)) : null;
             return reader.read(args, sessionId, executionContext, mediaPolicy, snapshot);
         }
+        if (require('./recoveryTools').names.includes(name)) return require('./recoveryTools').execute(name, args, { sessionId, project, signal });
         if (require('./scheduledTaskTools').names.includes(name)) return require('./scheduledTaskTools').execute(name, args, { sessionId, project, permissionMode, engine });
         const commandExecution = require('../nativeExecutionPolicy').isCommand(name);
         if (require('../nativeExecutionPolicy').isProtected(name)) require('../nativeExecutionPolicy').consume(guardDecision, {

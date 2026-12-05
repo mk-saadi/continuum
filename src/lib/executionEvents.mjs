@@ -180,6 +180,7 @@ function argPaths(args) {
 // search_project_content and web_search are never rendered identically.
 export const NATIVE_TOOL_LABELS = Object.freeze({
   // Files & workspace
+  execute_code: 'Code execution',
   read_project_file: 'Read file',
   write_project_file: 'Write file',
   str_replace_editor: 'Replace text',

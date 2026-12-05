@@ -85,6 +85,28 @@ try {
   assert.throws(() => normalizeLoadConfig({ mtp: 'on' }), /multi-token prediction/i);
   assert.throws(() => normalizeLoadConfig({ mtp: 1 }), /multi-token prediction/i);
 
+  const cachedConfig = { gpuOffload: 'all', loadMode: 'mmap', lazyMode: 'on', autoFit: false,
+    moePlacement: 'cpu', moeCacheMiB: 10240, moeCacheCpuShare: 0, mtpDraftMax: 2,
+    contextLength: 131072, cacheTypeK: 'q8_0', cacheTypeV: 'q8_0', promptCacheMiB: 0, contextCheckpoints: 0 };
+  const cachedArgs = buildLlamaServerArgs(mtpModel, cachedConfig, 8080);
+  for (const [flag, value] of Object.entries({ '-ngl': 'all', '--load-mode': 'mmap', '--lazy-mode': 'on', '--fit': 'off',
+    '--moe-cache-mib': '10240', '--moe-cache-cpu-share': '0', '--spec-draft-n-max': '2' })) assert.equal(flagValue(cachedArgs, flag), value);
+  assert.equal(cachedArgs.includes('--cpu-moe'), true);
+  assert.equal(flagValue(buildLlamaServerArgs(mtpModel, { moePlacement: 'partial', moeCpuLayers: 12 }, 8080), '--n-cpu-moe'), '12');
+  assert.equal(buildLlamaServerArgs(model, { mtpDraftMax: 8 }, 8080).includes('--spec-draft-n-max'), false);
+  assert.equal(buildLlamaServerArgs(mtpModel, { mtp: false, mtpDraftMax: 8 }, 8080).includes('--spec-draft-n-max'), false);
+  saveLoadConfig('cached-experts', cachedConfig); closeDatabase(); initDatabase();
+  for (const [key, value] of Object.entries(cachedConfig)) assert.equal(getLoadConfig('cached-experts').config[key], value);
+  forgetLoadConfig('cached-experts');
+  for (const input of [{ moeCacheMiB: -1 }, { moeCacheMiB: '10240' }, { moeCacheCpuShare: NaN }, { moeCacheCpuShare: 1.1 },
+    { moePlacement: 'bad' }, { moePlacement: 'partial', moeCpuLayers: 0 }, { mtpDraftMax: 0 }, { mtpDraftMax: 1.5 },
+    { lazyMode: 'bad' }, { autoFit: 'off' }]) assert.throws(() => normalizeLoadConfig(input));
+  const { estimateMemoryUsage } = await import('../src/lib/memoryEstimate.mjs');
+  const cachedEstimate = estimateMemoryUsage({ model: { ...model, fileIdentity: { size: 30e9 }, layerCount: 40 }, config: cachedConfig });
+  assert.equal(cachedEstimate.vramMiB, null);
+  assert.equal(cachedEstimate.ramMiB, null);
+  assert.ok(cachedEstimate.notes.includes('expert-placement-unknown'));
+
   // 2. Old saved config shapes load with their original behavior.
   const loadModeOnly = normalizeLoadConfig({ loadMode: 'mmap+mlock', cacheTypeK: 'q8_0', cacheTypeV: 'q8_0', threads: 8 });
   assert.equal(loadModeOnly.loadMode, 'mmap+mlock');

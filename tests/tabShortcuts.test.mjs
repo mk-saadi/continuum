@@ -17,7 +17,8 @@ test('Ctrl and Cmd chords map to tab actions without matching plain typing', () 
   assert.equal(getTabShortcut(key('Tab', { ctrlKey: true })), 'next');
   assert.equal(getTabShortcut(key('t')), null);
   assert.equal(getTabShortcut(key('t', { ctrlKey: true, altKey: true })), null);
-  assert.equal(getTabShortcut(key('t', { metaKey: true, shiftKey: true })), null);
+  assert.equal(getTabShortcut(key('t', { metaKey: true, shiftKey: true })), 'new-workspace');
+  assert.equal(getTabShortcut(key('t', { ctrlKey: true, shiftKey: true })), 'new-workspace');
 });
 
 test('tab cycling wraps and active closure chooses the left neighbor', () => {

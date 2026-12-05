@@ -7,17 +7,6 @@ html[data-theme][data-appearance="skeu"] .workspace-prompt-divider {
   background: var(--border);
   border-color: var(--border);
 }
-html[data-theme][data-appearance="skeu"] .chat-thought-block {
-  background: transparent;
-}
-html[data-theme][data-appearance="skeu"] .chat-thought-content {
-  background: transparent;
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
-  padding: 0;
-  color: var(--text-secondary);
-}
 html[data-theme][data-appearance="skeu"] .tool-call-card.is-expanded {
   background: var(--sk-panel-face);
   box-shadow: var(--sk-panel-depth);
@@ -95,7 +84,7 @@ html[data-theme][data-appearance="skeu"] .tool-detail-result > :is([role="alert"
   padding-inline: 12px;
 }
 
-html[data-theme][data-appearance="skeu"] :is(.chat-thought-block > summary, [aria-label="Reply activity"] > summary):hover {
+html[data-theme][data-appearance="skeu"] [aria-label="Reply activity"] > summary:hover {
   color: var(--text-muted);
   background: transparent;
   box-shadow: none;

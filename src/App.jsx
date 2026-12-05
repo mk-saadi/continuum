@@ -386,8 +386,9 @@ function AppContent() {
 				onUnloadModel={onUnloadModel}
 				onCreateProject={handleCreateProject}
 			/>
+			{/* The selected pane owns utility headers too and must stay responsive. */}
 			{tabs.map((tab) => (
-				<HibernatingTab key={tab.paneId ?? tab.id} active={tab.id === activeTabId && !utilityPage && pageVisible} busy={!["idle", "error"].includes(tab.status)}><TabPane
+				<HibernatingTab key={tab.paneId ?? tab.id} active={tab.id === activeTabId && pageVisible} busy={!["idle", "error"].includes(tab.status)}><TabPane
 					// History replacement resets conversation state; internal session
 					// creation keeps this identity and preserves pending sends.
 					key={tab.paneId ?? tab.id}

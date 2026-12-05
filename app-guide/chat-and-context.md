@@ -8,6 +8,8 @@ For creating personas, changing tone or identity, and understanding **Default**,
 
 The right sidebar changes the current chat. Casual Chat exposes Persona, Generation, and Memory sections; Workspace chat exposes Activity, Agents, Context, and Controls. Workspace **Controls** includes Memory & Context. Existing chat overrides can take priority over defaults. An inherited setting and an explicit chat value are different.
 
+In the Workspace composer, **Run Settings → Code Mode · Experimental** optionally combines native reads with JavaScript. It is off by default and saved per chat. See [Code Mode](tools-and-permissions.md#code-mode-experimental) for supported operations and limits.
+
 ## Sampling options
 
 | Option | Meaning |

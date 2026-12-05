@@ -10,3 +10,12 @@ export function prematureStopReason({ content, finishReason, loopDetected, plan,
   return /\b(?:let me|next I(?:'ll| will)|I(?:'ll| will) (?:now |next )?(?:inspect|implement|fix|run|check|continue|finish|verify))\b/i.test(content)
     ? 'progress-with-unfinished-work' : null;
 }
+
+// Only a terminal answer can trigger this bookkeeping checkpoint. The caller
+// supplies a plan bound to the current task, not an unrelated historical plan.
+export function needsPlanReconciliation({ content, finishReason, loopDetected, plan, userText = '' }) {
+  if (loopDetected || (finishReason && finishReason !== 'stop')) return false;
+  if (/\b(?:stop|cancel|pause|don't continue|do not continue)\b/i.test(userText)) return false;
+  if (!content?.trim() || /\?|\b(?:cannot|can't|unable|blocked|permission|approval|need your|waiting for)\b/i.test(content)) return false;
+  return !!plan?.steps?.some(step => ['pending', 'in_progress'].includes(step.status));
+}

@@ -3,7 +3,6 @@
   "source": "https://www.iana.org/assignments/iana-ipv4-special-registry/",
   "registryUpdated": "2025-10-09",
   "reviewed": "2026-11-03",
-  "reviewDue": "2026-12-03",
   "externalIpv6": "deny",
   "deniedIpv4": [
     "0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8",

@@ -31,8 +31,15 @@ function formatTime(value) {
 	}
 }
 
+function checkpointLabel(entry) {
+	if (entry.kind === "pre-restore") return "Before a restore";
+	if (entry.kind === "pre-rollback") return "Before a rollback";
+	const labels = { write_project_file: "Before writing files", edit_project_files: "Before editing files", apply_patch: "Before applying a patch", delete_project_file: "Before deleting a file", move_project_file: "Before moving files", execute_command: "Before a command", run_tests: "Before running tests" };
+	return labels[entry.tool] ?? ({ shell: "Before a command", mcp: "Before an external tool", manual: "Saved restore point", op: "Before a file change" }[entry.kind] ?? "Saved restore point");
+}
+
 function changeSummary(entry) {
-	if (!entry.changedKinds) return entry.kind;
+	if (!entry.changedKinds) return checkpointLabel(entry);
 	const kinds = entry.changedKinds;
 	const bits = [
 		kinds.modified ? `${kinds.modified} modified` : "",
@@ -40,7 +47,7 @@ function changeSummary(entry) {
 		kinds.deleted ? `${kinds.deleted} deleted` : "",
 		kinds.renamed ? `${kinds.renamed} renamed` : "",
 	].filter(Boolean);
-	return bits.length ? bits.join(" · ") : entry.kind;
+	return bits.length ? bits.join(" · ") : checkpointLabel(entry);
 }
 
 // Main recovery interface: checkpoint history, per-path detail with compare
@@ -53,6 +60,8 @@ export default function RecoveryHistoryModal({ sessionId, projectName, running =
 	const [detail, setDetail] = useState(null);
 	const [preview, setPreview] = useState(null);
 	const [force, setForce] = useState(false);
+	const [fileQuery, setFileQuery] = useState("");
+	const [showUnchanged, setShowUnchanged] = useState(false);
 	const [confirming, setConfirming] = useState(false);
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState("");
@@ -241,6 +250,7 @@ export default function RecoveryHistoryModal({ sessionId, projectName, running =
 		setError("");
 		try {
 			await window.api.pinRecoveryCheckpoint(sessionId, entry.id, !entry.pinned);
+			setDetail(current => current?.id === entry.id ? { ...current, pinned: !entry.pinned } : current);
 			await loadHistory();
 		} catch (cause) {
 			setError(cause?.message ?? String(cause));
@@ -261,7 +271,7 @@ export default function RecoveryHistoryModal({ sessionId, projectName, running =
 				<span
 					className={`shrink-0 ui-radius-control px-1.5 py-0.5 font-mono text-[10px] ${KIND_TONE[entry.kind] ?? KIND_TONE.op}`}
 				>
-					{entry.kind}
+					{entry.kind === "pre-restore" ? "undo" : entry.kind === "op" ? "file" : entry.kind}
 				</span>
 				<span className="min-w-0 flex-1">
 					<span className="block truncate text-xs text-[var(--text-secondary)]">
@@ -284,6 +294,10 @@ export default function RecoveryHistoryModal({ sessionId, projectName, running =
 		</li>
 	);
 
+	const visiblePaths = (detail?.paths ?? []).filter(item =>
+		(showUnchanged || item.status !== "unchanged") && item.path.toLowerCase().includes(fileQuery.toLowerCase().trim())
+	).sort((a, b) => Number(a.status === "unchanged") - Number(b.status === "unchanged") || a.path.localeCompare(b.path));
+	const differentCount = (detail?.paths ?? []).filter(item => item.status !== "unchanged").length;
 	const previewPaths = (list) => (list ?? []).slice(0, 100).map((item) => item.path ?? item);
 	const previewChanged = (preview?.restored ?? []).filter((r) => r.action !== "unchanged");
 	const previewUnchanged = (preview?.restored ?? []).length - previewChanged.length;
@@ -332,7 +346,7 @@ export default function RecoveryHistoryModal({ sessionId, projectName, running =
 					<button
 						type="button"
 						className="material-orb sk-icon-button material-fill sk-fill flex size-7 shrink-0 items-center justify-center cursor-pointer"
-						aria-label="Close settings"
+						aria-label="Close recovery"
 						disabled={busy}
 						onClick={() => {
 							if (!busy) onClose();
@@ -343,6 +357,12 @@ export default function RecoveryHistoryModal({ sessionId, projectName, running =
 					</button>
 				</header>
 				<div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-4 text-xs">
+					<details className="material-panel sk-panel shrink-0 px-3 py-2 text-[var(--text-secondary)]">
+						<summary className="cursor-pointer font-medium">How to recover a file</summary>
+						<p className="mt-2 leading-relaxed">1. Choose a checkpoint from before the edit or deletion. 2. Find the file and review its saved state. 3. Preview restore, review the affected paths, then confirm.</p>
+						<p className="mt-2 leading-relaxed">Checkpoints save the state before an operation. A checkpoint before file creation records that the file did not exist; restoring it removes that file. “Before a restore” saves the state you can return to if you undo that restore.</p>
+						<p className="mt-2 leading-relaxed">The list compares saved state with files now. Missing files can be recovered; paths not in the saved state will be removed. Stop the agent before restoring. Newer edits are kept unless you enable overwrite. A restore saves an undo checkpoint first; review any skipped paths afterward.</p>
+					</details>
 					{error && (
 						<p
 							role="alert"
@@ -427,19 +447,20 @@ export default function RecoveryHistoryModal({ sessionId, projectName, running =
 							>
 								<div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[var(--text-muted)] tabular-nums">
 									<span>
-										Checkpoint #{detail.id} · {detail.kind} ·{" "}
+										Checkpoint #{detail.id} · {checkpointLabel(detail)} ·{" "}
 										{formatTime(detail.createdAt)}
 									</span>
 									{detail.originChat && <span>from {detail.originChat}</span>}
 									<button
 										type="button"
+										title="Pins prevent age-based cleanup, but the storage limit can still remove them."
 										onClick={() => togglePin({ id: detail.id, pinned: detail.pinned })}
 										disabled={busy}
 										className="material-control sk-button material-fill sk-fill px-1.5 py-0.5 font-medium"
 									>
 										{detail.pinned
-											? "Unpin (protected from cleanup)"
-											: "Pin (protect from cleanup)"}
+											? "Unpin checkpoint"
+											: "Pin checkpoint"}
 									</button>
 								</div>
 								{!detail.coverage.complete && (
@@ -468,13 +489,18 @@ export default function RecoveryHistoryModal({ sessionId, projectName, running =
 									{detail.hiddenPaths > 0 &&
 										` ${detail.hiddenPaths} generated or dependency paths hidden. Showing project files only.`}
 								</p>
+								<div className="flex flex-wrap items-center gap-3">
+									<input type="search" aria-label="Search checkpoint files" placeholder="Find a file…" value={fileQuery} onChange={event => setFileQuery(event.target.value)} className="material-control sk-input min-w-40 flex-1 px-3 py-2 text-xs" />
+									<label className="flex items-center gap-2 text-[var(--text-secondary)]"><input type="checkbox" checked={showUnchanged} onChange={event => setShowUnchanged(event.target.checked)} />Show unchanged paths</label>
+								</div>
+								<p className="text-[11px] text-[var(--text-muted)]">{differentCount} listed paths differ from this saved state. Search and filters affect this list only; preview checks the entire checkpoint.</p>
 								<ul className="material-flat sk-list min-h-48 flex-1 shrink-0 space-y-2 overflow-auto p-2">
-									{detail.paths.length === 0 && (
+									{visiblePaths.length === 0 && (
 										<li className="p-3 text-[var(--text-muted)]">
-											No project files in this checkpoint.
+											No matching differences. Show unchanged paths or clear the search to see more.
 										</li>
 									)}
-									{detail.paths.map((item) => (
+									{visiblePaths.map((item) => (
 										<li
 											key={item.path}
 											className="min-w-0 text-[11px]"
@@ -490,23 +516,24 @@ export default function RecoveryHistoryModal({ sessionId, projectName, running =
 												<span
 													className={`shrink-0 ${STATUS_TONE[item.status] ?? STATUS_TONE.unverifiable}`}
 												>
-													{item.status}
+													{{ deleted: "Missing now · can recover", created: "Not in saved state · will remove", modified: "Different now", unchanged: "Matches saved state", conflict: "Needs review", unavailable: "Not captured", unverifiable: "Cannot verify" }[item.status] ?? item.status}
 													{item.reason ? ` (${item.reason})` : ""}
 												</span>
 											</span>
+											<p className="mt-0.5 text-[var(--text-muted)]">{item.recorded === "file" ? `Saved file${item.recordedSize != null ? ` · ${item.recordedSize} bytes` : ""}` : item.recorded === "absent" ? "Saved state: this path did not exist" : item.recorded === "dir" ? "Saved folder" : `Saved state: ${item.recorded}`}</p>
 											{item.diff && !item.diff.identical && (
 												<pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words ui-radius-control bg-[var(--code-bg)] p-2 font-mono text-[11px] text-[var(--code-text)]">
 													{item.diff.truncated
-														? `Lines changed: −${item.diff.hunks[0]?.oldCount ?? "?"} / +${item.diff.hunks[0]?.newCount ?? "?"} (too large to preview)`
+														? `Saved → current · lines changed: −${item.diff.hunks[0]?.oldCount ?? "?"} / +${item.diff.hunks[0]?.newCount ?? "?"} (too large to preview)`
 														: (item.diff.hunks[0]?.oldLines ?? [])
-																.map((line) => `− ${line}`)
+																.map((line) => `Saved: ${line}`)
 																.join("\n") +
 															(item.diff.hunks[0]?.oldLines?.length &&
 															item.diff.hunks[0]?.newLines?.length
 																? "\n"
 																: "") +
 															(item.diff.hunks[0]?.newLines ?? [])
-																.map((line) => `+ ${line}`)
+																.map((line) => `Now:   ${line}`)
 																.join("\n")}
 												</pre>
 											)}
@@ -539,7 +566,7 @@ export default function RecoveryHistoryModal({ sessionId, projectName, running =
 											strokeWidth={3}
 										/>
 									</span>
-									Overwrite files changed since the checkpoint (off = skip conflicts)
+									Overwrite later edits (leave off to keep newer work)
 								</label>
 								<div className="flex flex-wrap gap-2">
 									<button

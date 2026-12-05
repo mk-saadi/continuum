@@ -66,6 +66,8 @@ Native editing tools support guarded writes, string replacements, patches, and b
 
 Large-file reads provide bounded pages, line ranges, continuation positions, and revision checks. Internally, a page can still scan the whole file. See [large-file reading](docs/r2-large-file-pagination-report.md).
 
+Workspace agents can recover checkpoint-covered deleted files or revert edits **without a Git repository**. The agent activates recovery tools only when needed, inspects the saved state, and restores selected paths. Restores capture a complete undo checkpoint first; later edits are skipped, and risky overwrites require review in Workspace Recovery.
+
 Recovery checkpoints preserve **file state**, with diff previews, pinned checkpoints, and retention settings. Coverage can be incomplete, and recovery cannot undo external actions or arbitrary commands. See [recovery architecture](docs/workspace-recovery-architecture.md).
 
 ### Local Task Scheduling
@@ -109,6 +111,10 @@ Workers and Reviewers receive project instructions and repository guidelines and
 
 See [Workspace Worker capabilities and verification](docs/workspace-workers.md) and [subagent execution](docs/subagents.md).
 
+### Code Mode (experimental)
+
+Optional in **Workspace composer → Run Settings**, off by default and remembered per chat. The agent can combine native reads using JavaScript, follow pages, and return selected results. Edits and commands retain ordinary tool calls. Nested reads keep normal authorization checks, execution limits, cancellation, and recorded activity. See [Code Mode](app-guide/tools-and-permissions.md#code-mode-experimental).
+
 ### Integrations
 
 - Connect MCP servers over **stdio, SSE, or Streamable HTTP**, with configuration hot reload and tool discovery. See [MCP configuration](MCP.md).
@@ -126,14 +132,27 @@ Configure desktop notifications and sounds for completion, errors, context overf
 
 ## Keyboard Navigation
 
+Default shortcuts are listed below. On Mac, use Command instead of Ctrl.
+
 | Shortcut | Action |
 | --- | --- |
+| `Ctrl+T` | New casual chat, including from a workspace |
+| `Ctrl+Shift+T` | New chat in the current workspace; does nothing outside a workspace |
+| `Ctrl+Shift+S` | Open Tasks |
+| `Ctrl+Shift+E` | Open Engine |
+| `Ctrl+Shift+F` | Close / reopen the workspace file view; requires a previously opened file in that workspace during this app session |
+| `Ctrl+K` | Search chats, scoped to the current workspace when selected |
 | `Ctrl+[` / `Ctrl+]` | Toggle left / right sidebar |
 | `Ctrl+.` | Settings |
 | `Ctrl+M` | Model picker |
-| `Ctrl+Shift+P` | Command spotlight |
+| `Ctrl+Shift+M` | Enable / disable the floating mascot |
+| `Ctrl+Shift+P` | Command spotlight (All Commands) |
+| `Ctrl+W` / `Ctrl+Shift+W` | Close current / all chat tabs |
+| `Ctrl+PageUp` / `Ctrl+PageDown` | Previous / next chat tab |
 
-The spotlight searches commands, chats, saved messages, workspaces, themes, models, and MCP servers. Use arrows and Enter to select, Escape to go back, or Backspace from an empty submenu. Global message search uses bounded pages; **Search more messages** continues searching.
+Configure these under **Settings → Keyboard Shortcuts**: select a binding, then press a new Ctrl/Command combination. Changes save immediately. Escape cancels recording; Delete or Backspace clears a binding. **Reset** restores one default; **Restore all defaults** resets every binding. Conflicting assignments show an error. See the [configuration guide](app-guide/appearance-and-settings.md#keyboard-shortcuts) for details and the [navigation guide](app-guide/getting-started.md#navigation) for tab-switching aliases and action limits.
+
+The spotlight searches commands, chats, saved messages, workspaces, themes, models, and MCP servers. Use arrows and Enter to select, Escape to go back, or Backspace from an empty submenu. Global message search uses bounded pages; **Search more messages** continues searching. Settings, the model-picker modal, and sidebar toggles use their controls or keyboard shortcuts instead of All Commands entries.
 
 ## Safety & Permissions
 

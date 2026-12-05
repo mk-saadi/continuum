@@ -7,7 +7,7 @@ app.disableHardwareAcceleration();
 app.on('window-all-closed', () => {});
 app.whenReady().then(async () => {
   const directory = await fs.mkdtemp(path.join(require('node:os').tmpdir(), 'model-load-ui-'));
-  const window = new BrowserWindow({ show: false, width: 1100, height: 900, webPreferences: { sandbox: true } });
+  const window = new BrowserWindow({ show: false, width: 1100, height: 900, webPreferences: { sandbox: true, backgroundThrottling: false } });
   try {
     await esbuild.build({ stdin: { contents: `
       import React from 'react';
@@ -20,17 +20,19 @@ app.whenReady().then(async () => {
         getModelLoadConfig: async id => ({ ...(Object.hasOwn(window.projectors, id) ? { projectorPath: window.projectors[id] } : {}), config: { ...baseConfig, ...window.savedConfig }, remembered: Object.keys(window.savedConfig).length > 0 }),
         launchEngine: async (_id, config) => { window.launched = config; window.savedConfig = config; window.projectors[_id] = config.mmprojPath; return { success: true }; },
       };
-      const moeModel = { id: 'model', name: 'Gemma4 A4B', architecture: 'gemma4', isMoe: true, expertCount: 128 };
+      const moeModel = { id: 'model', name: 'Gemma4 A4B', architecture: 'gemma4', isMoe: true, expertCount: 128, mtpLayers: 1 };
       window.renderLoad = (model = moeModel) => root.render(<ModelSettingsModal model={model} onClose={() => {}} onLoaded={() => {}} />);
       window.renderEmpty = () => root.render(<React.Fragment />);
-    `, loader: 'jsx', resolveDir: process.cwd() }, bundle: true, outfile: path.join(directory, 'fixture.js'),
+    `, loader: 'jsx', resolveDir: process.cwd() }, bundle: true, loader: { '.png': 'dataurl' }, outfile: path.join(directory, 'fixture.js'),
       define: { 'process.env.NODE_ENV': '"test"' } });
     const assets = path.join(process.cwd(), 'dist/assets');
-    const css = (await fs.readdir(assets)).find(name => name.endsWith('.css'));
-    await fs.copyFile(path.join(assets, css), path.join(directory, 'fixture.css'));
+    const css = (await fs.readdir(assets)).filter(name => name.endsWith('.css'));
+    await fs.writeFile(path.join(directory, 'fixture.css'), (await Promise.all(css.map(name => fs.readFile(path.join(assets, name), 'utf8')))).join('\n'));
     await fs.writeFile(path.join(directory, 'index.html'), '<link rel="stylesheet" href="fixture.css"><style>body{background:#10131c;--surface:#191e2e;--bg-secondary:#10131c;--window-shadow:#00000066;--edit-border:#65718c;--border:#343c53;--text-primary:#e6e8f0;--text-secondary:#b4bdce;--text-muted:#8290aa;--input:#141925;--accent:#eba074;--active-chat:#3c3048;--surface-hover:#252b3d;--control-border:#343c53;--on-accent:#10131c}</style><div id="root"></div><script src="fixture.js"></script>');
     await window.loadFile(path.join(directory, 'index.html'));
     await window.webContents.executeJavaScript(`(async () => {
+      document.documentElement.dataset.theme = 'dark';
+      document.documentElement.dataset.appearance = 'skeu';
       const tick = () => new Promise(resolve => setTimeout(resolve, 80));
       const check = (value, message) => { if (!value) throw new Error(message); };
       const change = (element, value) => { element.value = value; element.dispatchEvent(new Event('change', { bubbles: true })); };
@@ -46,6 +48,23 @@ app.whenReady().then(async () => {
 
       // New controls render with safe defaults.
       window.renderLoad(); await tick();
+      check(!document.querySelector('#advanced-load-settings').closest('details').open, 'Advanced settings start closed');
+      check(numberField('Context length').checkVisibility(), 'Everyday context control is visible');
+      for (const label of ['CPU threads', 'Evaluation batch size', 'Physical batch size', 'Concurrent predictions']) {
+        check(numberField(label).checkVisibility(), label + ' is visible with Advanced closed');
+      }
+      for (const label of ['K-Cache Precision', 'V-Cache Precision', 'KV Cache Offload']) {
+        check(field(label).checkVisibility(), label + ' is visible with Advanced closed');
+      }
+      check(toggle('Multi-token prediction (MTP)').checkVisibility(), 'MTP is visible with Advanced closed');
+      [...document.querySelectorAll('summary')].find(summary => summary.textContent.trim() === 'Advanced settings').click(); await tick();
+      check(document.querySelector('#advanced-load-settings').closest('details').open, 'Advanced settings expand inside the same modal');
+      check(document.querySelectorAll('dialog').length === 1, 'Only one settings dialog exists');
+      const advancedToggle = document.querySelector('#advanced-load-settings').closest('details').querySelector('summary');
+      advancedToggle.click(); await tick();
+      check(!document.querySelector('#advanced-load-settings').checkVisibility(), 'Collapsing hides advanced controls');
+      advancedToggle.click(); await tick();
+
       for (const label of ['Chat Template', 'Reasoning Format']) {
         const labelNode = [...document.querySelectorAll('label')].find(node => node.textContent === label);
         const trigger = labelNode.parentElement.querySelector('button[aria-haspopup]');
@@ -62,7 +81,7 @@ app.whenReady().then(async () => {
         const lastBounds = last.getBoundingClientRect();
         check(lastBounds.bottom <= bounds.bottom, 'Last option is visible');
         check(document.elementFromPoint(lastBounds.x + lastBounds.width / 2, lastBounds.y + lastBounds.height / 2)?.closest('[role=option]') === last, 'Last option is not clipped or covered');
-        const scroller = trigger.closest('fieldset').parentElement;
+        const scroller = trigger.closest('.model-settings-body');
         const oldScroll = scroller.scrollTop;
         scroller.scrollTop -= 20; scroller.dispatchEvent(new Event('scroll')); await tick();
         if (oldScroll !== scroller.scrollTop) {
@@ -99,6 +118,13 @@ app.whenReady().then(async () => {
       check(numberField('MoE Expert Count').disabled === false, 'MoE expert count enabled when architecture is known');
       check([...document.querySelectorAll('p')].some(node => node.textContent.includes('this model reports 128')), 'Detected expert count surfaced in the hint');
 
+      change(field('MoE expert placement'), 'cpu'); await tick();
+      change(field('Lazy loading'), 'on'); await tick();
+      change(field('GPU placement'), 'all'); await tick();
+      toggle('Automatic memory fitting').click(); await tick();
+      setNumber(numberField('GPU expert cache (MiB)'), '10240'); await tick();
+      setNumber(numberField('Expert cache CPU share'), '0.25'); await tick();
+      setNumber(numberField('MTP draft depth'), '2'); await tick();
       // Change the new settings and verify they reach the launch payload.
       change(field('Load Mode'), 'none'); await tick();
       check(toggle('Lock in System RAM').disabled === true, 'mlock follows the load mode selection');
@@ -108,6 +134,9 @@ app.whenReady().then(async () => {
       setNumber(numberField('MoE Expert Count'), '120'); await tick();
       setNumber(numberField('Host prompt cache (MiB)'), '2048'); await tick();
       submit(); await tick();
+      check(window.launched.gpuOffload === 'all' && window.launched.autoFit === false, 'Explicit GPU placement reaches launch');
+      check(window.launched.moePlacement === 'cpu' && window.launched.moeCacheMiB === 10240 && window.launched.moeCacheCpuShare === 0.25, 'Expert caching reaches launch');
+      check(window.launched.lazyMode === 'on' && window.launched.mtpDraftMax === 2, 'Lazy loading and MTP depth reach launch');
       check(window.launched.loadMode === 'none', 'Load mode none reaches the launch payload');
       check(window.launched.kvCacheOffload === 'cpu', 'KV offload reaches the launch payload');
       check(window.launched.moeExpertCount === 120, 'MoE expert count reaches the launch payload');
@@ -118,6 +147,10 @@ app.whenReady().then(async () => {
       // Values persist across a reload of the modal.
       await remount();
       check(field('Load Mode').value === 'none', 'Load mode persisted');
+      check(numberField('GPU expert cache (MiB)').value === '10240', 'Expert cache persisted');
+      check(numberField('MTP draft depth').value === '2', 'MTP depth persisted');
+      check(field('MoE expert placement').value === 'cpu', 'Expert placement persisted');
+
       check(field('KV Cache Offload').value === 'cpu', 'KV offload persisted');
       check(numberField('MoE Expert Count').value === '120', 'MoE expert count persisted');
       check(numberField('Host prompt cache (MiB)').value === '2048', 'Custom cache budget restored');
@@ -223,8 +256,15 @@ app.whenReady().then(async () => {
     await window.webContents.executeJavaScript(`window.renderEmpty()`);
     await new Promise(resolve => setTimeout(resolve, 80));
     await window.webContents.executeJavaScript(`window.renderLoad({ id: 'preview', name: 'Gemma4-26B-A4B-Uncensored-Q4_K_M.gguf', generalName: 'Gemma 4 26B A4B', architecture: 'gemma4', contextLength: 262144, layerCount: 64, expertCount: 128, activeExpertCount: 8, embeddingLength: 4096, attentionHeads: 32, kvHeads: 8, declaredCapabilities: { image: true } })`);
+    await new Promise(resolve => setTimeout(resolve, 600));
+    await window.webContents.capturePage();
     await new Promise(resolve => setTimeout(resolve, 150));
     await fs.writeFile('/tmp/model-load-preview.png', (await window.webContents.capturePage()).toPNG());
+    await window.webContents.executeJavaScript(`[...document.querySelectorAll('summary')].find(summary => summary.textContent.trim() === 'Advanced settings').click()`);
+    await new Promise(resolve => setTimeout(resolve, 300));
+    await window.webContents.capturePage();
+    await new Promise(resolve => setTimeout(resolve, 150));
+    await fs.writeFile('/tmp/model-load-advanced-preview.png', (await window.webContents.capturePage()).toPNG());
     console.log('Advanced load settings modal: controls, launch payload, persistence, and legacy config loading passed.');
   } finally { window.destroy(); await fs.rm(directory, { recursive: true, force: true }); }
 }).then(() => app.quit()).catch(error => { console.error(error); app.exit(1); });

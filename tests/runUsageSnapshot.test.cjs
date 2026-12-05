@@ -10,6 +10,15 @@ const snapshot = previous => runUsageSnapshot({ phases: [{ promptTokens: 100, co
     current: { promptTokens: 200, completionTokens: 20 },
     estimates: [{ totalCost: 0.01 }, { totalCost: 0.02 }], previous, now: 3000 });
 
+test('default snapshot clock matches request timing for an hour-long interrupted run', () => {
+    const startTime = performance.now() - 3661000;
+    const first = runUsageSnapshot({ current: { startTime }, estimates: [] });
+    assert.ok(first.time >= 3661 && first.time < 3662, `unexpected duration: ${first.time}`);
+    const next = runUsageSnapshot({ current: { startTime: performance.now() }, estimates: [], previous: first });
+    assert.equal(next.startTime, startTime);
+    assert.ok(next.time >= first.time && next.time < 3662);
+});
+
 test('live usage replaces snapshots without double counting, retaining known cost on missing pricing', () => {
     const first = snapshot();
     assert.equal(first.cost.total, 0.03);
@@ -40,6 +49,8 @@ test('live run metadata and active variant survive interruption, late null stats
         let row = storage.db.prepare('SELECT * FROM messages WHERE id = ?').get(persistence.messageId);
         assert.equal(row.status, 'interrupted');
         assert.equal(JSON.parse(row.stats).cost.total, 0.03);
+        assert.equal(JSON.parse(row.stats).time, 2);
+        assert.equal(JSON.parse(row.variants)[0].stats.duration, 2);
         assert.equal(JSON.parse(row.variants)[0].stats.cost.total, 0.03);
         const saved = sessions.saveMessage('live-cost', 'assistant', row.content, [], null, null, null, row.id);
         row = storage.db.prepare('SELECT * FROM messages WHERE id = ?').get(saved.id);

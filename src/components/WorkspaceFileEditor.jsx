@@ -1,3 +1,4 @@
+import { useActiveEffect } from "../context/ViewActivity.jsx";
 import React, { useMemo, useRef, useState, useEffect, useLayoutEffect } from "react";
 import { FiSearch, FiRotateCcw, FiRotateCw } from "react-icons/fi";
 import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
@@ -82,7 +83,7 @@ function retainHistory(entries) {
 	let size = 0;
 	let start = entries.length;
 	while (start > 0 && entries.length - start < 100) {
-		const next = entries[start - 1].length * 2;
+		const next = (entries[start - 1].text ?? entries[start - 1]).length * 2;
 		if (size + next > HISTORY_BUDGET) break;
 		size += next;
 		start--;
@@ -115,9 +116,12 @@ export default function WorkspaceFileEditor({
 	const [active, setActive] = useState(0);
 	const [saving, setSaving] = useState(false);
 	const [error, setError] = useState("");
+	const root = useRef(null);
 	const editor = useRef(null);
 	const surface = useRef(null);
 	const paint = useRef(null);
+	const selection = useRef({ start: 0, end: 0, direction: "none", top: 0, left: 0 });
+	const pendingSelection = useRef(null);
 	const scrollPosition = useRef({ top: 0, left: 0 });
     useEffect(() => {
         if (!searchLocation) return;
@@ -271,19 +275,44 @@ export default function WorkspaceFileEditor({
 		setEditing(editMode);
 	}, [editMode, editing]);
 
-	function undo() {
-		setHistory((h) =>
-			h.past.length
-				? { past: h.past.slice(0, -1), text: h.past.at(-1), future: [h.text, ...h.future] }
-				: h,
-		);
+	function captureSelection() {
+		const node = editor.current;
+		if (!node) return;
+		selection.current = { start: node.selectionStart, end: node.selectionEnd,
+			direction: node.selectionDirection, top: node.scrollTop, left: node.scrollLeft };
+		const line = node.value.slice(0, node.selectionStart).split("\n").length;
+		const root = paint.current;
+		root?.querySelector(".file-active-line")?.classList.remove("file-active-line");
+		root?.querySelector(`[data-workspace-line="${line}"]`)?.classList.add("file-active-line");
 	}
-	function redo() {
-		setHistory((h) =>
-			h.future.length
-				? { past: retainHistory([...h.past, h.text]), text: h.future[0], future: h.future.slice(1) }
-				: h,
-		);
+	useLayoutEffect(() => {
+		const node = editor.current;
+		const restore = pendingSelection.current;
+		if (node && restore) {
+			pendingSelection.current = null;
+			node.focus({ preventScroll: true });
+			node.setSelectionRange(restore.start, restore.end, restore.direction);
+			node.scrollTop = restore.top;
+			node.scrollLeft = restore.left;
+			syncScroll();
+		}
+		captureSelection();
+	}, [history.text, editing]);
+	function moveHistory(direction) {
+		const source = direction === "undo" ? history.past : history.future;
+		if (!source.length) return;
+		const entry = direction === "undo" ? source.at(-1) : source[0];
+		const snapshot = { text: history.text, ...selection.current };
+		pendingSelection.current = typeof entry === "string" ? selection.current : entry;
+		setHistory(direction === "undo"
+			? { past: history.past.slice(0, -1), text: entry.text ?? entry, future: [snapshot, ...history.future] }
+			: { past: retainHistory([...history.past, snapshot]), text: entry.text ?? entry, future: history.future.slice(1) });
+	}
+	function undo() { moveHistory("undo"); }
+	function redo() { moveHistory("redo"); }
+	function closeFind() {
+		setFinding(false);
+		editor.current?.focus({ preventScroll: true });
 	}
 	async function save() {
 		if (!dirty || saving || truncated) return;
@@ -299,6 +328,19 @@ export default function WorkspaceFileEditor({
 			setSaving(false);
 		}
 	}
+	useActiveEffect(() => {
+        const onKey = event => {
+            if (!root.current?.getClientRects().length || event.defaultPrevented) return;
+            if (event.target.closest?.('dialog[open], [role="dialog"], [aria-modal="true"]')) return;
+            if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f") {
+                event.preventDefault(); find();
+            } else if (event.key === "Escape" && finding) {
+                event.preventDefault(); closeFind();
+            }
+        };
+        window.addEventListener("keydown", onKey);
+        return () => window.removeEventListener("keydown", onKey);
+    }, [finding, onExitPreview]);
 	function find() {
 		onExitPreview?.();
 		setFinding(true);
@@ -307,7 +349,14 @@ export default function WorkspaceFileEditor({
 		<div
 			className="relative flex min-h-0 min-w-0 w-full flex-1 flex-col"
 			data-file-editor
+			ref={root}
 			onKeyDown={(event) => {
+				if (event.key === "Escape" && finding) {
+					event.preventDefault();
+					event.stopPropagation();
+					closeFind();
+					return;
+				}
 				if (!(event.ctrlKey || event.metaKey)) return;
 				const key = event.key.toLowerCase();
 				if (["f", "s", "z", "y"].includes(key)) {
@@ -392,10 +441,7 @@ export default function WorkspaceFileEditor({
 						total={matches.length}
 						onPrev={() => setActive((i) => (i - 1 + matches.length) % matches.length)}
 						onNext={() => setActive((i) => (i + 1) % matches.length)}
-						onClose={() => {
-							setFinding(false);
-							editor.current?.focus();
-						}}
+						onClose={closeFind}
 					/>
 				)}
 				<div
@@ -423,11 +469,13 @@ export default function WorkspaceFileEditor({
 							spellCheck={false}
 							wrap={wrap ? "soft" : "off"}
 							value={history.text}
-							onScroll={syncScroll}
+							onSelect={captureSelection}
+							onBeforeInput={captureSelection}
+							onScroll={() => { syncScroll(); captureSelection(); }}
 							onChange={(event) => {
 								const text = event.target.value;
 								setHistory((h) => ({
-									past: retainHistory([...h.past, h.text]),
+									past: retainHistory([...h.past, { text: h.text, ...selection.current }]),
 									text,
 									future: [],
 								}));

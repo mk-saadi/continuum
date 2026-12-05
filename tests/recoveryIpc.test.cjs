@@ -517,3 +517,104 @@ test('diff review IPC channels are registered', async () => {
     dispose();
   }
 });
+
+test('lazy recovery tools restore deleted files without Git through dispatcher', async () => {
+  const root = makeWorkspace({ 'lost.txt': 'original\n' });
+  const sid = chatFor(root);
+  const cp = await recovery.captureOperation({ root, chatSessionId: sid, paths: ['lost.txt'] });
+  fs.unlinkSync(path.join(root, 'lost.txt'));
+  const listed = await toolCall(root, 'list_file_checkpoints', { relative_path: 'lost.txt' });
+  assert.equal(listed.checkpoints[0].checkpoint_id, cp.checkpointId);
+  const inspected = await toolCall(root, 'inspect_file_checkpoint', { checkpoint_id: cp.checkpointId, paths: ['lost.txt'] });
+  assert.equal(inspected.files[0].saved_text, 'original\n');
+  assert.equal(fs.existsSync(path.join(root, 'lost.txt')), false);
+  const restored = await toolCall(root, 'restore_file_checkpoint', { checkpoint_id: cp.checkpointId, paths: ['lost.txt'] });
+  assert.equal(restored.complete, true);
+  assert.equal(fs.readFileSync(path.join(root, 'lost.txt'), 'utf8'), 'original\n');
+  assert.ok(restored.preRestoreCheckpointId);
+  const blocked = await tools.executeAgentTool({ name: 'restore_file_checkpoint', arguments: { checkpoint_id: cp.checkpointId, paths: ['lost.txt'] }, sessionId: sid, permissionMode: 'read_only' });
+  assert.notEqual(blocked.complete, true);
+});
+
+test('recovery tools are inactive by default and activation exposes exact schemas', () => {
+  const activation = require('../src/main/nativeToolActivation');
+  const definitions = require('../src/main/tools/recoveryTools').definitions;
+  const sid = chatFor(makeWorkspace());
+  activation.begin(sid, 'recovery-test');
+  assert.equal(activation.filter(definitions, sid, 'model').length, 0);
+  activation.manage({ action: 'activate', tool_names: ['inspect_file_checkpoint'] }, sid, definitions, 'recovery-test');
+  assert.deepEqual(activation.filter(definitions, sid, 'model').map(t => t.function.name), ['inspect_file_checkpoint']);
+});
+
+test('agent recovery rejects other workspaces, conflicts, traversal and incomplete undo', async () => {
+  const root = makeWorkspace({ 'a.txt': 'old' });
+  const sid = chatFor(root);
+  const cp = await recovery.captureOperation({ root, chatSessionId: sid, paths: ['a.txt'] });
+  fs.writeFileSync(path.join(root, 'a.txt'), 'later');
+  const api = require('../src/main/tools/recoveryTools');
+  const context = { sessionId: sid, project: { root_path: root } };
+  const result = await api.execute('restore_file_checkpoint', { checkpoint_id: cp.checkpointId, paths: ['a.txt'] }, context);
+  assert.equal(result.complete, false);
+  assert.equal(fs.readFileSync(path.join(root, 'a.txt'), 'utf8'), 'later');
+  await assert.rejects(api.execute('inspect_file_checkpoint', { checkpoint_id: cp.checkpointId, paths: ['../a.txt'] }, context));
+  await assert.rejects(api.execute('inspect_file_checkpoint', { checkpoint_id: cp.checkpointId, paths: ['a.txt'] }, { project: { root_path: makeWorkspace() } }));
+  fs.writeFileSync(path.join(root, 'a.txt'), Buffer.alloc(3 * 1024 * 1024));
+  await assert.rejects(api.execute('restore_file_checkpoint', { checkpoint_id: cp.checkpointId, paths: ['a.txt'] }, context), /complete capture/);
+});
+
+test('agent restores its own edit and refuses risky content without model consent flags', async () => {
+  const root = makeWorkspace({ 'edited.txt': 'before' });
+  const sid = chatFor(root);
+  const cp = await recovery.captureOperation({ root, chatSessionId: sid, paths: ['edited.txt'] });
+  fs.writeFileSync(path.join(root, 'edited.txt'), 'after');
+  await recovery.recordOpPostState(cp.checkpointId, await recovery.snapshotCurrentState(root, ['edited.txt']));
+  const result = await toolCall(root, 'restore_file_checkpoint', { checkpoint_id: cp.checkpointId, paths: ['edited.txt'] });
+  assert.equal(result.complete, true);
+  assert.equal(fs.readFileSync(path.join(root, 'edited.txt'), 'utf8'), 'before');
+  fs.writeFileSync(path.join(root, 'empty.txt'), '');
+  const empty = await recovery.captureOperation({ root, chatSessionId: sid, paths: ['empty.txt'] });
+  fs.writeFileSync(path.join(root, 'empty.txt'), 'valuable');
+  await recovery.recordOpPostState(empty.checkpointId, await recovery.snapshotCurrentState(root, ['empty.txt']));
+  const refused = await toolCall(root, 'restore_file_checkpoint', { checkpoint_id: empty.checkpointId, paths: ['empty.txt'] });
+  assert.equal(refused.needsAuthorization, true);
+  assert.equal(fs.readFileSync(path.join(root, 'empty.txt'), 'utf8'), 'valuable');
+});
+
+test('file-specific recovery explains creation, edit, deletion and undo states accurately', async () => {
+  const root = makeWorkspace();
+  const sid = chatFor(root);
+  const rel = 'demo.txt';
+  const file = path.join(root, rel);
+  const create = await recovery.captureOperation({ root, chatSessionId: sid, toolName: 'write_project_file', paths: [rel] });
+  fs.writeFileSync(file, 'original');
+  await recovery.recordOpPostState(create.checkpointId, await recovery.snapshotCurrentState(root, [rel]));
+  const edit = await recovery.captureOperation({ root, chatSessionId: sid, toolName: 'edit_project_files', paths: [rel] });
+  fs.writeFileSync(file, 'edited');
+  await recovery.recordOpPostState(edit.checkpointId, await recovery.snapshotCurrentState(root, [rel]));
+  const listed = await toolCall(root, 'list_file_checkpoints', { relative_path: rel });
+  const creation = listed.checkpoints.find(cp => cp.checkpoint_id === create.checkpointId);
+  assert.equal(creation.saved_state.recorded, 'absent');
+  assert.equal(creation.saved_state.holds_file_content, false);
+  assert.match(creation.purpose, /before write_project_file/);
+  const editable = listed.checkpoints.find(cp => cp.checkpoint_id === edit.checkpointId);
+  assert.equal(editable.saved_state.size, 8);
+  assert.equal(editable.saved_state.holds_file_content, true);
+  const conflict = await toolCall(root, 'restore_file_checkpoint', { checkpoint_id: create.checkpointId, paths: [rel] });
+  assert.equal(conflict.outcomes[0].action, 'skipped');
+  assert.match(conflict.outcomes[0].message, /undo checkpoint does not cause/);
+  const restored = await toolCall(root, 'restore_file_checkpoint', { checkpoint_id: edit.checkpointId, paths: [rel] });
+  assert.equal(restored.changed_count, 1);
+  assert.equal(fs.readFileSync(file, 'utf8'), 'original');
+  const deletion = await recovery.captureOperation({ root, chatSessionId: sid, toolName: 'delete_project_file', paths: [rel] });
+  fs.unlinkSync(file);
+  await recovery.recordOpPostState(deletion.checkpointId, await recovery.snapshotCurrentState(root, [rel]));
+  const absent = await toolCall(root, 'restore_file_checkpoint', { checkpoint_id: create.checkpointId, paths: [rel] });
+  assert.equal(absent.changed_count, 0);
+  assert.match(absent.outcomes[0].message, /File remains absent/);
+  const undo = await toolCall(root, 'inspect_file_checkpoint', { checkpoint_id: absent.preRestoreCheckpointId, paths: [rel] });
+  assert.equal(undo.files[0].recorded, 'absent');
+  assert.match(undo.files[0].meaning, /did not exist/);
+  const recovered = await toolCall(root, 'restore_file_checkpoint', { checkpoint_id: deletion.checkpointId, paths: [rel] });
+  assert.equal(recovered.changed_count, 1);
+  assert.equal(fs.readFileSync(file, 'utf8'), 'original');
+});

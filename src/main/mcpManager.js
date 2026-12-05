@@ -779,10 +779,16 @@ class McpManager extends EventEmitter {
         validateDispatch();
         if (browserRoot && require('./toolPermissions').projectRoot(require('./toolPermissions').sessionProject(sessionId)) !== browserRoot)
           throw new Error('Execution blocked: Browser workspace changed before dispatch.');
-        const result = await client.callTool({ name: toolName, arguments: browserArgs }, undefined, { signal, timeout: 60000 });
-        if (previewTarget && result.isError) previewTarget.cleanupFailedHandoff();
+        const result = await client.callTool({ name: toolName, arguments: browserArgs }, undefined, { signal, timeout: browserRoot && require('./nativePlaywright').isTrustedNativePlaywright(serverName, server.definition) ? 90000 : 60000 });
+        // Navigation may have committed before Playwright times out waiting for
+        // completion. Keep its authenticated gateway alive for inspection/retry.
+        const timedOut = value => /TimeoutError|timed?\s*out|timeout\s+\d+ms/i.test(value);
+        if (previewTarget && result.isError && !timedOut(JSON.stringify(result))) previewTarget.cleanupFailedHandoff();
         return previewTarget ? { ...result, projectPreview: { logicalUrl: args.url, gatewayUrl: previewTarget.url, commandId: previewTarget.commandId } } : result;
-      } catch (error) { previewTarget?.cleanupFailedHandoff(); throw error; }
+      } catch (error) {
+        if (!/TimeoutError|timed?\s*out|timeout\s+\d+ms/i.test(error.message || '')) previewTarget?.cleanupFailedHandoff();
+        throw error;
+      }
     };
     const { shouldScanMcpCall, withMcpRecovery } = require('./recoveryBoundary');
     const project = sessionId ? require('./toolPermissions').sessionProject(sessionId) : null;

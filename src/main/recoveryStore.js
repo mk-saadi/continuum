@@ -1098,7 +1098,7 @@ async function analyzeRestoreSafety(root, manifest, wanted, { force = false, unc
 // needs { force: true }). The refusal itself writes nothing — not even a
 // pre-restore snapshot. Results carry a `safety` report distinguishing safe,
 // authorization-required, refused, and failed (thrown) outcomes.
-async function restoreCheckpoint(checkpointId, { paths = null, force = false, preRestore = true, uncontained = false, dryRun = false, allowRisky = false } = {}) {
+async function restoreCheckpoint(checkpointId, { paths = null, force = false, preRestore = true, uncontained = false, dryRun = false, allowRisky = false, requireCompleteUndo = false } = {}) {
   const checkpoint = getCheckpoint(checkpointId);
   const root = checkpoint.manifest.root;
   if (checkpoint.manifest.uncontained && !(uncontained && force)) {
@@ -1129,7 +1129,7 @@ async function restoreCheckpoint(checkpointId, { paths = null, force = false, pr
   if (preRestore && !dryRun) {
     const pre = await captureOperation({
       root, chatSessionId: checkpoint.chat_session_id, toolName: 'restore',
-      kind: 'pre-restore', paths: wanted, uncontained: scopeUncontained,
+      kind: 'pre-restore', paths: wanted, required: requireCompleteUndo ? wanted : [], uncontained: scopeUncontained,
     });
     preRestoreCheckpointId = pre.checkpointId;
   }

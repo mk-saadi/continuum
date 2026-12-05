@@ -46,6 +46,10 @@ const ChatInputBar = memo(
 			midRunQuestionsBusy = false,
 			midRunQuestionsError = "",
 			midRunQuestionsLocked = false,
+            codeModeEnabled = false,
+            onCodeModeChange,
+            codeModeBusy = false,
+            codeModeError = "",
 			modelId,
 			activeChatProvider = { type: "local" },
 		},
@@ -206,6 +210,10 @@ const ChatInputBar = memo(
 							onMidRunQuestionsChange={onMidRunQuestionsChange}
 							midRunQuestionsBusy={midRunQuestionsBusy}
 							midRunQuestionsLocked={midRunQuestionsLocked}
+                            codeModeEnabled={codeModeEnabled}
+                            onCodeModeChange={onCodeModeChange}
+                            codeModeBusy={codeModeBusy}
+                            codeModeError={codeModeError}
 							activeChatProvider={activeChatProvider}
 						/>
 						)}
@@ -223,6 +231,10 @@ const ChatInputBar = memo(
 							onMidRunQuestionsChange={onMidRunQuestionsChange}
 							midRunQuestionsBusy={midRunQuestionsBusy}
 							midRunQuestionsLocked={midRunQuestionsLocked}
+                            codeModeEnabled={codeModeEnabled}
+                            onCodeModeChange={onCodeModeChange}
+                            codeModeBusy={codeModeBusy}
+                            codeModeError={codeModeError}
 							activeChatProvider={activeChatProvider}
 						/>
 						)}

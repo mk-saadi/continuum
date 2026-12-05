@@ -1,3 +1,4 @@
+import { TextAreaField } from "../FormControls.jsx";
 import InteractionRecord, { hasInteractionOutcome } from "./InteractionRecord.jsx";
 import CompactionActivity from './CompactionActivity.jsx';
 import { activitySegments, activityForReply } from '../../lib/compactionActivity.mjs';
@@ -307,7 +308,7 @@ function RunHeader({
 			</span>
 			<div className="min-w-0 flex-1">
 				<div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-					<Tooltip content={readable && readable !== label ? readable : null}>
+					<Tooltip content={showTechnical ? technical : readable && readable !== label ? readable : null}>
 						<p className="truncate text-sm text-[var(--text-primary)] font-semibold">{label}</p>
 					</Tooltip>
 					<span
@@ -337,19 +338,10 @@ function RunHeader({
 						</Tooltip>
 					)}
 				</div>
-				{(agentName && agentName !== label) || showTechnical ? (
+				{agentName && agentName !== label ? (
 					<p className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 text-[11px] text-[var(--text-muted)]">
 						{agentName && agentName !== label && (
 							<span className="truncate">Agent: {agentName}</span>
-						)}
-						{showTechnical && (
-							<Tooltip content={technical}>
-								<span
-									className="min-w-0 truncate font-mono"
-								>
-									{technical}
-								</span>
-							</Tooltip>
 						)}
 					</p>
 				) : null}
@@ -552,6 +544,19 @@ function StageSection({ stage, messageId, pendingQuestions, isStreaming }) {
 				<div className="ml-4 flex min-w-0 flex-col gap-[5px] border-l border-[var(--border)] pl-1.5 mt-1">
 					{visibleEvents.map((step) => {
 						if (!step || typeof step !== "object") return null;
+                        if (step.parentToolCallId && visibleEvents.some(parent => parent.id === step.parentToolCallId && parent.toolName === 'execute_code')) return null;
+                        if (step.toolName === 'execute_code') {
+                            const nested = visibleEvents.filter(child => child.parentToolCallId === step.id);
+                            return <div key={step.id}>
+                                <ToolEventCard step={step} timeline />
+                                {nested.length > 0 && <details className="ml-4 mt-1 text-xs text-[var(--text-muted)]">
+                                    <summary className="cursor-pointer">{nested.length} nested {nested.length === 1 ? 'read' : 'reads'}</summary>
+                                    <div className="mt-1 flex flex-col gap-1 border-l border-[var(--border)] pl-2">
+                                        {nested.map(child => <ToolEventCard key={child.id} step={child} timeline />)}
+                                    </div>
+                                </details>}
+                            </div>;
+                        }
 						if (step.toolName === "ask_user") {
 							return (
 								<QuestionRecord
@@ -648,8 +653,10 @@ function UserBlock({
 						onSubmitEdit?.(message);
 					}}
 				>
-					<textarea
-						className="max-h-[300px] min-h-[150px] w-full resize-y ui-radius-surface border border-[var(--accent)] bg-[var(--surface-raised)] p-3 text-sm leading-relaxed text-[var(--text-primary)] outline-none select-text"
+					<TextAreaField
+						variant="composer"
+						className="w-full"
+						inputClassName="max-h-[300px] min-h-[150px] resize-y select-text"
 						aria-label="Edit message"
 						autoFocus
 						value={editText}

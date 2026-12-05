@@ -51,6 +51,8 @@ export default function ProjectWorkspace({
 	const [version, setVersion] = useState(0);
 	const composerRef = useRef(null);
 	const [permissionMode, setPermissionMode] = useState(null);
+	const [codeModeEnabled, setCodeModeEnabled] = useState(false);
+	useEffect(() => setCodeModeEnabled(false), [projectId]);
 	const input = useRef(null);
 	const lock = useRef(false);
 	useEffect(() => {
@@ -232,6 +234,8 @@ export default function ProjectWorkspace({
 												onPermissionModeChange={setPermissionMode}
 												allowMidRunQuestions
 												midRunQuestionsLocked
+												codeModeEnabled={codeModeEnabled}
+												onCodeModeChange={setCodeModeEnabled}
 												attachDisabled={
 													busy || chatDisabled || chatComposer.attachDisabled
 												}
@@ -243,6 +247,7 @@ export default function ProjectWorkspace({
 															projectId,
 															text,
 															permissionMode ?? defaultPermissionMode(project),
+														codeModeEnabled,
 														);
 														composerRef.current?.clearSubmitted(
 															text,

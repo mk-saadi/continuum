@@ -105,7 +105,7 @@ async function connectWorkspaceBrowser(definition, root) {
       return context;
     };
     const server = await require('@playwright/mcp').createConnection({
-      browser: { isolated: false }, filePaths: 'absolute', outputDir: definition.args[definition.args.indexOf('--output-dir') + 1],
+      browser: { isolated: false }, timeouts: { action: 30000, navigation: 60000 }, filePaths: 'absolute', outputDir: definition.args[definition.args.indexOf('--output-dir') + 1],
     }, getContext);
     const client = new Client({ name: 'continuum-workspace-browser', version: '1.0.0' }, { capabilities: { roots: {} } });
     client.setRequestHandler(ListRootsRequestSchema, () => ({ roots: [{ uri: pathToFileURL(root).href, name: path.basename(root) }] }));

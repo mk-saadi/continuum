@@ -195,7 +195,7 @@ function partialWarning({ offloaded, total, requestedLayers, resourceLimited }) 
 //   partial-requested         - the user asked for fewer layers and got them.
 //   unknown                   - diagnostics missing or ambiguous.
 function evaluateOffloadResult({ diagnostics, gpuOffload, layerCount = null } = {}) {
-	const isAuto = gpuOffload === "auto" || gpuOffload === undefined || gpuOffload === null;
+	const isAuto = gpuOffload === "all" || gpuOffload === "auto" || gpuOffload === undefined || gpuOffload === null;
 	const requestedLayers = isAuto ? Infinity : Number(gpuOffload);
 	const base = {
 		offloaded: diagnostics?.offloaded ?? null,

@@ -15,11 +15,11 @@ export default function NewChatMascot() {
     const active = useViewActive();
     useLayoutEffect(() => active && ready ? registerWelcomeMascot() : undefined, [active, ready]);
     const reduced = useReducedAnimation(settings.animation);
-    const greeting = useMascotGreeting(activity);
+    const greeting = useMascotGreeting(activity, ready && active);
     useEffect(() => { initializeMascotSettings(); }, []);
     return <div className="casual-empty-mascot" data-new-chat-mascot=""
         role="img" aria-label={`Continuum mascot: ${label(greeting.state)}`}
-        onPointerEnter={greeting.onPointerEnter}
+        onPointerEnter={greeting.onPointerEnter} onPointerLeave={greeting.onPointerLeave} onPointerCancel={greeting.onPointerCancel}
         style={{width:settings.size,height:settings.size,maxWidth:'100%'}}>
         {ready && <MascotArtwork {...settings} state={greeting.state} reduced={reduced} />}
     </div>;

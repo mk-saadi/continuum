@@ -59,7 +59,7 @@ function sessionOverrides(session) {
   const overrides = fromSamplingParams(parseSamplingParams(session?.sampling_params));
   try {
     const memory = JSON.parse(session?.memory_settings || '{}');
-    for (const key of ['memoryEnabled', 'compactionEnabled', 'allowMidRunQuestions']) if (typeof memory[key] === 'boolean') overrides[key] = memory[key];
+    for (const key of ['memoryEnabled', 'compactionEnabled', 'allowMidRunQuestions', 'codeModeEnabled']) if (typeof memory[key] === 'boolean') overrides[key] = memory[key];
   } catch { /* Legacy malformed settings. */ }
   let agent;
   try { agent = JSON.parse(session?.agent_profile || 'null'); } catch { /* Legacy malformed profile. */ }
@@ -80,6 +80,7 @@ function getSessionSettings(sessionId, modelPath) {
   // told about it, so agent runs that need input fail instead of asking.
   // Forcing it on keeps the schema, prompt, and runtime consistent.
   if (session?.project_id) effective.allowMidRunQuestions = true;
+  effective.codeModeEnabled = Boolean(session?.project_id) && overrides.codeModeEnabled === true;
   return { effective, characteristicsOverrides: settings.perModelConfigs[modelPath || session?.model_id]?.characteristics || {}, params: toSamplingParams(effective), overrides, exists: !!session, source: Object.keys(overrides).length ? 'chat' : 'model' };
 }
 module.exports = { getProfileSettings, saveProfileSettings, sessionOverrides, getSessionSettings, resolveRichLevel, defaultRichLevel };
@@ -87,10 +88,11 @@ module.exports = { getProfileSettings, saveProfileSettings, sessionOverrides, ge
 function saveSessionMemorySettings(sessionId, modelId, patch) {
   if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new Error('Invalid memory settings.');
   for (const [key, value] of Object.entries(patch)) {
-    if (!['memoryEnabled', 'compactionEnabled', 'allowMidRunQuestions'].includes(key) || (value !== null && typeof value !== 'boolean')) throw new Error('Invalid session setting.');
+    if (!['memoryEnabled', 'compactionEnabled', 'allowMidRunQuestions', 'codeModeEnabled'].includes(key) || (value !== null && typeof value !== 'boolean')) throw new Error('Invalid session setting.');
   }
   return db.transaction(() => {
     const session = require('./sessionManager').getOrCreateSession(sessionId, modelId);
+    if (patch.codeModeEnabled === true && !session.project_id) throw new Error('Code Mode requires a workspace chat.');
     const settings = JSON.parse(session.memory_settings || '{}');
     for (const [key, value] of Object.entries(patch)) {
       if (value === null) delete settings[key]; else settings[key] = value;

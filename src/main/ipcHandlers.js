@@ -536,6 +536,10 @@ function registerIpcHandlers({
 			require("./workspaceExplorer").resolvePreviewFile(projectId, href),
 		"workspace:reveal-file": ({ projectId, relativePath } = {}) =>
 			require("./workspaceExplorer").revealFile(projectId, relativePath),
+		"workspace:rename-entry": ({ projectId, relativePath, name } = {}) =>
+			require("./workspaceExplorer").renameEntry(projectId, relativePath, name),
+		"workspace:delete-entry": ({ projectId, relativePath } = {}) =>
+			require("./workspaceExplorer").deleteEntry(projectId, relativePath),
 		"workspace:write-file": ({ projectId, relativePath, content, expectedContent } = {}) =>
 			require("./workspaceExplorer").writeFile(projectId, relativePath, content, expectedContent),
 		"workspace:read-file": ({ projectId, relativePath } = {}) =>
@@ -1137,7 +1141,8 @@ function registerIpcHandlers({
                         });
                     },
 					executeTool: async (call, activationRequest) => {
-						controller.signal.throwIfAborted();
+                        const toolSignal = activationRequest?.executionSignal ?? controller.signal;
+						toolSignal.throwIfAborted();
 						const id = require("node:crypto").randomUUID();
 						let target;
 						try {
@@ -1159,7 +1164,7 @@ function registerIpcHandlers({
 							let approval;
 							if (!isAskUser) approval = await guardTool({ name: target.toolName, args, permissionMode: lspExecutionContext?.permissionMode ?? permissionMode, sessionId, project,
                                 native: isAgent || isMemory, serverName: target.serverName,
-                                ...(!isAgent && !isMemory ? mcpManager.getApprovalFacts(target.serverName, target.toolName) : {}), signal: controller.signal,
+                                ...(!isAgent && !isMemory ? mcpManager.getApprovalFacts(target.serverName, target.toolName) : {}), signal: toolSignal,
                                 requestApproval: ({ name, args, policy }) => requestToolApproval({ controller, sender, requestId, sessionId, name, args, policy }) });
                             acceptedManifest = advertisedTools.afterAuthorization(acceptedManifest, approval?.policyRevision);
                             if (approval?.savedRule) {
@@ -1200,13 +1205,19 @@ function registerIpcHandlers({
 								return childSessionId;
 							};
 							let spawnChildId = null;
-							const rawOutput = isMemory
-								? await executeMemoryTool({ ...call, modelId, sessionId, signal: controller.signal })
+							const rawOutput = call.name === 'execute_code'
+                                ? await require('./codeMode').execute({ code: args.code,
+                                    tools: activationRequest.tools,
+                                    signal: toolSignal,
+                                    dispatch: (name, nestedArgs, nestedSignal) => activationRequest.executeNestedTool(name, nestedArgs, nestedSignal),
+                                })
+                                : isMemory
+								? await executeMemoryTool({ ...call, modelId, sessionId, signal: toolSignal })
 								: isAskUser ? await require('./engineManager').askUserDuringRun({
 									controller, sender, requestId, sessionId, stepId: call.id, ...args,
 									enabled: profiles.getSessionSettings(sessionId, modelId).effective.allowMidRunQuestions,
 								})
-								: isAgent ? await executeAgentTool({ ...call, sessionId, permissionMode: lspExecutionContext?.permissionMode ?? permissionMode, permissionGranted: true, approval, signal: controller.signal,
+								: isAgent ? await executeAgentTool({ ...call, sessionId, permissionMode: lspExecutionContext?.permissionMode ?? permissionMode, permissionGranted: true, approval, signal: toolSignal,
                                     engine: chatEngine, budgetScope: childBudgetScope, executionContext: lspExecutionContext, backgroundContext,
                                     requestChildApproval: childApprovalRouter(sender, sessionId),
                                     validateToolAuthorization: () => advertisedTools.validateEpoch(acceptedManifest),
@@ -1217,7 +1228,7 @@ function registerIpcHandlers({
                                         const { createPromptMeasurer, approximateTokens, createRuntimeBudget } = require('./contextBudget');
                                         if (!cloud) return createPromptMeasurer(require('./localEngineFetch').localEngineFetch)(
                                             `http://127.0.0.1:${config.port}/v1/chat/completions`, payload,
-                                            { signal: controller.signal, contextWindowLimit: config.activeModelConfig?.contextLength ?? 32768 });
+                                            { signal: toolSignal, contextWindowLimit: config.activeModelConfig?.contextLength ?? 32768 });
                                         const metadata = await require('./cloudProviders').getCloudModelMetadata();
                                         const advertised = metadata.find(row => row.providerId === target.provider && row.modelId === target.model)?.contextLength;
                                         const tokens = approximateTokens(payload);
@@ -1227,7 +1238,7 @@ function registerIpcHandlers({
                                     },
                                     onChildSession: (childSessionId) => { spawnChildId = attachChildSession(childSessionId); } })
 								: await mcpManager.callTool(target.serverName, target.toolName, args, {
-										signal: controller.signal, sessionId, permissionMode: lspExecutionContext?.permissionMode ?? permissionMode, permissionGranted: true, approval,
+										signal: toolSignal, sessionId, permissionMode: lspExecutionContext?.permissionMode ?? permissionMode, permissionGranted: true, approval,
 									});
 							if (spawnChildId) attachChildSession(spawnChildId);
 							const output = sanitizeWebToolResult(rawOutput, call.name);
@@ -1247,7 +1258,7 @@ function registerIpcHandlers({
 								const refreshed = getToolContext(mcpManager.getTools(sessionId), memoryEnabled, sessionId, permissionMode, modelId);
 								notify({ type: 'context', pluginTokens: refreshed.pluginTokens, toolTokens: refreshed.toolTokens });
 							}
-							controller.signal.throwIfAborted();
+							toolSignal.throwIfAborted();
 							let result = output;
 							if (typeof output === "string") {
 								try {
@@ -1276,11 +1287,11 @@ function registerIpcHandlers({
 								type: "tool",
 								id,
 								...target,
-								status: controller.signal.aborted ? "cancelled" : "error",
+								status: toolSignal.aborted ? "cancelled" : "error",
 								error: error.message,
                                 ...(editFailure ? { result: { success: false, ...editFailure } } : {}),
 							});
-							controller.signal.throwIfAborted();
+							toolSignal.throwIfAborted();
 							return { isError: true, error: error.message, ...(editFailure || {}) };
 						}
 					},

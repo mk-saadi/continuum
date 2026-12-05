@@ -57,10 +57,10 @@ export default function CasualActivity({
 				<details
 					open={expanded}
 					onToggle={(event) => setExpanded(event.currentTarget.open)}
-					className="group/casual-activity mb-3 min-w-0 text-xs text-[var(--text-muted)]"
+					className="group/casual-activity mb-3 min-w-0"
 					aria-label="Reply activity"
 				>
-					<summary className="flex w-fit max-w-full cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-1 ui-radius-control py-1.5 focus-visible:outline-2 focus-visible:outline-[var(--accent)] hover:text-[var(--text-primary)] [&::-webkit-details-marker]:hidden">
+					<summary className="text-xs text-[var(--text-muted)] flex w-fit max-w-full cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-1 ui-radius-control py-1.5 focus-visible:outline-2 focus-visible:outline-[var(--accent)] hover:text-[var(--text-primary)] [&::-webkit-details-marker]:hidden">
 						{streaming ? (
 							<FiLoader
 								aria-hidden="true"

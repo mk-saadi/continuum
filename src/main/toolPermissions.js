@@ -97,6 +97,7 @@ function sessionProject(sessionId) {
  * Unknown shapes fail closed (empty list → invalid input below).
  */
 function writeTargets(name, args) {
+	if (name === "restore_file_checkpoint") return Array.isArray(args?.paths) && args.paths.length ? args.paths : [undefined];
 	if (name === "move_project_file") return [args?.source_path, args?.destination_path];
 	if (name === "git_stage" || name === "git_unstage") {
 		if (!Array.isArray(args?.paths)) return [];

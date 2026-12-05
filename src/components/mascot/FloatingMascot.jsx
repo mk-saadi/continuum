@@ -80,6 +80,33 @@ export default function FloatingMascot() {
         };
     }, [activity, settings.sleep, settings.enabled, visible]);
 
+    useEffect(() => {
+        if (!showFloating) setMenu(false);
+    }, [showFloating]);
+    useEffect(() => {
+        if (!menu || !showFloating) return;
+        const outside = event => {
+            if (!node.current?.contains(event.target)) setMenu(false);
+        };
+        const escape = event => {
+            if (event.key !== 'Escape') return;
+            event.preventDefault();
+            event.stopPropagation();
+            setMenu(false);
+        };
+        const blur = () => setMenu(false);
+        document.addEventListener('pointerdown', outside, true);
+        document.addEventListener('focusin', outside, true);
+        document.addEventListener('keydown', escape, true);
+        window.addEventListener('blur', blur);
+        return () => {
+            document.removeEventListener('pointerdown', outside, true);
+            document.removeEventListener('focusin', outside, true);
+            document.removeEventListener('keydown', escape, true);
+            window.removeEventListener('blur', blur);
+        };
+    }, [menu, showFloating]);
+
     // Pointer moves update only this DOM node. Chat never subscribes to position.
     function place(position) {
         location.current = position;
@@ -89,6 +116,7 @@ export default function FloatingMascot() {
 
     function startDrag(event) {
         if (event.button !== 0) return;
+        if (menu) { setMenu(false); return; }
         event.currentTarget.setPointerCapture(event.pointerId);
         drag.current = {
             id: event.pointerId, x: event.clientX, y: event.clientY,
@@ -113,7 +141,7 @@ export default function FloatingMascot() {
         if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
     }
     function reposition(event) {
-        if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) { event.preventDefault(); setMenu(true); return; }
+        if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) { event.preventDefault(); setMenu(open => !open); return; }
         if (settings.locked || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
         event.preventDefault();
         const currentPosition = location.current || position;
@@ -125,24 +153,23 @@ export default function FloatingMascot() {
     }
 
     const restingState = asleep && !activity.busy && activity.state === 'idle' ? 'sleepy' : activity.state;
-    const {state, onPointerEnter: greet} = useMascotGreeting(activity, showFloating, restingState);
+    const {state, onPointerEnter: greet, onPointerLeave: leaveGreeting, onPointerCancel: cancelGreeting} = useMascotGreeting(activity, showFloating, restingState);
     if (!showFloating) return null;
     return createPortal(
         <div ref={node} className="continuum-mascot"
-            onKeyDown={event => { if (event.key === 'Escape' && menu) { event.stopPropagation(); setMenu(false); } }}
             style={{ position: 'fixed', left: 0, top: 0, width: size, height: size, zIndex: 1, pointerEvents: 'none',
                 transform: `translate3d(${position.x}px,${position.y}px,0)`, userSelect: 'none' }}>
             <button type="button"
                 aria-label={`Continuum mascot: ${label(state)}. ${settings.locked ? 'Position locked.' : 'Drag or use arrow keys to move.'}`}
-                aria-expanded={menu} onPointerEnter={greet} onPointerDown={startDrag} onPointerMove={moveDrag}
-                onPointerUp={finishDrag} onPointerCancel={event => finishDrag(event, true)} onKeyDown={reposition}
-                onContextMenu={event => { event.preventDefault(); setMenu(true); }}
+                aria-expanded={menu} onPointerEnter={greet} onPointerLeave={leaveGreeting} onPointerDown={startDrag} onPointerMove={moveDrag}
+                onPointerUp={finishDrag} onPointerCancel={event => { cancelGreeting(); finishDrag(event, true); }} onKeyDown={reposition}
+                onContextMenu={event => { event.preventDefault(); setMenu(open => !open); }}
                 style={{ display: 'block', width: '100%', height: size, padding: 0, border: 0,
                     background: 'transparent', pointerEvents: 'auto', WebkitAppRegion: 'no-drag', touchAction: 'none', cursor: settings.locked ? 'pointer' : 'grab' }}>
                 <MascotArtwork {...settings} state={state} reduced={reduced} />
             </button>
             {menu && (
-                <div role="group" aria-label="Mascot actions" style={{ position: 'absolute',
+                <div role="group" aria-label="Mascot actions" onContextMenu={event => { event.preventDefault(); setMenu(false); }} style={{ position: 'absolute',
                     top: Math.max(8 - (location.current?.y ?? position.y), Math.min(size / 2, viewport.height - 144 - (location.current?.y ?? position.y))),
                     left: (location.current?.x ?? position.x) < 168 - size ? Math.max(0, 8 - (location.current?.x ?? position.x)) : undefined,
                     right: (location.current?.x ?? position.x) < 168 - size ? undefined : Math.max(0, (location.current?.x ?? position.x) + size - viewport.width + 8),
@@ -151,7 +178,7 @@ export default function FloatingMascot() {
                     boxShadow: '0 4px 20px #0006', pointerEvents: 'auto', WebkitAppRegion: 'no-drag', display: 'grid', gap: 8 }}>
                     <button onClick={() => { setMenu(false); actions?.openSettings('mascot'); }}>Mascot settings</button>
                     <button onClick={() => { updateMascotSettings({ positionMode: DEFAULT_MASCOT_SETTINGS.positionMode, position: DEFAULT_MASCOT_SETTINGS.position }); setMenu(false); }}>Reset position</button>
-                    <button onClick={() => updateMascotSettings({ enabled: false })}>Hide mascot</button>
+                    <button onClick={() => { setMenu(false); updateMascotSettings({ enabled: false }); }}>Hide mascot</button>
                 </div>
             )}
         </div>, layer

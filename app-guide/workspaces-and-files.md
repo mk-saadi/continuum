@@ -18,6 +18,30 @@ Git review shows uncommitted changes in unified or synchronized side-by-side dif
 
 Recovery checkpoints preserve eligible file state and offer diff/restore controls. Inspect what a checkpoint covers before restoring. Recovery is not a complete backup: it cannot reverse remote publication, external side effects, or every arbitrary command. Retention is under **Settings → Storage & Data → Workspace recovery storage**.
 
+## Recover files using the recovery window
+
+1. Open the workspace chat’s **Activity** view. In **Workspace Recovery**, choose **View recovery history**. Stop the agent before applying a restore.
+2. Choose a checkpoint from before the unwanted edit or deletion. **This chat** lists the current conversation’s checkpoints; **Other chats in this workspace** contains checkpoints from other conversations using the same folder. Check the time and origin before choosing.
+3. Use **Find a file…** to locate the path. Unchanged paths are hidden initially; turn on **Show unchanged paths** to include them. These controls only filter the displayed list, not the restore scope. A truncated list may omit paths; the restore preview checks the entire checkpoint.
+4. Read the file’s saved state and comparison. **Missing now · can recover** means a saved file is missing today. **Different now** means its contents differ. **Not in saved state · will remove** means restoring that checkpoint removes the path. A checkpoint before file creation records absence, not the newly created file’s contents. **Before a restore** checkpoints contain the state from immediately before a previous restore.
+5. Choose **Preview restore**. Review files to restore, remove, or skip. This window restores the checkpoint’s full recorded scope; for a specific file only, ask the Workspace agent to inspect and restore that path. Search does not select files for restoration.
+6. Leave **Overwrite later edits** off to preserve newer work. Enable it only after reviewing conflicts and deciding to replace those edits. Additional content-safety warnings may require explicit confirmation.
+7. Choose **Restore this checkpoint…**, review the confirmation, then **Confirm restore**. Check the result for skipped paths or failures; a partial restore does not mean every file was recovered. A pre-restore checkpoint is saved first so you can return to the prior state, subject to its coverage and retention.
+
+**Pin checkpoint** prevents age-based cleanup, but the storage cap can still remove pinned points. Configure history duration and capacity under **Settings → Storage & Data → Workspace recovery storage**. Recovery works without Git and covers only captured files; it does not undo remote actions or external side effects.
+
+## Agent-assisted file recovery
+
+Ask the Workspace agent to “undo your last edit to this file” or “bring back the file you deleted.” Recovery works without a Git repository when a retained checkpoint covers the desired file state. It is a deliberate restore, not automatic recovery after every change.
+
+The agent activates `list_file_checkpoints`, `inspect_file_checkpoint`, and `restore_file_checkpoint` through `manage_native_tools` only when needed; their schemas are hidden by default. List checkpoints for the specific path, inspect the desired state, then restore only the intended paths. Prefer the edit or deletion operation’s returned `recoveryCheckpointId`.
+
+Checkpoints store state **before** an operation. A checkpoint before file creation records `absent`; restoring it removes the file or leaves it absent. To recover deleted bytes, choose a checkpoint whose saved state holds file content. Listings show the saved state and byte size; inspection provides bounded saved text and a restore preview.
+
+Agent restores require workspace write permission and a complete undo checkpoint before applying changes. Files changed since the recorded post-operation state are skipped as conflicts; creating an undo checkpoint does not itself cause a conflict. Risky restores and conflict overwrites require user review in Workspace Recovery. Read the per-path outcomes and changed count: an unchanged absent path does not mean a deleted file was recovered.
+
+Retention uses a shared configurable storage cap (512 MB by default) and removes older checkpoints first when necessary, including pinned points under storage pressure. Expired or evicted checkpoints cannot be used for recovery.
+
 ## Web previews
 
 Use a command's **Open localhost view / Open in Browser** action for supported running workspace servers. Sandboxed localhost may differ from the host service; the owned authenticated gateway routes previews. Do not substitute raw localhost, a sandbox IP, or file URLs for a failed gateway.
@@ -26,4 +50,4 @@ The viewer does not start the server. Up to 12 preview tabs preserve state; clos
 
 If a preview fails, check whether the command/server remains active, the selected workspace, and the reported preview error. Do not label every failure as a website blocking bots.
 
-Sources: README.md; docs/workspace-recovery-architecture.md; docs/b2-f-authenticated-previews-report.md; src/components/GitIdentitySettings.jsx.
+Sources: README.md; docs/workspace-recovery-architecture.md; docs/b2-f-authenticated-previews-report.md; src/components/GitIdentitySettings.jsx; src/main/tools/recoveryTools.js; src/main/nativeToolActivation.js; src/main/recoveryStore.js.

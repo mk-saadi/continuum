@@ -42,13 +42,25 @@ function normalizeLoadConfig(input = {}) {
 			throw new Error(`${key} must be a positive integer.`);
 	}
 	if (
-		config.gpuOffload !== "auto" &&
+		config.gpuOffload !== "auto" && config.gpuOffload !== "all" &&
 		(!Number.isSafeInteger(config.gpuOffload) || config.gpuOffload < 0 || config.gpuOffload > 2147483647)
 	)
-		throw new Error("GPU offload must be auto or a non-negative integer.");
+		throw new Error("GPU offload must be auto, all, or a non-negative integer.");
 	if (typeof config.mlock !== "boolean") throw new Error("Invalid mlock setting.");
 	if (typeof config.mmprojOffload !== "boolean")
 		throw new Error("Invalid multimodal projector offload setting.");
+	if (!["auto", "on", "off"].includes(config.lazyMode)) throw new Error("Invalid lazy loading mode.");
+	if (typeof config.autoFit !== "boolean") throw new Error("Invalid automatic memory fitting setting.");
+	if (!["default", "cpu", "partial"].includes(config.moePlacement)) throw new Error("Invalid MoE expert placement.");
+	for (const key of ["moeCpuLayers", "moeCacheMiB"]) {
+		if (!Number.isSafeInteger(config[key]) || config[key] < 0 || config[key] > 2147483647)
+			throw new Error(`${key} must be a non-negative integer.`);
+	}
+	if (config.moePlacement === "partial" && config.moeCpuLayers < 1) throw new Error("CPU expert layers must be positive.");
+	if (typeof config.moeCacheCpuShare !== "number" || !Number.isFinite(config.moeCacheCpuShare) || config.moeCacheCpuShare < 0 || config.moeCacheCpuShare > 1)
+		throw new Error("MoE cache CPU share must be between 0 and 1.");
+	if (config.mtpDraftMax !== null && (!Number.isSafeInteger(config.mtpDraftMax) || config.mtpDraftMax < 1 || config.mtpDraftMax > 2147483647))
+		throw new Error("MTP draft depth must be a positive integer or auto.");
 	if (typeof config.mtp !== "boolean") throw new Error("Invalid multi-token prediction setting.");
 	if (!["on", "off", "auto"].includes(config.flashAttention))
 		throw new Error("Invalid flash attention setting.");

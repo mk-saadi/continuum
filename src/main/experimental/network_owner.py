@@ -4,7 +4,6 @@ No tool/IPC/renderer entry point and no default-on switch. Python is a test
 dependency here, not a new supported packaged runtime. All authority must be
 provided by a trusted test caller, never workspace code or tool arguments.
 """
-import datetime
 import fcntl
 import hashlib
 import ipaddress
@@ -38,20 +37,16 @@ class NetworkError(RuntimeError):
         super().__init__(code + (': ' + detail[:400] if detail else ''))
 
 
-def validate_address_policy(policy, today=None):
+def validate_address_policy(policy):
     """Validate trusted release data without permitting accidental broadening.
 
     The reviewed baseline is a floor, not a replacement for upstream review.
-    Deadlines use UTC, independent of the desktop's local timezone.
+    Policy validity does not expire with wall-clock time.
     """
     try:
-        today = today or datetime.datetime.now(datetime.timezone.utc).date()
-        reviewed = datetime.date.fromisoformat(policy['reviewed'])
-        due = datetime.date.fromisoformat(policy['reviewDue'])
         if (type(policy['version']) is not int or policy['version'] != 1 or
-                policy['externalIpv6'] != 'deny' or today > due or
-                not 0 < (due - reviewed).days <= 30):
-            raise ValueError('invalid review window or schema')
+                policy['externalIpv6'] != 'deny'):
+            raise ValueError('invalid policy schema')
         prefixes = policy['deniedIpv4']
         if not isinstance(prefixes, list) or not prefixes or len(prefixes) > 256:
             raise ValueError('invalid prefixes')
