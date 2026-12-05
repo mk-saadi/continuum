@@ -130,7 +130,7 @@ const ToolCallBlock = React.memo(function ToolCallBlock({ step }) {
       {transcriptOpen && showTranscript && (
         <SubagentTranscriptModal
           childSessionId={step.childSessionId}
-          task={typeof step.args?.task === "string" ? step.args.task : typeof step.args?.task_description === "string" ? step.args.task_description : ""}
+          task={typeof step.args?.task === "string" ? step.args.task : typeof step.args?.task_description === "string" ? step.args.task_description : typeof step.args?.query === "string" ? step.args.query : ""}
           onClose={() => setTranscriptOpen(false)}
         />
       )}

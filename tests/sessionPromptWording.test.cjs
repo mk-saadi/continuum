@@ -89,10 +89,31 @@ async function main() {
     assert.match(prompt, /Never bulk-delete/);
     assert.match(prompt, /explicit human confirmation/);
     assert.match(prompt, /DISABLED - AUTONOMOUS EXECUTION/);
-    assert.doesNotMatch(prompt, /create a plan once|Background commands remain/);
+    assert.doesNotMatch(prompt, /create a plan once|Background commands remain|Workspace startup|File recovery|Workspace folder discovery/);
   });
-  await test('compact chart contract preserves supported types and numeric requirements', () => {
-    const prompt = content('auto');
+  await test('casual catalog is bounded and file reading needs no activation', () => {
+    const builder = require('../src/main/promptBuilder');
+    const activation = require('../src/main/nativeToolActivation');
+    const id = crypto.randomUUID();
+    sessions.getOrCreateSession(id, MODEL);
+    saveAppSettings({ mcpMode: 'auto' });
+    activation.begin(id, 'casual-test');
+    const names = options => builder.getToolContext([], true, id, 'full_access', MODEL, options).tools.map(t => t.function.name).sort();
+    assert.deepEqual(names(), ['extract_web_page_data', 'find_and_prepare_mcp_tools', 'get_single_web_page_content', 'manage_native_tools', 'read_project_file', 'web_search']);
+    const catalog = builder.getToolContext([], true, id, 'full_access', MODEL, { fullCatalog: true }).tools;
+    assert.ok(catalog.some(t => t.function.name === 'execute_command'));
+    for (const name of ['search_memory', 'save_memory', 'spawn_sub_agent', 'update_plan', 'ask_user', 'git_status', 'write_project_file'])
+      assert.ok(!catalog.some(t => t.function.name === name), name);
+    activation.manage({ action: 'activate', tool_names: ['execute_command'] }, id, catalog, 'casual-test');
+    assert.ok(names().includes('execute_command'));
+    const messages = builder.prepareChatMessages({ sessionId: id, modelId: MODEL, userText: 'hello' });
+    assert.ok(JSON.stringify(messages.filter(m => m.role === 'system')).length < 6500, 'casual instruction budget');
+    assert.doesNotMatch(JSON.stringify(messages), /Workspace startup|File recovery|use execute_command.*orient/);
+    console.log('Casual fixture input estimate (JSON characters/4):', Math.ceil(JSON.stringify({ messages, tools: builder.getToolContext([], true, id, 'read_only', MODEL).tools }).length / 4));
+    activation.forgetSession(id);
+  });
+  await test('workspace chart contract preserves supported types and numeric requirements', () => {
+    const prompt = workspaceContent('auto');
     assert.match(prompt, /bar\/line\/area\/pie/);
     assert.match(prompt, /matching keys and numeric values/);
     assert.match(prompt, /Do not run commands to generate chart images/);

@@ -30,6 +30,8 @@ import {
 	SettingsHint,
 } from "../settings/SettingsSection";
 import {
+	LuSettings,
+	LuKeyboard,
 	LuPalette,
 	LuUserRound,
 	LuBell,
@@ -50,19 +52,19 @@ import {
 } from "../../lib/settingsPanels.mjs";
 
 const tabs = [
-  { id: "general", group: "Preferences", label: "General", icon: LuHardDrive, description: "Startup, background behavior, and app information." },
-  { id: "shortcuts", group: "Preferences", label: "Keyboard Shortcuts", icon: LuHardDrive, description: "Customize keyboard controls for navigation and chats." },
+  { id: "general", group: "Preferences", label: "General", icon: LuSettings, description: "Startup, background behavior, and app information." },
   { id: "appearance", group: "Preferences", label: "Appearance", icon: LuPalette, description: "Themes, backgrounds, and visual effects." },
-  { id: "personalization", group: "Preferences", label: "Personalization", icon: LuUserRound, description: "Assistant identity, response preferences, and saved personas." },
   { id: "notifications", group: "Preferences", label: "Notifications", icon: LuBell, description: "Choose when the app alerts you." },
-  { id: "mascot", group: "Preferences", label: "Mascot", icon: LuBot, description: "Your floating Continuum companion." },
+  { id: "shortcuts", group: "Preferences", label: "Keyboard Shortcuts", icon: LuKeyboard, description: "Customize keyboard controls for navigation and chats." },
+  { id: "personalization", group: "Assistant", label: "Personalization", icon: LuUserRound, description: "Assistant identity, response preferences, and saved personas." },
+  { id: "memory", group: "Assistant", label: "Memory", icon: LuBrain, description: "Global memory defaults and saved memories." },
+  { id: "mascot", group: "Assistant", label: "Mascot", icon: LuBot, description: "Your floating Continuum companion." },
   { id: "models", group: "AI configuration", label: "Cloud Providers", icon: LuCpu, description: "Text, image, and video provider connections." },
   { id: "agents", group: "AI configuration", label: "Agents & Skills", icon: LuBot, description: "Sub-agent execution and reusable workflows." },
-  { id: "permissions", group: "AI configuration", label: "Tools & Permissions", icon: LuPlug, description: "Execution safeguards and runtime access." },
   { id: "integrations", group: "AI configuration", label: "MCP Integrations", icon: LuPlug, description: "External tools, server connections, and web search." },
-  { id: "memory", group: "AI configuration", label: "Memory", icon: LuBrain, description: "Global memory defaults and saved memories." },
-  { id: "storage", group: "System", label: "Storage & Data", icon: LuHardDrive, description: "File locations and data retention." },
+  { id: "permissions", group: "AI configuration", label: "Tools & Permissions", icon: LuPlug, description: "Execution safeguards and runtime access." },
   { id: "usage-costs", group: "System", label: "Usage & Costs", icon: LuWallet, description: "Token usage, spending, and pricing evidence." },
+  { id: "storage", group: "System", label: "Storage & Data", icon: LuHardDrive, description: "File locations and data retention." },
 ];
 
 

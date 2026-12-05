@@ -166,3 +166,18 @@ test('scheduled task writes have their own persistent-state permission boundary'
  }
  for (const tool of ['list_scheduled_tasks','get_scheduled_task']) assert.equal(decideToolApproval({tool,mode:'read_only',native:true}).decision,'allow');
 });
+
+
+test('bundled Playwright is workspace-only in every permission mode', () => {
+  for (const mode of modes) {
+    for (const tool of ['browser_snapshot', 'browser_navigate', 'browser_click']) {
+      const facts = { tool, mode, native: false, trustedNativePlaywright: true };
+      assert.equal(decideToolApproval({ ...facts, workspaceRoot: null }).decision, 'block');
+      assert.notEqual(decideToolApproval({ ...facts, workspaceRoot: workspace }).reason, 'Bundled Playwright is only available in Workspace chats.');
+    }
+    assert.equal(decideToolApproval({ tool: 'find_and_prepare_mcp_tools', native: true,
+      trustedMcpActivation: true, mode, workspaceRoot: null }).decision, 'block');
+  }
+  assert.equal(decideToolApproval({ tool: 'browser_snapshot', native: false,
+    trustedNativePlaywright: true, mode: 'read_only', workspaceRoot: workspace }).decision, 'allow');
+});

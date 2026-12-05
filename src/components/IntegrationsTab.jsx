@@ -156,6 +156,9 @@ export default function IntegrationsTab({
 							<div className="min-w-0 flex-1">
 								<h4 className="break-words text-xs font-semibold">
 									{name.startsWith("mcp/") ? name : `mcp/${name}`}
+                                    {(name === "playwright-native" || name === "mcp/playwright-native") && (
+                                        <span className="ml-2 text-[11px] font-normal text-[var(--text-muted)]">Workspace chats only</span>
+                                    )}
 								</h4>
 								<span
 									role="status"

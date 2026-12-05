@@ -1,7 +1,9 @@
+import "./recoveryHistoryModal.css";
+import { TextField, CheckboxField } from "../FormControls.jsx";
 import Tooltip from "../Tooltip.jsx";
 import React, { useEffect, useRef, useState } from "react";
 import { FiChevronDown } from "react-icons/fi";
-import { LuCheck, LuHistory, LuPin, LuX } from "react-icons/lu";
+import { LuHistory, LuPin, LuX } from "react-icons/lu";
 import { safetyVerdictInfo, restoreOutcomeMessage } from "../../lib/recoverySafety.mjs";
 
 const KIND_TONE = {
@@ -265,7 +267,7 @@ export default function RecoveryHistoryModal({ sessionId, projectName, running =
 				type="button"
 				onClick={() => setSelectedId(entry.id)}
 				aria-pressed={selectedId === entry.id}
-				className="material-list-item sk-list-row flex w-full cursor-pointer items-center gap-2 px-2.5 py-2 text-left"
+				className="recovery-entry sk-hover-surface flex w-full cursor-pointer items-center gap-2 px-2.5 py-2 text-left"
 				aria-current={selectedId === entry.id ? "true" : undefined}
 			>
 				<span
@@ -329,10 +331,10 @@ export default function RecoveryHistoryModal({ sessionId, projectName, running =
 			onClick={(event) => {
 				if (event.target === dialogRef.current && !busy) onClose();
 			}}
-			className="material-dialog sk-window sk-dialog fixed inset-0 m-auto h-[92dvh] max-h-[92dvh] w-[calc(100%-24px)] max-w-[1480px] overflow-hidden p-0"
+			className="recovery-modal material-dialog sk-surface-floating fixed inset-0 m-auto h-[92dvh] max-h-[92dvh] w-[calc(100%-24px)] max-w-[1480px] overflow-hidden p-0"
 		>
 			<div className="flex h-full min-h-0 flex-col">
-				<header className="material-header sk-window-header sk-texture-grain flex shrink-0 items-center gap-2 px-4 py-3">
+				<header className="recovery-header flex shrink-0 items-center gap-2 px-4 py-3">
 					<LuHistory
 						aria-hidden="true"
 						className="shrink-0 text-[var(--accent)]"
@@ -345,7 +347,7 @@ export default function RecoveryHistoryModal({ sessionId, projectName, running =
 					</h2>
 					<button
 						type="button"
-						className="material-orb sk-icon-button material-fill sk-fill flex size-7 shrink-0 items-center justify-center cursor-pointer"
+						className="recovery-close ui-secondary-button material-control sk-button flex size-7 shrink-0 items-center justify-center cursor-pointer"
 						aria-label="Close recovery"
 						disabled={busy}
 						onClick={() => {
@@ -357,7 +359,7 @@ export default function RecoveryHistoryModal({ sessionId, projectName, running =
 					</button>
 				</header>
 				<div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-4 text-xs">
-					<details className="material-panel sk-panel shrink-0 px-3 py-2 text-[var(--text-secondary)]">
+					<details className="recovery-help sk-surface-inset shrink-0 px-3 py-2 text-[var(--text-secondary)]">
 						<summary className="cursor-pointer font-medium">How to recover a file</summary>
 						<p className="mt-2 leading-relaxed">1. Choose a checkpoint from before the edit or deletion. 2. Find the file and review its saved state. 3. Preview restore, review the affected paths, then confirm.</p>
 						<p className="mt-2 leading-relaxed">Checkpoints save the state before an operation. A checkpoint before file creation records that the file did not exist; restoring it removes that file. “Before a restore” saves the state you can return to if you undo that restore.</p>
@@ -382,7 +384,7 @@ export default function RecoveryHistoryModal({ sessionId, projectName, running =
 					<div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)_minmax(0,2fr)] gap-3 md:grid-rows-1 md:grid-cols-[260px_minmax(0,1fr)] lg:grid-cols-[300px_minmax(0,1fr)]">
 						<aside
 							aria-label="Checkpoint history"
-							className="material-flat sk-list min-h-0 space-y-3 overflow-y-auto p-3"
+							className="recovery-history sk-surface-inset min-h-0 space-y-3 overflow-y-auto p-3"
 						>
 							{!history ? (
 								<p className="text-[var(--text-muted)]">Loading recovery history…</p>
@@ -409,7 +411,7 @@ export default function RecoveryHistoryModal({ sessionId, projectName, running =
 									</section>
 									{history.other.length > 0 && (
 										<details
-											className="material-inset sk-well px-3 py-2"
+											className="sk-surface-inset px-3 py-2"
 											aria-label="Other chats in this workspace"
 										>
 											<summary className="flex min-h-8 cursor-pointer items-center gap-2 font-medium">
@@ -443,7 +445,7 @@ export default function RecoveryHistoryModal({ sessionId, projectName, running =
 						{detail && (
 							<section
 								aria-label="Checkpoint details"
-								className="material-panel sk-panel material-fill sk-fill flex min-h-0 min-w-0 flex-col gap-3 overflow-y-auto p-3"
+								className="recovery-details sk-surface-panel flex min-h-0 min-w-0 flex-col gap-3 overflow-y-auto p-3"
 							>
 								<div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[var(--text-muted)] tabular-nums">
 									<span>
@@ -451,17 +453,16 @@ export default function RecoveryHistoryModal({ sessionId, projectName, running =
 										{formatTime(detail.createdAt)}
 									</span>
 									{detail.originChat && <span>from {detail.originChat}</span>}
-									<button
+									<Tooltip content="Pins prevent age-based cleanup, but the storage limit can still remove them."><button
 										type="button"
-										title="Pins prevent age-based cleanup, but the storage limit can still remove them."
 										onClick={() => togglePin({ id: detail.id, pinned: detail.pinned })}
 										disabled={busy}
-										className="material-control sk-button material-fill sk-fill px-1.5 py-0.5 font-medium"
+										className="ui-secondary-button material-control sk-button px-1.5 py-0.5 font-medium"
 									>
 										{detail.pinned
 											? "Unpin checkpoint"
 											: "Pin checkpoint"}
-									</button>
+									</button></Tooltip>
 								</div>
 								{!detail.coverage.complete && (
 									<p className="text-[11px] font-medium text-[var(--warning)]">
@@ -490,11 +491,11 @@ export default function RecoveryHistoryModal({ sessionId, projectName, running =
 										` ${detail.hiddenPaths} generated or dependency paths hidden. Showing project files only.`}
 								</p>
 								<div className="flex flex-wrap items-center gap-3">
-									<input type="search" aria-label="Search checkpoint files" placeholder="Find a file…" value={fileQuery} onChange={event => setFileQuery(event.target.value)} className="material-control sk-input min-w-40 flex-1 px-3 py-2 text-xs" />
-									<label className="flex items-center gap-2 text-[var(--text-secondary)]"><input type="checkbox" checked={showUnchanged} onChange={event => setShowUnchanged(event.target.checked)} />Show unchanged paths</label>
+									<TextField type="search" aria-label="Search checkpoint files" placeholder="Find a file…" value={fileQuery} onChange={event => setFileQuery(event.target.value)} className="min-w-40 flex-1" />
+									<CheckboxField compact label="Show unchanged paths" checked={showUnchanged} onChange={event => setShowUnchanged(event.target.checked)} />
 								</div>
 								<p className="text-[11px] text-[var(--text-muted)]">{differentCount} listed paths differ from this saved state. Search and filters affect this list only; preview checks the entire checkpoint.</p>
-								<ul className="material-flat sk-list min-h-48 flex-1 shrink-0 space-y-2 overflow-auto p-2">
+								<ul className="recovery-paths sk-surface-output min-h-48 flex-1 shrink-0 space-y-2 overflow-auto p-2">
 									{visiblePaths.length === 0 && (
 										<li className="p-3 text-[var(--text-muted)]">
 											No matching differences. Show unchanged paths or clear the search to see more.
@@ -540,47 +541,9 @@ export default function RecoveryHistoryModal({ sessionId, projectName, running =
 										</li>
 									))}
 								</ul>
-								<label className="flex items-center gap-2 text-[11px] text-[var(--text-secondary)]">
-									<input
-										type="checkbox"
-										checked={force}
-										onChange={(event) => {
-											const next = event.target.checked;
-											setForce(next);
-											setPreview(null);
-											setConfirming(false);
-											setRiskyConfirmed(false);
-											// The safety verdict depends on the flags: refresh the
-											// preview so the panel always describes the current
-											// basis instead of vanishing until the next click.
-											if (selectedId != null) runPreviewWith(next);
-										}}
-										className="peer sr-only"
-									/>
-									<span
-										aria-hidden="true"
-										className="material-checkbox sk-checkbox-face mt-0.5 grid size-4 shrink-0 place-items-center"
-									>
-										<LuCheck
-											size={12}
-											strokeWidth={3}
-										/>
-									</span>
-									Overwrite later edits (leave off to keep newer work)
-								</label>
-								<div className="flex flex-wrap gap-2">
-									<button
-										type="button"
-										onClick={runPreview}
-										disabled={busy || running}
-										className="material-control sk-button material-fill sk-fill px-2.5 py-1 text-[11px] font-medium"
-									>
-										Preview restore
-									</button>
-								</div>
 								{preview && (
 									<div
-										className="material-inset sk-well space-y-1 p-2.5 text-[11px]"
+										className="sk-surface-inset space-y-1 p-2.5 text-[11px]"
 										aria-label="Restore preview"
 									>
 										<p className="font-medium">
@@ -644,31 +607,11 @@ export default function RecoveryHistoryModal({ sessionId, projectName, running =
 												<p className="text-[var(--text-muted)]">
 													{safetyInfo.footer}
 												</p>
-												<label className="flex items-start gap-2 pt-1 text-[var(--text-secondary)]">
-													<input
-														type="checkbox"
-														checked={riskyConfirmed}
+												<CheckboxField compact label={<>I authorize exactly this content change{safetyInfo.filesWouldEmpty > 0 && ` (${safetyInfo.filesWouldEmpty} file${safetyInfo.filesWouldEmpty === 1 ? "" : "s"} would become empty)`}. This does not change the overwrite checkbox above.</>} checked={riskyConfirmed}
 														onChange={(event) =>
 															setRiskyConfirmed(event.target.checked)
 														}
-														className="peer sr-only"
-													/>
-													<span
-														aria-hidden="true"
-														className="material-checkbox sk-checkbox-face mt-0.5 grid size-4 shrink-0 place-items-center"
-													>
-														<LuCheck
-															size={12}
-															strokeWidth={3}
 														/>
-													</span>
-													<span>
-														I authorize exactly this content change
-														{safetyInfo.filesWouldEmpty > 0 &&
-															` (${safetyInfo.filesWouldEmpty} file${safetyInfo.filesWouldEmpty === 1 ? "" : "s"} would become empty)`}
-														. This does not change the overwrite checkbox above.
-													</span>
-												</label>
 												{safetyInfo.needsForce && (
 													<p className="text-[var(--text-secondary)]">
 														A refused restore additionally requires the overwrite
@@ -689,12 +632,36 @@ export default function RecoveryHistoryModal({ sessionId, projectName, running =
 										Stop the run to enable restoration.
 									</p>
 								)}
+								<div className="recovery-actions">
+<CheckboxField compact label={"Overwrite later edits (leave off to keep newer work)"} checked={force}
+										onChange={(event) => {
+											const next = event.target.checked;
+											setForce(next);
+											setPreview(null);
+											setConfirming(false);
+											setRiskyConfirmed(false);
+											// The safety verdict depends on the flags: refresh the
+											// preview so the panel always describes the current
+											// basis instead of vanishing until the next click.
+											if (selectedId != null) runPreviewWith(next);
+										}}
+										/>
+
+									<button
+										type="button"
+										onClick={runPreview}
+										disabled={busy || running}
+										className="ui-secondary-button material-control sk-button px-2.5 py-1 text-[11px] font-medium"
+									>
+										Preview restore
+									</button>
+
 								{!confirming ? (
 									<button
 										type="button"
 										onClick={() => setConfirming(true)}
 										disabled={restoreBlocked || invalidSelection}
-										className="material-primary sk-button sk-primary material-fill sk-fill px-3 py-1.5 text-[11px] font-semibold"
+										className="material-primary sk-button sk-primary px-3 py-1.5 text-[11px] font-semibold"
 									>
 										Restore this checkpoint…
 									</button>
@@ -738,7 +705,7 @@ export default function RecoveryHistoryModal({ sessionId, projectName, running =
 												type="button"
 												onClick={() => setConfirming(false)}
 												disabled={busy}
-												className="material-control sk-button material-fill sk-fill px-3 py-1.5 text-[11px] font-medium"
+												className="ui-secondary-button material-control sk-button px-3 py-1.5 text-[11px] font-medium"
 											>
 												Cancel
 											</button>
@@ -746,13 +713,14 @@ export default function RecoveryHistoryModal({ sessionId, projectName, running =
 												type="button"
 												onClick={runRestore}
 												disabled={confirmBlocked}
-												className="material-primary sk-button sk-primary material-fill sk-fill px-3 py-1.5 text-[11px] font-semibold"
+												className="material-primary sk-button sk-primary px-3 py-1.5 text-[11px] font-semibold"
 											>
 												{busy ? "Restoring…" : "Confirm restore"}
 											</button>
 										</div>
 									</div>
 								)}
+                </div>
 							</section>
 						)}
 					</div>

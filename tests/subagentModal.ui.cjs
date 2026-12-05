@@ -14,10 +14,10 @@ app.whenReady().then(async () => {
       import ToolEventCard from './src/components/chat/ToolEventCard';
       import ToolCallBlock from './src/components/ToolCallBlock';
       window.status='running';
-      window.api={getChildTranscript:async()=>({found:true,status:window.status,model:'Test model',turns:[],activity:[{type:'fetch',url:'https://example.com',chars:1200}],turnCount:1,liveProgress:window.progress,result:window.status==='complete'?{text:'Done'}:null})};
+      window.api={getChildTranscript:async(id)=>{window.requestedChild=id;return({found:true,status:window.status,model:'Test model',turns:[],activity:[{type:'fetch',url:'https://example.com',chars:1200}],turnCount:1,liveProgress:window.progress,result:window.status==='complete'?{text:'Done'}:null})}};
       const root=createRoot(document.getElementById('root'));
-      window.renderCard=(legacy,status)=>{window.status=status;root.render(React.createElement(legacy?ToolCallBlock:ToolEventCard,{step:{id:'call',type:'tool_call',toolName:'spawn_sub_agent',childSessionId:'child',status,args:{task:'Inspect files'},result:'Done'}}));};
-    `, loader: 'jsx', resolveDir: process.cwd() }, bundle: true, outfile: path.join(directory, 'fixture.js'), define: { 'process.env.NODE_ENV': '"test"' } });
+      window.renderCard=(legacy,status,toolName="spawn_sub_agent")=>{window.status=status;root.render(React.createElement(legacy?ToolCallBlock:ToolEventCard,{key:toolName+'-'+legacy,step:{id:toolName+'-'+legacy,type:'tool_call',toolName,childSessionId:toolName==='extract_web_page_data'?'child-extract':'child',status,args:toolName==='extract_web_page_data'?{url:'https://example.com',query:'Extract the supported features'}:{task:'Inspect files'},result:'Done'}}));};
+    `, loader: 'jsx', resolveDir: process.cwd() }, bundle: true, loader: { '.png': 'dataurl' }, outfile: path.join(directory, 'fixture.js'), define: { 'process.env.NODE_ENV': '"test"' } });
     const assets = path.join(process.cwd(), 'dist/assets');
     await fs.copyFile(path.join(assets, (await fs.readdir(assets)).find(name => name.startsWith('index-') && name.endsWith('.css'))), path.join(directory, 'fixture.css'));
     await fs.writeFile(path.join(directory, 'index.html'), '<link rel="stylesheet" href="fixture.css"><div id="root"></div><script src="fixture.js"></script>');
@@ -25,16 +25,18 @@ app.whenReady().then(async () => {
     await window.webContents.executeJavaScript(`(async()=>{
       const wait=()=>new Promise(r=>setTimeout(r,80));
       const expandTool=()=>{const toggle=document.querySelector('button[aria-expanded="false"]');if(toggle)toggle.click();};
-      const activityButton=()=>[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Show sub-agent activity'));
-      for(const legacy of [false,true]) {
-        window.renderCard(legacy,'running');await wait();activityButton().click();await wait();
+      const activityButton=()=>[...document.querySelectorAll('button')].find(b=>b.getAttribute('aria-label')==='Show sub-agent activity'||b.textContent.includes('Show sub-agent activity'));
+      for(const toolName of ['spawn_sub_agent','extract_web_page_data']) for(const legacy of [false,true]) {
+        window.renderCard(legacy,'running',toolName);await wait();activityButton().click();await wait();
         const dialog=document.querySelector('dialog');if(!dialog?.open)throw Error('Modal did not open');
+        if(window.requestedChild!==(toolName==='extract_web_page_data'?'child-extract':'child'))throw Error('Wrong child transcript');
+        if(toolName==='extract_web_page_data'&&!dialog.textContent.includes('Extract the supported features'))throw Error('Extraction question missing from modal');
         for(const status of ['complete','error']) {
-          window.renderCard(legacy,status);await wait();
+          window.renderCard(legacy,status,toolName);await wait();
           if(document.querySelector('dialog')!==dialog||!dialog.open)throw Error('Modal closed on '+status);
         }
         document.querySelector('[aria-label="Close sub-agent activity"]').click();await wait();
-        window.renderCard(legacy,'complete');await wait();
+        window.renderCard(legacy,'complete',toolName);await wait();
         const collapsed=activityButton();if(collapsed&&!collapsed.closest('[hidden]'))throw Error('Activity button outside collapsed tool details');
         expandTool();await wait();
         const button=activityButton();if(!button||button.closest('[hidden]'))throw Error('Expanded tool lacks activity button');
@@ -42,7 +44,7 @@ app.whenReady().then(async () => {
         document.querySelector('[aria-label="Close sub-agent activity"]').click();await wait();
       }
       window.renderCard(false,'running');await wait();activityButton().click();await wait();
-      const poll=()=>new Promise(r=>setTimeout(r,600));
+      const poll=()=>new Promise(r=>setTimeout(r,1100));
       const pane=document.querySelector('[aria-label="Sub-agent conversation"]');
       if(!pane)throw Error('Missing shared conversation viewport');
       for(const type of ['thinking','responding']) {
@@ -59,20 +61,24 @@ app.whenReady().then(async () => {
         pane.scrollTop=0;pane.dispatchEvent(new Event('scroll',{bubbles:true}));await wait();
         window.progress={type,text:window.progress.text+'\\nAdditional text'};await poll();
         if(pane.scrollTop!==0)throw Error('Conversation interrupted reading older text');
-        const jump=[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Jump to latest'));
-        if(!jump)throw Error('Missing resume control');jump.click();await wait();
-        if(pane.scrollHeight-pane.scrollTop-pane.clientHeight>2)throw Error('Conversation did not jump to latest');
+        // Returning to the bottom resumes the modal's existing follow behavior.
+        pane.scrollTop=pane.scrollHeight;pane.dispatchEvent(new Event('scroll',{bubbles:true}));await wait();
+        window.progress={type,text:window.progress.text+'\\nResumed text'};await poll();
+        if(pane.scrollHeight-pane.scrollTop-pane.clientHeight>2)throw Error('Conversation did not resume following');
       }
-      window.progress=null;window.status='completed';await poll();
+      window.progress=null;
       window.api.getChildTranscript=async()=>({found:true,status:'completed',model:'Test model',turns:[],activity:[{type:'fetch',url:'https://example.com',chars:1200},{type:'thought',text:'Read the page and compare the examples.'}],result:{text:'## Findings\\n\\nA **complete** answer with formatted text.\\n\\n~~~js\\nconst example = true;\\n~~~'}});await poll();
       if(!pane.querySelector('h2')||!pane.querySelector('strong')||!pane.querySelector('pre'))throw Error('Answer lacks shared Markdown rendering');
       for(const label of ['Assigned task','Final answer','Activity history','Usage and tools','Conversation details']) {
         if(pane.textContent.includes(label))throw Error('Old section remains: '+label);
       }
       const partialAnswer='Analysis unavailable because the page requires JavaScript.';
-      window.api.getChildTranscript=async()=>({found:true,status:'partial',turns:[],activity:[],result:{text:partialAnswer},error:partialAnswer});await poll();
-      if(pane.querySelector('[role="alert"]'))throw Error('Partial answer duplicated as a runtime error');
-      if((pane.textContent.match(/Analysis unavailable because the page requires JavaScript/g)||[]).length!==1)throw Error('Partial answer must appear once');
+      window.api.getChildTranscript=async()=>({found:true,status:'partial',turns:[],activity:[],result:{text:partialAnswer},error:partialAnswer});
+      document.querySelector('[aria-label="Close sub-agent activity"]').click();await wait();
+      window.renderCard(false,'running','extract_web_page_data');await wait();activityButton().click();await poll();
+      const partialPane=document.querySelector('[aria-label="Sub-agent conversation"]');
+      if(partialPane.querySelector('[role="alert"]'))throw Error('Partial answer duplicated as a runtime error');
+      if((partialPane.textContent.match(/Analysis unavailable because the page requires JavaScript/g)||[]).length!==1)throw Error('Partial answer must appear once');
 
 
     })()`);

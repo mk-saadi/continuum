@@ -13,7 +13,10 @@ export function reconcileMessageSnapshot(previous, incoming) {
   const byId = new Map(previous.filter(row => row.id != null).map(row => [row.id, row]));
   const next = incoming.map(row => {
     const prior = byId.get(row.id);
-    return prior && equalData(prior, row) ? prior : row;
+    // Keep the mounted row stable when a temporary streaming ID has become
+    // a persisted ID; this renderer-only identity is absent from session IPC.
+    const candidate = prior?.renderKey != null ? { ...row, renderKey: prior.renderKey } : row;
+    return prior && equalData(prior, candidate) ? prior : candidate;
   });
   return next.length === previous.length && next.every((row, index) => row === previous[index])
     ? previous : next;

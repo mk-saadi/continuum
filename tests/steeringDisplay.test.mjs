@@ -18,29 +18,33 @@ const item = (id, state, overrides = {}) => ({
 	...overrides,
 });
 
-test('active runs show every instruction for their own run', () => {
+test('active runs discard withdrawn and undelivered instructions', () => {
 	const items = [
 		item('1', 'delivered'),
 		item('2', 'queued'),
 		item('3', 'undelivered'),
 		item('4', 'delivered', { runId: 'run-2' }),
+		item('5', 'cancelled'),
+		item('6', 'claimed'),
 	];
 	assert.deepEqual(
 		visibleSteeringForRun(items, 'run-1').map((row) => row.id),
-		['1', '2', '3'],
+		['1', '2', '6'],
 	);
 });
 
-test('delivered instructions disappear when the run finishes', () => {
+test('all instructions disappear when the run finishes, including unsent rows', () => {
 	const items = [
 		item('1', 'delivered'),
 		item('2', 'cancelled'),
 		item('3', 'undelivered'),
+		item('4', 'queued'),
+		item('5', 'claimed'),
 	];
 	assert.deepEqual(
 		visibleSteeringForRun(items, null).map((row) => row.id),
-		['3'],
-		'only an undelivered failure remains after completion',
+		[],
+		'no stale instruction remains above the composer',
 	);
 });
 

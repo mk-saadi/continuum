@@ -2803,7 +2803,9 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
             throw new Error('The user selected an MCP web search provider. Use its advertised search tool in the parent chat; native DuckDuckGo is disabled until Settings > MCP > Default web search is changed.');
 		if (name === "web_search") return await require("./webDiscovery").searchWeb({ query: args.query, max_results: args.max_results, signal });
 		if (name === "get_single_web_page_content") return await require("./webSearch").getSingleWebPageContent({ ...args, signal, scope: sessionId });
-		if (name === "extract_web_page_data") return await require("../subAgentRunner").extractWebPageData({ ...args, engine, signal, parentSessionId: sessionId, budgetScope });
+		if (name === "extract_web_page_data") return await require("../subAgentRunner").extractWebPageData({ ...args, engine, signal, parentSessionId: sessionId, budgetScope,
+            parentToolCallId: typeof id === 'string' ? id : null,
+            ...(typeof onChildSession === 'function' ? { onSpawn: onChildSession } : {}) });
 		if (name === "generate_video") return await require("./generateVideo").generateVideo({ ...args, signal, expectedProviderKey: guardDecision?.imageProviderKey });
 		if (name === "generate_image") return await require("./generateImage").generateImage({ ...args, signal, expectedProviderKey: guardDecision?.imageProviderKey });
 		// Durable, session-owned task state: no filesystem or workspace access

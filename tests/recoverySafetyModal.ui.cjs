@@ -6,13 +6,15 @@ const esbuild = require('esbuild');
 app.disableHardwareAcceleration();
 app.whenReady().then(async () => {
   const directory = await fs.mkdtemp(path.join(require('node:os').tmpdir(), 'recovery-safety-ui-'));
-  const window = new BrowserWindow({ show: false, webPreferences: { sandbox: true } });
+  const window = new BrowserWindow({ show: false, width: 1400, height: 900, webPreferences: { sandbox: true } });
   try {
     await esbuild.build({
       stdin: { contents: `
         import React from 'react';
         import { createRoot } from 'react-dom/client';
         import RecoveryHistoryModal from './src/components/chat/RecoveryHistoryModal';
+        import { applyTheme } from './src/lib/themes.mjs';
+        window.setTheme = (theme, style) => {applyTheme(document.documentElement, theme); Object.assign(document.documentElement.dataset,{style,appearance:style});};
         window.apiCalls = { preview: [], restore: [] };
         window.scenario = 'safe';
         window.previewCalls = 0;
@@ -68,15 +70,18 @@ app.whenReady().then(async () => {
         createRoot(document.getElementById('root')).render(
           <RecoveryHistoryModal sessionId="chat-1" projectName="demo" running={false} onClose={() => { window.closed = true; }} />);
     `, loader: 'jsx', resolveDir: process.cwd() },
-      bundle: true, outfile: path.join(directory, 'fixture.js'),
+      bundle: true, loader: { '.png': 'dataurl' }, outfile: path.join(directory, 'fixture.js'),
       define: { 'process.env.NODE_ENV': '"test"' },
     });
-    await fs.writeFile(path.join(directory, 'index.html'), '<div id="root"></div><script src="fixture.js"></script>');
+    const assets = path.resolve('dist/assets');
+    const css = (await fs.readdir(assets)).filter(name => /^(index|App)-.*\.css$/.test(name));
+    const { pathToFileURL } = require('node:url');
+    await fs.writeFile(path.join(directory, 'index.html'), '<html><head>' + css.map(name => '<link rel="stylesheet" href="' + pathToFileURL(path.join(assets, name)).href + '">').join('') + '</head><body><div id="root"></div><script src="fixture.js"></script></body></html>');
     await window.loadFile(path.join(directory, 'index.html'));
     // Rejections inside executeJavaScript are invisible to the outer catch
     // in this harness, so the evaluated script returns errors as values and
     // the assertion below fails loudly in main instead.
-    const evalResult = await window.webContents.executeJavaScript(`(async () => {
+    const scenario = `(async () => {
       const flow = (async () => {
       try {
       const tick = () => new Promise(resolve => setTimeout(resolve, 60));
@@ -91,7 +96,7 @@ app.whenReady().then(async () => {
         check(button('Confirm restore'), 'confirm button settled (not stuck on Restoring…)');
       };
       const boxes = () => [...document.querySelectorAll('input[type="checkbox"]')];
-      const forceBox = () => boxes().find((b) => (b.parentElement?.textContent ?? '').includes('Overwrite files changed'));
+      const forceBox = () => boxes().find((b) => (b.parentElement?.textContent ?? '').includes('Overwrite later edits'));
       const riskyBox = () => boxes().find((b) => (b.parentElement?.textContent ?? '').includes('I authorize exactly'));
       const setBox = async (box, value) => {
         check(box, 'checkbox present');
@@ -195,10 +200,15 @@ app.whenReady().then(async () => {
       })();
       const timeout = new Promise((resolve) => setTimeout(() => resolve({ timedOut: true }), 60000));
       return Promise.race([flow, timeout]);
-    })()`);
-    if (evalResult?.evalError) throw new Error(`UI flow failed: ${evalResult.evalError}`);
-    if (evalResult?.timedOut) throw new Error('UI flow timed out without completing');
-    require('node:fs').writeSync(1, `SAFETY-EVAL-RESULT ${JSON.stringify(evalResult).slice(0, 200)}\n`);
+    })()`;
+    for (const theme of ['light', 'dark']) for (const style of ['flat', 'skeu']) {
+      require('node:fs').writeSync(1, `Checking ${theme}/${style}\n`);
+      await window.loadFile(path.join(directory, 'index.html'));
+      await window.webContents.executeJavaScript(`window.setTheme('${theme}','${style}')`);
+      const evalResult = await window.webContents.executeJavaScript(scenario);
+      if (evalResult?.evalError) throw new Error(`${theme}/${style}: ${evalResult.evalError}`);
+      if (evalResult?.timedOut) throw new Error('Recovery UI flow timed out');
+    }
     require('node:fs').writeSync(1, 'Recovery safety modal verdicts, authorization, refusal, staleness, failure, and click-guard passed.\n');
   } finally {
     window.destroy();

@@ -9,16 +9,22 @@ export function engineLogLevel(text) {
 }
 export function formatEngineLogs(entries) {
   const rows = [];
+  const pending = new Map();
   for (const entry of entries) {
+    const source = JSON.stringify([entry.modelPath, entry.pid, entry.stream]);
     const parts = entry.data.replace(ansi, '').split(/\r\n|\n|\r/);
     parts.forEach((text, index) => {
       if (index === parts.length - 1 && !text) return;
-      const previous = rows.at(-1);
+      const previous = pending.get(source);
       if (index === 0 && previous && !previous.complete && previous.stream === entry.stream) {
         previous.text += text;
         previous.complete = parts.length > 1;
         previous.level = engineLogLevel(previous.text);
-      } else rows.push({ text, timestamp: entry.timestamp, stream: entry.stream, level: engineLogLevel(text), complete: index < parts.length - 1 });
+      } else {
+        const row = { text, timestamp: entry.timestamp, stream: entry.stream, modelPath: entry.modelPath, modelName: entry.modelName, pid: entry.pid, level: engineLogLevel(text), complete: index < parts.length - 1 };
+        rows.push(row);
+        pending.set(source, row);
+      }
     });
   }
   return rows;

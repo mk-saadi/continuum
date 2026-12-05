@@ -14,11 +14,14 @@ import {
 	PERMISSION_MODE_DEFAULTS,
 } from "../lib/permissionModes.mjs";
 import Tooltip from "./Tooltip";
+import WorkspaceGitIndicator from "./WorkspaceGitIndicator";
 
 const ChatInputBar = memo(
 	forwardRef(function ChatInputBar(
 		{
 			modernComposer = false,
+			gitProjectId,
+			gitActive = true,
 			sessionId,
 			settingsSessionId = sessionId,
 			onSubmit,
@@ -180,7 +183,7 @@ const ChatInputBar = memo(
 
 				<div className={`flex items-center justify-between gap-2 px-1 py-1 ${modernComposer ? "modern-composer-toolbar" : ""}`}>
 					{/* Left: Attachment & Permission Controls */}
-					<div className="flex items-center gap-1.5">
+					<div className="flex min-w-0 flex-1 items-center gap-1.5">
 						<Tooltip content={attachmentTooltip}>
 							<button
 								type="button"
@@ -217,6 +220,7 @@ const ChatInputBar = memo(
 							activeChatProvider={activeChatProvider}
 						/>
 						)}
+						{modernComposer && gitProjectId && <WorkspaceGitIndicator key={gitProjectId} projectId={gitProjectId} active={gitActive} />}
 					</div>
 
 

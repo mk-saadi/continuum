@@ -24,3 +24,13 @@ test('changed nested state, deletions, ordering and field removal remain visible
   assert.equal(reconcileMessageSnapshot(previous, [removed])[0], removed);
   assert.notEqual(reconcileMessageSnapshot([{ content: 'old' }], [{ content: 'new' }])[0].content, 'old');
 });
+
+test('refresh retains the mounted reply key after persistence without masking content changes', () => {
+  const previous = [{ id: 42, renderKey: 'temporary-reply', content: 'Finished reply', streaming: false }];
+  const incoming = [{ id: 42, content: 'Finished reply', streaming: false }];
+  assert.equal(reconcileMessageSnapshot(previous, incoming), previous);
+  const refreshed = reconcileMessageSnapshot(previous, [{ ...incoming[0], content: 'Updated reply' }]);
+  assert.equal(refreshed[0].renderKey, 'temporary-reply');
+  assert.equal(refreshed[0].content, 'Updated reply');
+  assert.equal(incoming[0].renderKey, undefined);
+});

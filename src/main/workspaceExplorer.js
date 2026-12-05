@@ -230,6 +230,9 @@ function gitStatus(projectId) {
   statusReads.set(projectId, pending);
   return pending;
 }
+async function gitSummary(projectId) {
+  return require('./workspaceGitSummary').workspaceGitSummary(await targetFor(projectId));
+}
 async function repositoryInfo(projectId) {
   const root = await targetFor(projectId);
   return { available: require('./workspaceGit').repository(root).state === 'detected' };
@@ -279,4 +282,4 @@ async function deleteEntry(projectId, relativePath) {
   await require('electron').shell.trashItem(target);
   return { deleted: true };
 }
-module.exports = { renameEntry, deleteEntry, searchText, searchFiles, writeFile, resolvePreviewFile, revealFile, listDirectory, readFile, gitStatus, repositoryInfo };
+module.exports = { renameEntry, deleteEntry, searchText, searchFiles, writeFile, resolvePreviewFile, revealFile, listDirectory, readFile, gitStatus, repositoryInfo, gitSummary };

@@ -7,7 +7,7 @@
 .engine-dashboard h2, .engine-dashboard h3 { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: .025em; }
 .engine-dashboard p { margin: 5px 0 0; color: var(--text-muted); font-size: 10px; line-height: 1.5; }
 .engine-speedometer { text-align: center; }
-.engine-speedometer svg { width: 100%; max-width: 188px; display: block; margin: -1px auto -20px; overflow: visible; }
+.engine-speedometer svg { width: 100%; max-width: 188px; display: block; margin: 0 auto; overflow: hidden; }
 .engine-dial-rim { fill: var(--surface); stroke: var(--border); stroke-width: 2; }
 .engine-dial-face { fill: var(--bg, var(--surface)); stroke: var(--border); }
 .engine-dial-track { fill: none; stroke: var(--accent); stroke-width: 2; opacity: .65; }
@@ -85,3 +85,42 @@ html[data-appearance="skeu"][data-theme-mode="light"] .engine-rim-shade { stop-c
 @media (max-width: 420px) { .engine-dashboard { margin-inline: 0; } .engine-digital { font-size: 16px; } .engine-instrument { padding-inline: 7px; } }
 @media (prefers-reduced-motion: reduce) { .engine-needle { transition: none; } }
 @media (forced-colors: active) { .engine-needle { fill: Highlight; } .engine-memory-segments i[data-lit="true"] { background: Highlight; } }
+
+.engine-models { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 12px; margin-top: 16px; }
+.engine-model-card { min-width: 0; padding: 12px; border: 1px solid var(--border); border-radius: var(--ui-radius-surface); }
+.engine-model-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.engine-model-heading h3 { font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
+.engine-model-heading span, .engine-model-path { color: var(--text-muted); font-size: 11px; }
+.engine-model-path { overflow-wrap: anywhere; margin: 6px 0 10px; }
+.engine-model-card dl { margin: 0; font-size: 11px; }
+.engine-model-card dl > div { display: flex; justify-content: space-between; gap: 16px; padding: 4px 0; }
+.engine-model-card dt { color: var(--text-secondary); flex-shrink: 0; }
+.engine-model-card dd { margin: 0; text-align: right; overflow-wrap: anywhere; min-width: 0; }
+.engine-model-warning { color: var(--warning, var(--text-secondary)); margin-top: 10px; font-size: 11px; }
+.engine-dashboard-heading > .engine-model-scope { width: 240px; max-width: 100%; }
+
+/* Model identity is shared by dials and cards; all surfaces inherit the theme. */
+.engine-dashboard-instruments { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(260px, 1fr); gap: 14px; }
+.engine-dashboard-instruments > .engine-instrument { padding: 16px; border: 1px solid var(--border); border-radius: var(--ui-radius-surface); background: var(--bg-secondary, var(--surface)); }
+.engine-speedometer svg { max-width: 260px; margin: 0 auto; }
+.engine-speed-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 24px; margin-top: 14px; }
+.engine-speed-legend > div { min-width: 70px; max-width: 100%; }
+.engine-speed-legend span { display: block; font-size: 10px; overflow-wrap: anywhere; }
+.engine-speed-legend i, .engine-model-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
+.engine-speed-legend strong { font: 22px 'JetBrains Mono Variable', monospace; font-variant-numeric: tabular-nums; }
+.engine-counters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.engine-model-speeds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 10px 0; }
+.engine-model-speeds strong { display: block; margin-top: 7px; font: 14px 'JetBrains Mono Variable', monospace; }
+.engine-speed-history { min-width: 0; height: 84px; margin-top: 4px; }
+.engine-model-actions { margin-top: 10px; width: fit-content; }
+@media (max-width: 1000px) { .engine-dashboard-instruments { grid-template-columns: repeat(2, minmax(0, 1fr)); } .engine-runtime { grid-column: 1 / -1; } }
+@media (max-width: 500px) { .engine-dashboard-instruments { grid-template-columns: minmax(0, 1fr); } .engine-runtime { grid-column: auto; } }
+
+.engine-speed-history[data-empty="true"] { height: auto; min-height: 15px; }
+.engine-model-card dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 20px; }
+.engine-model-card dl > div { gap: 8px; padding: 3px 0; }
+.engine-model-card dl > div:first-child { grid-column: 1 / -1; }
+@media (max-width: 600px) { .engine-model-card dl { grid-template-columns: minmax(0, 1fr); } }
+
+/* The chart keeps keyboard interaction without drawing a frame on selection. */
+.engine-speed-history :is(.recharts-wrapper, .recharts-surface):is(:focus, :focus-visible) { outline: none; }

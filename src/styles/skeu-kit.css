@@ -70,9 +70,9 @@ html[data-style="skeu"] :is(.sk-window) {
 }
 html[data-style="skeu"] :is(.sk-window-header, .sk-window-footer, .sk-toolbar, .sk-section-header) {
 	color: var(--sk-text);
-	background: linear-gradient(to bottom, var(--sk-top), var(--sk-surface) 48%, var(--sk-bottom));
+	background: transparent;
 	border-block-end: 1px solid var(--sk-edge);
-	box-shadow: inset 0 1px 0 var(--sk-highlight);
+	box-shadow: none;
 }
 html[data-style="skeu"] :is(.sk-window-footer) {
 	border-block-end: 0;
@@ -84,7 +84,7 @@ html[data-style="skeu"] :is(.sk-sidebar) {
 }
 /* Explicit opt-in for the broad satin highlight seen in the references. */
 html[data-style="skeu"] :is(.sk-satin) {
-	background: linear-gradient(to bottom, var(--sk-top), var(--sk-surface) 46px, var(--sk-bottom) 47px);
+	background: var(--surface);
 }
 html[data-style="skeu"] :is(.sk-well, .sk-composer, .sk-path, .sk-list) {
 	background: var(--sk-field);
@@ -103,13 +103,7 @@ html[data-style="skeu"] :is(.sk-divider) {
 html[data-style="skeu"] :is(.sk-button, .sk-icon-button, .sk-nav-item, .sk-tab, .sk-segment) {
 	border: 1px solid var(--sk-edge);
 	border-radius: var(--sk-control-radius);
-	background: linear-gradient(
-		to bottom,
-		color-mix(in srgb, var(--sk-surface), white 18%),
-		var(--sk-top) 48%,
-		var(--sk-bottom) 50%,
-		var(--sk-surface)
-	);
+	background: var(--surface-raised);
 	color: var(--sk-text);
 	box-shadow: var(--sk-raised);
 	text-decoration: none;
@@ -137,15 +131,8 @@ html[data-style="skeu"]
 	) {
 	color: var(--sk-on-accent);
 	border-color: color-mix(in srgb, var(--sk-accent), white 28%);
-	background: linear-gradient(
-		var(--sk-accent-top),
-		var(--sk-accent) 48%,
-		var(--sk-accent-bottom) 50%,
-		var(--sk-accent)
-	);
-	box-shadow:
-		var(--sk-raised),
-		0 0 14px color-mix(in srgb, var(--sk-accent), transparent 86%);
+	background: var(--sk-accent);
+	box-shadow: var(--sk-panel-shadow);
 }
 html[data-style="skeu"] :is(.sk-danger) {
 	color: var(--sk-danger);
@@ -463,71 +450,8 @@ html[data-style="skeu"] :is(.sk-no-drag, .sk-drag-region button, .sk-drag-region
 		outline-offset: -3px;
 	}
 }
-/* Optional surface texture overlays. Apply ONE of these hooks to a housing,
- * panel, or toolbar, never to an input or a text-heavy reading surface.
- * The pseudo-element overlays only paint: no layout, pointer, or text changes.
- * Reserve ::before for this material, or move the hook to a dedicated wrapper.
- */
-html[data-style="skeu"] {
-	--sk-texture-opacity: 0.035;
-	--sk-texture-light: #fff;
-	--sk-texture-dark: #000;
-	--sk-texture-grain-size: 128px;
-}
-html[data-style="skeu"][data-theme-mode="light"] {
-	--sk-texture-opacity: 0.025;
-}
-html[data-style="skeu"] :is(.sk-texture-grain, .sk-texture-brushed, .sk-texture-satin) {
-	position: relative;
-	isolation: isolate;
-}
+/* Legacy texture hooks no longer paint brushed/satin overlays. Matte grain
+   is supplied by the shared surface roles, never by a pseudo-element. */
 html[data-style="skeu"] :is(.sk-texture-grain, .sk-texture-brushed, .sk-texture-satin)::before {
-	content: "";
-	position: absolute;
-	inset: 0;
-	z-index: -1;
-	border-radius: inherit;
-	pointer-events: none;
-	user-select: none;
-	opacity: var(--sk-texture-opacity);
-}
-/* Static embedded noise: no network fetch or asset dependency. SVG noise is
- * achromatic; tune strength through opacity, not a theme-specific bitmap.
- * If CSP disallows data: images, use the satin/brushed hooks or a local asset.
- */
-html[data-style="skeu"] :is(.sk-texture-grain)::before {
-	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='128' height='128' viewBox='0 0 128 128'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Cpath fill='%23fff' filter='url(%23n)' d='M0 0h128v128H0z'/%3E%3C/svg%3E");
-	background-size: var(--sk-texture-grain-size) var(--sk-texture-grain-size);
-	background-repeat: repeat;
-}
-/* Fine directional finish for toolbars/hardware-like housings only. */
-html[data-style="skeu"] :is(.sk-texture-brushed)::before {
-	background-image: repeating-linear-gradient(
-		0deg,
-		var(--sk-texture-light) 0 1px,
-		transparent 1px 3px,
-		var(--sk-texture-dark) 3px 4px,
-		transparent 4px 7px
-	);
-}
-/* Fine horizontal satin finish for broad molded panels and card housings. */
-html[data-style="skeu"] :is(.sk-texture-satin)::before {
-	background-image:
-		repeating-linear-gradient(0deg, var(--sk-texture-light) 0 1px, transparent 1px 3px),
-		repeating-linear-gradient(0deg, transparent 0 2px, var(--sk-texture-dark) 2px 3px);
-}
-/* Global texture opt-out can be set on the scope or a descendant container. */
-html[data-style="skeu"][data-texture="off"]
-	:is(.sk-texture-grain, .sk-texture-brushed, .sk-texture-satin)::before,
-html[data-style="skeu"]
-	[data-texture="off"]:is(.sk-texture-grain, .sk-texture-brushed, .sk-texture-satin)::before,
-html[data-style="skeu"]
-	[data-texture="off"]
-	:is(.sk-texture-grain, .sk-texture-brushed, .sk-texture-satin)::before {
-	display: none;
-}
-@media (forced-colors: active), print {
-	html[data-style="skeu"] :is(.sk-texture-grain, .sk-texture-brushed, .sk-texture-satin)::before {
-		display: none;
-	}
+  display: none;
 }

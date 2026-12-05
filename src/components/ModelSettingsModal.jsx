@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { LuChevronRight, LuCpu, LuHardDrive, LuLayers, LuPlay, LuSlidersHorizontal, LuSparkles, LuTriangleAlert, LuX } from "react-icons/lu";
 import { CheckboxField, NumberField, SelectField } from "./FormControls";
 import Tooltip from "./Tooltip";
+import ModelGpuPlacement from "./ModelGpuPlacement";
 import defaultLoadConfig from "../lib/defaultModelLoadConfig.json";
 import { estimateMemoryUsage } from "../lib/memoryEstimate.mjs";
 
@@ -229,6 +230,7 @@ export default function ModelSettingsModal({
 <div className={`${cardClass} sm:col-span-2`}>
 <SectionHeading Icon={LuCpu} title="Context & GPU" description="Choose conversation capacity and where the model runs." />
 <div className="grid gap-3 sm:grid-cols-2">
+<ModelGpuPlacement config={config} onChange={next => { setConfig(next); setVramWarning(null); }} />
 <NumberField label="Context length" hint="Maximum tokens available for the conversation and response." min={1} max={2147483647} step={1} required value={config.contextLength} onChange={event => update("contextLength", event.target.value === "" ? "" : Number(event.target.value))} />
 <SelectField label="GPU placement" value={typeof config.gpuOffload === "number" || config.gpuOffload === "" ? "custom" : config.gpuOffload} onChange={event => update("gpuOffload", event.target.value === "custom" ? 0 : event.target.value)} hint="Auto fits the model to available memory. All keeps the trunk on GPU; experts can be placed separately.">
 <option value="auto">Automatic</option><option value="all">All GPU layers</option><option value="custom">Custom layer count (Advanced)</option>

@@ -74,6 +74,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
 });
 
 contextBridge.exposeInMainWorld('api', {
+  getModelApiConfig: modelPath => ipcRenderer.invoke('engine:api-config', { modelPath }),
+  saveModelApiConfig: (modelPath, port) => ipcRenderer.invoke('engine:save-api-config', { modelPath, port }),
+  getEngineDevices: () => ipcRenderer.invoke('engine:devices'),
   getEngineTelemetry: () => ipcRenderer.invoke('engine:telemetry'),
   getCapabilityOverrides: () => ipcRenderer.invoke('models:capability-overrides'),
   saveCapabilityOverrides: (target, overrides) => ipcRenderer.invoke('models:save-capability-overrides', { target, overrides }),
@@ -188,6 +191,7 @@ contextBridge.exposeInMainWorld('api', {
   pinRecoveryCheckpoint: (sessionId, checkpointId, pinned) => ipcRenderer.invoke('recovery:pin', { sessionId, checkpointId, pinned }),
   getRecoveryChangedFiles: (sessionId, options = {}) => ipcRenderer.invoke('recovery:changed-files', { sessionId, includeCounts: options.includeCounts }),
   getWorkspaceRepository: projectId => ipcRenderer.invoke('workspace:repository-info', { projectId }),
+  getWorkspaceGitSummary: projectId => ipcRenderer.invoke('workspace:git-summary', { projectId }),
   getWorkspaceGitStatus: projectId => ipcRenderer.invoke('workspace:git-status', { projectId }),
   searchWorkspaceText: (projectId, query, matchCase, requestId) => ipcRenderer.invoke('workspace:search-text', { projectId, query, matchCase, requestId }),
   searchWorkspaceFiles: (projectId, query, requestId) => ipcRenderer.invoke('workspace:search-files', { projectId, query, requestId }),

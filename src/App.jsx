@@ -1,3 +1,4 @@
+import { providerModelSelection } from "./lib/providerModelSelection.mjs";
 import HibernatingTab from "./components/main-app/HibernatingTab.jsx";
 import { usePageVisible } from "./context/ViewActivity.jsx";
 import FloatingMascot from './components/mascot/FloatingMascot';
@@ -316,10 +317,7 @@ function AppContent() {
 	const setActiveChatProvider = useCallback(
 		(provider) =>
 			updateTab(activeTabId, {
-				modelId:
-					provider.type === "cloud"
-						? `cloud:${provider.provider}:${provider.model}`
-						: defaultLocalModel,
+				modelId: providerModelSelection(provider, defaultLocalModel),
 			}),
 		[updateTab, activeTabId, defaultLocalModel],
 	);

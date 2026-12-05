@@ -37,7 +37,7 @@ import { MediaGalleryProvider, useRegisterMedia } from "./MediaGallery.jsx";
 function subagentTaskText(step) {
 	const args = step?.args;
 	if (!args || typeof args !== "object") return "";
-	return args.task ?? args.task_description ?? "";
+	return args.task ?? args.task_description ?? args.query ?? "";
 }
 
 function StatusIcon({ tone }) {
@@ -437,8 +437,8 @@ function ToolEventRow({ step, compact, defaultExpanded, timeline }) {
               {isSubagent && typeof step.childSessionId === "string" && step.childSessionId && (
                 <Tooltip content="Show sub-agent activity">
                   <button type="button" aria-label="Show sub-agent activity" onClick={() => setTranscriptOpen(true)}
-                    className="ui-secondary-button material-control sk-button flex size-6 shrink-0 cursor-pointer items-center justify-center ui-radius-control focus-visible:outline-2 focus-visible:outline-[var(--accent)]">
-                    <FiActivity aria-hidden="true" />
+                    className="ui-secondary-button material-control sk-button flex h-6 shrink-0 cursor-pointer items-center justify-center gap-1 px-2 ui-radius-control focus-visible:outline-2 focus-visible:outline-[var(--accent)]">
+                    <FiActivity aria-hidden="true" /><span>Open</span>
                   </button>
                 </Tooltip>
               )}

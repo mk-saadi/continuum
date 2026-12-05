@@ -524,6 +524,8 @@ function registerIpcHandlers({
 		// primitives: revert reuses recovery:preview/recovery:restore below.
 		"workspace:repository-info": ({ projectId } = {}) =>
 			require("./workspaceExplorer").repositoryInfo(projectId),
+		"workspace:git-summary": ({ projectId } = {}) =>
+			require("./workspaceExplorer").gitSummary(projectId),
 		"workspace:git-status": ({ projectId } = {}) =>
 			require("./workspaceExplorer").gitStatus(projectId),
 		"workspace:search-text": ({ projectId, query, matchCase } = {}, onProgress) =>

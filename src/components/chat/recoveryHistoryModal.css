@@ -1,0 +1,48 @@
+/* Recovery keeps its restore workflow; appearance comes from shared roles. */
+html[data-theme] .recovery-modal {
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-surface);
+  color: var(--text-primary);
+}
+.recovery-header {
+  background: transparent;
+  border-bottom: 1px solid var(--border);
+  box-shadow: none;
+}
+html[data-theme][data-appearance] .recovery-modal .recovery-close {
+  border-radius: var(--ui-radius-round);
+  padding: 0;
+}
+.recovery-modal :is(.recovery-help, .recovery-history, .recovery-details, .recovery-paths, .sk-surface-inset) {
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-surface);
+}
+.recovery-entry { border-radius: var(--ui-radius-control); }
+html[data-theme][data-appearance] .recovery-modal .recovery-entry[aria-pressed="true"] { background: color-mix(in srgb, var(--surface) 86%, var(--accent)); }
+.recovery-paths { background: var(--terminal, var(--surface)); }
+html[data-theme][data-appearance="flat"] .recovery-modal {
+  background: var(--surface-raised);
+  box-shadow: 0 12px 36px var(--shadow);
+}
+html[data-theme][data-appearance="flat"] .recovery-modal :is(.recovery-help, .recovery-history, .sk-surface-inset) {
+  background: var(--surface);
+  box-shadow: none;
+}
+html[data-theme][data-appearance="flat"] .recovery-details { background: var(--surface-raised); box-shadow: none; }
+html[data-theme][data-appearance="flat"] .recovery-entry:not([aria-pressed="true"]):hover { background: var(--surface-hover); }
+.recovery-modal .recovery-paths pre { background: var(--code-bg); }
+
+.recovery-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.recovery-actions > .sk-check-row { flex: 1 1 320px; margin: 0; }
+.recovery-actions > :is(button, .sk-check-row) {
+  min-height: 32px;
+  height: 32px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+}
+.recovery-actions > button { justify-content: center; flex-shrink: 0; }
+.recovery-actions > [role="alertdialog"] { flex-basis: 100%; }
+@media (max-width: 640px) {
+  .recovery-actions > .sk-check-row { height: auto; }
+}

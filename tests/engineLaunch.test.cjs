@@ -10,6 +10,7 @@ const mockProcess = Object.assign(Object.create(process), { kill: (pid, signal) 
 let children = [], fail = false, spawnOptions, spawnArgs, spawnCommand;
 const context = {
   require(name) {
+    if (name === './src/main/engineDevices') return { queryEngineDevices: async () => ({ available: true, devices: [{ id: 'CUDA0' }, { id: 'CUDA1' }] }) };
     if (name === 'electron') return { app: { commandLine: { appendSwitch() {} }, whenReady: () => ({ then() {} }), on: (name, fn) => appEvents.set(name, fn), quit() {} }, BrowserWindow: {}, protocol: { registerSchemesAsPrivileged() {} }, ipcMain: { on() {}, handle: (name, fn) => handlers.set(name, fn) } };
     if (name === './src/main/engineLifecycle') return { createEngineLifecycle: options => mainRequire(name).createEngineLifecycle({ ...options, emit: record => lifecycleEvents.push(record) }) };
     if (name === './src/main/db.js') return {};
@@ -181,6 +182,24 @@ vm.runInContext('mainWindow = testWindow;', context);
   assert.equal(lifecycleEvents.at(-1).userAction, false);
   replacementChild.emit('exit', 0, 'SIGTERM');
   replacementChild.emit('close', 0, 'SIGTERM');
+  assert.equal(context.enginesForTest.size, 0);
+  // Explicit device choices reach each independent process, and stale choices never spawn.
+  const missingGpu = await context.launchForTest(null, { modelPath: '/tmp/missing-gpu.gguf' }, { gpuDevices: ['CUDA9'] });
+  assert.equal(missingGpu.success, false);
+  assert.match(missingGpu.error, /Selected GPUs are unavailable/);
+  const priorChildren = children.length;
+  for (const [modelPath, gpuDevices, tensorSplit] of [
+    ['/tmp/gpu-a.gguf', ['CUDA0'], []],
+    ['/tmp/gpu-b.gguf', ['CUDA1'], []],
+    ['/tmp/gpu-split.gguf', ['CUDA1', 'CUDA0'], [2, 1]],
+  ]) {
+    const loaded = await context.launchForTest(null, { modelPath }, { gpuDevices, tensorSplit });
+    assert.equal(loaded.success, true);
+    assert.equal(spawnArgs[spawnArgs.indexOf('--device') + 1], gpuDevices.join(','));
+    if (tensorSplit.length) assert.equal(spawnArgs[spawnArgs.indexOf('--tensor-split') + 1], '2,1');
+  }
+  assert.equal(context.enginesForTest.size, 3);
+  for (const child of children.slice(priorChildren)) { child.emit('exit', 0, 'SIGTERM'); child.emit('close', 0, 'SIGTERM'); }
   assert.equal(context.enginesForTest.size, 0);
   console.log('Launch failures, direct spawning, multi-engine pooling, duplicate protection, per-model unload, and shutdown passed.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

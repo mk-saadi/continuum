@@ -277,6 +277,7 @@ function rawDecision(input) {
     return tool === 'delete_skill' ? ask('Delete this shared skill and all supporting files from every project?', 'immediate') : allow('immediate');
   }
   if (native && tool === 'take_screenshot') return block('Native desktop screenshot capture has been removed. Use bundled Playwright for browser pages.');
+  if (!workspaceRoot && ((native === false && input.trustedNativePlaywright === true) || (native && input.trustedMcpActivation === true))) return block('Bundled Playwright is only available in Workspace chats.');
   if (native && input.trustedMcpActivation === true) return allow('immediate');
   // Exact bundled Playwright is normal development tooling: page reads are
   // always safe, and Workspace Write (an explicit user-selected authorization

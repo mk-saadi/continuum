@@ -1,7 +1,8 @@
-.engine-page { display: flex; }
+.engine-page { display: flex; overflow-y: auto; }
+.engine-page .engine-page-content { flex: none; align-self: flex-start; min-height: 100%; }
 .engine-page-grid {
   display: grid;
-  flex: 1;
+  flex: none;
   min-height: 0;
   grid-template-columns: minmax(280px, 340px) minmax(0, 1fr);
   gap: 16px;
@@ -23,17 +24,12 @@
 /* Fill the card to its bottom padding. Size containment keeps log contents
    from enlarging the grid row; the controls/available page space set its height. */
 .engine-page [aria-label="Terminal output"] { height: 0; max-height: none; min-height: 0; flex: 1; contain: size; }
-/* Smaller windows scroll the page as a whole, never a separate controls pane. */
-@media (max-height: 980px), (max-width: 1000px) {
-  .engine-page { overflow-y: auto; }
-  /* Let the scroll container measure the entire content box, including its
-     bottom padding, rather than overflowing a viewport-height flex child. */
-  .engine-page .engine-page-content { flex: none; align-self: flex-start; min-height: 100%; }
-  .engine-page-grid { flex: none; min-height: 0; }
-}
+/* Scroll the whole page as model cards and API controls grow. */
 @media (max-width: 700px) {
   .engine-page-grid { grid-template-columns: minmax(0, 1fr); }
   .engine-page-grid > section:not(.engine-page-controls) { min-height: 320px; }
 }
 
 .engine-page .engine-dashboard { margin: 0; }
+.engine-page-heading { flex-wrap: wrap; }
+.engine-page-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }

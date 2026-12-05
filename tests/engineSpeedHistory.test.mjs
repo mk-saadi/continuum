@@ -1,0 +1,33 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { updateEngineSpeedHistory as update } from '../src/lib/engineSpeedHistory.mjs';
+test('records real new samples only, bounds history and resets process lifetime', () => {
+  const reading = { modelPath: 'a', pid: 1, lastInputAt: 1, lastInputSpeed: 100 };
+  const key = JSON.stringify(['a', 1]);
+  let state = update({}, [reading], 1000, 2);
+  state = update(state, [reading], 2000, 2);
+  assert.equal(state[key].input.length, 1);
+  assert.equal(state[key].output.length, 0);
+  state = update(state, [{ ...reading, lastInputAt: 2, lastInputSpeed: 200 }], 3000, 2);
+  state = update(state, [{ ...reading, lastInputAt: 3, lastInputSpeed: 300 }], 4000, 2);
+  assert.deepEqual(state[key].input.map(point => point.speed), [200, 300]);
+  state = update(state, [{ ...reading, pid: 2 }], 5000, 2);
+  assert.equal(state[key], undefined);
+  assert.equal(state[JSON.stringify(['a', 2])].input.length, 1);
+  assert.deepEqual(update(state, [], 6000), {});
+});
+test('retains bounded samples across navigation and discards unloaded or restarted processes', async () => {
+  const { createEngineSpeedHistoryStore } = await import('../src/lib/engineSpeedHistory.mjs');
+  const store = createEngineSpeedHistoryStore();
+  const engine = { modelPath: 'a', pid: 1 };
+  const key = JSON.stringify(['a', 1]);
+  store.record([{ ...engine, lastInputAt: 1, lastInputSpeed: 100 }], 1000);
+  store.record([{ ...engine, lastInputAt: 2, lastInputSpeed: 200 }], 2000);
+  assert.equal(store.getSnapshot()[key].input.length, 2);
+  assert.equal(store.retain([engine])[key].input.length, 2);
+  store.record([{ ...engine, lastInputAt: 2, lastInputSpeed: 200 }], 3000);
+  assert.equal(store.getSnapshot()[key].input.length, 2, 'returning to idle model does not fabricate a sample');
+  assert.deepEqual(store.retain([{ ...engine, pid: 2 }]), {});
+  store.record([{ ...engine, pid: 2, lastInputAt: 1, lastInputSpeed: 300 }], 4000);
+  assert.deepEqual(store.retain([]), {});
+});

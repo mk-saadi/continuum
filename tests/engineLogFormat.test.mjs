@@ -19,3 +19,12 @@ test('reassembles partial log lines and preserves multiline timestamps', () => {
   assert.equal(engineLogTime(undefined), '—');
   assert.match(engineLogTime(0), /\d{2}:\d{2}:\d{2}/);
 });
+test('keeps interleaved partial lines separate by model, process and stream', () => {
+  const rows = formatEngineLogs([
+    { modelPath: 'a', modelName: 'A', pid: 1, stream: 'stderr', timestamp: 10, data: 'loading ' },
+    { modelPath: 'b', modelName: 'B', pid: 2, stream: 'stderr', timestamp: 11, data: 'ready\n' },
+    { modelPath: 'a', modelName: 'A', pid: 1, stream: 'stderr', timestamp: 12, data: 'A\n' },
+    { modelPath: 'a', modelName: 'A', pid: 3, stream: 'stderr', timestamp: 13, data: 'new process\n' },
+  ]);
+  assert.deepEqual(rows.map(row => [row.modelPath, row.pid, row.timestamp, row.text]), [['a', 1, 10, 'loading A'], ['b', 2, 11, 'ready'], ['a', 3, 13, 'new process']]);
+});

@@ -2,9 +2,8 @@
 //
 // Events deliberately omit the instruction text on later transitions, so a
 // merge must never erase content already known from the submit response or the
-// persisted history read. Once a run has ended, delivered/withdrawn rows are
-// transient acknowledgements and are hidden; only undelivered rows remain so a
-// failure is never silently discarded.
+// persisted history read. Composer rows are transient: withdrawn and
+// undelivered instructions disappear immediately, and all rows hide at run end.
 
 export const STEERING_STATE_LABELS = {
 	queued: "Queued",
@@ -61,19 +60,19 @@ export function mergeSteeringHistory(previous, incoming) {
 	});
 }
 
-// `activeRunId` is null once the run has finished. In that state a delivered
-// instruction is no longer useful above the composer, but an undelivered one is
-// a truthful failure report and must stay visible.
+// Only the current run's pending/delivered acknowledgements belong above the
+// composer. History reads must not bring discarded instructions back.
 export function visibleSteeringForRun(items, activeRunId) {
-	const runId = activeRunId ?? items.at(-1)?.runId ?? null;
-	if (!runId) return [];
-	const forRun = items.filter((item) => item.runId === runId);
-	return activeRunId ? forRun : forRun.filter((item) => item.state === "undelivered");
+	if (!activeRunId) return [];
+	return items.filter((item) =>
+		item.runId === activeRunId &&
+		["queued", "claimed", "delivered"].includes(item.state),
+	);
 }
 
 // Delivered instructions are rendered underneath the reply they helped shape.
 // Undelivered/withdrawn instructions are intentionally excluded: they were not
-// part of the task, and the status panel already reports failures honestly.
+// part of the task.
 export function steeringPromptsForRun(items, runId) {
 	if (!runId) return [];
 	return items

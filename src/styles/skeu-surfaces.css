@@ -9,9 +9,9 @@ html[data-appearance="skeu"][data-theme-mode="light"] :is(.ui-page-heading-icon,
   background: linear-gradient(150deg, color-mix(in srgb, var(--surface) 96%, white), color-mix(in srgb, var(--surface) 97%, var(--text-primary)));
   box-shadow: inset 0 1px 0 rgb(255 255 255 / .5), inset 0 -1px 0 rgb(0 0 0 / .04);
 }
-html[data-appearance="skeu"] :is(.engine-dashboard, .engine-page-grid > .material-panel, .tasks-page .tasks-table-scroll, .tasks-page .tasks-results, .tasks-page .tasks-empty, .sk-surface-panel, :where(#right-sidebar) .sidebar-content .material-panel, :where(.app-navigation) .history-section, :where(.workspace-file-preview) .ui-control-tray, :where(.projects-page) :is(.project-card, .project-empty), :where(.project-workspace) .project-panel, .material-chat-user, .tool-call-card.is-expanded, .agent-question-panel, .interaction-outcome-record, .chat-code-block > div:first-child, :where(.settings-modal) :is(.settings-card, .material-panel)) { border-color: var(--border); --engine-material-grain: url("../assets/textures/skeu-matte-grain.png"); --sk-panel-face: var(--engine-material-grain) repeat, linear-gradient(160deg, color-mix(in srgb, var(--surface) 94%, white), var(--surface)); --sk-panel-depth: inset 0 1px 0 #ffffff18, 0 2px 0 var(--sk-foot), 0 4px 10px #0003; background: var(--sk-panel-face); box-shadow: var(--sk-panel-depth); }
+html[data-appearance="skeu"] :is(.engine-dashboard, .engine-page-grid > .material-panel, .tasks-page .tasks-table-scroll, .tasks-page .tasks-results, .tasks-page .tasks-empty, .sk-surface-panel, :where(.sk-panel, .sk-card), :where(#right-sidebar) .sidebar-content .material-panel, :where(.app-navigation) .history-section, :where(.workspace-file-preview) .ui-control-tray, :where(.projects-page) :is(.project-card, .project-empty), :where(.project-workspace) .project-panel, .material-chat-user, .tool-call-card.is-expanded, .agent-question-panel, .interaction-outcome-record, .chat-code-block > div:first-child, :where(.settings-modal) :is(.settings-card, .material-panel)) { border-color: var(--border); --engine-material-grain: url("../assets/textures/skeu-matte-grain.png"); --sk-panel-face: var(--engine-material-grain) repeat, linear-gradient(160deg, color-mix(in srgb, var(--surface) 94%, white), var(--surface)); --sk-panel-depth: inset 0 1px 0 #ffffff18, 0 2px 0 var(--sk-foot), 0 4px 10px #0003; background: var(--sk-panel-face); box-shadow: var(--sk-panel-depth); }
 
-html[data-appearance="skeu"][data-theme-mode="light"] :is(.engine-dashboard, .engine-page-grid > .material-panel, .tasks-page .tasks-table-scroll, .tasks-page .tasks-results, .tasks-page .tasks-empty, .sk-surface-panel, :where(#right-sidebar) .sidebar-content .material-panel, :where(.app-navigation) .history-section, :where(.workspace-file-preview) .ui-control-tray, :where(.projects-page) :is(.project-card, .project-empty), :where(.project-workspace) .project-panel, .material-chat-user, .tool-call-card.is-expanded, .agent-question-panel, .interaction-outcome-record, .chat-code-block > div:first-child, :where(.settings-modal) :is(.settings-card, .material-panel)) {
+html[data-appearance="skeu"][data-theme-mode="light"] :is(.engine-dashboard, .engine-page-grid > .material-panel, .tasks-page .tasks-table-scroll, .tasks-page .tasks-results, .tasks-page .tasks-empty, .sk-surface-panel, :where(.sk-panel, .sk-card), :where(#right-sidebar) .sidebar-content .material-panel, :where(.app-navigation) .history-section, :where(.workspace-file-preview) .ui-control-tray, :where(.projects-page) :is(.project-card, .project-empty), :where(.project-workspace) .project-panel, .material-chat-user, .tool-call-card.is-expanded, .agent-question-panel, .interaction-outcome-record, .chat-code-block > div:first-child, :where(.settings-modal) :is(.settings-card, .material-panel)) {
   --engine-material-edge: color-mix(in srgb, var(--text-primary) 18%, var(--surface));
   --engine-material-highlight: color-mix(in srgb, var(--surface) 55%, white);
   border-color: var(--engine-material-edge);
@@ -49,7 +49,7 @@ html[data-appearance="skeu"][data-theme-mode="light"] .sk-hover-surface {
 }
 
 /* Floating shells and inset groups belong to the same matte material family. */
-html[data-theme][data-appearance="skeu"] :is(.sk-surface-floating, :where(.app-navigation) .sidebar-project-menu) {
+html[data-theme][data-appearance="skeu"] :is(.sk-surface-floating, :where(.sk-window, .sk-dialog, .sk-menu), :where(.app-navigation) .sidebar-project-menu) {
   --sk-floating-edge: color-mix(in srgb, var(--surface) 78%, var(--text-primary));
   border: 1px solid var(--sk-floating-edge);
   border-radius: var(--ui-radius-surface);
@@ -62,7 +62,7 @@ html[data-theme][data-appearance="skeu"] :is(.sk-surface-inset, :where(#right-si
   background: color-mix(in srgb, var(--surface) 94%, black);
   box-shadow: inset 0 1px 3px rgb(0 0 0 / .184), 0 1px 0 rgb(255 255 255 / .04);
 }
-html[data-theme][data-appearance="skeu"][data-theme-mode="light"] :is(.sk-surface-floating, :where(.app-navigation) .sidebar-project-menu) {
+html[data-theme][data-appearance="skeu"][data-theme-mode="light"] :is(.sk-surface-floating, :where(.sk-window, .sk-dialog, .sk-menu), :where(.app-navigation) .sidebar-project-menu) {
   background: url("../assets/textures/skeu-matte-grain.png") repeat, linear-gradient(160deg, color-mix(in srgb, var(--surface) 94%, white), color-mix(in srgb, var(--surface) 97%, var(--text-primary)));
   box-shadow: inset 0 1px 0 rgb(255 255 255 / .5), 0 12px 36px rgb(0 0 0 / .12), 0 2px 6px rgb(0 0 0 / .06);
 }

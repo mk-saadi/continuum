@@ -21,6 +21,10 @@ Configuration changes hot-reload. Server switches control connections, expandabl
 
 A selected MCP provider exposes its enabled tools under their existing approval rules. In Manual mode, keep the selected server and tools enabled. If the chosen provider is unavailable, the assistant reports the problem rather than silently switching to DuckDuckGo.
 
+## Page extraction activity
+
+**Extract page data** (`extract_web_page_data`) fetches a public page and runs an isolated, tool-free subagent to answer the extraction question. Once its child session starts, expand the tool card and choose **Open** (labelled **Show sub-agent activity**) to open the same activity modal used by other subagent calls. The parent waits for the extraction summary; the modal lets you inspect the child's recorded activity and result. It does not give the child unrestricted browser or workspace tools.
+
 ## Browser tools and failures
 
 Native Playwright support uses compatible browser assets. Initial browser setup may need a download; Linux may require Chromium system libraries. Connection failure can come from missing executables/assets, authentication, networking, transport mismatch, or server errors. Read the specific status/error before diagnosing it.

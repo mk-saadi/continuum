@@ -53,7 +53,7 @@
   flex-direction: column;
   gap: 2px;
   width: calc(100% - 2rem);
-  max-width: 840px;
+  max-width: 720px;
   margin: 12px auto auto;
 }
 .casual-empty-suggestions[hidden] { display: none; }
@@ -89,5 +89,5 @@
   .casual-empty-greeting { gap: 12px; margin-bottom: 24px; }
   .casual-empty-icon { width: 36px; height: 36px; }
   .casual-empty-greeting p { font-size: 12px; }
-  .casual-empty-suggestions { margin-top: 10px; }
+  .casual-empty-suggestions { width: calc(100% - 1.5rem); margin-top: 10px; }
 }

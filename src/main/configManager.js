@@ -46,6 +46,10 @@ function normalizeLoadConfig(input = {}) {
 		(!Number.isSafeInteger(config.gpuOffload) || config.gpuOffload < 0 || config.gpuOffload > 2147483647)
 	)
 		throw new Error("GPU offload must be auto, all, or a non-negative integer.");
+	if (!Array.isArray(config.gpuDevices) || config.gpuDevices.length > 32 || config.gpuDevices.some(id => typeof id !== "string" || !/^[A-Za-z][\w.-]{0,63}$/.test(id)) || new Set(config.gpuDevices).size !== config.gpuDevices.length)
+        throw new Error("Choose distinct valid engine GPU devices.");
+    if (!Array.isArray(config.tensorSplit) || config.tensorSplit.length > 32 || config.tensorSplit.some(value => typeof value !== "number" || !Number.isFinite(value) || value <= 0 || value > 1000000) || (config.tensorSplit.length && (config.gpuDevices.length < 2 || config.tensorSplit.length !== config.gpuDevices.length)))
+        throw new Error("GPU proportions must be positive numbers, one per selected GPU (at least two).");
 	if (typeof config.mlock !== "boolean") throw new Error("Invalid mlock setting.");
 	if (typeof config.mmprojOffload !== "boolean")
 		throw new Error("Invalid multimodal projector offload setting.");

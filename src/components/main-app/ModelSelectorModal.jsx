@@ -627,7 +627,7 @@ export default function ModelSelectorModal({
 															onClick={() => {
 																if (loaded) {
 																	onSelectModel(model.id);
-																	onSelectProvider({ type: "local" });
+																	onSelectProvider({ type: "local", modelPath: model.id });
 																	onClose();
 																} else if (!loading) quickLoad(model);
 															}}

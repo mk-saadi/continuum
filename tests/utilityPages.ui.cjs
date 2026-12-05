@@ -22,7 +22,7 @@ app.whenReady().then(async () => {
     import { TabProvider, useTabs } from './src/context/TabContext.jsx';
     import TabBar from './src/components/TabBar.jsx';
     import EnginePage from './src/components/EnginePage.jsx';
-    window.api = { getConfig: async () => ({ engineIdleTimeoutMinutes: -1, workspaceNetwork: { policy: "standard_outbound" } }), getWorkspaceNetworkStatus: async () => ({ available: true }), setEngineIdleTimeout: async value => { window.savedIdle = value; return { engineIdleTimeoutMinutes: value }; }, getAppSettings: async () => ({ apiServerPort: 8080 }), saveAppSettings: async value => { window.saved = value; return value; } };
+    window.api = { getModelApiConfig: async () => ({port:8080}), saveModelApiConfig: async (_modelPath, port) => { window.saved = {apiServerPort:port}; return {port}; }, getConfig: async () => ({ engineIdleTimeoutMinutes: -1, workspaceNetwork: { policy: "standard_outbound" } }), getWorkspaceNetworkStatus: async () => ({ available: true }), setEngineIdleTimeout: async value => { window.savedIdle = value; return { engineIdleTimeoutMinutes: value }; }, getAppSettings: async () => ({ apiServerPort: 8080 }), saveAppSettings: async value => { window.saved = value; return value; } };
     window.terminalAPI = { status: async () => ({ running: false }), onStatus: () => () => {} };
     function Fixture() {
       const tabs = useTabs(); window.tabs = tabs; const host = useRef(null); const [engines, setEngines] = useState([]); window.setEngines = setEngines;
@@ -119,9 +119,9 @@ app.whenReady().then(async () => {
       const controls = document.querySelector('.engine-page-controls');
       const output = document.querySelector('[aria-label="Terminal output"]');
       const network = [...controls.querySelectorAll('section')].find(el => el.textContent.includes('Workspace Write Networking'));
-      return { mainBottom: main.getBoundingClientRect().bottom, height: innerHeight, networkOnLeft: !!network, controlsScroll: ['auto', 'scroll'].includes(getComputedStyle(controls).overflowY), logHeight: output.clientHeight, pageOverflow: main.scrollHeight > main.clientHeight + 1 };
+      return { mainBottom: main.getBoundingClientRect().bottom, height: innerHeight, networkOnLeft: !!network, controlsScroll: ['auto', 'scroll'].includes(getComputedStyle(controls).overflowY), logHeight: output.clientHeight, pageScroll: getComputedStyle(main).overflowY, pageOverflow: main.scrollHeight > main.clientHeight + 1 };
     })()`);
-    if ((layout.pageOverflow && height >= 760) || layout.controlsScroll || !layout.networkOnLeft || layout.mainBottom > layout.height + 1 || layout.logHeight < 100) throw Error(JSON.stringify({width, height, ...layout}));
+    if ((layout.pageOverflow && !['auto','scroll'].includes(layout.pageScroll)) || layout.controlsScroll || !layout.networkOnLeft || layout.mainBottom > layout.height + 1 || layout.logHeight < 100) throw Error(JSON.stringify({width, height, ...layout}));
     if (width === 1280) await fs.writeFile(`/tmp/continuum-engine-${appearance}.png`, (await win.webContents.capturePage()).toPNG());
   }
   }

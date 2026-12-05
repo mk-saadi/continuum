@@ -6,13 +6,15 @@ const esbuild = require('esbuild');
 app.disableHardwareAcceleration();
 app.whenReady().then(async () => {
   const directory = await fs.mkdtemp(path.join(require('node:os').tmpdir(), 'recovery-modal-ui-'));
-  const window = new BrowserWindow({ show: false, webPreferences: { sandbox: true } });
+  const window = new BrowserWindow({ show: false, width: 1400, height: 900, webPreferences: { sandbox: true } });
   try {
     await esbuild.build({
       stdin: { contents: `
         import React from 'react';
         import { createRoot } from 'react-dom/client';
         import RecoveryHistoryModal from './src/components/chat/RecoveryHistoryModal';
+        import { applyTheme } from './src/lib/themes.mjs';
+        window.setTheme = (theme, style) => {applyTheme(document.documentElement, theme); Object.assign(document.documentElement.dataset,{style,appearance:style});};
         window.restored = [];
         const detail = {
           id: 9, kind: 'op', tool: 'write_project_file', pinned: false, createdAt: '2026-10-14 06:00:00',
@@ -50,12 +52,15 @@ app.whenReady().then(async () => {
         createRoot(document.getElementById('root')).render(
           <RecoveryHistoryModal sessionId="chat-1" projectName="demo" running={false} onClose={() => { window.closed = true; }} />);
       `, loader: 'jsx', resolveDir: process.cwd() },
-      bundle: true, outfile: path.join(directory, 'fixture.js'),
+      bundle: true, loader: { '.png': 'dataurl' }, outfile: path.join(directory, 'fixture.js'),
       define: { 'process.env.NODE_ENV': '"test"' },
     });
-    await fs.writeFile(path.join(directory, 'index.html'), '<div id="root"></div><script src="fixture.js"></script>');
+    const assets = path.resolve('dist/assets');
+    const css = (await fs.readdir(assets)).filter(name => /^(index|App)-.*\.css$/.test(name));
+    const { pathToFileURL } = require('node:url');
+    await fs.writeFile(path.join(directory, 'index.html'), '<html><head>' + css.map(name => '<link rel="stylesheet" href="' + pathToFileURL(path.join(assets, name)).href + '">').join('') + '</head><body><div id="root"></div><script src="fixture.js"></script></body></html>');
     await window.loadFile(path.join(directory, 'index.html'));
-    await window.webContents.executeJavaScript(`(async () => {
+    const scenario = `(async () => {
       const tick = () => new Promise(resolve => setTimeout(resolve, 50));
       const check = (condition, message) => { if (!condition) throw new Error(message); };
       const text = () => document.body.textContent;
@@ -66,6 +71,29 @@ app.whenReady().then(async () => {
       for (let i = 0; i < 80 && !text().includes('This chat (2)'); i++) await tick();
       check(text().includes('Other chats in this workspace'), 'other-chat checkpoints separated, origin kept');
       for (let i = 0; i < 80 && !text().includes('a.txt'); i++) await tick();
+      await tick();
+      document.querySelectorAll('.recovery-entry').forEach(e => e.getAnimations().forEach(animation => animation.finish()));
+      const actions = [...document.querySelector('.recovery-actions').children].filter(e => e.matches('button, .sk-check-row'));
+      check(actions.length === 3, 'three bottom controls share one row');
+      const rects = actions.map(e => e.getBoundingClientRect());
+      check(rects.every(r => r.height === 32 && Math.abs(r.top - rects[0].top) < 1), 'bottom controls have equal height and alignment');
+      check(getComputedStyle(document.querySelector('.recovery-paths')).backgroundImage === 'none', 'file reading area has no texture');
+      const probe = document.createElement('div');
+      probe.style.background = 'color-mix(in srgb, var(--surface) 86%, var(--accent))';
+      document.querySelector('.recovery-modal').append(probe);
+      check(getComputedStyle(document.querySelector('.recovery-entry[aria-pressed="true"]')).backgroundColor === getComputedStyle(probe).backgroundColor, 'selected history row tint: ' + getComputedStyle(document.querySelector('.recovery-entry[aria-pressed="true"]')).backgroundColor + ' expected ' + getComputedStyle(probe).backgroundColor);
+      probe.remove();
+      if (document.documentElement.dataset.appearance === 'skeu') {
+        const fallback = document.createElement('div');
+        fallback.className = 'sk-panel sk-texture-brushed'; document.body.append(fallback);
+        const image = getComputedStyle(fallback).backgroundImage;
+        check(image.includes('skeu-matte-grain') && !image.includes('repeating-linear-gradient'), 'legacy panel hook resolves to shared matte material');
+        check(getComputedStyle(fallback, '::before').display === 'none', 'old brushed overlay is retired');
+        fallback.remove();
+      }
+
+      check(getComputedStyle(document.querySelector('.recovery-header')).boxShadow === 'none', 'quiet header');
+      check(!document.querySelector('.recovery-modal .sk-texture-grain, .recovery-modal .sk-panel'), 'recovery has no old surface hooks');
       check(!text().includes('same.txt'), 'unchanged paths hidden initially');
       const show = [...document.querySelectorAll('label')].find(l => l.textContent.includes('Show unchanged paths')).querySelector('input');
       show.click(); await tick();
@@ -97,7 +125,14 @@ app.whenReady().then(async () => {
       check(pin, 'pin control present');
       pin.click(); await tick(); await tick();
       check([...document.querySelectorAll('button')].some(b => b.textContent === 'Unpin checkpoint'), 'pin label updates immediately');
-    })()`);
+    })().then(() => ({ok:true})).catch(error => ({evalError: error.message}))`;
+    for (const theme of ['light', 'dark']) for (const style of ['flat', 'skeu']) {
+      await window.loadFile(path.join(directory, 'index.html'));
+      await window.webContents.executeJavaScript(`window.setTheme('${theme}','${style}')`);
+      const result = await window.webContents.executeJavaScript(scenario);
+      if (!result?.ok) throw new Error(`${theme}/${style}: ${result?.evalError ?? "incomplete test"}`);
+      await fs.writeFile(`/tmp/${path.basename(directory)}-${theme}-${style}.png`, (await window.webContents.capturePage()).toPNG());
+    }
     console.log('Recovery modal history, detail, preview, confirm-restore, and pin controls passed.');
   } finally {
     window.destroy();

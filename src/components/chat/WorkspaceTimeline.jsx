@@ -158,7 +158,7 @@ export default function WorkspaceTimeline({
 			{list.map((message, index) => (
 				<WorkspaceMessage
                     compactionActivity={compactionActivity}
-					key={message?.id ?? `ws-${index}`}
+					key={message?.renderKey ?? message?.id ?? `ws-${index}`}
 					message={message}
 					index={index}
 					lastMessageId={resolvedLastId}

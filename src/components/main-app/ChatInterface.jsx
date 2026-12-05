@@ -1778,6 +1778,7 @@ export function ChatInterface({
 							message.id === assistantMsg.id
 								? {
 										...message,
+										content: assistantText,
 										displayName: identity.displayName,
 										stats: assistantStats,
 										executionSteps: compactStepsForDisplay(executionSteps),
@@ -1800,7 +1801,7 @@ export function ChatInterface({
 							setMessages((prev) =>
 								prev.map((message) =>
 									message.id === assistantMsg.id
-										? { ...compactMessageForDisplay(saved), streaming: false }
+										? { ...compactMessageForDisplay(saved), renderKey: message.renderKey ?? message.id, streaming: false }
 										: message,
 								),
 							);
@@ -2313,7 +2314,7 @@ export function ChatInterface({
 								data-vt-last={virtual.last}
 								data-vt-mounted={virtual.mountedCount}
 								className={`mx-auto flex min-h-full w-full flex-col gap-7 ${
-									isWorkspaceChat ? "max-w-[900px] pb-10" : "max-w-[800px]"
+									isWorkspaceChat ? "max-w-[800px] pb-10" : "max-w-[680px]"
 								}`}
 							>
 								{messages.length === 0 ? null : isWorkspaceChat ? (
@@ -2381,7 +2382,7 @@ export function ChatInterface({
 											const isEditing = editing === msg.id && msg.id;
 											return (
 												<div
-													key={msg.id ?? `message-${windowIndex}`}
+													key={msg.renderKey ?? msg.id ?? `message-${windowIndex}`}
 													ref={virtual.getMeasureRef(
 														msg.id != null
 															? String(msg.id)
@@ -2594,7 +2595,7 @@ export function ChatInterface({
 							</div>
 						</div>
 						{(showScrollToBottom || transcript.hasNewer) && (
-							<div className={`pointer-events-none relative z-[55] mx-auto h-0 w-[calc(100%-2rem)] ${isWorkspaceChat ? "max-w-[945px]" : "max-w-[840px]"} shrink-0 max-[450px]:w-[calc(100%-1.5rem)]`}>
+							<div className={`pointer-events-none relative z-[55] mx-auto h-0 w-[calc(100%-2rem)] ${isWorkspaceChat ? "max-w-[840px]" : "max-w-[720px]"} shrink-0 max-[450px]:w-[calc(100%-1.5rem)]`}>
 								<button
 									type="button"
 									aria-label="Scroll to bottom"
@@ -2650,7 +2651,7 @@ export function ChatInterface({
 						{steeringForRun.length > 0 && (
 							<div
 								aria-label="Steering instructions"
-								className={`mx-auto mb-2 w-[calc(100%-2rem)] ${isWorkspaceChat ? "max-w-[945px]" : "max-w-[840px]"} max-[450px]:w-[calc(100%-1.5rem)]`}
+								className={`mx-auto mb-2 w-[calc(100%-2rem)] ${isWorkspaceChat ? "max-w-[840px]" : "max-w-[720px]"} max-[450px]:w-[calc(100%-1.5rem)]`}
 							>
 								<div className="flex items-center justify-between gap-2 px-1 pb-1 text-[11px] text-[var(--text-muted)]">
 									<button
@@ -2762,7 +2763,7 @@ export function ChatInterface({
 							onClick={focusComposerOnClick}
 							data-generating={streaming || undefined}
 							data-dragging={dragActive}
-							className={`modern-composer material-chat-composer sk-composer mx-auto relative mb-3 flex w-[calc(100%-2rem)] flex-col gap-2 px-3.5 py-2.5 max-[450px]:w-[calc(100%-1.5rem)] max-[450px]:px-2.5 max-[450px]:py-[7px] ${isWorkspaceChat ? "max-w-[945px]" : "max-w-[840px]"}`}
+							className={`modern-composer material-chat-composer sk-composer mx-auto relative mb-3 flex w-[calc(100%-2rem)] flex-col gap-2 px-3.5 py-2.5 max-[450px]:w-[calc(100%-1.5rem)] max-[450px]:px-2.5 max-[450px]:py-[7px] ${isWorkspaceChat ? "max-w-[840px]" : "max-w-[720px]"}`}
 						>
 						{selectedFiles.length > 0 && (
 							<div
@@ -2884,6 +2885,8 @@ export function ChatInterface({
 							) : null}
 
 							<ChatInput
+								gitProjectId={isWorkspaceChat ? chatProjectId : null}
+								gitActive={presentationActive}
 								onComposingChange={handleComposingChange}
 								modernComposer
 								modelId={selectedModel}

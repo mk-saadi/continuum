@@ -20,8 +20,6 @@ html[data-style="skeu"][data-theme-mode="light"] {
 	--sk-contact: rgb(0 0 0 / .32);
 	--sk-relief-highlight: rgb(255 255 255 / .25);
 	--sk-relief-lowlight: rgb(0 0 0 / .4);
-	--sk-machining: repeating-linear-gradient(110deg, rgb(255 255 255 / .014) 0 1px, transparent 1px 4px);
-	--sk-panel-finish: repeating-linear-gradient(0deg, rgb(255 255 255 / .012) 0 1px, transparent 1px 3px);
 	--sk-raised: inset 0 1px 0 var(--sk-relief-highlight), inset 0 -2px 0 var(--sk-relief-lowlight),
 		0 3px 0 var(--sk-foot), 0 5px 8px var(--sk-contact);
 	--sk-inset: inset 0 3px 6px var(--sk-contact), inset 0 1px 2px rgb(0 0 0 / .22), 0 1px 0 var(--sk-relief-highlight);
@@ -33,75 +31,19 @@ html[data-style="skeu"][data-theme-mode="light"] {
 	--sk-control-radius: var(--ui-radius-control);
 	--sk-accent-top: color-mix(in srgb, var(--sk-accent), white var(--ui-accent-highlight));
 	--sk-accent-bottom: color-mix(in srgb, var(--sk-accent), black 12%);
-	/* Molded button material. Size, padding and layout stay with the existing
-	   component utilities; only the physical finish is defined here. */
-	--sk-btn-radius: var(--ui-radius-control);
-	--sk-btn-gloss: linear-gradient(to bottom, rgb(255 255 255 / .18), transparent 46%);
-	--sk-btn-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .12 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-	--sk-btn-face: linear-gradient(
-		to bottom,
-		color-mix(in srgb, var(--sk-surface), white 18%),
-		var(--sk-top) 48%,
-		var(--sk-bottom) 50%,
-		var(--sk-surface)
-	);
-	--sk-btn-foot: var(--sk-foot);
-	--sk-btn-text-shadow: 0 -1px 0 rgb(0 0 0 / .45);
-	--sk-accent-foot: color-mix(in srgb, var(--sk-accent), black 52%);
-	--sk-accent-text-shadow: 0 1px 0 rgb(255 255 255 / .35);
 	--material-status-error: var(--error);
 	/* Quiet fill overrides prevent inherited Material tint or wallpaper blur. */
 	--material-panel-fill: var(--surface);
 }
-/* Light surfaces use the same physical construction, softer contact shade. */
+
 html[data-style="skeu"][data-theme-mode="light"] {
 	--sk-foot: color-mix(in srgb, var(--surface) 74%, black);
 	--sk-contact: rgb(0 0 0 / .17);
 	--sk-relief-highlight: rgb(255 255 255 / .85);
 	--sk-relief-lowlight: rgb(0 0 0 / .15);
-	--sk-machining: repeating-linear-gradient(110deg, rgb(0 0 0 / .018) 0 1px, transparent 1px 4px);
-	--sk-panel-finish: repeating-linear-gradient(0deg, rgb(0 0 0 / .012) 0 1px, transparent 1px 3px);
 	/* Light surfaces keep the same construction with a quieter sheen and grain. */
-	--sk-btn-gloss: linear-gradient(to bottom, rgb(255 255 255 / .14), transparent 46%);
-	--sk-btn-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-	--sk-btn-text-shadow: 0 1px 0 rgb(255 255 255 / .7);
-	--sk-accent-foot: color-mix(in srgb, var(--sk-accent), black 44%);
-	--sk-accent-text-shadow: 0 -1px 0 rgb(0 0 0 / .3);
 }
-/* Solarized Dark is the one dark palette with white accent labels, so its
-   accent copy takes the light-mode shadow direction. */
-html[data-style="skeu"][data-theme="solarized-dark"] {
-	--sk-accent-text-shadow: 0 -1px 0 rgb(0 0 0 / .3);
-}
-/* These are background finishes, not overlays above descendants. Opaque
-   child wells and reading surfaces occlude them rather than stacking texture. */
-html[data-style="skeu"] :is(.sk-app, .sk-window) {
-	background-image: var(--sk-machining), radial-gradient(ellipse at 50% 0, rgb(255 255 255 / .035), transparent 65%);
-	background-color: var(--sk-bg);
-}
-html[data-style="skeu"] .sk-window {
-	box-shadow: inset 0 1px 0 var(--sk-relief-highlight), 0 5px 0 var(--sk-foot), 0 24px 60px var(--sk-shadow-color);
-}
-html[data-style="skeu"] :is(.sk-window-header, .sk-window-footer, .sk-toolbar, .sk-section-header, .sk-sidebar) {
-	background: var(--sk-machining), linear-gradient(115deg, var(--sk-top), var(--sk-bottom));
-	box-shadow: inset 0 1px 0 var(--sk-relief-highlight), inset 0 -1px 0 var(--sk-relief-lowlight), 0 2px 5px var(--sk-shadow-color);
-}
-html[data-style="skeu"] .sk-sidebar {
-	background: var(--sk-machining), linear-gradient(90deg, rgb(0 0 0 / .06), transparent 80%, rgb(0 0 0 / .08)), var(--sk-surface);
-}
-html[data-style="skeu"] .sk-panel:where(:not(.sk-card)) {
-	background: var(--sk-panel-finish), linear-gradient(115deg, var(--sk-top), var(--sk-bottom));
-}
-html[data-style="skeu"] .sk-card {
-	box-shadow: inset 0 1px 0 var(--sk-relief-highlight), inset 0 -2px 0 var(--sk-relief-lowlight),
-		0 3px 0 var(--sk-foot), 0 5px 0 -1px var(--sk-edge), 0 7px 0 -1px var(--sk-foot), 0 10px 12px -3px var(--sk-contact);
-}
-/* Honor the same explicit texture opt-out for painted finishes and overlays. */
-html[data-style="skeu"][data-texture="off"],
-html[data-style="skeu"] [data-texture="off"] {
-	--sk-machining: linear-gradient(transparent, transparent);
-	--sk-panel-finish: linear-gradient(transparent, transparent);
-}
+
 html[data-style="skeu"] :is([class*="sk-"], .project-heading-icon, .project-path) {
 	-webkit-backdrop-filter: none;
 	backdrop-filter: none;
@@ -117,7 +59,7 @@ html[data-style="skeu"] [class*="backdrop-blur"] {
 	backdrop-filter: none;
 }
 html[data-style="skeu"] .sk-app-window {
-	background: var(--sk-machining), var(--sk-bg);
+	background: var(--sk-bg);
 	box-shadow: 0 8px 24px var(--sk-shadow-color);
 }
 html[data-style="skeu"] :is(.sk-fill, .sk-check-row) {
@@ -126,29 +68,7 @@ html[data-style="skeu"] :is(.sk-fill, .sk-check-row) {
 	background: linear-gradient(var(--sk-top), var(--sk-surface));
 	box-shadow: var(--sk-panel-shadow);
 }
-/* Molded skeu buttons. Replaces only the button material: illuminated upper
-   rim, 2px lower bevel, hard 3px contact foot, ambient shadow, gloss and grain.
-   Layout, dimensions and the shared --ui-radius-* contract are untouched. */
-html[data-style="skeu"] :is(.sk-button, .sk-icon-button) {
-	border: 1px solid var(--sk-edge);
-	/* Keep the bottom rim at 80% opacity in every palette. */
-	border-bottom-color: color-mix(in srgb, var(--sk-edge) 80%, transparent);
-	border-radius: var(--sk-btn-radius);
-	background: var(--sk-btn-gloss), var(--sk-btn-grain), var(--sk-btn-face);
-	background-color: var(--sk-surface);
-	color: var(--sk-text);
-	text-shadow: var(--sk-btn-text-shadow);
-	box-shadow:
-		inset 0 1px 0 var(--sk-relief-highlight),
-		inset 0 -2px 0 var(--sk-relief-lowlight),
-		0 3px 0 var(--sk-btn-foot),
-		0 6px 10px var(--sk-contact);
-	transition:
-		transform var(--sk-duration) ease-out,
-		box-shadow var(--sk-duration) ease-out,
-		border-color var(--sk-duration),
-		background-color var(--sk-duration);
-}
+
 html[data-style="skeu"] :is(.sk-well, .sk-composer, .sk-list, .project-path) {
 	border-color: var(--sk-edge);
 	border-radius: var(--sk-control-radius);
@@ -164,11 +84,6 @@ html[data-style="skeu"] .sk-choice:not([aria-checked="true"]) {
 	background: linear-gradient(var(--sk-top), var(--sk-bottom));
 	box-shadow: var(--sk-panel-shadow);
 }
-html[data-style="skeu"] .sk-texture-satin {
-	--sk-texture-opacity: .06;
-	--sk-texture-light: rgb(255 255 255 / .35);
-	--sk-texture-dark: rgb(0 0 0 / .12);
-}
 html[data-style="skeu"] input.sk-checkbox:indeterminate {
 	background: linear-gradient(var(--sk-accent-top), var(--sk-accent-bottom));
 }
@@ -177,10 +92,6 @@ html[data-style="skeu"] input.sk-checkbox:indeterminate::before {
 	transform: none;
 	background: var(--sk-on-accent);
 }
-html[data-style="skeu"] .sk-card:is(:hover, :focus-within) {
-	border-color: var(--sk-focus);
-	box-shadow: var(--sk-panel-shadow), 0 3px 0 var(--sk-foot), 0 8px 12px -3px var(--sk-contact), 0 0 0 1px color-mix(in srgb, var(--sk-focus) 18%, transparent);
-}
 html[data-style="skeu"] .sk-icon-button {
 	border-radius: var(--ui-radius-round);
 }
@@ -188,10 +99,9 @@ html[data-style="skeu"] .sk-badge {
 	border-radius: var(--sk-control-radius);
 }
 html[data-style="skeu"] .sk-button:not(.sk-icon-button) {
-	border-radius: var(--sk-btn-radius);
+	border-radius: var(--ui-radius-control);
 }
-/* Skeu groups sit in a shallow recessed tray. Keep each button's molded
-   corners and raised foot visible instead of joining their heavy shadows. */
+
 html[data-style="skeu"] .material-button-group {
 	gap: 3px;
 	padding: 2px 3px 4px;
@@ -204,7 +114,7 @@ html[data-style="skeu"] .material-button-group {
 }
 html[data-style="skeu"] .material-button-group > * {
 	margin-inline-start: 0;
-	border-radius: var(--sk-btn-radius);
+	border-radius: var(--ui-radius-control);
 }
 html[data-style="skeu"] .sk-tab {
 	border-radius: var(--sk-control-radius) var(--sk-control-radius) 0 0;
@@ -214,57 +124,16 @@ html[data-style="skeu"] .sk-tab[data-active="true"] {
 	background: linear-gradient(var(--sk-top), var(--sk-surface));
 	box-shadow: var(--sk-raised), inset 0 -2px 0 var(--accent);
 }
-/* Selected/primary controls keep the theme accent and the same physical
-   construction: lit rim, hard accent foot, and a restrained halo. */
-html[data-style="skeu"] :is(.sk-primary, .sk-button[aria-pressed="true"], .sk-button[aria-selected="true"], .sk-button[data-selected="true"], .sk-icon-button[aria-pressed="true"], .sk-choice[aria-checked="true"]) {
-	--sk-btn-face: linear-gradient(var(--sk-accent-top), var(--sk-accent) 48%, var(--sk-accent-bottom) 50%, var(--sk-accent));
-	--sk-btn-foot: var(--sk-accent-foot);
-	--sk-btn-text-shadow: var(--sk-accent-text-shadow);
-	border-color: color-mix(in srgb, var(--sk-accent), white 28%);
-	border-bottom-color: color-mix(in srgb, color-mix(in srgb, var(--sk-accent), white 28%) 80%, transparent);
-	background: var(--sk-btn-gloss), var(--sk-btn-grain), var(--sk-btn-face);
-	box-shadow:
-		inset 0 1px 0 var(--sk-relief-highlight),
-		inset 0 -2px 0 var(--sk-relief-lowlight),
-		0 3px 0 var(--sk-btn-foot),
-		0 6px 10px var(--sk-contact),
-		0 0 12px -2px color-mix(in srgb, var(--sk-accent) 30%, transparent);
-	color: var(--sk-on-accent);
-	text-shadow: var(--sk-btn-text-shadow);
-}
+
 /* Preserve semantic danger labels on existing danger hooks without changing
    filled primary actions that also carry a danger class. */
 html[data-style="skeu"] :is(.sk-button, .sk-icon-button):is(.sk-danger, .material-control--danger, .tasks-button--danger):not(.sk-primary):not([aria-pressed="true"]):not([aria-selected="true"]):not([data-selected="true"]):not([aria-checked="true"]) {
 	color: var(--sk-danger);
-	text-shadow: var(--sk-btn-text-shadow);
-}
-html[data-style="skeu"] :is(.sk-button, .sk-icon-button):hover:not(:disabled):not([aria-disabled="true"]) {
-	border-color: color-mix(in srgb, var(--sk-accent), var(--sk-edge) 35%);
-	border-bottom-color: color-mix(in srgb, color-mix(in srgb, var(--sk-accent), var(--sk-edge) 35%) 80%, transparent);
-	background-image:
-		linear-gradient(to bottom, rgb(255 255 255 / .05), rgb(255 255 255 / .05)),
-		var(--sk-btn-gloss), var(--sk-btn-grain), var(--sk-btn-face);
-}
-html[data-style="skeu"] :is(.sk-button, .sk-icon-button):active:not(:disabled):not([aria-disabled="true"]) {
-	background-image:
-		linear-gradient(to bottom, rgb(0 0 0 / .12), rgb(0 0 0 / .12)),
-		var(--sk-btn-gloss), var(--sk-btn-grain), var(--sk-btn-face);
-	box-shadow: var(--sk-inset);
-	transform: translateY(2px);
+	text-shadow: none;
 }
 html[data-style="skeu"] .sk-check-row:has(input:disabled) {
 	opacity: 1;
 	cursor: not-allowed;
-}
-html[data-style="skeu"] :is(.sk-button, .sk-icon-button):is(:disabled, [aria-disabled="true"]) {
-	opacity: .5;
-	filter: grayscale(.5);
-	transform: none;
-	text-shadow: none;
-	background: var(--sk-btn-gloss), var(--sk-btn-grain), var(--sk-btn-face);
-	box-shadow:
-		inset 0 1px 0 var(--sk-relief-highlight),
-		0 1px 0 var(--sk-btn-foot);
 }
 html[data-style="skeu"] :is(.sk-field, .sk-well, .sk-composer):is(:hover, :focus-within) {
 	background: var(--sk-field);
@@ -345,8 +214,4 @@ html[data-style="skeu"] .sk-window-header.sk-section-header::before { display: n
 		outline: 2px solid Highlight;
 		outline-offset: -2px;
 	}
-}
-
-@media print {
-	html[data-style="skeu"] { --sk-machining: linear-gradient(transparent, transparent); --sk-panel-finish: linear-gradient(transparent, transparent); }
 }

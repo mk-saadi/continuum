@@ -90,6 +90,8 @@ test('generation instructions ride only with a generation backend', () => {
 test('temporal anchor is present and rebuilding never duplicates the base', () => {
   const anchor = buildTemporalAnchor();
   assert.match(anchor, /^\[TEMPORAL CONTEXT\]/);
+  assert.match(anchor, /^Current Local Hour: (?:[1-9]|1[0-2]) (?:AM|PM)$/m);
+  assert.doesNotMatch(anchor, /Current Local Hour: .*:/);
   // The session date must be framed as factual ground truth (not roleplay),
   // with older web timestamps treated as historical data.
   assert.match(anchor, /factual ground truth for this session — not fictional or roleplay/);

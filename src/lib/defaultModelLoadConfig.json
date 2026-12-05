@@ -24,5 +24,7 @@
   "moeCpuLayers": 0,
   "moeCacheMiB": 0,
   "moeCacheCpuShare": 0,
-  "mtpDraftMax": null
+  "mtpDraftMax": null,
+  "gpuDevices": [],
+  "tensorSplit": []
 }

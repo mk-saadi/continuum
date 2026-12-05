@@ -166,6 +166,11 @@ function buildLlamaServerArgs(model, input, port) {
 	if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("Invalid server port.");
 	const config = normalizeLoadConfig(input);
 	const args = ["-m", model.modelPath, "--jinja"];
+    if (config.gpuDevices.length) {
+        args.push("--device", config.gpuDevices.join(","), "--split-mode", config.gpuDevices.length === 1 ? "none" : "layer");
+        if (config.gpuDevices.length === 1) args.push("--main-gpu", "0");
+    }
+    if (config.tensorSplit.length) args.push("--tensor-split", config.tensorSplit.join(","));
 	const flags = {
 		contextLength: "-c",
 		gpuOffload: "-ngl",

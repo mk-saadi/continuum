@@ -12,3 +12,7 @@
 .model-load-track { height: 3px; overflow: hidden; border-radius: var(--ui-radius-round); background: color-mix(in srgb, var(--accent) 16%, transparent); }
 .model-load-track > span { display: block; height: 100%; background: var(--accent); transition: width 180ms ease-out; }
 @media (prefers-reduced-motion: reduce) { .model-load-track > span { transition: none; } }
+/* Shared ui-tab-strip owns the track, selection, and Flat/Skeu materials. */
+html[data-theme][data-appearance] .engine-log-filters { flex-wrap: wrap; margin-bottom: 12px; width: 100%; max-width: 100%; gap: 6px; }
+html[data-theme][data-appearance] .engine-log-filters button { flex: 1 1 120px; padding: 9px 16px; white-space: nowrap; }
+.engine-log-source { flex: 0 0 9ch; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--info, var(--accent)); }

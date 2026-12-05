@@ -52,6 +52,7 @@ const scannedModels = new Map();
 let launching = false;
 // modelPath -> engine entry. Several engines may run at once (one per model).
 const engines = new Map();
+const modelApiPorts = require('./src/main/modelApiPorts').createModelApiPorts({ getEngines: () => engines.values() });
 // The last engine the UI acted on; used as the default for accessors that take
 // no explicit model id (sub-agent default, capability probe, status queries).
 let activeModelPath = null;
@@ -404,6 +405,23 @@ function broadcastEngineStatus() {
 }
 
 ipcMain.handle("engine:get-status", () => getEngineStatus());
+ipcMain.handle("engine:api-config", (_event, { modelPath } = {}) => {
+  const engine = engines.get(modelPath);
+  if (!engine) throw new Error('Select a running local model.');
+  const saved = modelApiPorts.get(modelPath);
+  return { port: saved === undefined ? engine.port : saved };
+});
+ipcMain.handle("engine:save-api-config", async (_event, { modelPath, port } = {}) => {
+  const engine = engines.get(modelPath);
+  if (!engine) throw new Error('This model is no longer running.');
+  modelApiPorts.assertAvailable(modelPath, port);
+  if (port !== null && port !== engine.port) await getFreePort(port);
+  if (engines.get(modelPath) !== engine) throw new Error('The model changed while saving. Select it again.');
+  return modelApiPorts.save(modelPath, port);
+});
+ipcMain.handle("engine:devices", () => require('./src/main/engineDevices').queryEngineDevices({
+  command: resolveEngineCommand(), argsFor: engineCommandArgs, env: buildLlamaServerEnv(),
+}));
 // Read only on the visible dashboard; coalesce concurrent GPU queries.
 let dashboardGpuQuery = null;
 let dashboardGpuAt = 0;
@@ -415,6 +433,8 @@ ipcMain.handle("engine:telemetry", async () => {
   const gpu = await dashboardGpuQuery;
   return { gpu, engines: [...engines.values()].map(entry => ({
     modelPath: entry.modelPath, pid: entry.childPid, loadedAt: entry.loadedAt ?? null,
+    activeRequests: transportRequestCounts.get(entry.idleService) ?? 0,
+    config: entry.config, contextStatus: entry.contextStatus,
     ...entry.telemetry?.snapshot(),
   })) };
 });
@@ -426,9 +446,9 @@ function getFreePort(requestedPort = null) {
 		srv.once("error", (error) => {
 			if (error.code === "EADDRINUSE" && requestedPort !== null) {
 				reject(
-					new Error(
-						`Port ${requestedPort} is already in use. Please select another port or stop the conflicting service.`,
-					),
+					Object.assign(new Error(
+                        `Port ${requestedPort} is already in use. Please select another port or stop the conflicting service.`,
+                    ), { code: 'EADDRINUSE' }),
 				);
 			} else reject(error);
 		});
@@ -565,16 +585,17 @@ async function launchProcess(command, model = null, config = null) {
 			};
 		}
 		const { apiServerPort } = getAppSettings();
-		// The configured port belongs to the first engine. A later load falls
-		// back to an automatic port so it never collides with an engine that
-		// already holds the configured port.
-		const portTaken = [...engines.values()].some((existing) => existing.port === apiServerPort);
-		const requestedPort = apiServerPort != null && !portTaken ? apiServerPort : null;
-		const port = await getFreePort(requestedPort);
+        const port = await modelApiPorts.allocate(modelPath, apiServerPort, getFreePort);
 
 		const appliedConfig = normalizeLoadConfig(config);
 		const runtimeIdentity = require('node:crypto').randomUUID();
-		const args = buildLlamaServerArgs(model, appliedConfig, port);
+		if (appliedConfig.gpuDevices.length) {
+            const inventory = await require('./src/main/engineDevices').queryEngineDevices({ command: resolveEngineCommand(), argsFor: engineCommandArgs, env: buildLlamaServerEnv() });
+            if (!inventory.available) throw new Error("Could not verify selected GPUs. Refresh GPU detection or use automatic placement.");
+            const missing = appliedConfig.gpuDevices.filter(id => !inventory.devices.some(device => device.id === id));
+            if (missing.length) throw new Error(`Selected GPUs are unavailable: ${missing.join(', ')}. Choose available GPUs before loading.`);
+        }
+        const args = buildLlamaServerArgs(model, appliedConfig, port);
 		engineCommand = resolveEngineCommand();
 		const proc = spawn(engineCommand, engineCommandArgs(engineCommand, args), {
 			shell: false,
@@ -697,7 +718,7 @@ async function launchProcess(command, model = null, config = null) {
 			entry.telemetry.append(text, "stdout");
 			startup.onOutput(text, "stdout");
 			if (mainWindow && !mainWindow.isDestroyed()) {
-				engineLogs.append({ stream: "stdout", data: text });
+				engineLogs.append({ modelPath, modelName: path.basename(modelPath), pid: proc.pid, stream: "stdout", data: text });
 			}
 		});
 
@@ -706,7 +727,7 @@ async function launchProcess(command, model = null, config = null) {
 			entry.telemetry.append(text, "stderr");
 			startup.onOutput(text, "stderr");
 			if (mainWindow && !mainWindow.isDestroyed()) {
-				engineLogs.append({ stream: "stderr", data: text });
+				engineLogs.append({ modelPath, modelName: path.basename(modelPath), pid: proc.pid, stream: "stderr", data: text });
 			}
 		});
 
@@ -719,6 +740,7 @@ async function launchProcess(command, model = null, config = null) {
 			console.error("[engine] failed to spawn", engineCommand ?? "engine binary", err);
 			if (mainWindow && !mainWindow.isDestroyed()) {
 				engineLogs.append({
+                    modelPath, modelName: path.basename(modelPath), pid: proc.pid,
 					stream: "stderr",
 					data: `\n[spawn error] ${err.message}\n`,
 				});
@@ -757,7 +779,7 @@ async function launchProcess(command, model = null, config = null) {
 			if (entry.killTimeout) { clearTimeout(entry.killTimeout); entry.killTimeout = null; }
 			const msg = `\n[process exited] code=${code} signal=${signal}\n`;
 			if (mainWindow && !mainWindow.isDestroyed()) {
-				engineLogs.append({ stream: "stdout", data: msg });
+				engineLogs.append({ modelPath, modelName: path.basename(modelPath), pid: proc.pid, stream: "stdout", data: msg });
 				if (idleUnloaded)
 					mainWindow.webContents.send("engine:status-changed", { status: "idle_unloaded", modelPath });
 				broadcastEngineStatus();
@@ -802,6 +824,7 @@ async function launchProcess(command, model = null, config = null) {
 		const message = spawnFailed ? describeEngineSpawnError(err, engineCommand) : err.message;
 		if (spawnFailed && mainWindow && !mainWindow.isDestroyed()) {
 			engineLogs.append({
+                modelPath, modelName: path.basename(modelPath), pid: liveProcess?.pid,
 				stream: "stderr",
 				data: `\n[engine error] ${message}\n`,
 			});
@@ -830,8 +853,19 @@ async function preflightGpuFit({ model, config, safetyMarginMiB = DEFAULT_SAFETY
 	// tight fit fails loudly instead of degrading quietly (see shouldPreflightOffload).
 	if (!shouldPreflightOffload(config)) return null;
 	if (!estimate.expectedFullOffload || estimate.confidence === "low" || estimate.totalMiB === null) return null;
-	const memory = await queryGpuMemory();
-	const fit = assessGpuFit({ estimate, memory, safetyMarginMiB });
+    // Match explicit engine IDs using the engine's own inventory, never system indices.
+    // A single-card estimator cannot predict allocations for split models.
+    if (config.gpuDevices?.length > 1) return null;
+    let memory;
+    if (config.gpuDevices?.length === 1) {
+        const inventory = await require('./src/main/engineDevices').queryEngineDevices({ command: resolveEngineCommand(), argsFor: engineCommandArgs, env: buildLlamaServerEnv() });
+        const device = inventory.devices.find(item => item.id === config.gpuDevices[0]);
+        memory = device ? { available: true, devices: [{ ...device, index: 0 }] } : { available: false };
+    } else {
+        memory = await queryGpuMemory();
+        if (memory.devices?.length > 1) return null;
+    }
+    const fit = assessGpuFit({ estimate, memory, safetyMarginMiB });
 	if (fit.status !== "insufficient") return null;
 	return { ...fit, message: describeGpuFitWarning(fit) };
 }
@@ -1085,6 +1119,7 @@ if (hasSingleInstanceLock)
 	registerLocalMediaProtocol(protocol);
 	mcpManager.init().catch((error) => console.error("MCP initialization failed:", error));
 	const db = initDatabase();
+    modelApiPorts.load(db);
 	syncSystemDate(db);
 	// The scheduler is created before IPC registration so the composition root
 	// can subscribe to its events, but it is started only after the chat turn
