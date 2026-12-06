@@ -15,8 +15,8 @@ function mergeRefs(...refs) {
 }
 
 // Custom theme-aware tooltip to use anywhere instead of the unstyled native
-// `title` tooltip. Wrap a single element child; `content` shows on hover or
-// keyboard focus. Colors come from the active theme (surface / text / border),
+// `title` tooltip. Wrap a single element child; `content` shows only on hover.
+// Colors come from the active theme (surface / text / border),
 // so it adapts to light and dark themes automatically.
 //
 // <Tooltip content="Qwen3-8B" placement="top" delay={350}>
@@ -27,8 +27,7 @@ function mergeRefs(...refs) {
 // - content: string or node. Falsy renders the child untouched (no tooltip).
 // - placement: "top" | "bottom" | "left" | "right" (default "top"). Flips to
 //   the opposite side for top/bottom when there is no room.
-// - delay: hover-intent delay in ms before showing (default 350). Focus uses
-//   the same delay. 0 shows immediately.
+// - delay: hover-intent delay in ms before showing (default 350). 0 shows immediately.
 // - offset: gap in px between trigger and tooltip (default 8).
 // - disabled: never show.
 export default function Tooltip({
@@ -44,8 +43,10 @@ export default function Tooltip({
 	const nodeRef = useRef(null);
 	const timerRef = useRef(null);
 	// Latest pointer position over the trigger. Used to anchor wide triggers
-	// near the cursor; cleared on hide so keyboard focus falls back to center.
+	// near the cursor; cleared on hide.
 	const cursorRef = useRef(null);
+	const hoveredRef = useRef(false);
+	const [hovered, setHovered] = useState(false);
 	const [open, setOpen] = useState(false);
 	const [pos, setPos] = useState(null);
 
@@ -54,20 +55,22 @@ export default function Tooltip({
 			clearTimeout(timerRef.current);
 			timerRef.current = null;
 		}
+		hoveredRef.current = false;
+		setHovered(false);
 		cursorRef.current = null;
 		setOpen(false);
 		setPos(null);
 	}, []);
 
 	const show = useCallback(() => {
-		if (!content || disabled) return;
+		if (!content || disabled || !hoveredRef.current) return;
 		if (timerRef.current) clearTimeout(timerRef.current);
 		if (delay <= 0) {
 			setOpen(true);
 		} else {
 			timerRef.current = setTimeout(() => {
 				timerRef.current = null;
-				setOpen(true);
+				if (hoveredRef.current) setOpen(true);
 			}, delay);
 		}
 	}, [content, disabled, delay]);
@@ -78,6 +81,27 @@ export default function Tooltip({
 		},
 		[],
 	);
+
+	// Listen during the hover delay too: switching windows must cancel a pending open.
+	useEffect(() => {
+		if (!hovered) return;
+		const onVisibilityChange = () => {
+			if (document.hidden) hide();
+		};
+		const onPointerMove = (event) => {
+			if (!triggerRef.current?.contains(event.target)) hide();
+		};
+		window.addEventListener("blur", hide);
+		document.addEventListener("visibilitychange", onVisibilityChange);
+		document.addEventListener("pointermove", onPointerMove, true);
+		document.documentElement.addEventListener("mouseleave", hide);
+		return () => {
+			window.removeEventListener("blur", hide);
+			document.removeEventListener("visibilitychange", onVisibilityChange);
+			document.removeEventListener("pointermove", onPointerMove, true);
+			document.documentElement.removeEventListener("mouseleave", hide);
+		};
+	}, [hovered, hide]);
 
 	// Measure after mount so the position uses the real tooltip size.
 	// The anchor is read here (not when hover starts) so the 350ms-delayed
@@ -132,6 +156,8 @@ export default function Tooltip({
 			"aria-describedby": open ? tooltipId : rest["aria-describedby"],
 			onMouseEnter: (event) => {
 				onMouseEnter?.(event);
+				hoveredRef.current = true;
+				setHovered(true);
 				trackCursor(event);
 				show();
 			},
@@ -145,7 +171,6 @@ export default function Tooltip({
 			},
 			onFocus: (event) => {
 				onFocus?.(event);
-				show();
 			},
 			onBlur: (event) => {
 				onBlur?.(event);

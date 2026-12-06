@@ -14,6 +14,8 @@ The file viewer supports syntax highlighting, line numbers, wrapping, Undo/Redo,
 
 ## Git and recovery
 
+Workspace Write supports remote Git fetch, pull, and push through the dedicated Git tools. SSH remotes use your existing SSH keys, agent, configuration, and trusted hosts through a transport bridge; private keys stay outside the workspace sandbox. Unknown or changed host keys still require resolution through your normal SSH setup. HTTPS authentication continues to use `gh auth login`. Restart Continuum after updating the app to load changes to Git execution.
+
 Git review shows uncommitted changes in unified or synchronized side-by-side diffs. **Settings → General → Git identity** configures commit name/email; repository identity takes priority, with blank fields using the global identity captured on startup. The About section's author link is the app author's identity, not the user's Git credentials or login.
 
 Recovery checkpoints preserve eligible file state and offer diff/restore controls. Inspect what a checkpoint covers before restoring. Recovery is not a complete backup: it cannot reverse remote publication, external side effects, or every arbitrary command. Retention is under **Settings → Storage & Data → Workspace recovery storage**.
@@ -51,3 +53,5 @@ The viewer does not start the server. Up to 12 preview tabs preserve state; clos
 If a preview fails, check whether the command/server remains active, the selected workspace, and the reported preview error. Do not label every failure as a website blocking bots.
 
 Sources: README.md; docs/workspace-recovery-architecture.md; docs/b2-f-authenticated-previews-report.md; src/components/GitIdentitySettings.jsx; src/main/tools/recoveryTools.js; src/main/nativeToolActivation.js; src/main/recoveryStore.js.
+
+In **Workspace Recovery**, choose **Entire checkpoint** or **Selected files only**. Selected mode adds checkboxes on captured paths, a count, Select listed files, and Clear selection. Search and filters do not discard selections, including files no longer visible. Preview selected files and Restore selected files apply exactly those paths; uncaptured paths cannot be selected. Changing scope or selection clears the prior preview and confirmation. Restore still uses existing safety checks and a pre-restore recovery point.

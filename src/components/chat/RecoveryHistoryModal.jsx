@@ -58,9 +58,19 @@ function changeSummary(entry) {
 export default function RecoveryHistoryModal({ sessionId, projectName, running = false, onClose }) {
 	const dialogRef = useRef(null);
 	const [history, setHistory] = useState(null);
+	const [historyCollapsed, setHistoryCollapsed] = useState(() => window.innerWidth < 1100);
 	const [selectedId, setSelectedId] = useState(null);
 	const [detail, setDetail] = useState(null);
 	const [preview, setPreview] = useState(null);
+	const [restoreScope, setRestoreScope] = useState('checkpoint');
+	const [selectedPaths, setSelectedPaths] = useState([]);
+	const restorePaths = restoreScope === 'selected' ? selectedPaths : null;
+	const emptyFileSelection = restoreScope === 'selected' && selectedPaths.length === 0;
+	const changeSelection = (paths, scope = 'selected') => {
+		if (busyRef.current) return;
+		setRestoreScope(scope); setSelectedPaths(paths);
+		setPreview(null); setConfirming(false); setRiskyConfirmed(false); setNotice('');
+	};
 	const [force, setForce] = useState(false);
 	const [fileQuery, setFileQuery] = useState("");
 	const [showUnchanged, setShowUnchanged] = useState(false);
@@ -107,6 +117,8 @@ export default function RecoveryHistoryModal({ sessionId, projectName, running =
 		setHistory(null);
 		setSelectedId(null);
 		setDetail(null);
+		setSelectedPaths([]);
+		setRestoreScope('checkpoint');
 		setPreview(null);
 		setConfirming(false);
 		setRiskyConfirmed(false);
@@ -125,6 +137,8 @@ export default function RecoveryHistoryModal({ sessionId, projectName, running =
 		}
 		let active = true;
 		setDetail(null);
+		setSelectedPaths([]);
+		setRestoreScope('checkpoint');
 		setPreview(null);
 		setConfirming(false);
 		setRiskyConfirmed(false);
@@ -143,13 +157,13 @@ export default function RecoveryHistoryModal({ sessionId, projectName, running =
 	}, [sessionId, selectedId]);
 
 	const runPreviewWith = async (forceValue) => {
-		if (selectedId == null || busyRef.current) return;
+		if (selectedId == null || busyRef.current || emptyFileSelection) return;
 		busyRef.current = true;
 		setBusy(true);
 		setError("");
 		setNotice("");
 		try {
-			setPreview(await window.api.previewRecoveryRestore(sessionId, selectedId, { force: forceValue }));
+			setPreview(await window.api.previewRecoveryRestore(sessionId, selectedId, { force: forceValue, paths: restorePaths }));
 			// A fresh preview is a new basis: prior authorization lapses.
 			setRiskyConfirmed(false);
 			setConfirming(false);
@@ -164,7 +178,7 @@ export default function RecoveryHistoryModal({ sessionId, projectName, running =
 	const runPreview = async () => runPreviewWith(force);
 
 	const runRestore = async () => {
-		if (selectedId == null || busyRef.current || running) return;
+		if (selectedId == null || busyRef.current || running || emptyFileSelection) return;
 		busyRef.current = true;
 		setBusy(true);
 		setError("");
@@ -175,7 +189,7 @@ export default function RecoveryHistoryModal({ sessionId, projectName, running =
 			// verdict, and never infer consent from an older preview.
 			let fresh;
 			try {
-				fresh = await window.api.previewRecoveryRestore(sessionId, selectedId, { force });
+				fresh = await window.api.previewRecoveryRestore(sessionId, selectedId, { force, paths: restorePaths });
 			} catch (cause) {
 				setPreview(null);
 				setConfirming(false);
@@ -210,6 +224,7 @@ export default function RecoveryHistoryModal({ sessionId, projectName, running =
 			const result = await window.api.restoreRecoveryCheckpoint(sessionId, selectedId, {
 				force,
 				allowRisky: riskyConfirmed,
+				paths: restorePaths,
 			});
 			if (result.strategy === "refused" || result.strategy === "authorization-required") {
 				// Lost a race between validation and application (or the flags
@@ -304,7 +319,7 @@ export default function RecoveryHistoryModal({ sessionId, projectName, running =
 	const previewChanged = (preview?.restored ?? []).filter((r) => r.action !== "unchanged");
 	const previewUnchanged = (preview?.restored ?? []).length - previewChanged.length;
 	const invalidSelection = detail === null && error !== "";
-	const restoreBlocked = running || busy || selectedId == null;
+	const restoreBlocked = running || busy || selectedId == null || emptyFileSelection;
 	// Safety verdict for the currently displayed preview. Null means safe:
 	// the normal flow. Authorization (risky content) and conflict overwrite
 	// (force) stay independent decisions — a refused verdict needs both.
@@ -312,7 +327,7 @@ export default function RecoveryHistoryModal({ sessionId, projectName, running =
 	const confirmRiskyReady = safetyInfo == null || riskyConfirmed;
 	const confirmForceReady = safetyInfo?.needsForce ? force : true;
 	const confirmBlocked =
-		busy || running || selectedId == null || invalidSelection || !confirmRiskyReady || !confirmForceReady;
+		busy || running || selectedId == null || emptyFileSelection || invalidSelection || !confirmRiskyReady || !confirmForceReady;
 	const confirmScopePaths = [
 		...previewPaths(previewChanged),
 		...previewPaths(preview?.removed ?? []),
@@ -358,7 +373,7 @@ export default function RecoveryHistoryModal({ sessionId, projectName, running =
 						<LuX />
 					</button>
 				</header>
-				<div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-4 text-xs">
+				<div className="recovery-body flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-4 text-xs">
 					<details className="recovery-help sk-surface-inset shrink-0 px-3 py-2 text-[var(--text-secondary)]">
 						<summary className="cursor-pointer font-medium">How to recover a file</summary>
 						<p className="mt-2 leading-relaxed">1. Choose a checkpoint from before the edit or deletion. 2. Find the file and review its saved state. 3. Preview restore, review the affected paths, then confirm.</p>
@@ -381,8 +396,10 @@ export default function RecoveryHistoryModal({ sessionId, projectName, running =
 							{notice}
 						</p>
 					)}
-					<div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)_minmax(0,2fr)] gap-3 md:grid-rows-1 md:grid-cols-[260px_minmax(0,1fr)] lg:grid-cols-[300px_minmax(0,1fr)]">
+					<button type="button" className="recovery-history-toggle ui-secondary-button material-control sk-button" aria-expanded={!historyCollapsed} onClick={() => setHistoryCollapsed(value => !value)}>{historyCollapsed ? 'Show checkpoint history' : 'Hide checkpoint history'}</button>
+                    <div className="recovery-layout" data-history-collapsed={historyCollapsed}>
 						<aside
+							hidden={historyCollapsed}
 							aria-label="Checkpoint history"
 							className="recovery-history sk-surface-inset min-h-0 space-y-3 overflow-y-auto p-3"
 						>
@@ -494,14 +511,19 @@ export default function RecoveryHistoryModal({ sessionId, projectName, running =
 									<TextField type="search" aria-label="Search checkpoint files" placeholder="Find a file…" value={fileQuery} onChange={event => setFileQuery(event.target.value)} className="min-w-40 flex-1" />
 									<CheckboxField compact label="Show unchanged paths" checked={showUnchanged} onChange={event => setShowUnchanged(event.target.checked)} />
 								</div>
-								<p className="text-[11px] text-[var(--text-muted)]">{differentCount} listed paths differ from this saved state. Search and filters affect this list only; preview checks the entire checkpoint.</p>
-								<ul className="recovery-paths sk-surface-output min-h-48 flex-1 shrink-0 space-y-2 overflow-auto p-2">
+								<p className="text-[11px] text-[var(--text-muted)]">{differentCount} listed paths differ from this saved state. Filters affect the list only; restore scope controls what changes.</p>
+								<div className="recovery-selection-controls" aria-label="Restore scope">
+ <label><input type="radio" name="recovery-scope" checked={restoreScope === 'checkpoint'} disabled={busy} onChange={() => changeSelection([], 'checkpoint')}/> Entire checkpoint</label>
+ <label><input type="radio" name="recovery-scope" checked={restoreScope === 'selected'} disabled={busy} onChange={() => changeSelection([])}/> Selected files only</label>
+ {restoreScope === 'selected' && <><span role="status">{selectedPaths.length} selected</span><button type="button" disabled={busy} onClick={() => changeSelection([...new Set([...selectedPaths,...visiblePaths.filter(item => ['file','dir','absent'].includes(item.recorded)).map(item => item.path)])].slice(0,500))}>Select listed files</button><button type="button" disabled={busy || !selectedPaths.length} onClick={() => changeSelection([])}>Clear selection</button><small title="Selections stay selected when filtered out. Up to 500 paths.">Hidden selections are kept · limit 500</small></>}
+</div>
+<ul className="recovery-paths sk-surface-output min-h-0 flex-1 space-y-2 overflow-auto p-2">
 									{visiblePaths.length === 0 && (
 										<li className="p-3 text-[var(--text-muted)]">
 											No matching differences. Show unchanged paths or clear the search to see more.
 										</li>
 									)}
-									{visiblePaths.map(item => <RecoveryFileEntry key={item.path} item={item} />)}
+									{visiblePaths.map(item => <RecoveryFileEntry key={item.path} item={item} selectable={restoreScope === 'selected'} selected={selectedPaths.includes(item.path)} disabled={busy || (!selectedPaths.includes(item.path) && selectedPaths.length >= 500) || !['file','dir','absent'].includes(item.recorded)} onSelect={checked => changeSelection(checked ? [...selectedPaths,item.path] : selectedPaths.filter(path => path !== item.path))} />)}
 								</ul>
 								{preview && (
 									<div
@@ -612,10 +634,10 @@ export default function RecoveryHistoryModal({ sessionId, projectName, running =
 									<button
 										type="button"
 										onClick={runPreview}
-										disabled={busy || running}
+										disabled={busy || running || emptyFileSelection}
 										className="ui-secondary-button material-control sk-button px-2.5 py-1 text-[11px] font-medium"
 									>
-										Preview restore
+										{restoreScope === 'selected' ? 'Preview selected files' : 'Preview restore'}
 									</button>
 
 								{!confirming ? (
@@ -625,7 +647,7 @@ export default function RecoveryHistoryModal({ sessionId, projectName, running =
 										disabled={restoreBlocked || invalidSelection}
 										className="material-primary sk-button sk-primary px-3 py-1.5 text-[11px] font-semibold"
 									>
-										Restore this checkpoint…
+										{restoreScope === 'selected' ? `Restore ${selectedPaths.length} selected file${selectedPaths.length === 1 ? '' : 's'}…` : 'Restore this checkpoint…'}
 									</button>
 								) : (
 									<div
@@ -693,14 +715,14 @@ export default function RecoveryHistoryModal({ sessionId, projectName, running =
 }
 
 
-function RecoveryFileEntry({ item }) {
+function RecoveryFileEntry({ item, selectable, selected, disabled, onSelect }) {
  const parts = item.path.split(/[\\/]/);
  const name = parts.pop();
  const folder = parts.join('/');
  const statuses = { deleted: 'Missing now · can recover', created: 'Not in saved state · will remove', modified: 'Different now', unchanged: 'Matches saved state', conflict: 'Needs review', unavailable: 'Not captured', unverifiable: 'Cannot verify' };
  const metadata = item.recorded === 'file' ? `Saved file${item.recordedSize != null ? ` · ${item.recordedSize.toLocaleString()} bytes` : ''}` : item.recorded === 'absent' ? 'Saved state: this path did not exist' : item.recorded === 'dir' ? 'Saved folder' : `Saved state: ${item.recorded}`;
  return <li className="recovery-file-entry">
-  <header className="recovery-file-header"><LuFileText size={17} aria-hidden="true"/><div className="recovery-file-identity"><Tooltip content={item.path}><strong>{name}</strong></Tooltip>{folder&&<div className="recovery-file-folder">{folder}/</div>}<div className="recovery-file-meta">{metadata}</div></div><span className={`recovery-file-status ${STATUS_TONE[item.status] ?? STATUS_TONE.unverifiable}`}>{statuses[item.status] ?? item.status}</span></header>
+  <header className="recovery-file-header">{selectable&&<input type="checkbox" aria-label={`Select ${item.path}`} checked={selected} disabled={disabled} onChange={event => onSelect(event.target.checked)}/>}<LuFileText size={17} aria-hidden="true"/><div className="recovery-file-identity"><Tooltip content={item.path}><strong>{name}</strong></Tooltip>{folder&&<div className="recovery-file-folder">{folder}/</div>}<div className="recovery-file-meta">{metadata}</div></div><span className={`recovery-file-status ${STATUS_TONE[item.status] ?? STATUS_TONE.unverifiable}`}>{statuses[item.status] ?? item.status}</span></header>
   {item.reason&&<p className="recovery-file-reason">{item.reason}</p>}
   {item.diff && !item.diff.identical && <details className="recovery-file-comparison" open><summary>Changed content <span>Saved checkpoint compared with your current file</span></summary>
    {item.diff.truncated ? <p className="recovery-file-reason">Preview too large to display. Changed lines: −{item.diff.hunks[0]?.oldCount ?? '?'} / +{item.diff.hunks[0]?.newCount ?? '?'}</p> : (item.diff.hunks ?? []).map((hunk,index)=><div className="recovery-diff-pair" key={index}>

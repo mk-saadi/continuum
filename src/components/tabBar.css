@@ -93,3 +93,18 @@ html[data-theme][data-appearance] .app-tabbar .app-new-tab {
 html[data-appearance="flat"] .app-tabbar .app-page-tab[data-active="true"]::after {
   background: color-mix(in srgb, var(--accent) 35%, transparent);
 }
+
+/* Rich tab details share the tooltip surface and stay within its viewport clamp. */
+.tab-hover-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 5px 3px;
+  min-width: 180px;
+  max-width: 290px;
+}
+.tab-hover-title { font-weight: 600; overflow-wrap: anywhere; margin-bottom: 2px; }
+.tab-hover-row { display: flex; align-items: flex-start; gap: 8px; color: var(--text-secondary); }
+.tab-hover-row svg { flex-shrink: 0; width: 14px; height: 14px; margin-top: 1px; }
+.tab-hover-row span { min-width: 0; overflow-wrap: anywhere; }
+.tab-hover-path { font-size: 11px; }

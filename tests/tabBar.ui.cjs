@@ -21,7 +21,7 @@ const assert = require('node:assert/strict');
    window.memoryPalace={getAllSessions:async()=>[{sessions:tabs.map(t=>({id:t.sessionId}))}]};
    window.chatAPI={onStreamStatus:fn=>{window.emitStatus=fn;return()=>{}}};
    window.scope=(theme,style)=>{applyTheme(document.documentElement,theme);Object.assign(document.documentElement.dataset,{appearance:style,style});};
-   function Fixture(){window.tabs=useTabs();return <div className="sk-app sk-app-window flex flex-col h-full w-full overflow-hidden"><TabBar projects={[{id:'p',name:'A project with a longer title'}]}/><Header modelName="Example model" palace={{totalTokens:0}} /></div>;}
+   function Fixture(){window.tabs=useTabs();return <div className="sk-app sk-app-window flex flex-col h-full w-full overflow-hidden"><TabBar projects={[{id:'p',name:'A project with a longer title',root_path:'/home/user/continuum'}]}/><Header modelName="Example model" palace={{totalTokens:0}} /></div>;}
    createRoot(document.getElementById('root')).render(<TabProvider><UIStateProvider><Fixture/></UIStateProvider></TabProvider>);
   `, resolveDir:process.cwd(), loader:'jsx' }, bundle:true, jsx:'automatic', loader:{'.png':'dataurl'}, outfile:path.join(dir,'fixture.js') });
   const assets=path.resolve('dist/assets');
@@ -38,6 +38,13 @@ const assert = require('node:assert/strict');
    await page.waitForFunction(()=>!document.querySelector('[data-tab-id="t1"] [aria-label="Unread response"]'));
    await page.evaluate(()=>window.tabs.activateTab('t0'));
 
+   await page.locator('[data-tab-id="t0"] .material-tab-label').hover();
+   await page.waitForSelector('[role="tooltip"] .tab-hover-card');
+   assert.match(await page.locator('[role="tooltip"]').innerText(), /A project with a longer title/);
+   assert.match(await page.locator('[role="tooltip"]').innerText(), /Workspace overview/);
+   assert.match(await page.locator('[role="tooltip"]').innerText(), /\/home\/user\/continuum/);
+   await page.mouse.move(0,190);
+   await page.waitForSelector('[role="tooltip"]', {state:'detached'});
    const state=await page.evaluate(()=>{
     const tab=document.querySelector('.app-page-tab[data-active=true]'), bar=document.querySelector('.app-tabbar');
     const css=getComputedStyle(tab),bounds=bar.getBoundingClientRect();

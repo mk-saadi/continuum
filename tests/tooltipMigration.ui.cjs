@@ -32,7 +32,7 @@ app.whenReady().then(async () => {
           </>);
         `,
       },
-      bundle: true, jsx: 'automatic', outfile: path.join(directory, 'app.js'),
+      bundle: true, jsx: 'automatic', loader: { '.png': 'dataurl' }, outfile: path.join(directory, 'app.js'),
     });
     await fs.writeFile(path.join(directory, 'index.html'), '<div id="root"></div><script src="app.js"></script>');
     await win.loadFile(path.join(directory, 'index.html'));
@@ -63,11 +63,29 @@ app.whenReady().then(async () => {
       await hover(document.querySelector('a'), 'Reference page');
       const button = document.querySelector('#import');
       button.focus(); await wait(400);
-      check(document.querySelector('[role="tooltip"]')?.textContent === 'Import a skill', 'keyboard focus opens tooltip');
+      check(!document.querySelector('[role="tooltip"]'), 'focus alone must not open tooltip');
+      button.dispatchEvent(new MouseEvent('mouseover', {bubbles:true,clientX:20,clientY:20}));
+      await wait(400);
+      check(document.querySelector('[role="tooltip"]'), 'hover opens focused button tooltip');
+      window.dispatchEvent(new Event('blur')); await wait(20);
+      check(!document.querySelector('[role="tooltip"]'), 'window blur dismisses tooltip');
+      window.dispatchEvent(new Event('focus')); button.focus(); await wait(400);
+      check(!document.querySelector('[role="tooltip"]'), 'returning focus must not reopen tooltip');
+      button.dispatchEvent(new MouseEvent('mouseout', {bubbles:true,relatedTarget:document.body}));
+      button.dispatchEvent(new MouseEvent('mouseover', {bubbles:true,clientX:20,clientY:20}));
+      await wait(30); window.dispatchEvent(new Event('blur')); await wait(400);
+      check(!document.querySelector('[role="tooltip"]'), 'window blur cancels pending tooltip');
+      button.dispatchEvent(new MouseEvent('mouseout', {bubbles:true,relatedTarget:document.body}));
+      button.dispatchEvent(new MouseEvent('mouseover', {bubbles:true,clientX:20,clientY:20}));
+      await wait(400);
+      document.body.dispatchEvent(new PointerEvent('pointermove', {bubbles:true})); await wait(20);
+      check(!document.querySelector('[role="tooltip"]'), 'pointer outside trigger dismisses stale hover');
+      button.dispatchEvent(new MouseEvent('mouseout', {bubbles:true,relatedTarget:document.body}));
+      button.dispatchEvent(new MouseEvent('mouseover', {bubbles:true,clientX:20,clientY:20})); await wait(400);
       document.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape',bubbles:true})); await wait(20);
       check(!document.querySelector('[role="tooltip"]'), 'Escape dismisses tooltip');
     })()`);
-    console.log('PASS: native titles removed; file paths, controls, links, hover, focus, Escape, and click handlers verified.');
+    console.log('PASS: native titles removed; file paths, controls, links, hover-only opening, window blur, pending cancellation, Escape, and click handlers verified.');
   } finally {
     win.destroy();
     await fs.rm(directory, { recursive: true, force: true });

@@ -960,6 +960,7 @@ const gitExecutionScope = new (require('node:async_hooks').AsyncLocalStorage)();
 async function runGit(root, args, signal, { write = false, uncontained = false, network = false, askpass } = {}) {
  uncontained = uncontained || gitExecutionScope.getStore()?.host === true;
 	root = await fs.realpath(root);
+	const sshTransport = !uncontained && network ? require('../gitSshTransport').currentSshTransport() : null;
     signal?.throwIfAborted();
     const repository = require('../workspaceGit').assertRepository(root, "git " + args[0]);
     gitExecutionScope.getStore()?.validateAuthorization?.();
@@ -969,11 +970,12 @@ async function runGit(root, args, signal, { write = false, uncontained = false, 
 	// Full Access is normal host execution: keep the user's agent socket and
 	// config. The contained profile gets a narrow, explicit auth projection.
 	if (!uncontained) {
-		// SSH transport is unsupported by design (gh-CLI HTTPS only): never let a
-		// sandboxed git reach the ambient agent socket, even when one is configured.
+		// SSH runs through a repository-scoped host relay; Git never receives
+		// private keys, host SSH config, or the ambient agent socket.
 		delete env.SSH_AUTH_SOCK;
+		if (sshTransport) Object.assign(env, { GIT_SSH_COMMAND: `'${sshTransport.helper}'`, GIT_SSH_VARIANT: 'ssh' });
 		// A caller-supplied askpass path (a secret-free relay client, never a
-		// token) is the only credential channel ever admitted to the sandbox.
+		// token) supplies HTTPS credentials without projecting host credential files.
 		if (askpass !== undefined) {
 			if (typeof askpass !== 'string' || !askpass || askpass.includes('\0')) throw new Error('Invalid askpass helper.');
 			Object.assign(env, { GIT_ASKPASS: askpass });
@@ -999,7 +1001,7 @@ async function runGit(root, args, signal, { write = false, uncontained = false, 
 	let commandArgs = gitArgs;
 	if (!uncontained) {
 		if (process.platform !== 'linux') throw new Error('Git sandbox is unavailable on this platform.');
-		const filesystem = require('../sandboxFilesystem').resolveFilesystem({ workspace: root, network, writable: write, maskWorkspaceSockets: true, askpassDirectory: askpass ? path.dirname(askpass) : undefined });
+		const filesystem = require('../sandboxFilesystem').resolveFilesystem({ workspace: root, network, writable: write, maskWorkspaceSockets: true, askpassDirectory: sshTransport?.directory ?? (askpass ? path.dirname(askpass) : undefined) });
 		Object.assign(env, filesystem.env, { PATH: '/usr/local/bin:/usr/bin:/bin' });
 		command = 'bwrap';
 		commandArgs = ['--die-with-parent', '--new-session', '--unshare-user', '--unshare-pid', '--unshare-ipc', '--unshare-uts',
@@ -1235,12 +1237,15 @@ async function pickRelayClient() {
 }
 
 // Runs fn with a GIT_ASKPASS relay configured when the remote URL needs it.
-// Plain file:// (and other non-HTTP) URLs skip auth entirely. The staged
+// SSH URLs use the host transport bridge; file:// URLs need no auth. The staged
 // helper script embeds only the single-use relay URL — verified empirically,
 // git executes GIT_ASKPASS directly (no shell), so the helper must be a real
 // file, bind-mounted read-only by the network profile.
 async function withRemoteAuth(remote, remoteUrl, fn) {
-	if (!/^https?:/i.test(remoteUrl)) return fn(undefined);
+	if (!/^https?:/i.test(remoteUrl)) {
+		if (gitExecutionScope.getStore()?.host) return fn(undefined);
+		return require('../gitSshTransport').withSshTransport(remoteUrl, () => fn(undefined));
+	}
 	const token = await ghTokenFor(remote);
 	const { server, url } = await startTokenRelay(token);
 	const dir = await fs.mkdtemp(path.join(require("node:os").tmpdir(), "git-askpass-"));

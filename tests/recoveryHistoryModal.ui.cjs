@@ -39,12 +39,13 @@ app.whenReady().then(async () => {
             if (id === 999) throw new Error('Unknown recovery checkpoint: 999.');
             return detail;
           },
-          previewRecoveryRestore: async (sessionId, id, options) => ({
+          previewRecoveryRestore: async (sessionId, id, options) => (window.previewOptions=options, {
             complete: false, strategy: 'preview', dryRun: true, preRestoreCheckpointId: null,
             restored: [{ path: 'a.txt', action: 'restored' }],
             removed: [], skipped: [{ path: 'big.bin', reason: 'uncapturable' }], warnings: [],
           }),
-          restoreRecoveryCheckpoint: async (sessionId, id) => {
+          restoreRecoveryCheckpoint: async (sessionId, id, options) => {
+            window.restoreOptions=options;
             window.restored.push(id);
             return { complete: true, restored: [{ path: 'a.txt', action: 'restored' }], removed: [], skipped: [], warnings: [], preRestoreCheckpointId: 10, strategy: 'per-path' };
           },
@@ -117,13 +118,20 @@ app.whenReady().then(async () => {
       preview.click(); await tick(); await tick();
       check(text().includes('Preview: partial restore'), 'preview shows partial, not complete');
       check(text().includes('big.bin (uncapturable)'), 'preview lists unrestorable paths');
-      const restore = [...document.querySelectorAll('button')].find(b => b.textContent === 'Restore this checkpoint…');
+      document.querySelector('input[name="recovery-scope"]:not(:checked)').click(); await tick();
+      check([...document.querySelectorAll('button')].find(b=>b.textContent==='Preview selected files').disabled,'empty selected scope cannot preview');
+      check(document.querySelector('input[aria-label="Select big.bin"]').disabled,'uncaptured path cannot be selected');
+      document.querySelector('input[aria-label="Select a.txt"]').click(); await tick();
+      [...document.querySelectorAll('button')].find(b=>b.textContent==='Preview selected files').click();await tick();await tick();
+      check(JSON.stringify(window.previewOptions.paths)==='["a.txt"]','preview limited to selected file');
+      const restore = [...document.querySelectorAll('button')].find(b => b.textContent === 'Restore 1 selected file…');
       check(restore && !restore.disabled, 'restore offered for loadable checkpoint');
       restore.click(); await tick();
       check(document.querySelector('[role=alertdialog]'), 'explicit confirmation step required');
       const confirm = [...document.querySelectorAll('button')].find(b => b.textContent === 'Confirm restore');
       confirm.click(); await tick(); await tick();
       check((await (async () => window.restored)()).length === 1, 'restore dispatched once after confirm');
+      check(JSON.stringify(window.restoreOptions.paths)==='["a.txt"]','restore limited to selected file');
       check(text().includes('pre-restore point was saved first'), 'pre-restore preservation reported');
       check(!window.closed, 'closing state untouched by actions so far');
       const pin = [...document.querySelectorAll('button')].find(b => b.textContent === 'Pin checkpoint');
@@ -137,6 +145,18 @@ app.whenReady().then(async () => {
       const result = await window.webContents.executeJavaScript(scenario);
       if (!result?.ok) throw new Error(`${theme}/${style}: ${result?.evalError ?? "incomplete test"}`);
       await fs.writeFile(`/tmp/${path.basename(directory)}-${theme}-${style}.png`, (await window.webContents.capturePage()).toPNG());
+    }
+    for (const width of [1366, 1024]) {
+      window.setSize(width, 768);
+      await window.loadFile(path.join(directory, 'index.html'));
+      const dimensions = await window.webContents.executeJavaScript(`(async()=>{
+        for(let i=0;i<80&&!document.querySelector('.recovery-file-entry');i++)await new Promise(r=>setTimeout(r,50));
+        const list=document.querySelector('.recovery-paths').getBoundingClientRect();
+        const modal=document.querySelector('.recovery-modal').getBoundingClientRect();
+        return {height:list.height,width:list.width,viewport:innerHeight,bottom:modal.bottom,collapsed:document.querySelector('.recovery-layout').dataset.historyCollapsed};
+      })()`);
+      if(dimensions.height<240 || dimensions.width<700 || dimensions.bottom>dimensions.viewport+2) throw Error('Laptop review area too small: '+JSON.stringify(dimensions));
+      if(width===1024&&dimensions.collapsed!=='true')throw Error('Laptop history should start collapsed');
     }
     console.log('Recovery modal history, detail, preview, confirm-restore, and pin controls passed.');
   } finally {

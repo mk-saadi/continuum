@@ -2,12 +2,34 @@ import React, { useEffect, useRef, useState } from "react";
 import { useTabs } from "../context/TabContext.jsx";
 import { getTabShortcut, getNumberedTabIndex } from "../lib/tabShortcuts.mjs";
 import { PiWarning } from "react-icons/pi";
-import { LuCalendar, LuServer, LuX, LuCircle } from "react-icons/lu";
+import { LuCalendar, LuServer, LuX, LuCircle, LuFolder, LuMessageCircle, LuActivity } from "react-icons/lu";
 import { getTabTypeIcon } from "../lib/tabIcons.mjs";
 import Tooltip from "./Tooltip.jsx";
 import "../styles/agent-activity.css";
 import "./tabBar.css";
 import { getTabTitle } from "../lib/tabTitle.mjs";
+
+function TabTooltip({ tab, projects }) {
+	const project = projects.find((item) => item.id === tab.projectId);
+	const isChat = !tab.view || tab.view === "chat";
+	const kind = tab.view === "tasks" ? "Tasks" : tab.view === "projects" ? "All projects"
+		: tab.view === "project" ? "Workspace overview" : tab.projectId ? "Workspace chat" : "Casual chat";
+	const status = {
+		awaiting_approval: "Needs attention",
+		waiting_commands: "Waiting for command; resumes automatically",
+		generating: "Working",
+		error: "Error",
+	}[tab.status];
+	return (
+		<div className="tab-hover-card">
+			<div className="tab-hover-title">{getTabTitle(tab, projects)}</div>
+			{tab.projectId && <div className="tab-hover-row"><LuFolder aria-hidden="true" /><span>{project?.name || "Workspace unavailable"}</span></div>}
+			{tab.projectId && project?.root_path && <div className="tab-hover-row tab-hover-path"><LuFolder aria-hidden="true" /><span>{project.root_path}</span></div>}
+			<div className="tab-hover-row"><LuMessageCircle aria-hidden="true" /><span>{kind}</span></div>
+			{isChat && (status || tab.unreadResponse) && <div className="tab-hover-row"><LuActivity aria-hidden="true" /><span>{[status, tab.unreadResponse && "Unread response"].filter(Boolean).join(" · ")}</span></div>}
+		</div>
+	);
+}
 
 export default function TabBar({ projects = [] }) {
 	const { tabs, activeTabId, activateTab, closeTab, closeAllTabs, cycleTab, openTab, activeTab, moveTab, utilityPage, openUtility } =
@@ -156,7 +178,7 @@ export default function TabBar({ projects = [] }) {
 					}}
 				>
 					<Tooltip
-						content={tab.status === "awaiting_approval" ? `${title} · Needs attention` : tab.status === "waiting_commands" ? `${title} · Waiting for command; resumes automatically` : tab.status === "generating" ? `${title} · Working` : title}
+						content={<TabTooltip tab={tab} projects={projects} />}
 						placement="bottom"
 					>
 						<button
