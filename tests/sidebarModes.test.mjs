@@ -197,3 +197,18 @@ describe('formatSessionDuration', () => {
 		assert.equal(formatSessionDuration(Number.NaN), '0s');
 	});
 });
+
+it('tracks the selected reply variant through live tool transitions and completion', () => {
+  const old = toolStep('old', 'git_status', 'complete');
+  const message = { ...toolMessage(9, [old]), variants: [{ executionSteps: [old] }, { executionSteps: [] }], active_variant_index: 1 };
+  assert.equal(summarizeActivity({ messages: [message], streaming: true }).toolStats.total, 0);
+  for (const status of ['preparing', 'running', 'complete', 'error']) {
+    const current = { ...message, variants: [message.variants[0], { executionSteps: [toolStep('live', 'git_sync', status)] }] };
+    const summary = summarizeActivity({ messages: [current], streaming: status === 'running' });
+    assert.equal(summary.recentTools[0].id, 'live');
+    assert.equal(summary.recentTools[0].status, status);
+    assert.equal(summary.toolStats.total, 1);
+  }
+  message.active_variant_index = 0;
+  assert.equal(extractToolCalls([message])[0].id, 'old');
+});

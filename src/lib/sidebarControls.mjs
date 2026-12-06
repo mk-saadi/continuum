@@ -1,3 +1,4 @@
+import { activeReplyVariant } from './messageIdentity.mjs';
 import { toolDisplayName } from './executionEvents.mjs';
 
 // Pure sidebar helpers shared by RightSidebar.jsx and its tests.
@@ -37,7 +38,7 @@ const SUB_AGENT_TOOL_NAMES = new Set([
 
 function stepsOf(message) {
 	if (!message || message.role !== "assistant") return [];
-	return message.executionSteps ?? [];
+	return activeReplyVariant(message).executionSteps ?? [];
 }
 
 export function extractToolCalls(messages) {
