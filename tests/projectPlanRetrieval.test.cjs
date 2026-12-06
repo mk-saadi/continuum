@@ -247,7 +247,7 @@ test('plans from another project are never listed or retrievable', async () => {
   assert.doesNotMatch(JSON.stringify(cross), /Project A secret|secret step/);
 });
 
-test('a detached session (deleted project) cannot list or be reached', async () => {
+test('a deleted project removes its sessions and plans', async () => {
   const projectA = newProject('detach-a');
   const projectB = newProject('detach-b');
   const a = workspaceSession(projectA.id);
@@ -255,16 +255,16 @@ test('a detached session (deleted project) cannot list or be reached', async () 
   plan.updatePlan(a, { action: 'create', steps: [{ description: 'a' }] });
   plan.updatePlan(b, { action: 'create', steps: [{ description: 'b' }] });
 
-  // Deleting project B detaches (preserves) its chats: project_id -> NULL.
+  // Deleting project B also deletes its chats.
   projects.deleteProject(projectB.id);
   const detached = db.prepare('SELECT project_id FROM sessions WHERE id = ?').get(b);
-  assert.equal(detached.project_id, null);
+  assert.equal(detached, undefined);
 
-  // The detached chat's own plan remains stored but is no longer reachable.
+  // Deleted chat plans are removed and cannot be reached.
   assert.equal(plan.getPlan(b), null);
   const fromDetached = await tool(b, { action: 'list' });
   assert.equal(fromDetached.success, false);
-  assert.match(fromDetached.error, /project workspace/i);
+  assert.match(fromDetached.error, /permanently deleted/i);
 
   // The still-attached project cannot see the detached plan either.
   const fromA = plan.getProjectPlans(a, { action: 'list' });

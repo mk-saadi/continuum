@@ -45,6 +45,16 @@ function getOrCreateSession(sessionId, modelId, projectId = null) {
   }).immediate();
 }
 
+// The chat's next model is separate from each reply's immutable origin.
+function setSessionModel(sessionId, modelId) {
+  requireIdentifier(sessionId, 'sessionId');
+  requireIdentifier(modelId, 'modelId');
+  require('./sessionDeletion').assertAvailable(sessionId);
+  const result = db.prepare('UPDATE sessions SET model_id = ? WHERE id = ?').run(modelId, sessionId);
+  if (!result.changes) throw new Error('Session not found.');
+  return { sessionId, modelId };
+}
+
 function saveMessage(sessionId, role, content, attachments = [], stats = null, toolCalls = null, thinking = null, messageId = null, identity = null, executionSteps = null) {
   requireIdentifier(sessionId, 'sessionId');
   if (!['user', 'assistant', 'system'].includes(role)) {
@@ -240,6 +250,7 @@ function getContextUsage(sessionId, currentModelId) {
 module.exports = {
   estimateTokens,
   getOrCreateSession,
+  setSessionModel,
   saveMessage,
   getActiveMessages,
   activePath,
@@ -332,6 +343,22 @@ function createFolder(name) {
   return { folder_name: name };
 }
 
+function renameFolder(folderName, newName) {
+  requireIdentifier(folderName, 'Folder name');
+  requireIdentifier(newName, 'Folder name');
+  folderName = folderName.trim(); newName = newName.trim();
+  if ([folderName, newName].includes('Uncategorized')) throw new Error('This name is reserved for unassigned chats.');
+  return db.transaction(() => {
+    if (!db.prepare('SELECT 1 FROM chat_folders WHERE name=?').get(folderName)) throw new Error('Folder not found.');
+    if (folderName === newName) return { folder_name: newName };
+    if (db.prepare('SELECT 1 FROM chat_folders WHERE name=?').get(newName)) throw new Error('A folder with this name already exists.');
+    db.prepare('UPDATE chat_folders SET name=? WHERE name=?').run(newName, folderName);
+    db.prepare('UPDATE sessions SET folder_name=? WHERE folder_name=?').run(newName, folderName);
+    return { folder_name: newName };
+  })();
+}
+module.exports.renameFolder = renameFolder;
+
 function updateSession(sessionId, field, value) {
   requireIdentifier(sessionId, 'sessionId');
   requireIdentifier(value, field);
@@ -395,13 +422,21 @@ function requireMutableSession(sessionId) {
 function deleteSession(sessionId) {
   requireIdentifier(sessionId, 'sessionId');
   if (require('./engineManager').activeStreams.has(sessionId)) throw new Error('Stop the active run before deleting this conversation.');
-  return db.transaction(() => {
+  const result = db.transaction(() => {
     requireMutableSession(sessionId);
+    const cleanup = require('./deletionCleanup');
+    const versions = cleanup.attachmentVersions(sessionId);
     require('./recoveryStore').deleteChatCheckpoints(sessionId);
+    cleanup.purgeMemories(sessionId);
     db.prepare('DELETE FROM attachment_drafts WHERE session_id=?').run(sessionId);
+    db.prepare('DELETE FROM scheduled_task_runs WHERE session_id=?').run(sessionId);
+    db.prepare('UPDATE scheduled_tasks SET shared_session_id=NULL WHERE shared_session_id=?').run(sessionId);
     db.prepare('DELETE FROM sessions WHERE id = ?').run(sessionId);
+    cleanup.purgeUnusedAttachments(versions);
     return { deleted: true };
   }).immediate();
+  require('./db').compactAfterDeletion();
+  return result;
 }
 
 function editMessage(messageId, newContent) {
@@ -599,7 +634,8 @@ function normalizeThinking(thinking) {
 function deleteMessage(sessionId, messageId) {
   requireIdentifier(sessionId, 'sessionId');
   if (!Number.isSafeInteger(messageId) || messageId <= 0) throw new TypeError('Invalid messageId.');
-  return db.transaction(() => {
+  if (require('./engineManager').activeStreams.has(sessionId)) throw new Error('Stop the active run before deleting messages.');
+  const result = db.transaction(() => {
     requireMutableSession(sessionId);
     const target = db.prepare('SELECT parent_id FROM messages WHERE id = ? AND session_id = ?').get(messageId, sessionId);
     if (!target) throw new Error('Message not found in this session.');
@@ -610,13 +646,25 @@ function deleteMessage(sessionId, messageId) {
     ) SELECT id FROM tree`).all(messageId, sessionId, sessionId).map(row => row.id);
     if (activePath(sessionId).some(row => row.id === messageId))
       db.prepare('UPDATE sessions SET active_leaf_id = ? WHERE id = ?').run(target.parent_id, sessionId);
+    const cleanup = require('./deletionCleanup');
+    const versions = cleanup.attachmentVersions(sessionId);
+    cleanup.clearDerivedHistory(sessionId);
+    cleanup.purgeMemories(sessionId, descendants);
+    require('./recoveryStore').deleteChatCheckpoints(sessionId);
+    const removeBriefs = db.prepare('DELETE FROM workspace_task_briefs WHERE session_id=? AND message_id=?');
+    for (const id of descendants) {
+      db.prepare('UPDATE workspace_task_briefs SET supersedes_id=NULL WHERE supersedes_id IN (SELECT id FROM workspace_task_briefs WHERE session_id=? AND message_id=?)').run(sessionId, id);
+      removeBriefs.run(sessionId, id);
+    }
     const remove = db.prepare('DELETE FROM messages WHERE id = ?');
     for (const id of descendants.reverse()) remove.run(id);
-    // Summaries may still contain the deleted turn; rebuild context from retained rows.
-    db.prepare('DELETE FROM session_summaries WHERE session_id = ?').run(sessionId);
+    cleanup.purgeUnusedAttachments(versions);
     db.prepare('UPDATE sessions SET last_active_at = CURRENT_TIMESTAMP WHERE id = ?').run(sessionId);
     return loadSession(sessionId).messages;
   }).immediate();
+  require('./promptMeasurement').invalidateMeasuredContext(sessionId);
+  require('./db').compactAfterDeletion();
+  return result;
 }
 
 function branchChat(sourceSessionId, targetMessageId) {
@@ -744,3 +792,30 @@ function appendReplyVariant(sessionId, target, variant) {
 }
 
 Object.assign(module.exports, { getRegenerationTarget, setActiveVariant, appendReplyVariant });
+
+// Display-only pages follow the selected branch; inference keeps its full-history loader.
+function loadMessagePage(sessionId, beforeId = null) {
+  requireIdentifier(sessionId, 'sessionId');
+  const session = db.prepare('SELECT * FROM sessions WHERE id=?').get(sessionId);
+  if (!session) return null;
+  if (beforeId !== null && (!Number.isSafeInteger(beforeId) || beforeId < 1)) throw new Error('Invalid message cursor.');
+  return db.transaction(() => {
+    let id = beforeId ?? session.active_leaf_id;
+    const rows = [], seen = new Set();
+    let conversations = 0;
+    while (id != null && conversations < 15 && rows.length < 100) {
+      if (seen.has(id)) throw new Error('Message branch contains a cycle.');
+      seen.add(id);
+      const row = db.prepare('SELECT * FROM messages WHERE id=? AND session_id=?').get(id, sessionId);
+      if (!row) throw new Error('Message branch is incomplete.');
+      rows.unshift(row);
+      if (row.role === 'user' || row.role === 'assistant') conversations++;
+      id = row.parent_id;
+    }
+    const siblings = db.prepare('SELECT id FROM messages WHERE session_id=? AND role=? AND parent_id IS ? ORDER BY id');
+    return { ...session, overrides: require('./profileSettings').sessionOverrides(session),
+      messages: withAttachments(rows.map(row => ({ ...row, siblings: siblings.all(sessionId, row.role, row.parent_id).map(s => s.id) }))),
+      nextBeforeId: id, hasOlder: id != null };
+  })();
+}
+module.exports.loadMessagePage = loadMessagePage;

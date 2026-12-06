@@ -17,6 +17,7 @@ Choose **Flat or Skeu** surfaces, **28 themes across 14 light/dark families**, a
 ### Local & Cloud Models
 
 - Discover GGUF files and load them through an external llama.cpp `llama-server`, with `hyllama` providing GGUF support.
+- Discover version 2 `.basalt` packs and load them through an installed Basalt engine. File extensions select the engine automatically; configure independent installation paths in Settings → General.
 - Keep multiple local models loaded, switch between them with **Use** in the header's model picker, and unload models individually. Each chat uses its selected model's engine and API endpoint.
 - Detect GPUs supported by the installed engine. Assign models to separate GPUs or split one model across multiple selected GPUs, with automatic or custom split proportions.
 - Inspect all-model or per-model performance on the Engine page, and configure each running model's local OpenAI-compatible API port with collision checks. See [local models and engine](app-guide/local-models.md) for loading, GPU placement, and API setup.

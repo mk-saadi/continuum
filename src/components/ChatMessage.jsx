@@ -339,7 +339,7 @@ function makeComponents(isStreaming, sessionId = null) {
 			const code = String(children);
 			const language = /language-([^\s]+)/.exec(className || "")?.[1];
 			if (language === "json:chart" || language === "chart") return <ChartCodeBlock code={code} />;
-			const m = /language-json:(cards|flow)/.exec(className ?? "");
+			const m = /language-json:(cards|flow|timeline|callout|choices|choice)/.exec(className ?? "");
 			if (m) {
 				return (
 					<RichBlock

@@ -70,7 +70,7 @@ export default function TokenHistory({ section = 'all', includeCosts = true }) {
   }, [groupBy, projectId, modelId, months, revision]);
   const saveRetention = async () => {
     setSaving(true); setError('');
-    try { await window.api.setTokenRetention(retention); setMonths(Math.min(months, retention)); setRevision(value => value + 1); }
+    try { await window.api.setTokenRetention(retention); setMonths(retention === 0 ? months : Math.min(months, retention)); setRevision(value => value + 1); }
     catch (error) { setError(error.message); }
     finally { setSaving(false); }
   };
@@ -192,9 +192,10 @@ export default function TokenHistory({ section = 'all', includeCosts = true }) {
     {section !== 'usage' && (
       <SettingsCard
         title="Token history retention"
-        description="Applies globally. Saving deletes usage records older than this period. Increasing it cannot restore deleted history."
+        description="Applies globally. Indefinitely disables automatic deletion of token history. A limited period deletes older usage records when saved. Deleted history cannot be restored."
       >
         <SelectField className="max-w-xs" label="Retain token history" value={retention} onChange={event => setRetention(Number(event.target.value))}>
+          <option value={0}>Indefinitely</option>
           {[1, 3, 6, 12].map(value => <option key={value} value={value}>{value} month{value > 1 ? 's' : ''}</option>)}
         </SelectField>
         <SettingsMessage>{error}</SettingsMessage>

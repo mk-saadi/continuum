@@ -151,7 +151,7 @@ html[data-theme][data-appearance="skeu"] .app-navigation .ui-control-tray {
   background: transparent !important;
   box-shadow: none !important;
 }
-html[data-theme][data-appearance="skeu"] .app-navigation .history-folder > button {
+html[data-theme][data-appearance="skeu"] .app-navigation .history-folder > .history-folder-heading > button {
   background: transparent;
   border: 0;
   box-shadow: none;

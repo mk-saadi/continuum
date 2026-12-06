@@ -135,9 +135,9 @@ export function useTranscriptWindow({ messages, sessionId, scrollRef, anchoring 
 	const expandingRef = useRef(false);
 	const anchorRef = useRef(null);
 
-	const loadOlder = useCallback(() => {
+	const loadOlder = useCallback((backendPage = false) => {
 		const node = scrollRef.current;
-		if (expandingRef.current || !hasOlderRef.current || !node) return false;
+		if (expandingRef.current || (!hasOlderRef.current && !backendPage) || !node) return false;
 		// Capture the viewport anchor *before* the window grows, and mark the
 		// expansion in flight so duplicate scroll/observer callbacks in the same
 		// frame cannot insert a second page.

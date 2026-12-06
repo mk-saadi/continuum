@@ -34,6 +34,14 @@ function createApi() {
     ],
     onCompressionComplete: () => () => {},
     getOrCreateSession: async () => {},
+    loadMessagePage: async (id, beforeId = null) => {
+      const session = store.get(id);
+      if (!session) return null;
+      const end = beforeId == null ? session.messages.length : session.messages.findIndex(row => row.id === beforeId) + 1;
+      const start = Math.max(0, end - 15);
+      window.__messagePageRequests = (window.__messagePageRequests ?? 0) + 1;
+      return { ...session, messages: session.messages.slice(start, end), nextBeforeId: start > 0 ? session.messages[start-1].id : null, hasOlder: start > 0 };
+    },
     loadDisplaySession: async (id) => store.get(id),
     loadSession: async (id) => store.get(id),
     deleteMessage: async (id, messageId) => {
@@ -88,7 +96,7 @@ function Fixture({ initialSessionId, messages, tabSaved, workspace = false, engi
       const session = store.get(sessionId);
       const userMessage = { id: (nextId += 1), role: 'user', content: text };
       session.messages = [...session.messages, userMessage];
-      window.__inferencePrepared = { sessionId, count: session.messages.length };
+      window.__inferencePrepared = { sessionId, count: session.messages.length, text };
       return session.messages.map((message) => ({ role: message.role, content: message.content }));
     },
     finishMessage: async (text) => {

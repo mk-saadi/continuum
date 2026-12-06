@@ -94,10 +94,10 @@ export default function AttributionView({ filters, refreshToken = 0 }) {
           </SelectField>
         </div>
         <SettingsMessage>{error}</SettingsMessage>
-        {loading ? <p role="status" className="mt-3 text-[11px] text-[var(--text-muted)]">Loading attribution…</p> : rows.length === 0 ? (
+        {loading && !attribution ? <p role="status" className="mt-3 text-[11px] text-[var(--text-muted)]">Loading attribution…</p> : rows.length === 0 ? (
           <p className="mt-3 material-empty sk-empty material-fill sk-fill p-6 text-center text-[11px] text-[var(--text-muted)]">No usage to attribute for this selection.</p>
         ) : (
-          <div className="material-flat sk-list mt-3 overflow-x-auto p-2">
+          <div className="material-flat sk-list mt-3 overflow-x-auto p-2" aria-busy={loading}>
             <table className="w-full min-w-[680px] text-left text-xs">
               <thead>
                 <tr className="border-b border-[var(--border)] text-[var(--text-muted)]">
@@ -129,13 +129,13 @@ export default function AttributionView({ filters, refreshToken = 0 }) {
             </table>
           </div>
         )}
-        {!loading && rows.length > 0 && (
+        {rows.length > 0 && (
           <nav aria-label="Usage attribution pagination" className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
             <span aria-live="polite">{currentPage * 10 + 1}–{currentPage * ATTRIBUTION_PAGE_SIZE + rows.length} of {total}</span>
             <div className="flex items-center gap-2">
-              <SettingsButton disabled={currentPage === 0} onClick={() => setAttributionPage(currentPage - 1)}>Previous</SettingsButton>
+              <SettingsButton disabled={currentPage === 0 || loading} onClick={() => setAttributionPage(currentPage - 1)}>Previous</SettingsButton>
               <span>Page {currentPage + 1} of {attributionPageCount}</span>
-              <SettingsButton disabled={currentPage + 1 >= attributionPageCount} onClick={() => setAttributionPage(currentPage + 1)}>Next</SettingsButton>
+              <SettingsButton disabled={currentPage + 1 >= attributionPageCount || loading} onClick={() => setAttributionPage(currentPage + 1)}>Next</SettingsButton>
             </div>
           </nav>
         )}
@@ -158,7 +158,7 @@ export default function AttributionView({ filters, refreshToken = 0 }) {
           <SettingsMessage>{recordsError}</SettingsMessage>
           {recordsLoading && !records ? <p role="status" className="text-[11px] text-[var(--text-muted)]">Loading records…</p> : null}
           {records ? <>
-            <div className="overflow-x-auto">
+            <div className="material-flat sk-list h-[400px] overflow-auto p-2" aria-busy={recordsLoading}>
               <table className="w-full min-w-[860px] text-left text-xs">
                 <thead>
                   <tr className="border-b border-[var(--border)] text-[var(--text-muted)]">

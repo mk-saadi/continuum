@@ -103,13 +103,13 @@ export default function CommandSpotlight({ projects = [], models = [], engines =
       setBusy(true);
       try {
         let rows = [], nextCursor = null;
-        if (step === 'chats') rows = (await fetchSessionGroups(window.memoryPalace)).flatMap(group => group.sessions).filter(session => chatProjectId == null || String(session.project_id) === String(chatProjectId));
+
         if (step === 'enable' || step === 'disable') {
           const config = await window.api.getMcpConfig();
           rows = Object.entries(config.mcpServers || {}).map(([name, value]) => ({ name, label: value.displayName || name, disabled: !!value.disabled }));
         }
-        if (step === 'messages' && query.trim()) {
-          const result = await searchMessagePage(window.memoryPalace.searchMessages, query, { isCurrent: () => token === requestRef.current });
+        if (step === 'chats' || (step === 'messages' && query.trim())) {
+          const result = await searchMessagePage(step === 'chats' ? window.memoryPalace.searchChatTitles : window.memoryPalace.searchMessages, query, { projectId: chatProjectId, isCurrent: () => token === requestRef.current });
           if (!result) return;
           rows = result.matches; nextCursor = result.cursor;
         }
@@ -117,9 +117,9 @@ export default function CommandSpotlight({ projects = [], models = [], engines =
       } catch (problem) { if (token === requestRef.current) setError(problem.message); }
       finally { if (token === requestRef.current) setBusy(false); }
     };
-    if (['chats', 'enable', 'disable'].includes(step) || (step === 'messages' && query.trim())) timer = setTimeout(run, step === 'messages' ? 200 : 0);
+    if (['chats', 'enable', 'disable'].includes(step) || (['messages', 'chats'].includes(step) && query.trim())) timer = setTimeout(run, ['messages', 'chats'].includes(step) ? 200 : 0);
     return () => { clearTimeout(timer); if (token === requestRef.current) requestRef.current++; };
-  }, [open, step, chatProjectId, step === 'messages' ? query : null]);
+  }, [open, step, chatProjectId, ['messages', 'chats'].includes(step) ? query : null]);
 
   const openChat = async (sessionId, messageId, variantIndex) => {
     const session = await window.memoryPalace.loadSession(sessionId);
@@ -143,7 +143,7 @@ export default function CommandSpotlight({ projects = [], models = [], engines =
     else if (id === 'file') { if (!tabs.utilityPage) window.dispatchEvent(new Event('continuum:toggle-file-view')); close(); }
     else if (id === 'new-workspace') { if (tabs.activeTab?.projectId && !tabs.utilityPage) tabs.openTab(tabs.activeTab.modelId || '', tabs.activeTab.projectId); close(); }
     else if (id === 'casual') { tabs.openTab(tabs.activeTab?.modelId || '', null); close(); }
-    else { setChatProjectId(null); enter(id); }
+    else { setChatProjectId(tabs.activeTab?.projectId ?? null); enter(id); }
   };
   let rows;
   if (!step) rows = COMMANDS.map(([id, label, description]) => ({ id, label, description, shortcut: shortcutBinding(id), next: !['tasks', 'engine', 'file', 'new-workspace', 'casual'].includes(id), run: () => chooseCommand(id) }));
@@ -155,6 +155,7 @@ export default function CommandSpotlight({ projects = [], models = [], engines =
   else if (step === 'themes') rows = themeGroups.flatMap(group => group.themes).map(item => ({ ...item, run: finish(() => theme.setTheme(item.id)) }));
   else if (step === 'load') rows = models.map(model => ({ id: model.id, label: model.name || model.id, description: engines.some(engine => engine.modelPath === model.id && engine.isLoaded) ? 'Already loaded · review settings' : 'Review load settings', run: () => { close(); setConfiguring(model); } }));
   else if (step === 'unload') rows = engines.filter(engine => engine.isLoaded).map(engine => ({ id: engine.modelPath, label: engine.modelName || engine.modelPath, run: async () => { await window.api.unloadEngine(engine.modelPath); setNotice('Model unloaded.'); } }));
+
   else if (step === 'chats') rows = data.map(session => ({ id: session.id, label: session.title || 'Untitled chat', description: session.project_id ? 'Workspace chat' : 'Casual chat', run: () => openChat(session.id) }));
   else if (step === 'messages') rows = data.map(match => ({ id: match.id, label: match.session_title || 'Untitled chat', description: match.excerpt.replace(/\[\/?MATCH\]/g, ''), run: () => openChat(match.session_id, match.id, match.saved_variant_index) }));
   else rows = data.filter(server => step === 'enable' ? server.disabled : !server.disabled).map(server => ({ id: server.name, label: server.label, description: `${server.name} · ${server.disabled ? 'Disabled' : 'Enabled'}`, run: async () => {
@@ -162,7 +163,7 @@ export default function CommandSpotlight({ projects = [], models = [], engines =
     setData(previous => previous.map(item => item.name === server.name ? { ...item, disabled: step !== 'enable' } : item));
     setNotice(`${server.label} ${step === 'enable' ? 'enabled' : 'disabled'}.`);
   } }));
-  rows = rows.filter(row => step === 'messages' || `${row.label} ${row.description || ''}`.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
+  rows = rows.filter(row => ['messages', 'chats'].includes(step) || `${row.label} ${row.description || ''}`.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
   const selected = Math.min(index, Math.max(0, rows.length - 1));
   const execute = async row => {
     if (!row || executing.current || busy) return;
@@ -174,7 +175,7 @@ export default function CommandSpotlight({ projects = [], models = [], engines =
     const token = requestRef.current;
     setBusy(true); setError('');
     try {
-      const result = await searchMessagePage(window.memoryPalace.searchMessages, query, { cursor, isCurrent: () => token === requestRef.current });
+      const result = await searchMessagePage(step === 'chats' ? window.memoryPalace.searchChatTitles : window.memoryPalace.searchMessages, query, { cursor, projectId: chatProjectId, isCurrent: () => token === requestRef.current });
       if (!result) return;
       if (token === requestRef.current) { setData(previous => [...previous, ...result.matches]); setCursor(result.cursor); }
     } catch (problem) { if (token === requestRef.current) setError(problem.message); }
@@ -200,14 +201,14 @@ export default function CommandSpotlight({ projects = [], models = [], engines =
         }
       }}>
         {step && <div className="material-header sk-toolbar flex items-center gap-2 px-4 py-2 text-xs text-[var(--text-muted)]"><button type="button" aria-label="Back to commands" onClick={() => enter(null)} className="material-control sk-icon-button ui-radius-control p-1"><FiArrowLeft /></button><span>Commands / {COMMANDS.find(command => command[0] === step)?.[1]}</span></div>}
-        <div className="material-header sk-window-header flex items-center gap-3 px-5 py-4"><FiSearch className="shrink-0 text-[var(--text-muted)]" /><input ref={input} role="combobox" aria-label={step ? 'Search options' : 'Search commands'} aria-expanded="true" aria-controls="spotlight-results" aria-activedescendant={rows.length ? `spotlight-option-${selected}` : undefined} autoComplete="off" value={query} onChange={event => { setQuery(event.target.value); setIndex(0); if (step === 'messages') { requestRef.current++; setData([]); setCursor(null); } }} placeholder={step === 'messages' ? 'Search all saved messages…' : step ? 'Type to filter…' : 'Search commands…'} className="command-search-input w-full bg-transparent text-sm outline-none placeholder:text-[var(--text-muted)]" /><kbd className="text-[10px] text-[var(--text-muted)]">Esc</kbd></div>
+        <div className="material-header sk-window-header flex items-center gap-3 px-5 py-4"><FiSearch className="shrink-0 text-[var(--text-muted)]" /><input ref={input} role="combobox" aria-label={step ? 'Search options' : 'Search commands'} aria-expanded="true" aria-controls="spotlight-results" aria-activedescendant={rows.length ? `spotlight-option-${selected}` : undefined} autoComplete="off" value={query} onChange={event => { setQuery(event.target.value); setIndex(0); if (['messages', 'chats'].includes(step)) { requestRef.current++; setData([]); setCursor(null); } }} placeholder={step === 'chats' ? (chatProjectId ? 'Search this workspace’s chat titles…' : 'Search all chat titles…') : step === 'messages' ? (chatProjectId ? 'Search this workspace’s messages…' : 'Search all saved messages…') : step ? 'Type to filter…' : 'Search commands…'} className="command-search-input w-full bg-transparent text-sm outline-none placeholder:text-[var(--text-muted)]" /><kbd className="text-[10px] text-[var(--text-muted)]">Esc</kbd></div>
         <div hidden={!rows.length} className="max-h-[50vh] overflow-y-auto p-2" id="spotlight-results" role="listbox" aria-label="Commands" aria-busy={busy}>
           {rows.map((row, position) => <button key={row.id} id={`spotlight-option-${position}`} role="option" aria-selected={position === selected} type="button" disabled={busy} onMouseEnter={() => setIndex(position)} onClick={() => execute(row)} className={`command-option material-list-item sk-hover-surface flex w-full items-center gap-3 border border-transparent ui-radius-control px-3 py-1.5 text-left disabled:opacity-60`}><FiCommand className={`shrink-0 ${position === selected ? 'text-current opacity-75' : 'text-[var(--text-muted)]'}`} /><span className="min-w-0 flex-1"><span className="block text-sm">{row.label}</span>{row.description && <span className={`mt-0.5 block truncate text-xs ${position === selected ? 'text-current opacity-75' : 'text-[var(--text-muted)]'}`}>{row.description}</span>}</span>{row.shortcut && <kbd className="text-[10px] text-[var(--text-muted)]">{row.shortcut}</kbd>}{row.next && <FiChevronRight />}</button>)}
         </div>
         {!rows.length && <div className="spotlight-empty" role="status">
           {busy ? <FiLoader className="spotlight-empty-icon animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <FiSearch className="spotlight-empty-icon" aria-hidden="true" />}
-          <strong>{busy ? 'Searching…' : step === 'messages' && !query.trim() ? 'Search saved messages' : 'No matching results'}</strong>
-          <p>{busy ? 'Looking for matching results.' : notice || (step === 'messages' && !query.trim() ? 'Type a few words to search across your saved conversations.' : query.trim() ? 'Try a different keyword or a shorter search.' : 'There are no available items in this section.')}</p>
+          <strong>{busy ? 'Searching…' : ['messages', 'chats'].includes(step) && !query.trim() ? 'Search saved messages' : 'No matching results'}</strong>
+          <p>{busy ? 'Looking for matching results.' : notice || (['messages', 'chats'].includes(step) && !query.trim() ? 'Type a few words to search across your saved conversations.' : query.trim() ? 'Try a different keyword or a shorter search.' : 'There are no available items in this section.')}</p>
         </div>}
         {(error || cursor || (rows.length > 0 && (busy || notice))) && <div className="spotlight-status border-t border-[var(--border)] px-5 py-3 text-xs">
           {rows.length > 0 && (busy || notice) && <div role="status" className="text-[var(--text-muted)]">{busy ? 'Searching…' : notice}</div>}

@@ -5,7 +5,6 @@ import { SelectField } from './FormControls';
 import { SettingsButton } from './settings/SettingsSection';
 import { headerModelName } from '../lib/headerModelName.mjs';
 import { AreaChart, Area, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { engineSpeedHistoryStore } from '../lib/engineSpeedHistory.mjs';
 
 import { engineModelColor as modelColor } from '../lib/engineModelColors.mjs';
 
@@ -59,8 +58,8 @@ function SpeedHistory({ points, color, label, currentSpeed, heading }) {
   const [hovered, setHovered] = useState(null);
   const gradientId = `engine-speed-fill-${useId().replace(/:/g, '')}`;
   return <><h3>{heading}</h3><strong style={{ color }}>{hovered ? `${hovered.speed.toFixed(1)} tok/s · ${new Date(hovered.time).toLocaleTimeString()}` : currentSpeed}</strong>
-    <div className="engine-speed-history" onMouseLeave={() => setHovered(null)} onBlur={() => setHovered(null)} data-empty={points.length < 2} role="img" aria-label={`${label}: ${points.length} recent timing samples`}>
-    {points.length > 1 ? <ResponsiveContainer width="100%" height={84}>
+    <div className="engine-speed-history" onMouseLeave={() => setHovered(null)} onBlur={() => setHovered(null)} data-empty={points.length === 0} role="img" aria-label={`${label}: ${points.length} recent timing samples`}>
+    {points.length > 0 ? <ResponsiveContainer width="100%" height={84}>
       <AreaChart data={points} onMouseMove={state => {
         const point = state?.isTooltipActive ? points[state.activeTooltipIndex] : null;
         setHovered(point ?? null);
@@ -73,18 +72,15 @@ function SpeedHistory({ points, color, label, currentSpeed, heading }) {
         <XAxis type="category" hide />
         <YAxis domain={[0, 'auto']} hide />
         <Tooltip cursor={false} content={() => null} />
-        <Area type="monotone" dataKey="speed" stroke={color} fill={`url(#${gradientId})`} fillOpacity={1} strokeWidth={2} dot={false} activeDot={{ r: 3, fill: color, stroke: 'var(--surface)', strokeWidth: 1 }} isAnimationActive={false} />
+        <Area type="monotone" dataKey="speed" stroke={color} fill={`url(#${gradientId})`} fillOpacity={1} strokeWidth={2} dot={points.length === 1 ? { r: 3 } : false} activeDot={{ r: 3, fill: color, stroke: 'var(--surface)', strokeWidth: 1 }} isAnimationActive={false} />
       </AreaChart>
-    </ResponsiveContainer> : <p>Awaiting more timing samples</p>}
+    </ResponsiveContainer> : <p>Awaiting timing samples</p>}
   </div></>;
 }
 export default function EngineDashboard({ engines = [], active = true, onUnload, unloading = false }) {
   const visible = useViewActive();
   active = active && visible;
   const [snapshot, setSnapshot] = useState(null);
-  const [history, setHistory] = useState(engineSpeedHistoryStore.getSnapshot);
-  const processKeys = JSON.stringify(engines.map(engine => [engine.modelPath, engine.pid]));
-  useEffect(() => { setHistory(engineSpeedHistoryStore.retain(JSON.parse(processKeys).map(([modelPath, pid]) => ({ modelPath, pid })))); }, [processKeys]);
   const [modelScope, setModelScope] = useState('');
   const [now, setNow] = useState(Date.now());
   const [unavailable, setUnavailable] = useState(false);
@@ -95,7 +91,7 @@ export default function EngineDashboard({ engines = [], active = true, onUnload,
     async function poll() {
       try {
         const result = await window.api?.getEngineTelemetry?.();
-        if (!disposed) { setSnapshot(result ?? null); if (Array.isArray(result?.engines)) setHistory(engineSpeedHistoryStore.record(result.engines, Date.now())); setUnavailable(!result); setNow(Date.now()); }
+        if (!disposed) { setSnapshot(result ?? null); setUnavailable(!result); setNow(Date.now()); }
       } catch { if (!disposed) setUnavailable(true); }
       if (!disposed) timer = setTimeout(poll, 1000);
     }
@@ -136,7 +132,7 @@ export default function EngineDashboard({ engines = [], active = true, onUnload,
       </div>
       </div>
     </div>
-    <p className="engine-history-caption">Speed history · recent timing samples retained when switching pages. Engine totals include all chats and API requests.</p>
+    <p className="engine-history-caption">Speed history · up to 3,600 timing samples per phase, collected while the model runs. Engine totals include all chats and API requests.</p>
     <div className="engine-models" aria-label="All local model processes">
       {engines.map((engine, index) => {
         const reading = !unavailable && snapshot?.engines?.find(value => value.modelPath === engine.modelPath && value.pid === engine.pid);
@@ -149,16 +145,17 @@ export default function EngineDashboard({ engines = [], active = true, onUnload,
           return value == null ? '—' : `${value.toFixed(1)} tok/s · ${live ? 'live' : 'last'}`;
         };
         const status = engine.contextStatus === 'loading' ? `Loading · ${engine.loadProgress ?? 0}%` : reading?.outputLive ? 'Generating' : reading?.inputLive ? 'Processing prompt' : reading?.activeRequests > 0 ? 'Request active' : engine.contextStatus === 'ready' ? reading ? 'Ready · idle' : 'Ready · activity unavailable' : engine.contextStatus;
-        const points = history[JSON.stringify([engine.modelPath, engine.pid])] ?? { input: [], output: [] };
+        const points = reading?.speedHistory ?? { input: [], output: [] };
         return <article key={`${engine.modelPath}:${engine.pid}`} className="engine-model-card material-panel sk-surface-panel">
           <div className="engine-model-heading"><h3><i className="engine-model-dot" style={{ background: modelColor(index) }} />{headerModelName(engine.modelName || engine.modelPath)}</h3><span>{status}</span></div>
           <div className="engine-model-speeds">{['input', 'output'].map(phase => <div key={phase}><SpeedHistory heading={phase === 'input' ? 'Prefill' : 'Generation'} currentSpeed={speed(phase)} points={points[phase]} color={modelColor(index)} label={phase === 'input' ? 'Prefill speed' : 'Generation speed'} /></div>)}</div>
           <dl>{[
+            ['Engine', engine.engine === 'basalt' ? 'Basalt' : 'llama.cpp'],
             ['API', engine.port ? `http://127.0.0.1:${engine.port}/v1` : '—'],
             ['Process', engine.pid ?? '—'],
             ['Tokens · input / output', reading ? `${number(reading.inputTokens)} / ${number(reading.outputTokens)}` : '—'],
             ['Active requests', reading?.activeRequests ?? '—'],
-            ['GPU selection', config ? config.gpuOffload === 0 ? 'CPU only' : config.gpuDevices?.length ? config.gpuDevices.join(', ') : 'Automatic' : '—'],
+            ['GPU selection', engine.engine === 'basalt' ? config?.basaltGpu ?? 'Automatic' : config ? config.gpuOffload === 0 ? 'CPU only' : config.gpuDevices?.length ? config.gpuDevices.join(', ') : 'Automatic' : '—'],
             ['GPU split', config?.gpuDevices?.length > 1 ? config.tensorSplit?.length ? `Layers · ${config.tensorSplit.join(' : ')}` : 'Layers · automatic proportions' : '—'],
             ['Layers on GPU', engine.offloadDiagnostics ? `${engine.offloadDiagnostics.offloaded} / ${engine.offloadDiagnostics.total ?? 'unknown'}` : 'Not reported'],
             ['Uptime', uptime(reading?.loadedAt, now)],

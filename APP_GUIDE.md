@@ -9,7 +9,7 @@ Read only the topic needed for the user's question. Paths below are relative to 
 | Question or topic | Read |
 | --- | --- |
 | First use, navigation, default keyboard shortcuts | [Getting started](app-guide/getting-started.md) |
-| GGUF, loading multiple models, GPU selection/splitting, engine, local API | [Local models](app-guide/local-models.md) |
+| GGUF and Basalt packs, loading multiple models, GPU selection/splitting, live engine performance, local API | [Local models](app-guide/local-models.md) |
 | OpenRouter, API keys, cloud connections, image and video generation providers | [Cloud providers](app-guide/cloud-providers.md) |
 | Chat controls, sampling, prompts, compression, attachments | [Chat and context](app-guide/chat-and-context.md) |
 | Personalizing the assistant, personality, tone, custom instructions, saved personas, names or avatars | [Personalization and settings](app-guide/appearance-and-settings.md) |

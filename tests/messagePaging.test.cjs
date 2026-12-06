@@ -1,0 +1,64 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const Module = require('node:module');
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'message-pages-'));
+const original = Module._load;
+Module._load = function(name, ...args) {
+  if (name === 'electron') return { app: { isReady: () => true, getPath: () => dir } };
+  return original.call(this, name, ...args);
+};
+const storage = require('../src/main/db');
+const sessions = require('../src/main/sessionManager');
+try {
+  storage.initDatabase(dir);
+  sessions.getOrCreateSession('chat', 'model');
+  sessions.getOrCreateSession('other', 'model');
+  const insert = storage.db.prepare('INSERT INTO messages(session_id,role,content,parent_id) VALUES(?,?,?,?)');
+  let parent = null;
+  const ids = [];
+  for (let i=0;i<43;i++) { parent=Number(insert.run('chat', i%2 ? 'assistant':'user', 'Message '+i, parent).lastInsertRowid); ids.push(parent); }
+  storage.db.prepare('UPDATE sessions SET active_leaf_id=? WHERE id=?').run(parent,'chat');
+  const alternate = Number(insert.run('chat','assistant','Inactive branch',ids[10]).lastInsertRowid);
+  const foreign = Number(insert.run('other','user','Private',null).lastInsertRowid);
+  let page = sessions.loadMessagePage('chat');
+  assert.equal(page.messages.length,15);
+  assert.equal(page.messages.at(-1).id,ids.at(-1));
+  const all = [...page.messages];
+  while(page.hasOlder) { page=sessions.loadMessagePage('chat',page.nextBeforeId); all.unshift(...page.messages); }
+  assert.deepEqual(all.map(row=>row.id),ids);
+  assert.ok(!all.some(row=>row.id===alternate));
+  assert.equal(sessions.loadSession('chat').messages.length,43,'inference/export loader remains complete');
+  assert.throws(()=>sessions.loadMessagePage('chat',foreign),/incomplete/);
+  assert.equal(sessions.loadMessagePage('other').messages.length,0);
+  assert.equal(sessions.loadMessagePage('missing'),null);
+  const { searchSpotlight } = require('../src/main/spotlightSearch');
+  storage.db.prepare("INSERT INTO projects(id,name) VALUES('p','Project')").run();
+  storage.db.prepare("UPDATE sessions SET project_id='p' WHERE id='chat'").run();
+  const phrase=Number(insert.run('chat','user','custom image',null).lastInsertRowid);
+  const both=Number(insert.run('chat','assistant','image with custom settings',null).lastInsertRowid);
+  const single=Number(insert.run('chat','assistant','image only',null).lastInsertRowid);
+  const other=Number(insert.run('other','user','custom image elsewhere',null).lastInsertRowid);
+  const scoped=searchSpotlight(storage.db,{query:'CUSTOM image',projectId:'p'});
+  assert.deepEqual(scoped.matches.map(r=>r.id),[phrase,both,single]);
+  const global=searchSpotlight(storage.db,{query:'custom image'});
+  assert.ok(global.matches.some(r=>r.id===other));
+  for(let i=0;i<12;i++)insert.run('chat','user','custom result '+i,null);
+  const seen=[];let cursor=null;
+  do { const page=searchSpotlight(storage.db,{query:'custom image',projectId:'p',cursor});seen.push(...page.matches.map(r=>r.id));cursor=page.cursor; } while(cursor);
+  assert.equal(seen.length,15);assert.equal(new Set(seen).size,15);
+  const { searchChatTitles } = require('../src/main/spotlightSearch');
+  storage.db.prepare("UPDATE sessions SET title='Custom image project' WHERE id='chat'").run();
+  storage.db.prepare("UPDATE sessions SET title='Image ideas' WHERE id='other'").run();
+  assert.deepEqual(searchChatTitles(storage.db,{query:'custom image',projectId:'p'}).matches.map(r=>r.id),['chat']);
+  assert.deepEqual(searchChatTitles(storage.db,{query:'custom image'}).matches.map(r=>r.id),['chat','other']);
+  assert.equal(searchChatTitles(storage.db,{query:'Message'}).matches.length,0,'message text must not match titles');
+  const newChat=storage.db.prepare('INSERT INTO sessions(id,title,project_id) VALUES(?,?,?)');
+  for(let i=0;i<12;i++)newChat.run('title-'+i,'Custom idea '+i,'p');
+  const titleIds=[];let titleCursor=null;
+  do { const page=searchChatTitles(storage.db,{query:'custom image',projectId:'p',cursor:titleCursor});titleIds.push(...page.matches.map(r=>r.id));titleCursor=page.cursor; } while(titleCursor);
+  assert.equal(titleIds.length,13);assert.equal(new Set(titleIds).size,13);
+  assert.equal(searchChatTitles(storage.db,{projectId:'p'}).matches.length,5);
+  console.log('Backend display pages preserve active branches and complete inference history.');
+} finally { storage.closeDatabase();Module._load=original;fs.rmSync(dir,{recursive:true,force:true}); }

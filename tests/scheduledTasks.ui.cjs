@@ -151,7 +151,7 @@ app.whenReady().then(async () => {
 			},
 			bundle: true,
 			outfile: path.join(directory, 'fixture.js'),
-			loader: { '.css': 'css' },
+			loader: { '.css': 'css', '.png': 'dataurl' },
 			define: { 'process.env.NODE_ENV': '"test"' },
 		});
 		// The fixture owns the theme variables it asserts on, mirroring the values

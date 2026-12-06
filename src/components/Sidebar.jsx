@@ -26,7 +26,7 @@ export default function Sidebar({
 }) {
 	const [section, setSection] = useState("chats");
 	useEffect(() => setSection("chats"), [chatProjectId]);
-	const globalGroups = mapSessionGroups(history.groups, sessionsWithoutProject);
+	const globalGroups = mapSessionGroups(history.groups, sessionsWithoutProject).map(group => ({ ...group, totalCount: group.countsByProject?.[""] ?? group.sessions.length }));
 	const workspaceProject = chatProjectId
 		? (projects.find((project) => project.id === chatProjectId) ?? null)
 		: null;
@@ -35,8 +35,8 @@ export default function Sidebar({
 	// folders with no workspace chats) never appear as empty rows.
 	const workspaceGroups = mapSessionGroups(history.groups, (list) =>
 		sessionsForProject(list, chatProjectId),
-	).filter((group) => group.sessions.length > 0);
-	const workspaceChatCount = workspaceGroups.reduce((count, group) => count + group.sessions.length, 0);
+	).map(group => ({ ...group, totalCount: group.countsByProject?.[chatProjectId] ?? group.sessions.length })).filter((group) => group.totalCount > 0);
+	const workspaceChatCount = workspaceGroups.reduce((count, group) => count + group.totalCount, 0);
 	if (!isWorkspace) {
 		return (
 			<aside

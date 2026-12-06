@@ -195,6 +195,7 @@ app.whenReady().then(async () => {
       assertBounded('fully revealed');
       assertChronological('fully revealed');
       for (let i = 0; i < 3; i += 1) await scrollToTop();
+      check(window.__messagePageRequests > 1, 'scrolling must request older backend pages');
       check(windowCount() === 100, 'pagination must stop once the oldest message is reached');
       check(window.__canonical.length === 100, 'canonical history must be untouched after pagination');
 
@@ -313,6 +314,27 @@ app.whenReady().then(async () => {
       check(ids().every((id) => Number(id) >= 6 && Number(id) <= 20), 'switched window must not leak the previous conversation');
       assertBounded('switched conversation');
 
+      const fence = String.fromCharCode(96).repeat(3);
+      const choiceMessage = fence + 'json:choices\\n' + JSON.stringify({question:'Choose storage',options:[{label:'JSON file'},{label:'SQLite'}]}) + '\\n' + fence;
+      window.renderScenario({key:'choices',sessionId:'sess-choices',messages:[{id:1,role:'assistant',content:choiceMessage}]});
+      await until(()=>document.querySelectorAll('.rich-choice input').length===2,'choice options missing');
+      const countBefore = window.sessionMessageCount('sess-choices');
+      document.querySelectorAll('.rich-choice input')[0].click();await tick();
+      document.querySelectorAll('.rich-choice input')[1].click();await tick();
+      check(window.sessionMessageCount('sess-choices')===countBefore,'selecting choices must not send');
+      check(document.querySelector('.rich-choice-staged'),'staged selection notice missing');
+      await sendMessage('Please explain the tradeoffs');
+      await until(()=>window.__inferencePrepared?.sessionId==='sess-choices','choice send not prepared');
+      check(window.__inferencePrepared.text.includes('JSON file')&&window.__inferencePrepared.text.includes('SQLite')&&window.__inferencePrepared.text.includes('Please explain the tradeoffs'),'choices and typed text must travel together');
+      await until(()=>!document.querySelector('.rich-choice-staged'),'choices were not cleared after sending');
+      const timeline = fence + 'json:timeline\\n' + JSON.stringify({title:'Milestones',events:[{date:'Dec 1',title:'Started',body:'First pass'},{date:'Planned',title:'Review'}]}) + '\\n' + fence;
+      const callout = fence + 'json:callout\\n' + JSON.stringify({tone:'success',title:'Verified result',body:'The '+String.fromCharCode(96)+'test'+String.fromCharCode(96)+' passed.'}) + '\\n' + fence;
+      window.renderScenario({key:'response-blocks',sessionId:'sess-blocks',workspace:true,messages:[{id:1,role:'assistant',content:timeline+'\\n\\n'+callout}]});
+      await until(()=>document.querySelectorAll('.rich-timeline li').length===2 && document.querySelector('.rich-callout[data-tone="success"]'),'timeline or workspace callout missing');
+      check(document.querySelector('.rich-callout code')?.textContent==='test','callout inline code missing');
+      window.renderScenario({key:'casual-callout',sessionId:'sess-casual-callout',messages:[{id:1,role:'assistant',content:callout}]});
+      await until(()=>document.querySelector('.rich-callout-plain'),'casual callout must become plain text');
+      check(!document.querySelector('.rich-callout'),'casual must not render callout chrome');
       return true;
     })()`);
     assert.equal(result, true);

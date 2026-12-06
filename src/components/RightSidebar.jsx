@@ -71,8 +71,7 @@ const SUB_AGENT_LABELS = {
 
 // Fixed subagent capabilities the main agent can call. There is no
 // per-session enablement backend: availability follows the chat provider
-// (mirrors the engine's tool filtering — delegation and web extraction are
-// local-only), and every child runs read-only.
+// Delegation and extraction share the provider-aware child runtime.
 const AGENT_CAPABILITIES = [
 	{
 		toolName: "spawn_sub_agent",
@@ -84,13 +83,13 @@ const AGENT_CAPABILITIES = [
 		toolName: "delegate_task",
 		label: "Task delegation",
 		description: "Legacy background task runner.",
-		localOnly: true,
+		localOnly: false,
 	},
 	{
 		toolName: "extract_web_page_data",
 		label: "Page extraction",
 		description: "Structured extraction from a fetched page.",
-		localOnly: true,
+		localOnly: false,
 	},
 ];
 
@@ -477,11 +476,11 @@ function RightSidebarContent({
 					className="text-[var(--accent)]"
 					aria-hidden="true"
 				/>
-				<h3 className="text-xs font-semibold">System prompt</h3>
+				<h3 className="text-xs font-semibold">{isWorkspace ? "Chat instructions" : "System prompt"}</h3>
 			</div>
 
 			<TextAreaField
-				label="Instructions for this chat"
+				label={isWorkspace ? "Additional instructions for this chat" : "Instructions for this chat"}
 				hint={
 					<span className="flex items-start gap-1.5 mt-2">
 						<LuInfo
@@ -797,6 +796,9 @@ function RightSidebarContent({
 				</p>
 			</div>
 
+			{renderAgentSelect()}
+			{renderPromptForm()}
+
 			<div className="sidebar-section ui-card material-panel sk-panel p-3">
 				<h3 className="mb-1 text-xs font-semibold">Available subagents</h3>
 				<p className="mb-2 text-[11px] leading-relaxed text-[var(--text-muted)]">
@@ -879,7 +881,7 @@ function RightSidebarContent({
 	// independent controls for the same setting.
 	const renderWorkspaceControls = () => (
 		<>
-			<ViewActivity active={open && tab === "generation"}>{renderSampling()}</ViewActivity>
+			<ViewActivity active={open && tab === "controls"}>{renderSampling()}</ViewActivity>
 			<ViewActivity active={open && tab === "memory"}>{renderMemory()}</ViewActivity>
 			{renderResetBlock(true)}
             {open && tab === "controls" && <RememberedToolApprovals key={sessionId} sessionId={sessionId} projectId={projectId} />}

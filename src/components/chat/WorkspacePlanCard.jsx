@@ -106,7 +106,6 @@ export function WorkspacePlanCard({ sessionId }) {
 			setLoading(false);
 		} catch (failure) {
 			if (requestRef.current !== request) return;
-			setPlan(null);
 			setError(failure?.message || "Could not load the task plan.");
 			setLoading(false);
 		}
@@ -153,7 +152,8 @@ export function WorkspacePlanCard({ sessionId }) {
 	return (
 		<section
 			aria-labelledby={headingId}
-			data-plan-session={sessionId ?? ""}
+			aria-busy={loading}
+            data-plan-session={sessionId ?? ""}
 			data-plan-revision={plan?.revision ?? ""}
 			className="ui-card material-panel sk-panel min-w-0 p-3 [overflow-wrap:anywhere]"
 		>
@@ -174,18 +174,20 @@ export function WorkspacePlanCard({ sessionId }) {
 							type="button"
 							onClick={load}
 							aria-label="Refresh task plan"
-							className="material-primary sk-button sk-primary cursor-pointer p-2 text-[11px] ui-radius-round!"
+							disabled={loading}
+                            aria-busy={loading}
+                            className="ui-secondary-button material-control sk-button cursor-pointer p-2 text-[11px] ui-radius-round! disabled:cursor-default disabled:opacity-50"
 						>
 							<TbReload />
 						</button>
 				</div>
 			</div>
 
-			{loading ? (
+			{loading && !plan ? (
 				<p role="status" className="mt-2 text-[11px] text-[var(--text-muted)]">
 					Loading plan…
 				</p>
-			) : error ? (
+			) : error && !plan ? (
 				<div className="mt-2">
 
 					<button

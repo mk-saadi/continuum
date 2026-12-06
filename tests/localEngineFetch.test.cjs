@@ -26,28 +26,6 @@ test('local completion waits for headers and first data, and remains cancellable
   await assert.rejects(next, { name: 'AbortError' });
 });
 
-test('startup prefill has no elapsed-time cancellation', async t => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  const { createStartupHandler } = require('../src/main/engineManager');
-  const statuses = [];
-  let signal, finish;
-  const handler = createStartupHandler({ getTools: async () => [],
-    onStatus: status => statuses.push(status),
-    fetchImpl: async (_url, options) => {
-      signal = options.signal;
-      return { ok: true, json: () => new Promise(resolve => { finish = resolve; }) };
-    },
-  });
-  handler.onOutput('model loaded\nlistening');
-  await new Promise(resolve => setImmediate(resolve));
-  t.mock.timers.tick(600_000);
-  assert.equal(signal.aborted, false);
-  assert.deepEqual(statuses, ['warming']);
-  finish({ choices: [{ message: { content: '' } }] });
-  await new Promise(resolve => setImmediate(resolve));
-  assert.deepEqual(statuses, ['warming', 'ready']);
-});
-
 test('production local transport counts formatted requests and permits only one reduced overflow retry', async t => {
   let attempts = 0;
   const server = http.createServer(async (req, res) => {

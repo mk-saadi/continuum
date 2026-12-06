@@ -52,7 +52,7 @@ import {
 } from "../../lib/settingsPanels.mjs";
 
 const tabs = [
-  { id: "general", group: "Preferences", label: "General", icon: LuSettings, description: "Startup, background behavior, and app information." },
+  { id: "general", group: "Preferences", label: "General", icon: LuSettings, description: "Startup, inference engines, and app information." },
   { id: "appearance", group: "Preferences", label: "Appearance", icon: LuPalette, description: "Themes, backgrounds, and visual effects." },
   { id: "notifications", group: "Preferences", label: "Notifications", icon: LuBell, description: "Choose when the app alerts you." },
   { id: "shortcuts", group: "Preferences", label: "Keyboard Shortcuts", icon: LuKeyboard, description: "Customize keyboard controls for navigation and chats." },

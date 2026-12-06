@@ -46,3 +46,22 @@ html[data-theme][data-appearance="flat"] .recovery-entry:not([aria-pressed="true
 @media (max-width: 640px) {
   .recovery-actions > .sk-check-row { height: auto; }
 }
+.recovery-modal .recovery-paths{background:var(--surface);padding:10px}
+.recovery-file-entry{min-width:0;list-style:none;border:1px solid var(--border);border-radius:var(--ui-radius-surface);background:var(--surface-raised);overflow:hidden;margin:0 0 12px}
+.recovery-file-entry:last-child{margin-bottom:0}
+.recovery-file-header{display:flex;align-items:flex-start;gap:10px;padding:12px 14px;background:var(--surface-hover);border-bottom:1px solid var(--border)}
+.recovery-file-header>svg{color:var(--text-muted);flex-shrink:0;margin-top:2px}
+.recovery-file-identity{flex:1;min-width:0}
+.recovery-file-identity strong{display:block;font-size:13px;font-weight:600;overflow-wrap:anywhere;color:var(--text-primary)}
+.recovery-file-folder{font-family:var(--font-mono,monospace);font-size:11px;color:var(--text-secondary);overflow-wrap:anywhere;margin-top:2px}
+.recovery-file-meta{font-size:11px;color:var(--text-muted);margin-top:3px}
+.recovery-file-status{font-size:11px;border:1px solid currentColor;border-radius:var(--ui-radius-control);padding:2px 7px;max-width:40%;overflow-wrap:anywhere}
+.recovery-file-reason{font-size:11px;color:var(--text-muted);padding:8px 14px;margin:0}
+.recovery-file-comparison>summary{cursor:pointer;padding:9px 14px;font-size:12px;font-weight:500;color:var(--text-primary)}
+.recovery-file-comparison>summary span{font-size:11px;font-weight:400;color:var(--text-muted);margin-left:8px}
+.recovery-diff-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--border);border-top:1px solid var(--border)}
+.recovery-diff-side{min-width:0;background:var(--surface)}
+.recovery-diff-label{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;padding:7px 12px;border-bottom:1px solid var(--border);font-size:11px;color:var(--text-primary)}
+.recovery-diff-label small{color:var(--text-muted);font-size:10px}
+.recovery-modal .recovery-diff-side pre{margin:0;padding:10px 12px;max-height:200px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-family:var(--font-mono,monospace);font-size:11px;line-height:1.6;color:var(--code-text);border-radius:0}
+@media(max-width:900px){.recovery-diff-pair{grid-template-columns:minmax(0,1fr)}.recovery-file-comparison>summary span{display:block;margin:3px 0 0}.recovery-file-header{flex-wrap:wrap}.recovery-file-status{max-width:100%}}

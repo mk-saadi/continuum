@@ -40,12 +40,24 @@ function executeMemoryTool({ name, arguments: rawArguments, modelId, sessionId, 
 		const alwaysInject = args.always_inject ?? false;
 		return db
 			.transaction(() => {
+                const existing = db.prepare('SELECT id FROM permanent_memories WHERE category=? AND content=? AND scope=?')
+                    .get(args.category, content, projectId && args.category !== 'preference' ? projectId : 'global');
 				const id = addPermanentMemory({
 					category: args.category,
 					content,
 					scope: projectId && args.category !== 'preference' ? projectId : 'global',
 					alwaysInject,
 				});
+                if (sessionId && (!existing || db.prepare('SELECT 1 FROM memory_origins WHERE memory_id=?').get(id))) {
+                    const source = db.prepare(`WITH RECURSIVE active(id,parent_id,role,depth) AS (
+                      SELECT m.id,m.parent_id,m.role,0 FROM messages m JOIN sessions s ON s.active_leaf_id=m.id
+                      WHERE s.id=? AND m.session_id=s.id
+                      UNION ALL SELECT m.id,m.parent_id,m.role,a.depth+1 FROM messages m JOIN active a ON m.id=a.parent_id
+                      WHERE m.session_id=?
+                    ) SELECT id FROM active WHERE role='user' ORDER BY depth LIMIT 1`).get(sessionId, sessionId);
+                    db.prepare('INSERT OR IGNORE INTO memory_origins(memory_id,session_id,message_id) VALUES(?,?,?)')
+                        .run(id, sessionId, source?.id ?? null);
+                }
 				// Promote an existing identical fact if the model marks it as critical.
 				if (alwaysInject) {
 					db.prepare(

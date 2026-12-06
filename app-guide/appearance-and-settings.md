@@ -21,7 +21,7 @@ Open **Settings → Keyboard Shortcuts**, under Preferences. The [navigation sho
 2. Press a new combination with Ctrl, or Command on Mac. Shift is optional; Alt combinations are not supported.
 3. The new binding saves immediately and takes effect without restarting or a separate Save button.
 
-If the combination is already assigned to another listed action, an error names that action. Change or clear the other binding first. Ctrl+Tab and Ctrl+Shift+Tab are reserved for switching tabs and cannot be assigned here.
+If the combination is already assigned to another listed action, an error names that action. Change or clear the other binding first. Alt+1 through Alt+9 are fixed shortcuts for selecting tabs by their left-to-right position and are not listed or editable here. Ctrl+Tab and Ctrl+Shift+Tab are reserved for switching tabs and cannot be assigned here.
 
 While recording, press **Escape** to cancel or **Delete** / **Backspace** to clear the binding; the action then shows **Unassigned**. Choose **Reset** beside an action to restore its default. If that default is in use by another action, resolve the conflict first. **Restore all defaults** resets every binding at once. Bindings are saved locally for this app installation and apply across workspaces.
 

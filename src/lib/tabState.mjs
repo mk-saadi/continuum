@@ -18,6 +18,16 @@ export function cycleActiveTabState(state, direction) {
   return { ...state, activeTabId: tabs[nextIndex].id };
 }
 
+export function insertTabState(state, tab) {
+  const activeIndex = state.tabs.findIndex(item => item.id === state.activeTabId);
+  const index = activeIndex < 0 ? state.tabs.length : activeIndex + 1;
+  return {
+    ...state,
+    tabs: [...state.tabs.slice(0, index), tab, ...state.tabs.slice(index)],
+    activeTabId: tab.id,
+  };
+}
+
 // Keep busy panes mounted: they own live stream and approval subscriptions.
 export function navigateSessionTabState(state, candidate, { newTab = false } = {}) {
   const existing = state.tabs.find(tab => tab.sessionId === candidate.sessionId);
@@ -36,7 +46,7 @@ export function navigateSessionTabState(state, candidate, { newTab = false } = {
     tabs: state.tabs.map(tab => tab.id === active.id ? { ...candidate, id: active.id, paneId: candidate.id } : tab),
     activeTabId: active.id,
   };
-  return { tabs: [...state.tabs, candidate], activeTabId: candidate.id };
+  return insertTabState(state, candidate);
 }
 
 export function closeTabState(state, id, createDefaultTab) {

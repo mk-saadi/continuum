@@ -26,7 +26,7 @@ import "./projects.css";
 
 export default function ProjectWorkspace({
 	projectId,
-	sessions = [],
+	sessions,
 	onBack,
 	onUpdated,
 	onLoadChat,
@@ -125,14 +125,25 @@ export default function ProjectWorkspace({
 			onUpdated(updated);
 		});
 	}
-	const chats = sessions
-		.filter((session) => session.project_id === projectId)
-		.sort((a, b) => (b.last_active_at || "").localeCompare(a.last_active_at || ""));
-	const filteredChats = chats.filter(chat => (chat.title || "Untitled chat").toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()));
-	const pageSize = 20;
-	const pageCount = Math.max(1, Math.ceil(filteredChats.length / pageSize));
-	const currentPage = Math.min(chatPage, pageCount);
-	const visibleChats = filteredChats.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+	const [chatResult, setChatResult] = useState({ sessions: [], total: 0, page: 1, pageSize: 20 });
+	const [chatsLoading, setChatsLoading] = useState(true);
+	const [chatsError, setChatsError] = useState('');
+	useEffect(() => {
+		let active = true;
+		setChatsLoading(true);
+		setChatsError('');
+		const timer = setTimeout(() => {
+			window.api.getProjectChats({ projectId, query: search, page: chatPage })
+				.then(result => { if (active) { setChatResult(result); setChatPage(result.page); } })
+				.catch(error => { if (active) setChatsError(error.message); })
+				.finally(() => { if (active) setChatsLoading(false); });
+		}, search ? 200 : 0);
+		return () => { active = false; clearTimeout(timer); };
+	}, [projectId, search, chatPage, sessions]);
+	const { sessions: visibleChats, total: chatTotal, pageSize } = chatResult;
+	const pageCount = Math.max(1, Math.ceil(chatTotal / pageSize));
+	const currentPage = chatResult.page;
+
 	return (
 		<main
 			className="material-stage sk-app projects-page project-workspace"
@@ -243,13 +254,15 @@ export default function ProjectWorkspace({
 												canSubmit={canStartChat && !busy && !chatDisabled}
 												onSubmit={(text) =>
 													perform(async () => {
+														// Starting the chat unmounts this composer before the promise resolves.
+														const submittedComposer = composerRef.current;
 														await onStartChat(
 															projectId,
 															text,
 															permissionMode ?? defaultPermissionMode(project),
 														codeModeEnabled,
 														);
-														composerRef.current?.clearSubmitted(
+														submittedComposer?.clearSubmitted(
 															text,
 															`project-${projectId}`,
 														);
@@ -265,10 +278,10 @@ export default function ProjectWorkspace({
 										<div className="workspace-chat-heading"><h2>
 											<LuMessageSquare aria-hidden="true" />
 											Recent chats{" "}
-											<span className="projects-muted">({chats.length})</span>
-										</h2><TextField className="workspace-chat-search" type="search" aria-label="Search chats" placeholder="Search chats…" value={search} onChange={event => { setSearch(event.target.value); setChatPage(1); }} /></div>
+											<span className="projects-muted">({chatTotal})</span>
+										</h2><TextField className="workspace-chat-search" type="search" aria-label="Search chats" placeholder="Search chats…" maxLength={1000} value={search} onChange={event => { setSearch(event.target.value); setChatPage(1); }} /></div>
 										<div className="material-flat sk-list px-2 pt-2">
-											{filteredChats.length ? (
+											{chatsLoading ? <p role="status" className="projects-muted p-3">Loading chats…</p> : chatsError ? <p role="alert" className="p-3">{chatsError}</p> : visibleChats.length ? (
 												visibleChats.map((chat) => (
 													<button
 														className="material-list-item sk-list-row sk-hover-surface project-chat disabled:opacity-40"
@@ -286,7 +299,7 @@ export default function ProjectWorkspace({
 											) : (
 												<ChatListEmpty searching={Boolean(search.trim())} />
 											)}
-											{filteredChats.length > pageSize && (
+											{!chatsLoading && !chatsError && chatTotal > pageSize && (
 												<nav
 													className="project-pagination mb-2"
 													aria-label="Chat list pagination"
@@ -296,8 +309,8 @@ export default function ProjectWorkspace({
 														role="status"
 													>
 														{(currentPage - 1) * pageSize + 1}–
-														{Math.min(currentPage * pageSize, filteredChats.length)} of{" "}
-														{filteredChats.length} chats
+														{Math.min(currentPage * pageSize, chatTotal)} of{" "}
+														{chatTotal} chats
 													</span>
 													<button
 														className="ui-secondary-button material-control sk-button inline-flex items-center justify-center gap-1.5 min-h-7 px-2.5 py-1.5 cursor-pointer text-[11px] font-medium"

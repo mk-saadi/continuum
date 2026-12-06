@@ -1,0 +1,363 @@
+[
+  {
+    "group": "Prompt processing",
+    "key": "basaltPrefill",
+    "flag": "prefill",
+    "label": "Prompt chunk size",
+    "kind": "text",
+    "hint": "Automatic, auto:8192, auto:16384, auto:32768, or a token count of at least 256."
+  },
+  {
+    "group": "Prompt processing",
+    "key": "basaltPrefillCpuShare",
+    "flag": "prefill-cpu-share",
+    "label": "CPU share of prompt experts",
+    "kind": "number",
+    "min": 0,
+    "max": 1,
+    "step": 0.05,
+    "hint": "0 sends streamed experts to the GPU; 1 sends them to the CPU."
+  },
+  {
+    "group": "Prompt processing",
+    "key": "basaltPoolAffinity",
+    "flag": "pool-affinity",
+    "label": "CPU core selection",
+    "kind": "select",
+    "options": [
+      "auto",
+      "all",
+      "p-cores"
+    ]
+  },
+  {
+    "group": "Expert placement",
+    "key": "basaltResidentBudgetGiB",
+    "flag": "resident-budget-gib",
+    "label": "Resident expert budget (GiB)",
+    "kind": "number",
+    "min": 0.01,
+    "max": 1048576,
+    "step": 0.01,
+    "hint": "Used in resident mode. Empty lets Basalt choose what fits."
+  },
+  {
+    "group": "Expert placement",
+    "key": "basaltGpuShare",
+    "flag": "gpu-share",
+    "label": "Relative GPU shares",
+    "kind": "text",
+    "hint": "One positive share per selected GPU, for example 3,1. Used with multiple GPUs."
+  },
+  {
+    "group": "Expert placement",
+    "key": "basaltPeerReserveMiB",
+    "flag": "peer-reserve-mib",
+    "label": "Peer GPU reserve (MiB)",
+    "kind": "number",
+    "min": 0,
+    "max": 1048576
+  },
+  {
+    "group": "Expert placement",
+    "key": "basaltExpertProfile",
+    "flag": "expert-profile",
+    "label": "Load expert profile",
+    "kind": "text",
+    "hint": "Absolute path to an existing Basalt expert profile."
+  },
+  {
+    "group": "Expert placement",
+    "key": "basaltExpertProfileSave",
+    "flag": "expert-profile-save",
+    "label": "Save learned expert profile",
+    "kind": "text",
+    "hint": "Absolute destination path. Basalt saves between requests and on exit."
+  },
+  {
+    "group": "Expert placement",
+    "key": "basaltExpertProfileSaveEvery",
+    "flag": "expert-profile-save-every",
+    "label": "Profile save interval (minutes)",
+    "kind": "number",
+    "min": 0,
+    "max": 2147483647,
+    "hint": "0 saves only on exit."
+  },
+  {
+    "group": "Expert placement",
+    "key": "basaltAdaptDecay",
+    "flag": "adapt-decay",
+    "label": "Routing count decay",
+    "kind": "number",
+    "min": 0,
+    "max": 1,
+    "step": 0.01
+  },
+  {
+    "group": "Expert placement",
+    "key": "basaltAdaptSwaps",
+    "flag": "adapt-swaps",
+    "label": "Main GPU swaps per adaptation",
+    "kind": "number",
+    "min": 0,
+    "max": 2147483647
+  },
+  {
+    "group": "Expert placement",
+    "key": "basaltPeerAdaptSwaps",
+    "flag": "peer-adapt-swaps",
+    "label": "Peer GPU swaps per adaptation",
+    "kind": "number",
+    "min": 0,
+    "max": 2147483647
+  },
+  {
+    "group": "Conversation memory",
+    "key": "basaltKvResident",
+    "flag": "kv-resident",
+    "label": "GPU-resident KV tokens",
+    "kind": "number",
+    "min": 0,
+    "max": 2097152,
+    "hint": "0 keeps KV on the GPU. A positive count streams the rest from RAM; support and minimum depend on the model."
+  },
+  {
+    "group": "Conversation memory",
+    "key": "basaltKvPool",
+    "flag": "kv-pool",
+    "label": "Shared KV pool",
+    "kind": "select",
+    "options": [
+      "on",
+      "off"
+    ],
+    "hint": "Off reserves a full cache per slot and requires at least two concurrent predictions."
+  },
+  {
+    "group": "Conversation memory",
+    "key": "basaltConversationCacheMiB",
+    "flag": "conversation-cache-mib",
+    "label": "Parked conversation RAM (MiB)",
+    "kind": "number",
+    "min": 0,
+    "max": 1048576
+  },
+  {
+    "group": "Conversation memory",
+    "key": "basaltConversationCacheSlots",
+    "flag": "conversation-cache-slots",
+    "label": "Parked conversation limit",
+    "kind": "number",
+    "min": 0,
+    "max": 2147483647
+  },
+  {
+    "group": "Conversation memory",
+    "key": "basaltConversationCacheMinFreeMiB",
+    "flag": "conversation-cache-min-free-mib",
+    "label": "Free RAM floor for parking (MiB)",
+    "kind": "number",
+    "min": 0,
+    "max": 1048576
+  },
+  {
+    "group": "Conversation memory",
+    "key": "basaltConversationCacheMinTokens",
+    "flag": "conversation-cache-min-tokens",
+    "label": "Minimum tokens to park",
+    "kind": "number",
+    "min": 0,
+    "max": 2147483647
+  },
+  {
+    "group": "Conversation memory",
+    "key": "basaltConversationCacheDiskMiB",
+    "flag": "conversation-cache-disk-mib",
+    "label": "Conversation disk cache (MiB)",
+    "kind": "number",
+    "min": 0,
+    "max": 1048576
+  },
+  {
+    "group": "Conversation memory",
+    "key": "basaltPromptCacheRoot",
+    "flag": "prompt-cache-root",
+    "label": "First-turn checkpoint minimum tokens",
+    "kind": "number",
+    "min": 0,
+    "max": 2147483647
+  },
+  {
+    "group": "Conversation memory",
+    "key": "basaltPromptCacheEvery",
+    "flag": "prompt-cache-every",
+    "label": "Checkpoint interval (tokens)",
+    "kind": "number",
+    "min": 0,
+    "max": 2147483647
+  },
+  {
+    "group": "Conversation memory",
+    "key": "basaltConversationCacheDir",
+    "flag": "conversation-cache-dir",
+    "label": "Conversation disk cache folder",
+    "kind": "text",
+    "hint": "Absolute folder path. Empty uses Basalt\u2019s model cache folder."
+  },
+  {
+    "group": "Drafting",
+    "key": "basaltDrafter",
+    "flag": "drafter",
+    "label": "Drafter",
+    "kind": "select",
+    "options": [
+      "mtp",
+      "dflash2"
+    ],
+    "hint": "Requires the corresponding component in the pack. Empty lets Basalt choose."
+  },
+  {
+    "group": "Drafting",
+    "key": "basaltMtpWindow",
+    "flag": "mtp-window",
+    "label": "Draft attention window (tokens)",
+    "kind": "number",
+    "min": 0,
+    "max": 2097152,
+    "hint": "0 attends to the full context."
+  },
+  {
+    "group": "Drafting",
+    "key": "basaltMtpMaxT",
+    "flag": "mtp-max-t",
+    "label": "Maximum MTP window",
+    "kind": "number",
+    "min": 0,
+    "max": 64,
+    "hint": "0 follows the speculative window."
+  },
+  {
+    "group": "Drafting",
+    "key": "basaltSuffixDraft",
+    "flag": "suffix-draft",
+    "label": "Prompt lookup minimum match",
+    "kind": "number",
+    "min": 0,
+    "max": 2147483647,
+    "hint": "0 disables prompt lookup drafting."
+  },
+  {
+    "group": "Context scaling",
+    "key": "basaltRopeScaling",
+    "flag": "rope-scaling",
+    "label": "RoPE scaling",
+    "kind": "select",
+    "options": [
+      "none",
+      "linear",
+      "yarn"
+    ],
+    "hint": "For supported models. Empty uses model metadata."
+  },
+  {
+    "group": "Context scaling",
+    "key": "basaltRopeScale",
+    "flag": "rope-scale",
+    "label": "Context extension factor",
+    "kind": "number",
+    "min": 0.01,
+    "max": 1048576,
+    "step": 0.01
+  },
+  {
+    "group": "Context scaling",
+    "key": "basaltRopeFreqBase",
+    "flag": "rope-freq-base",
+    "label": "RoPE frequency base",
+    "kind": "number",
+    "min": 0,
+    "max": 1000000000,
+    "step": "any"
+  },
+  {
+    "group": "Context scaling",
+    "key": "basaltRopeFreqScale",
+    "flag": "rope-freq-scale",
+    "label": "RoPE frequency scale",
+    "kind": "number",
+    "min": 0,
+    "max": 1048576,
+    "step": "any"
+  },
+  {
+    "group": "Context scaling",
+    "key": "basaltYarnOrigCtx",
+    "flag": "yarn-orig-ctx",
+    "label": "YaRN original context",
+    "kind": "number",
+    "min": 0,
+    "max": 2097152
+  },
+  {
+    "group": "Context scaling",
+    "key": "basaltYarnExtFactor",
+    "flag": "yarn-ext-factor",
+    "label": "YaRN extrapolation factor",
+    "kind": "number",
+    "min": -1,
+    "max": 1048576,
+    "step": "any"
+  },
+  {
+    "group": "Context scaling",
+    "key": "basaltYarnAttnFactor",
+    "flag": "yarn-attn-factor",
+    "label": "YaRN attention factor",
+    "kind": "number",
+    "min": 0.01,
+    "max": 1048576,
+    "step": "any"
+  },
+  {
+    "group": "Context scaling",
+    "key": "basaltYarnBetaFast",
+    "flag": "yarn-beta-fast",
+    "label": "YaRN fast correction",
+    "kind": "number",
+    "min": 0.01,
+    "max": 1048576,
+    "step": "any"
+  },
+  {
+    "group": "Context scaling",
+    "key": "basaltYarnBetaSlow",
+    "flag": "yarn-beta-slow",
+    "label": "YaRN slow correction",
+    "kind": "number",
+    "min": 0.01,
+    "max": 1048576,
+    "step": "any"
+  },
+  {
+    "group": "GPU memory sharing",
+    "key": "basaltVramElastic",
+    "flag": "vram-elastic",
+    "label": "Elastic expert GPU memory",
+    "kind": "select",
+    "options": [
+      "on",
+      "off"
+    ],
+    "hint": "Opt in to returning expert GPU memory through Basalt\u2019s runtime VRAM API. Requires model support."
+  },
+  {
+    "group": "GPU memory sharing",
+    "key": "basaltVramSegmentMiB",
+    "flag": "vram-segment-mib",
+    "label": "Elastic GPU segment size (MiB)",
+    "kind": "number",
+    "min": 64,
+    "max": 1048576
+  }
+]

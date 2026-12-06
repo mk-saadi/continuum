@@ -41,6 +41,24 @@ Offline document chat indexes supported document text locally using a downloaded
 
 ## History and branching
 
+Opening a chat loads the newest 15 conversation messages from the backend. Scrolling backward requests older pages from the selected branch; it does not preload the full display history. In-chat search and message-jump navigation explicitly load full display history so older targets remain accessible. Agent context construction and export keep their separate full-history paths.
+
 Chats support history search, renaming/folders, branching, regeneration, variants, and export. Regeneration uses the currently selected model/endpoint. Editing an earlier user message can discard later conversation state; explain that before suggesting it as a harmless correction. A branch does not automatically authorize files attached only after its branch point.
 
 Sources: src/components/ModelProfileSettings.jsx; src/components/RightSidebar.jsx; docs/chat-history.md; docs/file-attachments.md; docs/offline-document-chat.md.
+
+**Commands → Search chat messages** queries saved user and assistant message content in the backend, including saved reply variants. From a workspace they search all chats in that project; from Casual Chat they search the entire database, including workspace chats. Keywords match loosely: “custom image” can match either word, with exact phrases ranked above messages containing all keywords, then single-keyword matches. **Show more results** continues the ranked backend results. This is separate from the current conversation’s in-chat find bar.
+
+**Commands → Search chats** searches chat names/titles only, using loose keyword matching (exact phrase first, then all keywords, then any keyword). In a workspace it searches only that project’s chats; in Casual Chat it searches chats across the entire database. An empty query lists recent chats. Results are paginated by the backend. Message content is searched separately with **Search chat messages**.
+
+`json:flow` supports up to four parallel cards per row with curved SVG arrows. Default connections split one-to-many, merge many-to-one, and pair equal rows by position. For agent-selected routing, assign unique string `id` values to cards and supply top-level `edges: [{"from":"a","to":"b"}]`; explicit edges replace every default connection and must link adjacent rows. Unequal multi-card rows require explicit edges. Connectors retain the theme color at 60% opacity.
+
+Rich blocks also support **timeline**, **choices**, and Workspace-only **callout** in Basic or Full mode. `json:timeline` uses `{"title":"Milestones","events":[{"date":"Planned","title":"Review","body":"Optional detail"}]}`. It is a display of dated events, separate from the live task plan.
+
+`json:callout` uses `{"tone":"info","title":"Finding","body":"Details with optional `inline code`"}`. Tones are info, success, warning, and error; colors follow the app theme. Casual Chat uses plain prose instead.
+
+`json:choices` uses `{"question":"Which approach?","options":[{"label":"Option A","hint":"Optional detail"},{"label":"Option B"}]}`. Users can select multiple answers, deselect them, or ignore the block. Selecting never sends a message or answers a mid-run `ask_user`. The composer shows a staged-answer notice with a clear action. Normal Send combines the selected question/answers with any typed text; accepted sends clear the selections. Selections are scoped to the open chat and are not saved across closing or restarting it. These blocks do not authorize actions or replace existing permission controls.
+
+Timelines accept optional top-level `subtitle` and `badge` text. Events accept `status: "done" | "current" | "planned"`: completed markers use the theme success color, the current marker uses an accent halo and Current badge, and planned markers are hollow. Omitted or unknown status keeps the ordinary marker. Dates remain separate from status; these milestones do not update the live agent task plan.
+
+Callout bodies support limited inline Markdown: bold, italic, strikethrough, inline code, and HTTP/HTTPS/mailto links. HTML and images are not rendered; headings, lists, tables, and nested rich blocks are not supported as callout formatting. Titles remain plain text.

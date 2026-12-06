@@ -1079,6 +1079,13 @@ function createScheduler({
   // otherwise valid prompt, so a scheduled run must wait for readiness. An
   // engine that exits during startup is reported as unavailable instead of
   // surfacing a misleading context error.
+  // Basalt exposes its inference config only once ready. Consult the process
+  // pool for startup state without making a loading model available for chat.
+  function taskEngineState(ref) {
+    return getEngineConfig(ref.modelPath) ?? [...getEngines()].find(entry =>
+      entry.modelPath === ref.modelPath && entry.childProcess && !entry.lifecycle?.terminated);
+  }
+
   function awaitEngineReady(ref, signal) {
     const maxAttempts = Math.max(1, Math.ceil(modelReadyWaitMs / modelReadyPollMs));
     return new Promise(resolve => {
@@ -1102,15 +1109,16 @@ function createScheduler({
       }
       const check = () => {
         const config = getEngineConfig(ref.modelPath);
-        const status = config?.contextStatus;
+        const state = config ?? taskEngineState(ref);
+        const status = state?.contextStatus;
         if (config && (status === undefined || status === null || status === 'ready'))
           return finish({ ok: true });
-        if (config && status === 'warmup-failed')
+        if (state && status === 'warmup-failed')
           return finish({
             ok: false, reason: 'model_unavailable',
-            detail: `The local model failed to warm up${config.warmupError ? `: ${config.warmupError}` : '.'}`,
+            detail: `The local model failed to warm up${state.warmupError ? `: ${state.warmupError}` : '.'}`,
           });
-        if (!config)
+        if (!state || ['stopped', 'stopping', 'idle_unloaded'].includes(status))
           return finish({ ok: false, reason: 'model_unavailable', detail: 'The local engine exited while starting.' });
         if (attempts >= maxAttempts)
           return finish({ ok: false, reason: 'model_unavailable', detail: 'The model did not become ready in time.' });
@@ -1252,14 +1260,14 @@ function createScheduler({
       }
 
       const already = modelReady(ref);
-      if (already) {
+      if (already || taskEngineState(ref)) {
         // The engine may still be warming from an earlier load. Never hand a
         // not-yet-ready engine to the turn; wait for it like a fresh load.
         const readiness = await awaitEngineReady(ref, signal);
         if (!readiness.ok) {
           last = { reason: readiness.reason ?? 'model_unavailable', detail: readiness.detail };
           if (last.reason === 'cancelled') return { ok: false, ...last };
-          if (getEngineConfig(ref.modelPath)?.contextStatus === 'warmup-failed' && typeof stopEngine === 'function')
+          if (taskEngineState(ref)?.contextStatus === 'warmup-failed' && typeof stopEngine === 'function')
             await stopEngine(ref.modelPath, 'scheduled-task-load-retry', 'model-loader', false);
           continue;
         }

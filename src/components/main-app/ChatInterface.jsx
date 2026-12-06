@@ -1,3 +1,4 @@
+import { RichResponseContext } from '../chat/RichResponseContext.jsx';
 const lastViewedWorkspaceFiles = new Map();
 import { TextAreaField } from "../FormControls.jsx";
 import ChatWelcome from './ChatWelcome';
@@ -275,8 +276,40 @@ export function ChatInterface({
 	const closeFindRef = useRef(null);
 	const streamBuffer = useStreamBuffer();
 	const activeStreamMessageIdRef = useRef(null);
-	const loadDisplaySession = (sessionId) =>
-		palace.api.loadDisplaySession?.(sessionId) ?? palace.api.loadSession(sessionId);
+	const historyCursor = useRef({ sessionId: null, next: null });
+	const historyBusy = useRef(false);
+	const [hasBackendOlder, setHasBackendOlder] = useState(false);
+	const loadDisplaySession = async (sessionId) => {
+		if (!palace.api.loadMessagePage) return palace.api.loadDisplaySession?.(sessionId) ?? palace.api.loadSession(sessionId);
+		let session = await palace.api.loadMessagePage(sessionId);
+		const pages = historyCursor.current.sessionId === sessionId ? historyCursor.current.pages ?? 1 : 1;
+		for (let n = 1; session?.hasOlder && n < pages; n++) {
+			const older = await palace.api.loadMessagePage(sessionId, session.nextBeforeId);
+			if (!older) break;
+			session = { ...session, messages: [...older.messages, ...session.messages], hasOlder: older.hasOlder, nextBeforeId: older.nextBeforeId };
+		}
+		if (sessionId === sessionIdRef.current) {
+			historyCursor.current = { sessionId, next: session?.nextBeforeId ?? null, pages };
+			setHasBackendOlder(!!session?.hasOlder);
+		}
+		return session;
+	};
+	const fetchOlderMessages = async () => {
+		const cursor = historyCursor.current;
+		if (historyBusy.current || cursor.next == null || cursor.sessionId !== palace.sessionId) return;
+		historyBusy.current = true;
+		try {
+			const page = await palace.api.loadMessagePage(cursor.sessionId, cursor.next);
+			if (historyCursor.current !== cursor || sessionIdRef.current !== cursor.sessionId) return;
+			virtual.beginHold();
+			setMessages(previous => [...(page?.messages ?? []).filter(row => !previous.some(existing => existing.id === row.id)), ...previous]);
+			historyCursor.current = { sessionId: cursor.sessionId, next: page?.nextBeforeId ?? null, pages: (cursor.pages ?? 1) + 1 };
+			setHasBackendOlder(!!page?.hasOlder);
+			transcript.loadOlder(true);
+		} catch (error) { console.error('Could not load older messages', error); }
+		finally { historyBusy.current = false; }
+	};
+
 	const displayMessages = (session) =>
 		palace.api.loadDisplaySession ? session.messages : session.messages.map(compactMessageForDisplay);
 	const [promptQueue, setPromptQueue] = useState([]);
@@ -325,6 +358,9 @@ export function ChatInterface({
 	);
 	const [dragActive, setDragActive] = useState(false);
 	const dragDepth = useRef(0);
+	const [choiceSelections, setChoiceSelections] = useState({});
+	useEffect(() => setChoiceSelections({}), [palace.sessionId]);
+	const choiceText = Object.values(choiceSelections).filter(item => item.labels.length).map(item => `${item.question}\nSelected: ${item.labels.join('; ')}`).join('\n\n');
 	const [quotedSelection, setQuotedSelection] = useState("");
 	// A quoted selection belongs to the visible draft; drop it on chat switch
 	// so it can never leak into another conversation.
@@ -776,8 +812,8 @@ export function ChatInterface({
 	const busyRef = useRef(false);
 
 	const refreshHistory = useCallback(async () => {
-		if (palace.api) setGroups(await fetchSessionGroups(palace.api));
-	}, [palace.api]);
+		if (palace.api) setGroups(await (palace.api.getSidebarSessions?.({ sessionId: palace.sessionId }) ?? fetchSessionGroups(palace.api)));
+	}, [palace.api, palace.sessionId]);
 	useEffect(() => {
 		refreshHistory().catch((err) => setHistoryError(err.message));
 	}, [refreshHistory]);
@@ -1262,6 +1298,18 @@ export function ChatInterface({
 	// Canonical matches for the current query. Memoized on the canonical array
 	// and query, so unrelated renders (scroll, sidebar, layout) never rescan the
 	// conversation. Streaming/edits replace `messages`, which correctly recomputes.
+	useEffect(() => {
+		if ((!findOpen && !navigationTarget) || !hasBackendOlder) return;
+		let active = true;
+		const id = palace.sessionId;
+		palace.api.loadDisplaySession(id).then(session => {
+			if (!active || sessionIdRef.current !== id) return;
+			setMessages(previous => reconcileMessageSnapshot(previous, session ? displayMessages(session) : []));
+			historyCursor.current = { sessionId: id, next: null };
+			setHasBackendOlder(false);
+		}).catch(console.error);
+		return () => { active = false; };
+	}, [findOpen, navigationTarget, hasBackendOlder, palace.sessionId]);
 	const findMatches = useMemo(
 		() => (!findOpen || !findQuery.trim() ? [] : findMessageMatches(messages, findQuery)),
 		[findOpen, findQuery, messages],
@@ -1428,12 +1476,13 @@ export function ChatInterface({
 		// Approaching the top reveals the next page of older messages. Capture the
 		// visible anchor first so prepended rows never shift the reader's view.
 		// Duplicate triggers within one expansion are ignored inside loadOlder.
-		if (scrollTop <= OLDER_SCROLL_THRESHOLD_PX && transcript.hasOlder) {
+		if (scrollTop <= OLDER_SCROLL_THRESHOLD_PX && (transcript.hasOlder || hasBackendOlder)) {
 			// Capture the visible anchor before the window grows so prepended rows
 			// never shift the reader's view. Duplicate triggers within one
 			// expansion are ignored inside loadOlder.
 			virtual.beginHold();
-			transcript.loadOlder();
+			if (transcript.hasOlder) transcript.loadOlder();
+			else void fetchOlderMessages();
 		} else if (transcript.hasNewer && distanceToBottom <= OLDER_SCROLL_THRESHOLD_PX) {
 			virtual.beginHold();
 			transcript.loadNewer();
@@ -1455,11 +1504,16 @@ export function ChatInterface({
 		const wasStreamingHere = previousStreamingSession.current === palace.sessionId;
 		previousStreamingSession.current = hasStreamingMessage ? palace.sessionId : null;
 		if (wasStreamingHere && !hasStreamingMessage && chatVisibleRef.current && !document.hidden) {
-			// Completion metadata and final layout must not pull the reader down.
-			// Resume following only after scrolling back down or choosing Latest.
-			isUserScrolledUp.current = true;
 			const node = messagesRef.current;
-			if (node) setShowScrollToBottom(node.scrollHeight - node.scrollTop - node.clientHeight > 300);
+			if (!node) return;
+			const distanceToBottom = node.scrollHeight - node.scrollTop - node.clientHeight;
+			// Finish at the live bottom unless the reader is at least 100vh above it.
+			// The following layout effect also follows any final row height changes.
+			isUserScrolledUp.current = distanceToBottom >= window.innerHeight;
+			if (!isUserScrolledUp.current && distanceToBottom > 1) {
+				node.scrollTo({ top: node.scrollHeight, behavior: "auto" });
+			}
+			setShowScrollToBottom(isUserScrolledUp.current && distanceToBottom > 300);
 		}
 	}, [hasStreamingMessage, palace.sessionId]);
 	// Follow before paint so growing Markdown does not briefly move the viewport.
@@ -1468,7 +1522,8 @@ export function ChatInterface({
 	// message stays pinned while following.
 	useLayoutEffect(() => {
 		if (tabActive && view === "chat" && !isUserScrolledUp.current && messagesRef.current) {
-			messagesRef.current.scrollTo({ top: messagesRef.current.scrollHeight, behavior: "auto" });
+			const node = messagesRef.current;
+			if (node.scrollHeight - node.scrollTop - node.clientHeight > 1) node.scrollTo({ top: node.scrollHeight, behavior: "auto" });
 		}
 	}, [messages, virtual.last, virtual.heightsVersion, tabActive, view]);
 	// After leaving a search-navigation window, land on the newest messages.
@@ -1558,7 +1613,7 @@ export function ChatInterface({
 				? ""
 				: edit
 					? editText.trim()
-					: combineQuotedMessage(!queued ? quotedSelection : "", submittedText);
+					: combineQuotedMessage(!queued ? quotedSelection : "", [!queued ? choiceText : "", submittedText].filter(Boolean).join("\n\n"));
 			if (
 				(!retry && !text && (edit || !selectedFiles.length)) ||
 				agentLoading ||
@@ -1660,6 +1715,7 @@ export function ChatInterface({
 					composerRef.current?.clearSubmitted(submittedText, draftSessionId);
 					clearFiles();
 					setQuotedSelection("");
+					setChoiceSelections({});
 				}
 				const saved = edit ? null : await loadDisplaySession(palace.sessionId);
 				if (!edit && !retry && saved?.messages?.length === 1 && saved.title && sessionIdRef.current === palace.sessionId)
@@ -1848,6 +1904,7 @@ export function ChatInterface({
 			editText,
 			selectedFiles,
 			quotedSelection,
+			choiceText,
 			clearFiles,
 			selectedModel,
 			permissionMode,
@@ -2166,6 +2223,8 @@ export function ChatInterface({
 									setLoading(true);
 									try {
 										if (kind === "New Folder") await palace.api.createFolder(value);
+                                        else if (kind === "Rename Folder") await palace.api.renameFolder(id, value);
+                                        else if (kind === "Delete Folder") await palace.api.deleteFolder(id);
 										else if (kind === "Rename") {
 											await palace.api.renameSession(id, value);
 											// A manual rename is the locked title — reflect it in the
@@ -2326,7 +2385,8 @@ export function ChatInterface({
 											/>
 										)}
 										{virtual.mountedMessages.map((msg, i) => (
-											<WorkspaceMessage
+											<RichResponseContext.Provider key={msg?.id ?? `ws-${virtual.first + i}`} value={{ workspace: true, messageId: msg.id, selections: choiceSelections, disabled: streaming || loading, onChange: (key, value) => setChoiceSelections(previous => ({ ...previous, [key]: value })) }}>
+<WorkspaceMessage
 												compactionActivity={compactionActivity}
 												key={msg?.id ?? `ws-${virtual.first + i}`}
 												message={msg}
@@ -2360,7 +2420,7 @@ export function ChatInterface({
 												registerRow={virtual.getMeasureRef}
 												steeringPrompts={additionalPromptsFor(msg)}
 												steeringInteractions={turnInteractionsFor(msg)}
-											/>
+											/></RichResponseContext.Provider>
 										))}
 										{virtual.bottomSpacer > 0 && (
 											<div
@@ -2493,7 +2553,8 @@ export function ChatInterface({
 																}`}
 															>
 																{msg.role === "assistant" ? (
-																	<ChatMessage
+																	<RichResponseContext.Provider value={{ workspace: !!chatProjectId, messageId: msg.id, selections: choiceSelections, disabled: streaming || loading, onChange: (key, value) => setChoiceSelections(previous => ({ ...previous, [key]: value })) }}>
+<ChatMessage
 																		compactionActivity={
 																			compactionActivity
 																		}
@@ -2524,7 +2585,7 @@ export function ChatInterface({
 																		// Additional prompts footer, so the inline footer is
 																		// suppressed here.
 																		showTurnOutcomes={false}
-																	/>
+																	/></RichResponseContext.Provider>
 																) : (
 																	msg.content ||
 																	(msg.streaming || msg.attachments?.length
@@ -2859,7 +2920,8 @@ export function ChatInterface({
 								}}
 							/>
 
-							{quotedSelection ? (
+							{choiceText && <div className="rich-choice-staged" role="status"><span>Selected answers will be included with your next message.</span><button type="button" onClick={() => setChoiceSelections({})}>Clear selections</button></div>}
+{quotedSelection ? (
 								<div
 									aria-label="Quoted selection"
 									className="min-w-0 ui-radius-control border border-[var(--control-border)] bg-[var(--input)] px-2.5 py-2"
@@ -2904,11 +2966,12 @@ export function ChatInterface({
 								onPermissionModeChange={changePermissionMode}
 								ref={composerRef}
 								sessionId={palace.sessionId}
-								hasQuote={!!quotedSelection}
+								hasQuote={!!quotedSelection || !!choiceText}
 								onQueue={(text) => {
 									// Bake the quote in now: the queued send must not pick up
 									// a different (or dismissed) quote when it later runs.
-									queuePrompt(combineQuotedMessage(quotedSelection, text));
+									queuePrompt(combineQuotedMessage(quotedSelection, [choiceText, text].filter(Boolean).join("\n\n")));
+									setChoiceSelections({});
 									setQuotedSelection("");
 								}}
 								onSubmit={(text) => sendMessage(null, false, text)}

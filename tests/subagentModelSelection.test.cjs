@@ -738,3 +738,26 @@ test('13. the parent-facing protocol advertises the investigate invocation', () 
   assert.ok(!withoutDelegation.content.includes('### Sub-Agent Delegation Protocol'),
     'the protocol is only advertised when spawn_sub_agent is actually offered');
 });
+
+test('cloud legacy delegation and page extraction use the cloud child provider', async () => {
+  clearSelection();
+  const cloud = script([
+    jsonResponse('Delegated cloud finding.', { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 }),
+    jsonResponse('Extracted cloud finding.', { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 }),
+  ]);
+  installCloud(cloud);
+  const forbidden = forbiddenFetch('local');
+  const runner = require('../src/main/subAgentRunner');
+  try {
+    const delegated = await runner.runSubAgent({ task_description: 'Summarize the supplied scope.',
+      target_files: [], rootPath: process.cwd(), engine: cloudParentEngine,
+      parentSessionId: 'cloud-legacy-delegate', fetchImpl: forbidden.fetchImpl });
+    assert.equal(delegated, 'Delegated cloud finding.');
+    const extracted = await runner.extractWebPageData({ url: 'https://8.8.8.8/page', query: 'Summarize the page.',
+      engine: cloudParentEngine, parentSessionId: 'cloud-legacy-extract', fetchImpl: forbidden.fetchImpl,
+      pageFetchImpl: async () => new Response('<html><body>Public reference page.</body></html>', { headers: { 'content-type': 'text/html' } }) });
+    assert.equal(extracted, 'Extracted cloud finding.');
+    assert.equal(forbidden.calls.length, 0);
+    assert.equal(cloudTargets.length, 2);
+  } finally { uninstallCloud(); }
+});

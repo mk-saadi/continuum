@@ -5,8 +5,11 @@ import { KnobField, NumberField } from "./FormControls";
 const controls = [
 	{ key: "temperature", label: "Temperature", type: "range", min: 0, max: 2, step: 0.05 },
 	{ key: "top_p", label: "Top-P", type: "range", min: 0, max: 1, step: 0.05 },
-	{ key: "top_k", label: "Top-K", type: "number", min: 1, max: 100, step: 1 },
 	{ key: "repeat_penalty", label: "Repeat Penalty", type: "range", min: 1, max: 1.5, step: 0.01 },
+	{ key: "min_p", label: "Min-P", type: "range", min: 0, max: 1, step: 0.01 },
+	{ key: "presence_penalty", label: "Presence Penalty", type: "range", min: -2, max: 2, step: 0.01 },
+	{ key: "frequency_penalty", label: "Frequency Penalty", type: "range", min: -2, max: 2, step: 0.01 },
+	{ key: "top_k", label: "Top-K", type: "number", min: 1, max: 100, step: 1 },
 	{ key: "max_tokens", label: "Max Tokens", type: "number", min: -1, step: 1 },
 ];
 
@@ -75,8 +78,8 @@ const ChatTuning = ({ sessionId, modelId, onChanged, disabled = false }) => {
 				its current settings.
 			</p>
 
-			{state &&
-				controls.map((control) => {
+			{state && <div className="grid grid-cols-2 gap-x-3 gap-y-3">
+				{controls.map((control) => {
 					const commonProps = {
 						label: control.label,
 						min: control.min,
@@ -114,6 +117,7 @@ const ChatTuning = ({ sessionId, modelId, onChanged, disabled = false }) => {
 								key={control.key}
 								className="flex flex-col items-center"
 								size={64}
+								snapStep={0.05}
 								{...commonProps}
 								valueLabel={state.params[control.key]}
 								onCommit={(event) => save({ [control.key]: Number(event.target.value) })}
@@ -133,6 +137,7 @@ const ChatTuning = ({ sessionId, modelId, onChanged, disabled = false }) => {
 						/>
 					);
 				})}
+			</div>}
 
 			{sessionId && state && (
 				<div className="mt-6 space-y-3 pt-2 border-t border-[var(--border)]">

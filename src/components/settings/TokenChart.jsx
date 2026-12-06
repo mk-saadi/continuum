@@ -8,6 +8,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { tokenChartSegments } from '../../lib/tokenChart.mjs';
 import { formatUsd } from '../../lib/costFormat.mjs';
 
 const number = value => Number(value ?? 0).toLocaleString();
@@ -36,6 +37,7 @@ function TokenTooltip({ active, payload }) {
       <p>Cached input: {known(row.cacheReadTokens, row.cacheReadCoverage)}</p>
       <p>Uncached input: {known(row.uncachedInputTokens, row.uncachedInputCoverage)}</p>
       {row.cacheCreationTokens != null ? <p>Cache write: {number(row.cacheCreationTokens)}</p> : null}
+      {row.unknownInput > 0 ? <p>Input breakdown unknown: {number(row.unknownInput)}</p> : null}
       <p>Completion: {number(row.completionTokens)}</p>
       {row.reasoningTokens != null ? <p>Reasoning: {number(row.reasoningTokens)}</p> : null}
       <p>Total: {number(row.promptTokens + row.completionTokens)}</p>
@@ -50,19 +52,11 @@ export default function TokenChart({ data = [], groupBy = 'month' }) {
   if (!data.some(row => row.turns || row.promptTokens || row.completionTokens)) {
     return <p className="material-panel sk-panel p-8 text-center text-[11px] text-[var(--text-muted)]">No token usage recorded for this period.</p>;
   }
-  const chartData = data.map(row => {
-    // Split only when this bucket's cache read is fully measured; a
-    // legacy/partial bucket keeps the whole gross prompt in blue.
-    const split = row.cacheReadCoverage === 'measured' && row.cacheReadTokens != null
-      && row.uncachedInputCoverage === 'measured' && row.uncachedInputTokens != null;
-    return {
-      ...row,
-      label: groupBy === 'month' ? row.period.slice(0, 7) : row.period,
-      cachedInput: split ? row.cacheReadTokens : 0,
-      uncachedInput: split ? row.uncachedInputTokens : row.promptTokens,
-      cacheWrite: row.cacheCreationCoverage === 'measured' && typeof row.cacheCreationTokens === 'number' ? row.cacheCreationTokens : 0,
-    };
-  });
+  const chartData = data.map(row => ({
+    ...row,
+    label: groupBy === 'month' ? row.period.slice(0, 7) : row.period,
+    ...tokenChartSegments(row),
+  }));
   return <figure
     aria-label="Token consumption history"
     className="material-panel sk-panel p-3"
@@ -73,8 +67,9 @@ export default function TokenChart({ data = [], groupBy = 'month' }) {
         <p className="mt-1 text-[11px] text-[var(--text-muted)]">Tokens · UTC · {groupBy === 'week' ? 'weeks start Monday' : 'monthly buckets'}</p>
       </div>
       <div className="flex flex-wrap gap-3 text-[11px] text-[var(--text-secondary)]">
-        <span><span className="mr-1 inline-block size-2.5 ui-radius-small bg-[#5b9bff]" />Input tokens (gross)</span>
+        <span><span className="mr-1 inline-block size-2.5 ui-radius-small bg-[#5b9bff]" />Uncached input</span>
         <span><span className="mr-1 inline-block size-2.5 ui-radius-small bg-[#818cf8]" />Cached input</span>
+        <span><span className="mr-1 inline-block size-2.5 ui-radius-small bg-[#94a3b8]" />Input breakdown unknown</span>
         <span><span className="mr-1 inline-block size-2.5 ui-radius-small bg-[#34b27b]" />Cache write</span>
         <span><span className="mr-1 inline-block size-2.5 ui-radius-small bg-[#f59e0b]" />Completion tokens</span>
       </div>
@@ -104,7 +99,8 @@ export default function TokenChart({ data = [], groupBy = 'month' }) {
           />
           <Tooltip content={<TokenTooltip />} cursor={{ fill: 'var(--surface-hover)' }} />
           <Bar dataKey="cachedInput" name="Cached input" stackId="tokens" fill="#818cf8" isAnimationActive={false} radius={[2, 2, 0, 0]} />
-          <Bar dataKey="uncachedInput" name="Input tokens (gross)" stackId="tokens" fill="#5b9bff" isAnimationActive={false} radius={[2, 2, 0, 0]} />
+          <Bar dataKey="uncachedInput" name="Uncached input" stackId="tokens" fill="#5b9bff" isAnimationActive={false} radius={[2, 2, 0, 0]} />
+          <Bar dataKey="unknownInput" name="Input breakdown unknown" stackId="tokens" fill="#94a3b8" isAnimationActive={false} />
           <Bar dataKey="cacheWrite" name="Cache write" stackId="tokens" fill="#34b27b" isAnimationActive={false} radius={[2, 2, 0, 0]} />
           <Bar dataKey="completionTokens" name="Completion tokens" stackId="tokens" fill="#f59e0b" isAnimationActive={false} radius={[2, 2, 0, 0]} />
         </BarChart>

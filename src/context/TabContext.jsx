@@ -1,3 +1,4 @@
+import { applyStreamStatus } from '../lib/tabUnread.mjs';
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   TAB_STORAGE_KEY,
@@ -5,6 +6,7 @@ import {
   closeTabState,
   cycleActiveTabState,
   dropOrphanTabs,
+  insertTabState,
   moveTabState,
   navigateSessionTabState,
   parseTabState,
@@ -54,6 +56,8 @@ export function TabProvider({ children }) {
   // close handlers, which need the live tab list before the next render.
   const [utilityPage, setUtilityPage] = useState(null);
   const [utilityTarget, setUtilityTarget] = useState(null);
+  const utilityPageRef = useRef(utilityPage);
+  utilityPageRef.current = utilityPage;
   const openUtility = useCallback((page, target = null) => { setUtilityTarget(target); setUtilityPage(page); }, []);
   const [restored, setRestored] = useState(false);
   const stateRef = useRef(state);
@@ -79,11 +83,20 @@ export function TabProvider({ children }) {
     setState(current => (typeof updater === 'function' ? updater(current) : updater));
   }, []);
 
-  const updateTab = useCallback((id, patch) => commit(current => updateTabState(current, id, patch)), [commit]);
+  const updateTab = useCallback((id, patch) => {
+    const tab = stateRef.current.tabs.find(candidate => candidate.id === id);
+    // Only selection changes within the current saved chat are writes. Loading
+    // another chat must not overwrite the outgoing chat's selected model.
+    if (tab?.saved && tab.sessionId && (!patch.sessionId || patch.sessionId === tab.sessionId)
+      && typeof patch.modelId === 'string' && patch.modelId) {
+      void window.memoryPalace?.setSessionModel?.(tab.sessionId, patch.modelId)?.catch(console.error);
+    }
+    commit(current => updateTabState(current, id, patch));
+  }, [commit]);
 
   useEffect(() => {
     const bySession = (sessionId, patch) => commit(current => updateTabsBySessionState(current, sessionId, patch));
-    const offStatus = window.chatAPI?.onStreamStatus?.(({ sessionId, status }) => bySession(sessionId, { status }));
+    const offStatus = window.chatAPI?.onStreamStatus?.(event => commit(current => applyStreamStatus(current, event, utilityPageRef.current)));
     const offApproval = window.chatAPI?.onToolApproval?.(({ sessionId, resolved }) =>
       bySession(sessionId, { status: resolved ? 'generating' : 'awaiting_approval' }));
     const offLimit = window.chatAPI?.onToolLimitReached?.(({ sessionId, resolved }) =>
@@ -92,10 +105,16 @@ export function TabProvider({ children }) {
       bySession(sessionId, { status: executionState === 'paused_turn_limit' ? 'awaiting_approval' : 'generating' }));
     return () => { offStatus?.(); offApproval?.(); offLimit?.(); offLoop?.(); };
   }, [commit]);
+  useEffect(() => {
+    if (utilityPage) return;
+    commit(current => current.tabs.some(tab => tab.id === current.activeTabId && tab.view === 'chat' && tab.unreadResponse)
+      ? { ...current, tabs: current.tabs.map(tab => tab.id === current.activeTabId && tab.view === 'chat' ? { ...tab, unreadResponse: false } : tab) }
+      : current);
+  }, [state.activeTabId, utilityPage, state.tabs, commit]);
   const openTab = useCallback((modelId = '', projectId = null) => {
     setUtilityPage(null);
     const tab = newTab(modelId, projectId);
-    commit(current => ({ tabs: [...current.tabs, tab], activeTabId: tab.id }));
+    commit(current => insertTabState(current, tab));
     return tab.id;
   }, [commit]);
   const openSessionTab = useCallback((session, permissionMode, options = { newTab: true }) => {

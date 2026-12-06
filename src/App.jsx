@@ -364,7 +364,7 @@ function AppContent() {
             </div>}
             {utilityPage === "tasks" && <div className="flex min-h-0 flex-1 flex-col overflow-auto">
               <TasksView initialRun={utilityTarget} models={chatModels} projects={projects} onOpenRun={async id => {
-                const session = await window.memoryPalace.loadDisplaySession(id);
+                const session = await (window.memoryPalace.loadMessagePage?.(id) ?? window.memoryPalace.loadDisplaySession(id));
                 if (session) openSessionTab(session, defaultPermissionMode(projects.find(project => project.id === session.project_id)), { newTab: true });
               }} />
             </div>}

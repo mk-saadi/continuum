@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createParticleMascot, MASCOT_STATES, stepMascotBlend} from '../src/lib/particleMascot.mjs';
+import {createParticleMascot, MASCOT_STATES, stepMascotBlend, mascotLightDirection} from '../src/lib/particleMascot.mjs';
 
 function target() {
     const listeners = new Map();
@@ -62,6 +62,13 @@ test('canvas lifecycle, independent instances, complete density, preferences and
         const previousClears = clears;
         tick(120);
         assert.ok(clears-previousClears<=62, 'Rendering is capped at 30 frames per second');
+        first.beginDrag(0,0); const dragClears=clears;
+        for(let i=0;i<60;i++){first.moveDrag(4,0);tick();}
+        assert.ok(clears-dragClears>=55,'Drag animation updates near 60fps');
+        first.endDrag();tick(120);
+        const settledClears=clears;tick(60);
+        assert.ok(clears-settledClears<=32,'Settled renderer returns to 30fps');
+
         intersections[0]([{isIntersecting:false}]);
         assert.equal(callbacks.size,0,'Offscreen preview stops scheduling');
         window.dispatch('pointermove',{clientX:50,clientY:50});
@@ -99,4 +106,25 @@ test('expression blend eases in, stays frame-rate independent, and retains momen
     assert.ok(Math.abs(coarse.value-before.value)<.08,'Interrupted transition stays continuous');
     for(let i=0;i<60;i++)stepMascotBlend(coarse,0,1/30);
     assert.ok(Math.abs(coarse.value)<.0001);
+});
+
+
+test('distant cursor highlights roughly half the curved body in every direction', () => {
+    for (let angle = 0; angle < Math.PI * 2; angle += Math.PI / 4) {
+        const light = mascotLightDirection(Math.cos(angle), Math.sin(angle));
+        let lit = 0, total = 0;
+        for (let y = -112; y <= 112; y += 4) for (let x = -112; x <= 112; x += 4) {
+            if (x * x + y * y > 116 ** 2) continue;
+            const u = x / (120 * 1.12), v = y / (120 * 1.12);
+            const nx = Math.sin(u * 1.2), ny = Math.sin(v * 1.2);
+            const nz = Math.max(.08, Math.cos(u * 1.2) * Math.cos(v * 1.2));
+            const lambert = (nx * light.x + ny * light.y + nz * light.z) /
+                (Math.hypot(nx, ny, nz) * Math.hypot(light.x, light.y, light.z));
+            if (lambert * .96 - .46 > 0) lit++;
+            total++;
+        }
+        const coverage = lit / total;
+        assert.ok(coverage >= .45 && coverage <= .55, `Angle ${angle}: ${coverage}`);
+    }
+    assert.equal(mascotLightDirection(0, 0).z, .8, 'Centered/resting light remains unchanged');
 });

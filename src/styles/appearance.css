@@ -449,8 +449,8 @@ html[data-appearance="flat"] .app-navigation .history-folder > .material-flat {
 	border-radius: var(--ui-radius-none);
 	padding-left: 4px;
 }
-html[data-appearance="flat"] .app-navigation .history-folder > button { padding-inline: 6px; }
-html[data-appearance="flat"] .app-navigation .history-folder > button svg.text-\[var\(--accent\)\] { fill: currentColor; fill-opacity: .65; }
+html[data-appearance="flat"] .app-navigation .history-folder > .history-folder-heading > button { padding-inline: 6px; }
+html[data-appearance="flat"] .app-navigation .history-folder > .history-folder-heading > button svg.text-\[var\(--accent\)\] { fill: currentColor; fill-opacity: .65; }
 html[data-appearance="flat"] .app-navigation [aria-label="File explorer"] ul ul {
 	margin-left: 12px;
 	border-left: 1px solid var(--border);
@@ -482,12 +482,12 @@ html[data-appearance="flat"][data-theme-mode="dark"] .app-navigation :is(.histor
 }
 
 /* Compact history typography and neutral folder markers. */
-html[data-appearance] .app-navigation .history-folder > button {
+html[data-appearance] .app-navigation .history-folder > .history-folder-heading > button {
 	font-size: 11px;
 	gap: 6px;
 	padding-block: 4px;
 }
-html[data-appearance] .app-navigation .history-folder > button svg {
+html[data-appearance] .app-navigation .history-folder > .history-folder-heading > button svg {
 	width: 13px;
 	height: 13px;
 	color: var(--text-muted);

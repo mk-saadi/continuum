@@ -33,6 +33,21 @@ app.whenReady().then(async () => {
       return document.querySelector('textarea').value;
     })()`);
     assert.equal(restored, 'Draft B');
+    const submitted = await window.webContents.executeJavaScript(`(async () => {
+      const wait = () => new Promise(resolve => setTimeout(resolve, 40));
+      window.renderDraft('project-workspace'); await wait();
+      window.updateDraft('Submitted project prompt'); await wait();
+      const submittedComposer = { clearSubmitted: window.clearSubmitted };
+      window.hideDraft(); await wait();
+      submittedComposer.clearSubmitted('Submitted project prompt', 'project-workspace');
+      window.renderDraft('project-workspace'); await wait();
+      const afterSubmission = document.querySelector('textarea').value;
+      window.updateDraft('Unsent project draft'); await wait();
+      window.hideDraft(); await wait();
+      window.renderDraft('project-workspace'); await wait();
+      return { afterSubmission, unsent: document.querySelector('textarea').value };
+    })()`);
+    assert.deepEqual(submitted, { afterSubmission: '', unsent: 'Unsent project draft' });
     console.log('Per-session drafts survive switching and reload, and clear independently.');
   } finally { window.destroy(); await fs.rm(directory, { recursive: true, force: true }); }
   app.exit(0);

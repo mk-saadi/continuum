@@ -22,6 +22,6 @@ Cached input can cost less than uncached input; cache writes can also have charg
 
 ## Retention
 
-**Settings → Storage & Data → Token history retention** controls how many months are retained. Recovery history retention is a separate setting. Do not describe this dashboard as a provider invoice or claim it can reconstruct information never reported/recorded.
+**Settings → Storage & Data → Token history retention** offers **Indefinitely** (no automatic age-based deletion) or 1, 3, 6, or 12 months. The usage chart’s history window is separate from retention. Switching to a limited period deletes older records; previously deleted history cannot be restored. Recovery history retention is a separate setting. Do not describe this dashboard as a provider invoice or claim it can reconstruct information never reported/recorded.
 
 Sources: src/components/settings/usage/UsageCostsDashboard.jsx; src/components/settings/TokenHistory.jsx; docs/cloud-spending-dashboard-report.md; docs/cloud-cost-estimation-report.md.

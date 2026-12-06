@@ -70,7 +70,7 @@ const agentTools = [
 	),
 	define(
 		"get_recent_chat_history",
-		"Retrieve recent dialogue across chats (limit 1-10), or original stored Workspace evidence using source_message_id, source_step_id, or source_brief_id. Source retrieval is current-conversation only, paged with offset/length (max 8000 characters); it never reruns tools.",
+		"Retrieve recent dialogue from other chats, excluding the current chat (limit 1-10), or original stored Workspace evidence using source_message_id, source_step_id, or source_brief_id. Source retrieval is current-conversation only, paged with offset/length (max 8000 characters); it never reruns tools.",
 		{
 			query: string("Optional short, broad 1-2 word keywords"),
             source_history: { type: 'boolean', description: 'List current-branch stored source candidates, including archived history; optional query, offset pages eight candidates. Use source IDs to retrieve originals.' },
@@ -85,11 +85,6 @@ const agentTools = [
 				minimum: 1,
 				maximum: 10,
 				description: "Number of recent messages to return (1-10)",
-			},
-			exclude_current_session: {
-				type: "boolean",
-				default: true,
-				description: "Exclude messages from the active session",
 			},
 		},
 	),
@@ -475,11 +470,9 @@ const HISTORY_STOP_WORDS = new Set([
 	"you",
 	"we",
 ]);
-function getRecentChatHistory({ query, limit = 5, exclude_current_session = true }, sessionId) {
+function getRecentChatHistory({ query, limit = 5 }, sessionId) {
 	if (query !== undefined) requireText(query, "query", true);
 	if (!Number.isSafeInteger(limit) || limit < 1 || limit > 10) throw new Error("limit must be an integer from 1 to 10.");
-	if (typeof exclude_current_session !== "boolean")
-		throw new Error("exclude_current_session must be a boolean.");
 	if (sessionId != null) requireText(sessionId, "sessionId");
 	const keywords = [
 		...new Set(
@@ -491,11 +484,10 @@ function getRecentChatHistory({ query, limit = 5, exclude_current_session = true
 	const baseSql = `SELECT m.id, m.session_id, COALESCE(NULLIF(s.title, ''), 'Untitled chat') AS session_title,
       m.role, m.content, m.created_at
     FROM messages m JOIN sessions s ON s.id = m.session_id
-    WHERE (:exclude_current_session = 0 OR :session_id IS NULL OR m.session_id != :session_id)
+    WHERE (:session_id IS NULL OR m.session_id != :session_id)
       AND m.role IN ('user', 'assistant') AND TRIM(m.content) != ''
     ORDER BY m.id DESC LIMIT :candidateLimit`;
 	const params = {
-		exclude_current_session: Number(exclude_current_session),
 		session_id: sessionId ?? null,
 		candidateLimit: keywords.length ? 200 : limit,
 	};

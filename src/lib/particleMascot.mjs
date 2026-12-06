@@ -1,3 +1,5 @@
+import { createMascotIdleMotion } from './mascotIdleMotion.mjs';
+import { createParticleDrag } from './particleDrag.mjs';
 // Canvas particle mascot, adapted from the finalized standalone prototype.
 // Every renderer owns its own clock, geometry, listeners and drawing buffers.
 export const MASCOT_STATES = Object.freeze({
@@ -20,12 +22,19 @@ export function stepMascotBlend(channel, target, dt) {
     return channel.value;
 }
 
+// Keep a distant cursor's light facing the viewer enough to illuminate about
+// half the curved body, instead of grazing only its outer edge.
+export function mascotLightDirection(x, y) {
+    const lx = -.46 + x * 2.2, ly = -.46 + y * 2.2;
+    return {x:lx, y:ly, z:Math.max(.8, Math.hypot(lx, ly) * .72)};
+}
+
 // Geometry is immutable and shared by the floating face and settings preview.
 const gridCache = new Map();
 
 export function createParticleMascot(canvas, initial = {}) {
     const ctx = canvas.getContext('2d');
-    if (!ctx) return { update() {}, dispose() {} };
+    if (!ctx) return { update() {}, dispose() {}, beginDrag() {}, moveDrag() {}, endDrag() {}, setGazeTarget() {} };
     let rafId = 0, ready = false, disposed = false, reduced = false, inView = true;
     let depth = .65;
     let eyeScale = 1, shade = 'original', expressionColor = null;
@@ -36,6 +45,10 @@ export function createParticleMascot(canvas, initial = {}) {
         original: { tint: 0, brightness: 1 },
         bright: { tint: .25, brightness: 1.12 }
     };
+    const dragMotion = createParticleDrag();
+    const idleMotion = createMascotIdleMotion(performance.now());
+    let gazeTarget = null;
+    const eyeLook = {x:0, y:0};
     const pointer = {x: 0, y: 0}, look = {x: 0, y: 0};
     function requestRender() {
         if (ready && !disposed && inView && !document.hidden && !rafId) rafId = requestAnimationFrame(frame);
@@ -655,7 +668,7 @@ export function createParticleMascot(canvas, initial = {}) {
                     x * side * .11 -
                     Math.sin(time * .5) * .7;
 
-                return cutBox(x, yy, 19, 3.5, 3);
+                return cutBox(x, yy, 21, 6, 4);
             }
 
 
@@ -1063,8 +1076,9 @@ export function createParticleMascot(canvas, initial = {}) {
 
     function frame(now) {
         rafId = 0;
-        // Keep animation work bounded on high-refresh displays as well.
-        if (!reduced && now - last < 1000 / 30 - .5) {
+        // Use 60 fps only while dragging/settling; idle animation remains capped at 30.
+        const frameRate = dragMotion.animating ? 60 : 30;
+        if (!reduced && now - last < 1000 / frameRate - .5) {
             requestRender();
             return;
         }
@@ -1075,11 +1089,17 @@ export function createParticleMascot(canvas, initial = {}) {
         );
 
         last = now;
+        if (reduced) dragMotion.reset();
+        else dragMotion.step(dt);
 
         const time = now / 1000;
         const k = 1 - Math.exp(-dt * 7);
         const target = STATES[state];
         const calm = reduced ? 0 : 1;
+        const idlePose = idleMotion.sample(now, dt, !reduced);
+        if (canvas.dataset.idleMotion !== idlePose.mode) canvas.dataset.idleMotion = idlePose.mode;
+        const bodyCos = Math.cos(idlePose.angle) * idlePose.scale;
+        const bodySin = Math.sin(idlePose.angle) * idlePose.scale;
         const shadeConfig = SHADES[shade];
         const targetBrightness = target.brightness * shadeConfig.brightness;
 
@@ -1120,6 +1140,10 @@ export function createParticleMascot(canvas, initial = {}) {
         look.y = calm ? lerp(look.y, pointer.y, k) : 0;
 
 
+        const gaze = gazeTarget || pointer;
+        eyeLook.x = calm ? lerp(eyeLook.x, gaze.x, k) : 0;
+        eyeLook.y = calm ? lerp(eyeLook.y, gaze.y, k) : 0;
+
         // Natural blinking.
 
         if (now > nextBlink) {
@@ -1138,8 +1162,8 @@ export function createParticleMascot(canvas, initial = {}) {
 
         // Gaze offsets.
 
-        const gx = look.x * 26 * cur.tracking;
-        const gy = look.y * 22 * cur.tracking;
+        const gx = eyeLook.x * 26 * (gazeTarget ? 1 : cur.tracking);
+        const gy = eyeLook.y * 22 * (gazeTarget ? 1 : cur.tracking);
 
         let thX = 0;
         let thY = 0;
@@ -1176,6 +1200,7 @@ export function createParticleMascot(canvas, initial = {}) {
 
         // Evaluate particle animation and eye geometry.
 
+        const lightDirection = mascotLightDirection(look.x, look.y);
         for (const d of dots) {
 
             let b = 0;
@@ -1263,10 +1288,13 @@ export function createParticleMascot(canvas, initial = {}) {
             const surfaceY = y * (1 - bend) + Math.sin(v * 1.15) * extent[1] * 1.02 * bend;
             const nx = Math.sin(u * 1.2), ny = Math.sin(v * 1.2);
             const nz = Math.max(.08, Math.cos(u * 1.2) * Math.cos(v * 1.2));
-            const lx = -.46 + look.x * 2.2, ly = -.46 + look.y * 2.2, lz = .8;
+            const {x:lx, y:ly, z:lz} = lightDirection;
             const lambert = Math.max(0, (nx * lx + ny * ly + nz * lz) /
                 (Math.hypot(nx, ny, nz) * Math.hypot(lx, ly, lz)));
-            const light = (lambert * .96 - .46) * (.35 + depth * .65);
+            // Keep directional highlights, but ambient fill prevents the unlit side
+            // from losing more than 20% of its expression brightness (especially Sleepy).
+            const light = Math.max(-cur.brightness * .2,
+                (lambert * .96 - .46) * (.35 + depth * .65));
             const yaw = look.x * .065 * depth, pitch = -look.y * .05 * depth;
             const z = (nz - .4) * 115 * depth;
             const rx = surfaceX * Math.cos(yaw) + z * Math.sin(yaw);
@@ -1315,10 +1343,11 @@ export function createParticleMascot(canvas, initial = {}) {
                 )
             ];
 
+            const dragWeight = dragMotion.x || dragMotion.y ? dragMotion.weight(d.x, d.y) : 0;
             bucket.push(
-                CENTER + rx * perspective,
-                CENTER + ry * perspective,
-                rad * perspective,
+                CENTER + (rx * bodyCos - ry * bodySin) * perspective + idlePose.x + dragMotion.x * dragWeight,
+                CENTER + (rx * bodySin + ry * bodyCos) * perspective + idlePose.y + dragMotion.y * dragWeight,
+                rad * perspective * idlePose.scale,
                 particleType === 3 ? d.mixedType : particleType
             );
         }
@@ -1371,6 +1400,7 @@ export function createParticleMascot(canvas, initial = {}) {
     }
     function resetGaze() { pointer.x = pointer.y = 0; requestRender(); }
     function move(event) {
+        idleMotion.pointerMove(event.clientX, event.clientY, performance.now());
         if (reduced) return;
         const rect = canvas.getBoundingClientRect();
         const x = event.clientX - rect.left - rect.width / 2;
@@ -1383,6 +1413,7 @@ export function createParticleMascot(canvas, initial = {}) {
     function visibility() {
         cancelAnimationFrame(rafId); rafId = 0;
         last = performance.now();
+        idleMotion.reset(last, true);
         if (!document.hidden) requestRender();
     }
     function update(options = {}) {
@@ -1394,7 +1425,9 @@ export function createParticleMascot(canvas, initial = {}) {
         canvas.dataset.state = Object.hasOwn(MASCOT_STATES, options.state) ? options.state : 'idle';
         depth = Math.max(0, Math.min(1, (options.depth ?? 65) / 100));
         canvas.dataset.depth = String(Math.round(depth * 100));
+        if (reduced !== !!options.reduced) idleMotion.reset(performance.now(), true);
         reduced = !!options.reduced;
+        if (reduced) dragMotion.reset();
         canvas.dataset.playback = reduced ? 'static' : 'animated';
         eyeScale = Math.max(.6, Math.min(1.5, (options.eyeSize ?? 100) / 100));
         shade = Object.hasOwn(SHADES, options.shade) ? options.shade : 'original';
@@ -1419,7 +1452,7 @@ export function createParticleMascot(canvas, initial = {}) {
         ? new IntersectionObserver(entries => {
             inView = entries[0]?.isIntersecting ?? true;
             cancelAnimationFrame(rafId); rafId = 0;
-            if (inView) { last = performance.now(); requestRender(); }
+            if (inView) { last = performance.now(); idleMotion.reset(last, true); requestRender(); }
         }) : null;
     intersection?.observe(canvas);
     const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(resize) : null;
@@ -1435,6 +1468,20 @@ export function createParticleMascot(canvas, initial = {}) {
     update(initial);
     return {
         update,
+        setGazeTarget(target) {
+            if (target) {
+                const rect = canvas.getBoundingClientRect();
+                const x = target.x - rect.left - rect.width / 2, y = target.y - rect.top - rect.height / 2;
+                const distance = Math.max(180, Math.hypot(x, y));
+                gazeTarget = {x:x / distance,y:y / distance};
+            } else gazeTarget = null;
+            canvas.dataset.gazeSource = gazeTarget ? 'composer' : 'cursor';
+            if (gazeTarget) { canvas.dataset.gazeX = String(gazeTarget.x);canvas.dataset.gazeY = String(gazeTarget.y); }
+            requestRender();
+        },
+        beginDrag(x, y) { idleMotion.reset(performance.now()); if (!reduced) dragMotion.begin(x, y); },
+        moveDrag(dx, dy) { if (!reduced) { dragMotion.move(dx, dy); requestRender(); } },
+        endDrag() { dragMotion.end(); requestRender(); },
         dispose() {
             disposed = true;
             cancelAnimationFrame(rafId);

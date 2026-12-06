@@ -1,3 +1,4 @@
+import { knobDragValue } from "../lib/knobValue.mjs";
 import Tooltip from "./Tooltip.jsx";
 import React, { forwardRef, useId, useState, useRef, useEffect, useLayoutEffect } from "react";
 import { createPortal } from "react-dom";
@@ -962,7 +963,7 @@ export const SliderField = forwardRef(function SliderField(
  */
 export const KnobField = forwardRef(function KnobField(
 	{ label, valueLabel, hint, id: suppliedId, className, inputClassName = "", size = 72,
-	  onCommit, min = 0, max = 100, step = 1, ...inputProps }, forwardedRef,
+	  onCommit, min = 0, max = 100, step = 1, snapStep = 0, ...inputProps }, forwardedRef,
 ) {
 	const generatedId = useId();
 	const id = suppliedId || generatedId;
@@ -1011,10 +1012,8 @@ export const KnobField = forwardRef(function KnobField(
 						inputProps.onPointerMove?.(event);
 						const start = drag.current;
 						if (!start || start.id !== event.pointerId) return;
-						const quantum = step === 'any' ? 0 : Number(step);
-						let next = start.value + (start.y - event.clientY + event.clientX - start.x) / 160 * (high - low);
-						if (quantum > 0) next = low + Math.round((next - low) / quantum) * quantum;
-						next = Number(Math.max(low, Math.min(high, next)).toFixed(10));
+						const raw = start.value + (start.y - event.clientY + event.clientX - start.x) / 160 * (high - low);
+						const next = knobDragValue(raw, { min: low, max: high, step, snapStep, fine: event.shiftKey });
 						const input = event.currentTarget;
 						if (Number(input.value) === next) return;
 						// Bypass React's value tracker so its normal onChange receives the native input event.

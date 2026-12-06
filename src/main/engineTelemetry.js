@@ -2,6 +2,7 @@
 
 // Process-owned accounting, independent of the bounded/clearable UI log.
 function createEngineTelemetry({ now = () => performance.now() } = {}) {
+  const history = require('./engineTimingHistory').createEngineTimingHistory();
   const buffers = {};
   const tasks = new Map();
   const last = { input: null, output: null };
@@ -15,6 +16,7 @@ function createEngineTelemetry({ now = () => performance.now() } = {}) {
     const speed = reportedSpeed ?? (deltaMs > 0 && deltaTokens >= 0 ? deltaTokens * 1000 / deltaMs : 0);
     task.live = { phase, speed: Number.isFinite(speed) ? Math.max(0, speed) : 0, at: now() };
     last[phase] = { speed: task.live.speed, at: task.live.at };
+    history.record(phase, task.live.speed, task.live.at);
   }
   function line(text) {
     const identity = text.match(/\bid\s+(\d+)\s*\|\s*task\s+(\d+)/);
@@ -48,6 +50,9 @@ function createEngineTelemetry({ now = () => performance.now() } = {}) {
       if (!task.samples?.[prefix] && Number(timing[2]) > 0 && Number(timing[3]) > 0) {
         last[prefix] = { speed: Number(timing[3]) * 1000 / Number(timing[2]), at: now() };
       }
+      if (Number(timing[2]) > 0 && Number(timing[3]) > 0) {
+        history.record(prefix, Number(timing[3]) * 1000 / Number(timing[2]), now(), { final: true });
+      }
       if (task.live?.phase === prefix) task.live = null;
     } else if (progress && Number(progress[2]) > 0) {
       task.outputTokens = Number(progress[1]);
@@ -79,7 +84,7 @@ function createEngineTelemetry({ now = () => performance.now() } = {}) {
           livePhases[task.live.phase] = true;
         }
       }
-      return { ...values,
+      return { ...values, speedHistory: history.snapshot(),
         inputLive: livePhases.input, outputLive: livePhases.output,
         lastInputSpeed: last.input?.speed ?? null, lastOutputSpeed: last.output?.speed ?? null,
         lastInputAt: last.input?.at ?? null, lastOutputAt: last.output?.at ?? null,

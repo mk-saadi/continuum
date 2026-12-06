@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useTabs } from "../context/TabContext.jsx";
-import { getTabShortcut } from "../lib/tabShortcuts.mjs";
+import { getTabShortcut, getNumberedTabIndex } from "../lib/tabShortcuts.mjs";
 import { PiWarning } from "react-icons/pi";
-import { LuCalendar, LuServer, LuX } from "react-icons/lu";
+import { LuCalendar, LuServer, LuX, LuCircle } from "react-icons/lu";
 import { getTabTypeIcon } from "../lib/tabIcons.mjs";
 import Tooltip from "./Tooltip.jsx";
 import "../styles/agent-activity.css";
@@ -59,6 +59,16 @@ export default function TabBar({ projects = [] }) {
 		const handleKeyDown = (event) => {
 			if (event.defaultPrevented) return;
 			if (event.target.closest?.('dialog[open], [role="dialog"], [aria-modal="true"]')) return;
+			const tabIndex = getNumberedTabIndex(event);
+            if (tabIndex !== null) {
+                const target = tabs[tabIndex];
+                if (!target) return;
+                event.preventDefault();
+                if (event.repeat) return;
+                activateTab(target.id);
+                tabButtons.current.get(target.id)?.focus();
+                return;
+            }
 			const shortcut = getTabShortcut(event);
 			if (!shortcut) return;
 
@@ -74,7 +84,7 @@ export default function TabBar({ projects = [] }) {
 		};
 		window.addEventListener("keydown", handleKeyDown);
 		return () => window.removeEventListener("keydown", handleKeyDown);
-	}, [activeTab?.projectId, activeTab?.modelId, activeTabId, tabs.length, openTab, closeTab, closeAllTabs, cycleTab, utilityPage]);
+	}, [activeTab?.projectId, activeTab?.modelId, activeTabId, tabs, activateTab, openTab, closeTab, closeAllTabs, cycleTab, utilityPage]);
 	return (
         <div className="app-tabbar material-tabbar sk-toolbar flex h-8 shrink-0 min-w-0">
           <div className="app-tabbar-utilities flex shrink-0 items-center gap-1 border-r border-[var(--border)] px-2" aria-label="App pages">
@@ -167,6 +177,7 @@ export default function TabBar({ projects = [] }) {
 										/>
 									);
 								}
+								if (tab.unreadResponse) return <LuCircle className="size-3 shrink-0 text-[var(--accent)]" aria-label="Unread response" />;
 								const tabType = getTabTypeIcon(tab);
 								const { Icon, label } = tabType;
 								return (

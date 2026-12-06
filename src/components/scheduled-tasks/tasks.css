@@ -532,20 +532,21 @@ html[data-theme][data-appearance] .tasks-filters.ui-tab-strip button { padding-i
 }
 .tasks-editor-header {
 	display: flex;
-	align-items: flex-start;
+	align-items: center;
 	justify-content: space-between;
 	gap: 12px;
-	padding: 18px 22px;
+	padding: 16px;
 }
 .tasks-editor-body {
 	display: grid;
-	gap: 18px;
-	padding: 18px 22px;
+	gap: 12px;
+	padding: 16px 12px;
 	border: 0;
 	margin: 0;
 	min-width: 0;
 }
 .tasks-editor-section {
+	padding: 12px;
 	display: grid;
 	gap: 12px;
 	min-width: 0;
@@ -610,9 +611,11 @@ html[data-theme][data-appearance] .tasks-filters.ui-tab-strip button { padding-i
 }
 .tasks-editor-footer {
 	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
 	justify-content: flex-end;
 	gap: 8px;
-	padding: 14px 22px;
+	padding: 12px 16px;
 	border-top: 1px solid var(--border);
 	background: color-mix(in srgb, var(--surface-raised) 55%, transparent);
 }
@@ -764,7 +767,8 @@ button.tasks-result-row:disabled { opacity: .5; cursor: wait; }
 .task-editor-modal .tasks-editor {
  display: flex;
  flex-direction: column;
- max-height: calc(100dvh - 50px);
+ height: 100%;
+ max-height: 100%;
  min-height: 0;
  overflow: hidden;
 }

@@ -6,6 +6,7 @@ const DEFAULT_LOAD_CONFIG = Object.freeze(require('../lib/defaultModelLoadConfig
 const LOAD_MODES = ["auto", "none", "mmap", "mlock", "mmap+mlock", "dio"];
 const KV_CACHE_OFFLOAD = ["gpu", "cpu"];
 function normalizeLoadConfig(input = {}) {
+	if (input?.engine === 'basalt') return require('./basaltEngine').normalizeBasaltConfig(input);
 	if (!input || typeof input !== "object" || Array.isArray(input))
 		throw new TypeError("Invalid load settings.");
 	const config = { ...DEFAULT_LOAD_CONFIG };
@@ -97,7 +98,7 @@ function getLoadConfig(modelId) {
 		.prepare("SELECT config_json FROM model_load_configs WHERE model_id = ?")
 		.get(modelKey(modelId));
 	const projector = db.prepare("SELECT value_json FROM app_settings WHERE key = ?").get(`last-projector:${modelKey(modelId)}`);
-    return { config: normalizeLoadConfig(row ? JSON.parse(row.config_json) : {}), remembered: !!row,
+	return { config: normalizeLoadConfig({ ...(row ? JSON.parse(row.config_json) : {}), engine: require('./basaltEngine').engineForModel(modelId) }), remembered: !!row,
         ...(projector?.value_json !== undefined ? { projectorPath: JSON.parse(projector.value_json) } : {}) };
 }
 function saveLoadConfig(modelId, input) {

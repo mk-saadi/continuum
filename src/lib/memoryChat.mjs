@@ -159,6 +159,14 @@ export function createXmlToolCallInterceptor(onToolStream = () => {}) {
     }
   };
   let holdback = '';
+  let waitingClose = null, closeTail = '', waitingLength = 0;
+  const waitingChunks = [];
+  const closingSuffix = text => {
+    const start = text.lastIndexOf('<');
+    const suffix = start < 0 ? '' : text.slice(start).toLowerCase();
+    const partial = suffix && (['</tool_call', '</function'].some(tag => tag.startsWith(suffix)) || /^<\/tool_call\s*$/.test(suffix));
+    return partial ? text.slice(start) : '';
+  };
   const calls = [];
   // Retain partial markers, including casing and whitespace variants accepted
   // by the parser, until we know whether they belong to a tool call.
@@ -187,8 +195,30 @@ export function createXmlToolCallInterceptor(onToolStream = () => {}) {
   // Keep an entire wrapper buffered until it closes. Live argument events
   // still stream, but only complete calls can enter the execution queue.
   const push = (delta) => {
-    streamArguments(delta);
-    holdback += delta;
+    // Keep incomplete call chunks separate: joining or slicing the full growing
+    // string for each token would still copy file contents quadratically.
+    if (waitingClose) {
+      if (holdback.length + waitingLength + delta.length > MAX_TOOL_ARGUMENT_CHARS) throw new Error(TOOL_ARGUMENT_SIZE_ERROR);
+      streamArguments(delta);
+      waitingChunks.push(delta);
+      waitingLength += delta.length;
+      const tail = closeTail + delta;
+      if (!waitingClose.test(tail)) {
+        closeTail = closingSuffix(tail);
+        return '';
+      }
+      holdback += waitingChunks.join('');
+      waitingChunks.length = 0;
+      waitingLength = 0;
+      waitingClose = null;
+      closeTail = '';
+    } else {
+      holdback += delta;
+      // Structured tool calls have the same bound. Never retain or execute an
+      // unbounded XML write, including a provider that never closes its wrapper.
+      if (holdback.length > MAX_TOOL_ARGUMENT_CHARS && XML_TOOL_OPEN.test(holdback)) throw new Error(TOOL_ARGUMENT_SIZE_ERROR);
+      streamArguments(delta);
+    }
     let output = '';
     while (holdback) {
       const open = XML_TOOL_OPEN.exec(holdback);
@@ -208,7 +238,11 @@ export function createXmlToolCallInterceptor(onToolStream = () => {}) {
       holdback = holdback.slice(open.index);
       if (/^<tool_call\b/i.test(holdback)) {
         const close = XML_WRAPPER_CLOSE.exec(holdback);
-        if (!close) break;
+        if (!close) {
+          waitingClose = XML_WRAPPER_CLOSE;
+          closeTail = closingSuffix(holdback);
+          break;
+        }
         const body = holdback.slice(open[0].length, close.index);
         for (const block of body.matchAll(XML_FUNCTION_BLOCK)) {
           calls.push(parseCall(block[1], block[2]));
@@ -216,7 +250,11 @@ export function createXmlToolCallInterceptor(onToolStream = () => {}) {
         holdback = holdback.slice(close.index + close[0].length);
       } else {
         const block = [...holdback.matchAll(XML_FUNCTION_BLOCK)][0];
-        if (!block || block.index !== 0) break;
+        if (!block || block.index !== 0) {
+          waitingClose = /<\/function>/i;
+          closeTail = closingSuffix(holdback);
+          break;
+        }
         calls.push(parseCall(block[1], block[2]));
         holdback = holdback.slice(block[0].length);
       }
@@ -229,6 +267,10 @@ export function createXmlToolCallInterceptor(onToolStream = () => {}) {
   const finish = () => {
     const rest = holdback;
     holdback = '';
+    waitingChunks.length = 0;
+    waitingLength = 0;
+    waitingClose = null;
+    closeTail = '';
     return /^<\/?(?:tool|func)/i.test(rest) ? '' : rest;
   };
 
@@ -753,7 +795,7 @@ export async function runMemoryChat({
       signal?.throwIfAborted();
     }
     const params = {
-      temperature: 0.7, top_p: 0.9, top_k: 40, repeat_penalty: 1.1, max_tokens: -1,
+      temperature: 0.7, top_p: 0.9, top_k: 40, repeat_penalty: 1.1, min_p: 0, presence_penalty: 0, frequency_penalty: 0, max_tokens: -1,
       ...samplingParams, ...(getSamplingParams ? await getSamplingParams() : {}),
     };
     if (getReasoning) {
@@ -776,7 +818,8 @@ export async function runMemoryChat({
       ...reasoningRequestFields(activeReasoning, cloud),
       stream: true, stream_options: { include_usage: true },
       temperature: params.temperature, top_p: params.top_p, top_k: params.top_k,
-      repeat_penalty: params.repeat_penalty, max_tokens: params.max_tokens,
+      repeat_penalty: params.repeat_penalty, min_p: params.min_p,
+      presence_penalty: params.presence_penalty, frequency_penalty: params.frequency_penalty, max_tokens: params.max_tokens,
     };
     if (retryOutputBudget !== null) requestPayload.max_tokens = retryOutputBudget;
     // Desktop injects localEngineFetch with no header/body deadline. Keep the
@@ -822,7 +865,8 @@ export async function runMemoryChat({
         if (getReasoning) activeReasoning = await getReasoning({ contextSize: contextWindowLimit ?? activeReasoningContext });
         for (const key of ['reasoning', 'reasoning_effort', 'reasoning_budget_tokens', 'chat_template_kwargs']) delete requestPayload[key];
         Object.assign(requestPayload, { tools, max_tokens: updated.max_tokens, temperature: updated.temperature, top_p: updated.top_p,
-          top_k: updated.top_k, repeat_penalty: updated.repeat_penalty }, reasoningRequestFields(activeReasoning, cloud));
+          top_k: updated.top_k, repeat_penalty: updated.repeat_penalty, min_p: updated.min_p,
+          presence_penalty: updated.presence_penalty, frequency_penalty: updated.frequency_penalty }, reasoningRequestFields(activeReasoning, cloud));
         requestPayload.messages = preparePayload({ ...requestPayload, messages: history }).messages;
         requestSignal.throwIfAborted();
       }

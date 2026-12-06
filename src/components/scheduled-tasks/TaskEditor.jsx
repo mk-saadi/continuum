@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { FiX } from "react-icons/fi";
-import { LuChevronDown } from "react-icons/lu";
+import { LuChevronDown, LuCalendarClock, LuCpu, LuFileText, LuSave, LuPlus, LuSlidersHorizontal, LuX } from "react-icons/lu";
 import { CheckboxField, NumberField, SearchableSelect, SelectField, TextAreaField, TextField } from "../FormControls";
 import { PERMISSION_MODES, PERMISSION_MODE_LABELS } from "../../lib/permissionModes.mjs";
 import {
@@ -135,7 +134,7 @@ export default function TaskEditor({ task = null, tasks = [], models = [], proje
 	return createPortal(
 		<dialog
 			ref={dialogRef}
-			className="task-editor-modal sk-surface-floating material-dialog sk-window sk-dialog m-auto w-[min(720px,calc(100vw-32px))] max-h-[calc(100dvh-48px)] overflow-hidden p-0"
+			className="task-editor-modal model-settings-modal sk-surface-floating material-dialog sk-window sk-dialog fixed inset-0 m-auto h-[85dvh] max-h-[85dvh] w-[calc(100%-24px)] max-w-[1000px] overflow-clip p-0"
 			aria-labelledby="task-editor-title"
 			onCancel={(event) => {
 				event.preventDefault();
@@ -146,39 +145,42 @@ export default function TaskEditor({ task = null, tasks = [], models = [], proje
 				className="tasks-editor"
 				onSubmit={submit}
 			>
-				<header className="material-header sk-window-header tasks-editor-header">
-					<div>
+				<header className="material-header sk-window-header sk-texture-grain tasks-editor-header">
+					<div className="flex min-w-0 items-center gap-3">
+                        <span className="material-fill sk-fill grid size-9 shrink-0 place-items-center text-[var(--accent)]"><LuCalendarClock size={18} aria-hidden="true" /></span>
+                        <div className="min-w-0">
 						<h2
 							id="task-editor-title"
-							className="text-lg font-semibold"
+							className="text-sm font-semibold"
 						>
 							{task ? "Edit task" : "Create a scheduled task"}
 						</h2>
-						<p className="tasks-muted">
+						<p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
 							Continuum runs this task in the background while the app is open.
 						</p>
+                        </div>
 					</div>
 					<button
 						type="button"
-						className="task-editor-close ui-secondary-button material-control sk-button cursor-pointer grid size-8 shrink-0 place-items-center"
+						className="task-editor-close model-modal-icon ui-secondary-button material-control sk-button cursor-pointer grid size-7 shrink-0 place-items-center"
 						onClick={onClose}
 						aria-label="Close editor"
 						disabled={busy}
 					>
-						<FiX aria-hidden="true" />
+						<LuX size={17} aria-hidden="true" />
 					</button>
 				</header>
 
-				<div className="tasks-editor-scroll">
+				<div className="tasks-editor-scroll model-settings-body">
 				<fieldset
 					className="tasks-editor-body"
 					disabled={busy}
 				>
 					<section
-						className="tasks-editor-section"
+						className="tasks-editor-section model-settings-section sk-surface-panel material-fill sk-fill"
 						aria-label="Basics"
 					>
-						<h3 className="tasks-section-title">What should it do?</h3>
+						<h3 className="flex items-center gap-2 text-xs font-semibold"><LuFileText size={16} className="shrink-0 text-[var(--accent)]" aria-hidden="true" />What should it do?</h3>
 						<TextField
 							label="Task name"
 							required
@@ -205,10 +207,10 @@ export default function TaskEditor({ task = null, tasks = [], models = [], proje
 					</section>
 
 					<section
-						className="tasks-editor-section"
+						className="tasks-editor-section model-settings-section sk-surface-panel material-fill sk-fill"
 						aria-label="Schedule"
 					>
-						<h3 className="tasks-section-title">When should it run?</h3>
+						<h3 className="flex items-center gap-2 text-xs font-semibold"><LuCalendarClock size={16} className="shrink-0 text-[var(--accent)]" aria-hidden="true" />When should it run?</h3>
 						<div className="tasks-grid-2">
 							<SelectField
 								label="Trigger"
@@ -347,10 +349,10 @@ export default function TaskEditor({ task = null, tasks = [], models = [], proje
                     </section>
 
                     <section
-                        className="tasks-editor-section"
+                        className="tasks-editor-section model-settings-section sk-surface-panel material-fill sk-fill"
                         aria-label="Model and permissions"
 					>
-						<h3 className="tasks-section-title">Which model, and how much may it do?</h3>
+						<h3 className="flex items-center gap-2 text-xs font-semibold"><LuCpu size={16} className="shrink-0 text-[var(--accent)]" aria-hidden="true" />Which model, and how much may it do?</h3>
                         <TaskModelSelect models={models} value={draft.modelId}
                             hint={withError('modelId', "Each run uses this provider and model. Local models are loaded before the run starts.")}
                             onChange={modelId => update({ modelId })} />
@@ -369,8 +371,8 @@ export default function TaskEditor({ task = null, tasks = [], models = [], proje
 						/>
 					</section>
 
-					<details className="tasks-editor-advanced sk-surface-inset">
-						<summary><LuChevronDown className="tasks-disclosure-icon" aria-hidden="true" />Advanced options</summary>
+					<details className="tasks-editor-advanced model-settings-section sk-surface-panel material-fill sk-fill">
+						<summary><LuSlidersHorizontal size={16} className="text-[var(--accent)]" aria-hidden="true" /><LuChevronDown className="tasks-disclosure-icon" aria-hidden="true" />Advanced options</summary>
 						<div className="tasks-editor-advanced-body">
 							<SelectField
 								label="Workspace"
@@ -447,10 +449,11 @@ export default function TaskEditor({ task = null, tasks = [], models = [], proje
 				</fieldset>
 				</div>
 
-				<footer className="tasks-editor-footer">
+				<footer className="material-footer sk-window-footer tasks-editor-footer">
 					<button
 						type="button"
-						className="ui-secondary-button material-control sk-button tasks-button"
+						className="ui-secondary-button material-control sk-button inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 px-2.5 py-0 text-[11px] font-medium"
+                        style={{ height: 40, minHeight: 40, boxSizing: "border-box" }}
 						onClick={onClose}
 						disabled={busy}
 					>
@@ -458,10 +461,12 @@ export default function TaskEditor({ task = null, tasks = [], models = [], proje
 					</button>
 					<button
 						type="submit"
-						className="material-primary sk-button sk-primary tasks-button tasks-button--primary"
+						className="material-primary sk-button sk-primary inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 px-3 py-0 text-xs font-semibold"
+                        style={{ height: 40, minHeight: 40, boxSizing: "border-box" }}
 						disabled={busy}
 					>
-						{busy ? "Saving…" : task ? "Save changes" : "Create task"}
+						{task ? <LuSave size={16} aria-hidden="true" /> : <LuPlus size={16} aria-hidden="true" />}
+                        {busy ? "Saving…" : task ? "Save changes" : "Create task"}
 					</button>
 				</footer>
 			</form>

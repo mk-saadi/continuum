@@ -599,7 +599,7 @@ export default function UsageCostsDashboard() {
 						hidden={tab !== "records"}
 						tabIndex={0}
 					>
-						{tab === "records" ? <><AttributionView filters={filters} refreshToken={refreshToken} /><PricingHistoryView filters={filters} refreshToken={refreshToken} /></> : null}
+						{tab === "records" ? <div className="space-y-3"><AttributionView filters={filters} refreshToken={refreshToken} /><PricingHistoryView filters={filters} refreshToken={refreshToken} /></div> : null}
 					</section>
 				</>
 			) : loading && tab !== "overview" ? (

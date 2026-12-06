@@ -1,5 +1,7 @@
+import { Timeline, Callout, Choices } from './chat/ResponseBlocks.jsx';
+import { flowConnections, flowCurve } from '../lib/flowConnections.mjs';
 import Tooltip from "./Tooltip.jsx";
-import React, { useState } from "react";
+import React, { useState, useRef, useLayoutEffect, useId } from "react";
 import { jsonrepair } from "jsonrepair";
 import { mediaSource, isVideoSource } from "../lib/markdownMedia.mjs";
 import MediaLightbox from "./chat/MediaLightbox.jsx";
@@ -112,62 +114,68 @@ function laneOf(entry) {
 	if (!entry || typeof entry !== "object") return null;
 	const title = pickLabel(entry, "title");
 	if (!title) return null;
-	return { title, body: typeof entry.body === "string" ? entry.body : undefined };
+	return { id: entry.id, title, body: typeof entry.body === "string" ? entry.body : undefined };
 }
 
 function Flow({ data }) {
 	const steps = (data.steps ?? []).slice(0, 8);
+	const cardsByRow = steps.map(step => {
+		const lanes = Array.isArray(step?.parallel) ? step.parallel.slice(0,4).map(laneOf).filter(Boolean) : null;
+		return lanes?.length ? lanes : [step];
+	});
+	const root = useRef(null);
+	const markerId = `flow-arrow-${useId().replace(/:/g, '')}`;
+	const [geometry, setGeometry] = useState({ width: 0, height: 0, paths: [] });
+	useLayoutEffect(() => {
+		const element = root.current;
+		if (!element) return;
+		const measure = () => {
+			const bounds = element.getBoundingClientRect();
+			const rows = [...element.querySelectorAll(':scope > .rich-flow-row')];
+			const paths = [];
+			for (const edge of flowConnections(cardsByRow, data.edges)) {
+				const source = rows[edge.from[0]]?.children[edge.from[1]]?.getBoundingClientRect();
+				const target = rows[edge.to[0]]?.children[edge.to[1]]?.getBoundingClientRect();
+				if (!source || !target) continue;
+				paths.push({ d: flowCurve(
+					{ x: source.left + source.width/2 - bounds.left, y: source.bottom - bounds.top },
+					{ x: target.left + target.width/2 - bounds.left, y: target.top - bounds.top }
+				), arrow: true });
+			}
+
+			const next = { width: bounds.width, height: bounds.height, paths };
+			setGeometry(previous => JSON.stringify(previous) === JSON.stringify(next) ? previous : next);
+		};
+		measure();
+		const observer = new ResizeObserver(measure);
+		observer.observe(element);
+		element.querySelectorAll('.rich-flow-row, .rich-card').forEach(card => observer.observe(card));
+		return () => observer.disconnect();
+	}, [data]);
 	return (
 		<div className="rich-block">
 			{data.title && <div className="rich-title">{clip(data.title, 120)}</div>}
-			<div className="rich-flow">
-				{steps.map((s, i) => {
-					const arrow =
-						i < steps.length - 1 ? (
-							<div className="rich-arrow" aria-hidden="true">
-								↓
-							</div>
-						) : null;
-					// A step may be a parallel row: {"parallel":[{title,...},...]} —
-					// lanes render side by side, then flow continues to the next step.
-					const lanes = Array.isArray(s?.parallel)
-						? s.parallel.slice(0, 4).map(laneOf).filter(Boolean)
-						: null;
-					if (lanes?.length) {
-						return (
-							<div key={i}>
-								<div className="rich-flow-row">
-									{lanes.map((lane, j) => (
-										<div className="rich-card" key={j}>
-											<div className="rich-card-main">
-												<div className="rich-card-title">{clip(lane.title, 100)}</div>
-												{lane.body && <p className="rich-card-body">{clip(lane.body, 240)}</p>}
-											</div>
-										</div>
-									))}
-								</div>
-								{arrow}
-							</div>
-						);
-					}
-					return (
-						<div key={i}>
-							<div className="rich-card">
-								<div className="rich-card-main">
-									<div className="rich-card-title">{clip(s?.title ?? "", 100)}</div>
-									{s?.body && <p className="rich-card-body">{clip(s.body, 240)}</p>}
-								</div>
-							</div>
-							{arrow}
-						</div>
-					);
+			<div className="rich-flow" ref={root}>
+				<svg className="rich-flow-connectors" width={geometry.width} height={geometry.height} aria-hidden="true" focusable="false">
+					<defs><marker id={markerId} viewBox="0 0 10 10" refX="10" refY="5" markerWidth="6" markerHeight="6" orient="auto" markerUnits="strokeWidth"><path d="M 0 0 L 10 5 L 0 10 Z" fill="currentColor" /></marker></defs>
+					{geometry.paths.map((path, i) => <path key={i} d={path.d} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" markerEnd={path.arrow ? `url(#${markerId})` : undefined} />)}
+				</svg>
+				{steps.map((step, i) => {
+					const lanes = Array.isArray(step?.parallel) ? step.parallel.slice(0, 4).map(laneOf).filter(Boolean) : null;
+					const cards = lanes?.length ? lanes : [step];
+					return <div className="rich-flow-row" key={i}>
+						{cards.map((card, j) => <div className="rich-card" key={j}><div className="rich-card-main">
+							<div className="rich-card-title">{clip(card?.title ?? '', 100)}</div>
+							{card?.body && <p className="rich-card-body">{clip(card.body, 240)}</p>}
+						</div></div>)}
+					</div>;
 				})}
 			</div>
 		</div>
 	);
 }
 
-const RENDERERS = { cards: Cards, flow: Flow };
+const RENDERERS = { cards: Cards, flow: Flow, timeline: Timeline, callout: Callout, choices: Choices, choice: Choices };
 
 // Models improvise shapes (taught {"items":[...]} but emit [...] or plain
 // strings). Normalize liberally; unshaped or empty payloads fall back to a
@@ -186,12 +194,15 @@ function pickLabel(entry, textKey) {
 }
 
 function normalizeData(kind, parsed) {
+	if (kind === 'timeline') return Array.isArray(parsed?.events) && parsed.events.length && parsed.events.every(event => event && typeof event.title === 'string') ? parsed : null;
+	if (kind === 'callout') return typeof parsed?.title === 'string' && typeof parsed?.body === 'string' ? parsed : null;
+	if (kind === 'choices' || kind === 'choice') return typeof parsed?.question === 'string' && Array.isArray(parsed.options) && parsed.options.length ? parsed : null;
 	const key = kind === "flow" ? "steps" : "items";
 	const list = Array.isArray(parsed) ? parsed : parsed?.[key];
 	if (!Array.isArray(list) || !list.length) return null;
 	const shape = (entry, textKey) =>
 		typeof entry === "string" ? { [textKey]: entry } : { ...(entry ?? {}), [textKey]: pickLabel(entry, textKey) };
-	if (kind === "flow") return { title: parsed?.title, steps: list.map((s) => shape(s, "title")) };
+	if (kind === "flow") return { title: parsed?.title, edges: parsed?.edges, steps: list.map((s) => shape(s, "title")) };
 	return { ...parsed, [key]: list.map((it) => shape(it, "title")) };
 }
 

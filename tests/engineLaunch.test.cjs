@@ -10,6 +10,8 @@ const mockProcess = Object.assign(Object.create(process), { kill: (pid, signal) 
 let children = [], fail = false, spawnOptions, spawnArgs, spawnCommand;
 const context = {
   require(name) {
+    if (name === './src/main/enginePaths') return { getEnginePaths: () => ({ 'llama.cpp': '', basalt: '' }) };
+    if (name === './src/main/basaltEngine') return { ...mainRequire(name), resolveInstalledEngine: () => '/separate/install/bin/basalt', createBasaltStartup: ({ onStatus }) => ({ onOutput() {}, reportStatus: onStatus, cancel() {} }) };
     if (name === './src/main/engineDevices') return { queryEngineDevices: async () => ({ available: true, devices: [{ id: 'CUDA0' }, { id: 'CUDA1' }] }) };
     if (name === 'electron') return { app: { commandLine: { appendSwitch() {} }, whenReady: () => ({ then() {} }), on: (name, fn) => appEvents.set(name, fn), quit() {} }, BrowserWindow: {}, protocol: { registerSchemesAsPrivileged() {} }, ipcMain: { on() {}, handle: (name, fn) => handlers.set(name, fn) } };
     if (name === './src/main/engineLifecycle') return { createEngineLifecycle: options => mainRequire(name).createEngineLifecycle({ ...options, emit: record => lifecycleEvents.push(record) }) };
@@ -200,6 +202,20 @@ vm.runInContext('mainWindow = testWindow;', context);
   }
   assert.equal(context.enginesForTest.size, 3);
   for (const child of children.slice(priorChildren)) { child.emit('exit', 0, 'SIGTERM'); child.emit('close', 0, 'SIGTERM'); }
+  // Basalt and llama.cpp share the pool without sharing argv or engine settings.
+  const mixedStart = children.length;
+  await context.launchForTest(null, { modelPath: '/tmp/mixed.gguf' }, {});
+  const basaltLoad = await context.launchForTest(null, { modelPath: '/tmp/mixed.basalt' }, { contextLength: 16384 });
+  assert.equal(basaltLoad.success, true);
+  assert.equal(spawnCommand, '/separate/install/bin/basalt');
+  assert.equal(spawnArgs[0], 'serve');
+  assert.equal(spawnArgs[spawnArgs.indexOf('--max-context') + 1], '16384');
+  assert.equal(spawnArgs.includes('--jinja'), false);
+  assert.equal(context.enginesForTest.size, 2);
+  assert.equal(context.enginesForTest.get('/tmp/mixed.basalt').engine, 'basalt');
+  assert.equal(context.enginesForTest.get('/tmp/mixed.gguf').engine, 'llama.cpp');
+  assert.equal((await status()).engines.find(e => e.engine === 'basalt').isLoaded, false, 'Basalt spawn alone is not readiness');
+  for (const child of children.slice(mixedStart)) { child.emit('exit', 0, 'SIGTERM'); child.emit('close', 0, 'SIGTERM'); }
   assert.equal(context.enginesForTest.size, 0);
   console.log('Launch failures, direct spawning, multi-engine pooling, duplicate protection, per-model unload, and shutdown passed.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

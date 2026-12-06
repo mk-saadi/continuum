@@ -47,6 +47,10 @@ const {
 	evaluateOffloadResult,
 	DEFAULT_SAFETY_MARGIN_MIB,
 } = require("./src/main/gpuMemory");
+function configuredLlamaCommand() {
+  const configured = require('./src/main/enginePaths').getEnginePaths()['llama.cpp'];
+  return configured ? require('./src/main/basaltEngine').resolveInstalledEngine('llama.cpp', configured) : resolveEngineCommand();
+}
 const scannedModels = new Map();
 // One heavy load at a time; each loaded model owns its own entry below.
 let launching = false;
@@ -322,6 +326,7 @@ function getEngineStatus(modelPath = null) {
 function serializeEngine(entry) {
 	return {
 		modelPath: entry.modelPath,
+        engine: entry.engine ?? 'llama.cpp',
 		modelName: entry.modelPath ? path.basename(entry.modelPath) : null,
 		running: true,
 		isLoaded:
@@ -351,8 +356,10 @@ function getEngineConfig(modelPath = null) {
 	const entry = getEngine(modelPath);
 	if (!entry || !entry.childProcess || ["stopped", "stopping", "idle_unloaded"].includes(entry.contextStatus))
 		return null;
+	if (entry.engine === 'basalt' && entry.contextStatus !== 'ready') return null;
 	return {
 		port: entry.port,
+        engine: entry.engine ?? 'llama.cpp',
 		contextStatus: entry.contextStatus,
 		warmupError: entry.warmupError,
 		capabilities: entry.capabilities,
@@ -420,7 +427,7 @@ ipcMain.handle("engine:save-api-config", async (_event, { modelPath, port } = {}
   return modelApiPorts.save(modelPath, port);
 });
 ipcMain.handle("engine:devices", () => require('./src/main/engineDevices').queryEngineDevices({
-  command: resolveEngineCommand(), argsFor: engineCommandArgs, env: buildLlamaServerEnv(),
+  command: configuredLlamaCommand(), argsFor: engineCommandArgs, env: buildLlamaServerEnv(),
 }));
 // Read only on the visible dashboard; coalesce concurrent GPU queries.
 let dashboardGpuQuery = null;
@@ -430,8 +437,9 @@ ipcMain.handle("engine:telemetry", async () => {
     dashboardGpuAt = Date.now();
     dashboardGpuQuery = require('./src/main/gpuMemory').queryGpuMemory();
   }
-  const gpu = await dashboardGpuQuery;
-  return { gpu, engines: [...engines.values()].map(entry => ({
+  const entries = [...engines.values()];
+  const [gpu] = await Promise.all([dashboardGpuQuery, ...entries.filter(entry => entry.contextStatus === 'ready').map(entry => entry.telemetry?.refresh?.())]);
+  return { gpu, engines: entries.filter(entry => engines.get(entry.modelPath) === entry).map(entry => ({
     modelPath: entry.modelPath, pid: entry.childPid, loadedAt: entry.loadedAt ?? null,
     activeRequests: transportRequestCounts.get(entry.idleService) ?? 0,
     config: entry.config, contextStatus: entry.contextStatus,
@@ -587,23 +595,26 @@ async function launchProcess(command, model = null, config = null) {
 		const { apiServerPort } = getAppSettings();
         const port = await modelApiPorts.allocate(modelPath, apiServerPort, getFreePort);
 
-		const appliedConfig = normalizeLoadConfig(config);
+		const basalt = require('./src/main/basaltEngine');
+        const engine = basalt.engineForModel(modelPath);
+        const appliedConfig = normalizeLoadConfig({ ...config, engine });
 		const runtimeIdentity = require('node:crypto').randomUUID();
-		if (appliedConfig.gpuDevices.length) {
-            const inventory = await require('./src/main/engineDevices').queryEngineDevices({ command: resolveEngineCommand(), argsFor: engineCommandArgs, env: buildLlamaServerEnv() });
+		if (engine !== 'basalt' && appliedConfig.gpuDevices.length) {
+            const inventory = await require('./src/main/engineDevices').queryEngineDevices({ command: configuredLlamaCommand(), argsFor: engineCommandArgs, env: buildLlamaServerEnv() });
             if (!inventory.available) throw new Error("Could not verify selected GPUs. Refresh GPU detection or use automatic placement.");
             const missing = appliedConfig.gpuDevices.filter(id => !inventory.devices.some(device => device.id === id));
             if (missing.length) throw new Error(`Selected GPUs are unavailable: ${missing.join(', ')}. Choose available GPUs before loading.`);
         }
-        const args = buildLlamaServerArgs(model, appliedConfig, port);
-		engineCommand = resolveEngineCommand();
-		const proc = spawn(engineCommand, engineCommandArgs(engineCommand, args), {
+        const args = engine === 'basalt' ? basalt.buildBasaltArgs(model, appliedConfig, port) : buildLlamaServerArgs(model, appliedConfig, port);
+		engineCommand = engine === 'basalt' ? basalt.resolveInstalledEngine('basalt', require('./src/main/enginePaths').getEnginePaths().basalt) : configuredLlamaCommand();
+		const proc = spawn(engineCommand, engine === 'basalt' ? args : engineCommandArgs(engineCommand, args), {
 			shell: false,
 			detached: true,
 			stdio: ["ignore", "pipe", "pipe"],
-			env: buildLlamaServerEnv(),
+			env: engine === 'basalt' ? { ...process.env, PYTHONUNBUFFERED: '1' } : buildLlamaServerEnv(),
 		});
 		entry = {
+            engine,
 			modelPath,
 			model,
 			config: appliedConfig,
@@ -624,7 +635,7 @@ async function launchProcess(command, model = null, config = null) {
 			startupHandler: null,
 			killTimeout: null,
 		};
-		entry.telemetry = require('./src/main/engineTelemetry').createEngineTelemetry();
+		entry.telemetry = engine === 'basalt' ? require('./src/main/basaltTelemetry').createBasaltTelemetry({ port }) : require('./src/main/engineTelemetry').createEngineTelemetry();
 		engines.set(modelPath, entry);
 		activeModelPath = modelPath;
 		require('./src/main/promptMeasurement').clearCache();
@@ -679,13 +690,8 @@ async function launchProcess(command, model = null, config = null) {
 			entry.offloadWarning = evaluation.warning?.message ?? null;
 			broadcastEngineStatus();
 		};
-		const startup = createStartupHandler({
+		const startup = (engine === 'basalt' ? basalt.createBasaltStartup : createStartupHandler)({
 			port,
-			getTools: async () => {
-				const mcp = require("./src/main/mcpManager");
-				await mcp.init();
-				return require("./src/main/promptBuilder").getToolContext(mcp.getTools(null)).tools;
-			},
 			onDiagnostics: appliedConfig ? reportOffload : undefined,
 			onProgress: (progress) => {
 				if (engines.get(modelPath) !== entry || entry.childProcess !== proc) return;
@@ -701,7 +707,7 @@ async function launchProcess(command, model = null, config = null) {
 					if (engines.get(modelPath) !== entry || entry.childProcess !== proc || entry.lifecycle?.stopping) return;
 					entry.capabilities = capabilities;
 				}
-				if (contextStatus === 'warming' && !entry.loadedAt) entry.loadedAt = Date.now();
+				if (['warming', 'ready'].includes(contextStatus) && !entry.loadedAt) entry.loadedAt = Date.now();
 				entry.contextStatus = contextStatus;
 				entry.warmupError = error;
 				if (contextStatus === "ready" || contextStatus === "warmup-failed")
@@ -715,7 +721,7 @@ async function launchProcess(command, model = null, config = null) {
 
 		proc.stdout.on("data", (data) => {
 			const text = data.toString();
-			entry.telemetry.append(text, "stdout");
+			entry.telemetry?.append(text, "stdout");
 			startup.onOutput(text, "stdout");
 			if (mainWindow && !mainWindow.isDestroyed()) {
 				engineLogs.append({ modelPath, modelName: path.basename(modelPath), pid: proc.pid, stream: "stdout", data: text });
@@ -724,7 +730,7 @@ async function launchProcess(command, model = null, config = null) {
 
 		proc.stderr.on("data", (data) => {
 			const text = data.toString();
-			entry.telemetry.append(text, "stderr");
+			entry.telemetry?.append(text, "stderr");
 			startup.onOutput(text, "stderr");
 			if (mainWindow && !mainWindow.isDestroyed()) {
 				engineLogs.append({ modelPath, modelName: path.basename(modelPath), pid: proc.pid, stream: "stderr", data: text });
@@ -753,6 +759,7 @@ async function launchProcess(command, model = null, config = null) {
 			processIdleService.dispose();
 			if (engines.get(modelPath) !== entry || entry.childProcess !== proc) return;
 			entry.contextStatus = "stopped";
+			entry.telemetry = null;
 			broadcastEngineStatus();
 		});
 		proc.on("close", (code, signal) => {
@@ -821,7 +828,9 @@ async function launchProcess(command, model = null, config = null) {
 		}
 		const spawnFailed =
 			engineCommand && typeof err?.syscall === "string" && err.syscall.startsWith("spawn");
-		const message = spawnFailed ? describeEngineSpawnError(err, engineCommand) : err.message;
+		const message = spawnFailed && /\.basalt$/i.test(modelPath)
+            ? `Could not start Basalt (${err.code ?? 'spawn error'}): ${err.message}. Check its installation path and serving dependencies.`
+            : spawnFailed ? describeEngineSpawnError(err, engineCommand) : err.message;
 		if (spawnFailed && mainWindow && !mainWindow.isDestroyed()) {
 			engineLogs.append({
                 modelPath, modelName: path.basename(modelPath), pid: liveProcess?.pid,
@@ -858,7 +867,7 @@ async function preflightGpuFit({ model, config, safetyMarginMiB = DEFAULT_SAFETY
     if (config.gpuDevices?.length > 1) return null;
     let memory;
     if (config.gpuDevices?.length === 1) {
-        const inventory = await require('./src/main/engineDevices').queryEngineDevices({ command: resolveEngineCommand(), argsFor: engineCommandArgs, env: buildLlamaServerEnv() });
+        const inventory = await require('./src/main/engineDevices').queryEngineDevices({ command: configuredLlamaCommand(), argsFor: engineCommandArgs, env: buildLlamaServerEnv() });
         const device = inventory.devices.find(item => item.id === config.gpuDevices[0]);
         memory = device ? { available: true, devices: [{ ...device, index: 0 }] } : { available: false };
     } else {
@@ -936,7 +945,8 @@ async function launchModel(modelId, input) {
             const stats = fs.statSync(filePath);
             if (stats.size !== identity.size || stats.mtimeMs !== identity.mtimeMs) throw new Error('Model or projector changed since scanning. Rescan your models.');
         }
-        const config = normalizeLoadConfig({ reasoningFormat: model.reasoningFormat ?? "auto", ...input });
+        const engine = require('./src/main/basaltEngine').engineForModel(model.modelPath);
+        const config = normalizeLoadConfig({ reasoningFormat: model.reasoningFormat ?? "auto", ...input, engine });
 		// `rememberSettings` is intentionally tri-state: true saves the settings,
 		// false forgets them (an explicit "do not remember" from the load
 		// settings dialog), and omitting it leaves any saved preferences
@@ -952,7 +962,7 @@ async function launchModel(modelId, input) {
 		// Preflight whenever this model is not already loaded. With a pool of
 		// engines, a second model reduces the free VRAM the estimate reads, so
 		// the warning correctly reflects "this may spill into system RAM".
-		if (!engines.has(modelId) && !input.allowPartialOffload) {
+		if (engine !== 'basalt' && !engines.has(modelId) && !input.allowPartialOffload) {
 			const assessment = await preflightGpuFit({ model, config });
 			if (assessment) return { success: false, requiresConfirmation: true, assessment };
 		}

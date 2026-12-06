@@ -1,25 +1,18 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { FiMessageSquare, FiFolder, FiImage, FiCheckCircle, FiAlertCircle, FiPauseCircle } from 'react-icons/fi';
 import { imageSuggestionProvider, lastViewedChat, lastWorkedWorkspace, latestTaskResult, suggestionRotation, rotateSuggestions } from '../../lib/casualSuggestions.mjs';
 import { formatDateTime, runExplanation } from '../../lib/scheduledTasks.mjs';
 
 export default function CasualSuggestions({ active, sessionId, groups, projects = [], onWorkspace, onContinue, onTask, onStage, disabled }) {
-  const root = useRef(null);
   const [offset, setOffset] = useState(0);
   const [actionError, setActionError] = useState('');
   const [imageBusy, setImageBusy] = useState(false);
-  const [typing, setTyping] = useState(false);
   const [data, setData] = useState({ run: null, image: null });
   useEffect(() => {
     if (!active) return;
     setOffset(suggestionRotation(sessionId));
     setActionError('');
-    const parent = root.current?.parentElement;
-    const update = () => setTyping(Boolean(parent?.querySelector('textarea')?.value.trim()));
-    const frame = requestAnimationFrame(update);
-    parent?.addEventListener('input', update);
-    parent?.addEventListener('focusin', update);
-    return () => { cancelAnimationFrame(frame); parent?.removeEventListener('input', update); parent?.removeEventListener('focusin', update); };
+
   }, [active, sessionId]);
   useEffect(() => {
     if (!active) return;
@@ -58,7 +51,6 @@ export default function CasualSuggestions({ active, sessionId, groups, projects 
         window.dispatchEvent(new Event('cloud-providers-changed'));
       }
       onStage('Generate an image of ');
-      setTyping(true);
     } catch (error) { setActionError(error.message || 'Could not select the image provider.'); }
     finally { setImageBusy(false); }
   };
@@ -68,7 +60,7 @@ export default function CasualSuggestions({ active, sessionId, groups, projects 
     task: run && <button className="sk-hover-surface" key="task" type="button" disabled={disabled} onClick={() => run.sessionId ? onContinue(run.sessionId) : onTask?.(run)} title={run.status === 'completed' ? undefined : runExplanation(run)}><StatusIcon aria-hidden="true" data-status={run.status} /><span><strong>{run.name}</strong><small><span data-status={run.status}>{status}</span> · {formatDateTime(run.finishedAt ?? run.scheduledFor)}</small></span></button>,
     image: data.image && <button className="sk-hover-surface" key="image" type="button" disabled={disabled || imageBusy} onClick={stageImage}><FiImage aria-hidden="true" /><span><strong>Generate an image</strong><small>{data.image.name} · {data.image.modelId}</small></span></button>,
   };
-  return <div ref={root} className="casual-empty-suggestions" hidden={!active} data-concealed={typing} aria-label="Suggested actions">
+  return <div className="casual-empty-suggestions" hidden={!active} aria-label="Suggested actions">
     {visible.map(key => rows[key])}
     {actionError && <small role="alert">{actionError}</small>}
   </div>;

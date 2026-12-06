@@ -28,6 +28,7 @@ function getConfig() {
     gitIdentity: require('./gitIdentity').validateIdentity(saved.gitIdentity),
     extraReadOnlyRuntimePaths: saved.extraReadOnlyRuntimePaths ?? [],
     engineIdleTimeoutMinutes: validateIdleTimeout(saved.engineIdleTimeoutMinutes ?? -1),
+    enginePaths: require('./enginePaths').normalizeEnginePaths(saved.enginePaths),
     modelDirectory: validatePath(saved.modelDirectory ?? path.join(require('node:os').homedir(), 'Desktop', 'LLM_Models')),
     appDataDirectory: validatePath(saved.appDataDirectory ?? (legacy ? root : path.join(root, 'App_Data'))),
   };
@@ -44,6 +45,7 @@ function saveConfig(patch, authority) {
   if (config.workspaceNetwork.policy === 'trusted_development' && !require('./workspaceNetworkPolicy').readiness().available)
     throw Object.assign(new Error('Networking is not ready for activation.'), { code: 'WORKSPACE_NETWORK_NOT_READY' });
   validateIdleTimeout(config.engineIdleTimeoutMinutes);
+  config.enginePaths = require('./enginePaths').normalizeEnginePaths(config.enginePaths);
   config.gitIdentity = require('./gitIdentity').validateIdentity(config.gitIdentity);
   for (const key of ['modelDirectory', 'appDataDirectory']) config[key] = validatePath(config[key]);
   config.extraReadOnlyRuntimePaths = require('./sandboxFilesystem').validateExtraPaths(config.extraReadOnlyRuntimePaths ?? [], { maskedPaths: [config.appDataDirectory, app.getPath('userData')].map(p => { try { return fs.realpathSync(p); } catch { return p; } }) });

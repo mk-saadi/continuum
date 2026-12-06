@@ -14,7 +14,11 @@ import {
 
 const controls = [
   ['temperature', 'Temperature', 0, 2, 0.05], ['topP', 'Top-P', 0, 1, 0.05],
-  ['topK', 'Top-K', 1, 100, 1], ['repeatPenalty', 'Repeat penalty', 1, 1.5, 0.01],
+  ['repeatPenalty', 'Repeat penalty', 1, 1.5, 0.01],
+  ['minP', 'Min-P', 0, 1, 0.01],
+  ['presencePenalty', 'Presence penalty', -2, 2, 0.01],
+  ['frequencyPenalty', 'Frequency penalty', -2, 2, 0.01],
+  ['topK', 'Top-K', 1, 100, 1],
   ['maxTokens', 'Max tokens', -1, undefined, 1],
 ];
 export default function ModelProfileSettings({ modelPath, section = 'all', heading, nested = false, samplingControl = 'slider', initiallyOpen = false }) {
@@ -64,9 +68,10 @@ export default function ModelProfileSettings({ modelPath, section = 'all', headi
         value={patch.systemPrompt ?? effective.systemPrompt} maxLength={32000} rows={4} disabled={saving}
         onChange={event => setPatch(value => ({ ...value, systemPrompt: event.target.value }))} />}
       {section !== 'memory' && <details className="group/advanced-generation space-y-3"><summary className="flex cursor-pointer list-none items-center gap-1.5 text-xs font-semibold [&::-webkit-details-marker]:hidden"><FiChevronRight aria-hidden="true" className="shrink-0 transition-transform group-open/advanced-generation:rotate-90" />Advanced generation</summary><div className={samplingControl === 'knob' ? 'grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4' : 'space-y-3'}>{controls.map(([key, itemLabel, min, max, step]) => {
-        const Control = key === 'maxTokens' ? NumberField : samplingControl === 'knob' ? KnobField : SliderField;
-        return <Control className={samplingControl === 'knob' && key === 'maxTokens' ? 'col-span-full' : undefined} key={key} label={itemLabel} min={min} max={max} step={step} disabled={saving}
-          value={patch[key] ?? effective[key]} {...(key === 'maxTokens' ? {} : { valueLabel: patch[key] ?? effective[key] })}
+        const numeric = key === 'maxTokens' || key === 'topK';
+        const Control = numeric ? NumberField : samplingControl === 'knob' ? KnobField : SliderField;
+        return <Control className={samplingControl === 'knob' && numeric ? 'col-span-full' : undefined} {...(!numeric && samplingControl === 'knob' ? { snapStep: 0.05 } : {})} key={key} label={itemLabel} min={min} max={max} step={step} disabled={saving}
+          value={patch[key] ?? effective[key]} {...(numeric ? {} : { valueLabel: patch[key] ?? effective[key] })}
           onChange={event => setPatch(value => ({ ...value, [key]: event.target.value === '' ? '' : Number(event.target.value) }))} />;
       })}</div></details>}
       <SettingsHint>Only edited fields are saved. Unset model fields inherit global defaults. {section !== 'memory' && 'Max tokens: -1 means unlimited.'}</SettingsHint>

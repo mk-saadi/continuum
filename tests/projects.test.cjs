@@ -144,8 +144,8 @@ const { buildProjectContext, buildSessionSystemPrompt, prepareChatMessages } = r
     projects.addProjectFile(project.id, { file_path: 'cleanup.txt', content: 'cleanup' });
     projects.deleteProject(project.id);
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM project_files').get().n, 0);
-    assert.equal(sessions.loadSession('chat').project_id, null);
-    assert.equal(sessions.loadSession('chat').messages.length, 1);
+    assert.throws(() => sessions.loadSession('chat'), /not found/);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM messages WHERE session_id=?').get('chat').n, 0);
     assert.equal(connection.open, false);
     console.log('Project migration, CRUD, IPC, persistence, session linking, branches and context injection passed.');
   } finally {

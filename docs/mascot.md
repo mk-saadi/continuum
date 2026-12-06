@@ -58,3 +58,11 @@ Default size is 156 px and density is approximately 500 particles. Default/reset
 The floating companion is temporarily hidden while the preview viewer is open (including full view), so it cannot cover preview content or controls. Closing the viewer restores normal visibility without changing the saved enable preference. Other dialogs retain their mascot behavior.
 
 Hovering a resting mascot starts an Excited greeting, then becomes Annoyed after three continuous seconds. Leaving holds the current reaction for two more seconds before easing back to Idle/Sleepy; leaving early cancels the annoyance timer. Returning during this hold keeps the current reaction. Task activity, attention, hiding, and page visibility changes clear hover reactions. Annoyed uses pupil-free, inward-sloping half-lidded eyes and is available in expression previews.
+
+Sleepy uses wider closed-eye cutouts.
+
+Dragging adds a bounded elastic particle lag based on distance from the grab point: nearby particles follow immediately while distant particles visibly trail (roughly 6–12 px at the default size during a normal drag) and quickly settle after release. Rendering temporarily rises to 60 fps during dragging/settling, then returns to the usual 30 fps. Motion stays local to the artwork and is disabled in reduced-motion mode.
+
+On a new chat, typing a nonempty draft directs the welcome mascot’s eyes to the caret, including wrapped/scrolled text. Mouse movement does not change this gaze while typing. Empty drafts, blur, or 15 seconds without a text edit restore cursor tracking; another text edit resumes caret tracking. Clicking or moving the caret alone does not restart an expired gaze. Draft and caret changes update the artwork directly without rerendering chat parents. Casual Chat suggestions remain visible while drafting and disappear when the first prompt is sent.
+
+After 10 seconds with the cursor in the same position, every expression can use one randomly chosen tiny body motion: bob, sway, tilt, breathing, or drift. Each idle episode keeps its chosen variation and the next episode picks a different one. Actual pointer movement eases the motion out and restarts the threshold. These coherent poses do not change particle colors or the current expression; reduced motion disables them, and hidden/offscreen canvases retain their existing pause behavior.

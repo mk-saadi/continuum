@@ -89,4 +89,4 @@ function searchMessages(connection, query, options = {}) {
     timedOut, searched };
 }
 
-module.exports = { searchMessages, searchTerms };
+module.exports = { searchMessages, searchTerms, excerpt };

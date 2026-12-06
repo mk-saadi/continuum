@@ -3,7 +3,7 @@ import { TextField, CheckboxField } from "../FormControls.jsx";
 import Tooltip from "../Tooltip.jsx";
 import React, { useEffect, useRef, useState } from "react";
 import { FiChevronDown } from "react-icons/fi";
-import { LuHistory, LuPin, LuX } from "react-icons/lu";
+import { LuHistory, LuPin, LuX, LuFileText } from "react-icons/lu";
 import { safetyVerdictInfo, restoreOutcomeMessage } from "../../lib/recoverySafety.mjs";
 
 const KIND_TONE = {
@@ -501,45 +501,7 @@ export default function RecoveryHistoryModal({ sessionId, projectName, running =
 											No matching differences. Show unchanged paths or clear the search to see more.
 										</li>
 									)}
-									{visiblePaths.map((item) => (
-										<li
-											key={item.path}
-											className="min-w-0 text-[11px]"
-										>
-											<span className="flex min-w-0 items-baseline gap-2">
-												<Tooltip content={item.path}>
-													<span
-														className="min-w-0 flex-1 truncate font-mono"
-													>
-														{item.path}
-													</span>
-												</Tooltip>
-												<span
-													className={`shrink-0 ${STATUS_TONE[item.status] ?? STATUS_TONE.unverifiable}`}
-												>
-													{{ deleted: "Missing now · can recover", created: "Not in saved state · will remove", modified: "Different now", unchanged: "Matches saved state", conflict: "Needs review", unavailable: "Not captured", unverifiable: "Cannot verify" }[item.status] ?? item.status}
-													{item.reason ? ` (${item.reason})` : ""}
-												</span>
-											</span>
-											<p className="mt-0.5 text-[var(--text-muted)]">{item.recorded === "file" ? `Saved file${item.recordedSize != null ? ` · ${item.recordedSize} bytes` : ""}` : item.recorded === "absent" ? "Saved state: this path did not exist" : item.recorded === "dir" ? "Saved folder" : `Saved state: ${item.recorded}`}</p>
-											{item.diff && !item.diff.identical && (
-												<pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words ui-radius-control bg-[var(--code-bg)] p-2 font-mono text-[11px] text-[var(--code-text)]">
-													{item.diff.truncated
-														? `Saved → current · lines changed: −${item.diff.hunks[0]?.oldCount ?? "?"} / +${item.diff.hunks[0]?.newCount ?? "?"} (too large to preview)`
-														: (item.diff.hunks[0]?.oldLines ?? [])
-																.map((line) => `Saved: ${line}`)
-																.join("\n") +
-															(item.diff.hunks[0]?.oldLines?.length &&
-															item.diff.hunks[0]?.newLines?.length
-																? "\n"
-																: "") +
-															(item.diff.hunks[0]?.newLines ?? [])
-																.map((line) => `Now:   ${line}`)
-																.join("\n")}
-												</pre>
-											)}
-										</li>
-									))}
+									{visiblePaths.map(item => <RecoveryFileEntry key={item.path} item={item} />)}
 								</ul>
 								{preview && (
 									<div
@@ -728,4 +690,23 @@ export default function RecoveryHistoryModal({ sessionId, projectName, running =
 			</div>
 		</dialog>
 	);
+}
+
+
+function RecoveryFileEntry({ item }) {
+ const parts = item.path.split(/[\\/]/);
+ const name = parts.pop();
+ const folder = parts.join('/');
+ const statuses = { deleted: 'Missing now · can recover', created: 'Not in saved state · will remove', modified: 'Different now', unchanged: 'Matches saved state', conflict: 'Needs review', unavailable: 'Not captured', unverifiable: 'Cannot verify' };
+ const metadata = item.recorded === 'file' ? `Saved file${item.recordedSize != null ? ` · ${item.recordedSize.toLocaleString()} bytes` : ''}` : item.recorded === 'absent' ? 'Saved state: this path did not exist' : item.recorded === 'dir' ? 'Saved folder' : `Saved state: ${item.recorded}`;
+ return <li className="recovery-file-entry">
+  <header className="recovery-file-header"><LuFileText size={17} aria-hidden="true"/><div className="recovery-file-identity"><Tooltip content={item.path}><strong>{name}</strong></Tooltip>{folder&&<div className="recovery-file-folder">{folder}/</div>}<div className="recovery-file-meta">{metadata}</div></div><span className={`recovery-file-status ${STATUS_TONE[item.status] ?? STATUS_TONE.unverifiable}`}>{statuses[item.status] ?? item.status}</span></header>
+  {item.reason&&<p className="recovery-file-reason">{item.reason}</p>}
+  {item.diff && !item.diff.identical && <details className="recovery-file-comparison" open><summary>Changed content <span>Saved checkpoint compared with your current file</span></summary>
+   {item.diff.truncated ? <p className="recovery-file-reason">Preview too large to display. Changed lines: −{item.diff.hunks[0]?.oldCount ?? '?'} / +{item.diff.hunks[0]?.newCount ?? '?'}</p> : (item.diff.hunks ?? []).map((hunk,index)=><div className="recovery-diff-pair" key={index}>
+    <div className="recovery-diff-side"><div className="recovery-diff-label"><span>Saved checkpoint</span><small>Content available to restore</small></div><pre>{hunk.oldLines?.length ? hunk.oldLines.join('\n') : '(No lines in saved version)'}</pre></div>
+    <div className="recovery-diff-side"><div className="recovery-diff-label"><span>Current file</span><small>Content on disk now</small></div><pre>{hunk.newLines?.length ? hunk.newLines.join('\n') : '(No lines in current version)'}</pre></div>
+   </div>)}
+  </details>}
+ </li>;
 }

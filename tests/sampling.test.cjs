@@ -51,6 +51,25 @@ const { registerIpcHandlers } = require('../src/main/ipcHandlers');
     await assert.rejects(handlers.get('sampling:save')({ trusted: false }, { params: { top_k: 20 } }), /Unauthorized/);
     await handlers.get('sampling:save')({ trusted: true }, { sessionId: 'legacy', modelId: 'model', params: { repeat_penalty: 1.25 } });
     assert.equal((await handlers.get('sampling:get')({ trusted: true }, { sessionId: 'legacy' })).params.repeat_penalty, 1.25);
+    const profiles = require('../src/main/profileSettings');
+  // New sampling fields retain zero values and inherit through all three tiers.
+  profiles.saveProfileSettings(null, { minP: 0.05, presencePenalty: 0.2, frequencyPenalty: -0.3 });
+  profiles.saveProfileSettings('/sampling-model', { minP: 0.1, presencePenalty: 1 });
+  let samplingState = profiles.getSessionSettings(null, '/sampling-model');
+  assert.equal(samplingState.params.min_p, 0.1);
+  assert.equal(samplingState.params.presence_penalty, 1);
+  assert.equal(samplingState.params.frequency_penalty, -0.3);
+  sessions.saveSessionSamplingParams('sampling-chat', '/sampling-model', { min_p: 0, presence_penalty: 0, frequency_penalty: 2 });
+  closeDatabase(); initDatabase();
+  samplingState = profiles.getSessionSettings('sampling-chat', '/sampling-model');
+  assert.equal(samplingState.params.min_p, 0);
+  assert.equal(samplingState.params.presence_penalty, 0);
+  assert.equal(samplingState.params.frequency_penalty, 2);
+  sessions.saveSessionSamplingParams('sampling-chat', '/sampling-model', null);
+  assert.equal(profiles.getSessionSettings('sampling-chat', '/sampling-model').params.min_p, 0.1);
+  for (const patch of [{ minP: -0.01 }, { minP: 1.01 }, { presencePenalty: -2.01 }, { frequencyPenalty: 2.01 }, { minP: '0' }]) {
+    assert.throws(() => profiles.saveProfileSettings('/sampling-model', patch), /Invalid sampling/);
+  }
     console.log('Legacy migration, global/session inheritance, live updates, persistence, branch/reset, validation, and IPC passed.');
   } finally { dispose?.(); closeDatabase(); Module._load = originalLoad; fs.rmSync(directory, { recursive: true, force: true }); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

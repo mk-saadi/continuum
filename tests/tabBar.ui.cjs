@@ -19,6 +19,7 @@ const assert = require('node:assert/strict');
    const tabs=Array.from({length:12},(_,i)=>({id:'t'+i,sessionId:'s'+i,title:i===0?'A project with a longer title':'Conversation '+i,modelId:'',projectId:i===0?'p':null,view:i===0?'project':'chat',saved:false,status:'idle'}));
    localStorage.setItem('continuum_open_tabs',JSON.stringify({tabs,activeTabId:'t0'}));
    window.memoryPalace={getAllSessions:async()=>[{sessions:tabs.map(t=>({id:t.sessionId}))}]};
+   window.chatAPI={onStreamStatus:fn=>{window.emitStatus=fn;return()=>{}}};
    window.scope=(theme,style)=>{applyTheme(document.documentElement,theme);Object.assign(document.documentElement.dataset,{appearance:style,style});};
    function Fixture(){window.tabs=useTabs();return <div className="sk-app sk-app-window flex flex-col h-full w-full overflow-hidden"><TabBar projects={[{id:'p',name:'A project with a longer title'}]}/><Header modelName="Example model" palace={{totalTokens:0}} /></div>;}
    createRoot(document.getElementById('root')).render(<TabProvider><UIStateProvider><Fixture/></UIStateProvider></TabProvider>);
@@ -31,6 +32,12 @@ const assert = require('node:assert/strict');
    await page.setViewportSize({width,height:200});await page.goto(pathToFileURL(path.join(dir,'index.html')).href);
    await page.waitForSelector('.app-page-tab');await page.evaluate(({theme,style})=>window.scope(theme,style),{theme,style});
    await page.waitForTimeout(160);
+   await page.evaluate(()=>window.emitStatus({sessionId:'s1',status:'idle',completed:true}));
+   await page.waitForSelector('[data-tab-id="t1"] [aria-label="Unread response"]');
+   await page.evaluate(()=>window.tabs.activateTab('t1'));
+   await page.waitForFunction(()=>!document.querySelector('[data-tab-id="t1"] [aria-label="Unread response"]'));
+   await page.evaluate(()=>window.tabs.activateTab('t0'));
+
    const state=await page.evaluate(()=>{
     const tab=document.querySelector('.app-page-tab[data-active=true]'), bar=document.querySelector('.app-tabbar');
     const css=getComputedStyle(tab),bounds=bar.getBoundingClientRect();

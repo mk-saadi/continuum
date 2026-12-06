@@ -617,6 +617,7 @@ export default function ModelSelectorModal({
 												return (
 													<li
 														key={`local:${model.id}`}
+														data-model-path={modelPath}
 														className={modelCard}
 													>
 														<button
@@ -655,8 +656,8 @@ export default function ModelSelectorModal({
 																		)}
 																	</span>
 																	<span className="mt-0.5 block truncate text-[10px] text-[var(--text-muted)]">
-																		{model.architecture ||
-																			"GGUF · architecture unknown"}
+																		{model.engine === 'basalt' ? 'Basalt' : 'llama.cpp'} · {model.architecture || 'architecture unknown'}
+																		{model.engine === 'basalt' ? ` · ${modelPath.split(/[\\/]/).pop()}` : ''}
 																	</span>
 																</span>
 															</Tooltip>

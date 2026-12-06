@@ -12,6 +12,7 @@ import {
 	FiDownload,
 	FiFolder,
 	FiFolderPlus,
+	FiLoader,
 	FiMessageSquare,
 	FiMoreHorizontal,
 	FiPlus,
@@ -26,6 +27,7 @@ import { SelectField, TextField, RadioField } from "./FormControls";
 
 const UNASSIGNED = "Uncategorized";
 const DRAG_TYPE = "application/x-chat-session";
+const FOLDER_DRAG_TYPE = "application/x-chat-folder";
 const buttonStyle =
 	"material-list-item sk-list-row flex items-center gap-2 ui-radius-control px-3 py-1 cursor-pointer text-sm disabled:cursor-default disabled:opacity-40";
 const tokenFormatter = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
@@ -35,7 +37,7 @@ function ActionDialog({ action, folders, busy, disabled, error, onClose, onSubmi
 	const [value, setValue] = useState(
 		action.kind === "Export Chat..."
 			? "json"
-			: action.kind === "Rename"
+			: action.kind === "Rename Folder" ? action.folderName : action.kind === "Rename"
 				? action.session.title || ""
 				: action.kind === "Move to Folder"
 					? action.session.folder_name || UNASSIGNED
@@ -101,7 +103,9 @@ function ActionDialog({ action, folders, busy, disabled, error, onClose, onSubmi
 								checked={value === format} disabled={busy || disabled} onChange={() => setValue(format)} />
 						))}
 					</fieldset>
-				) : action.kind === "Delete" ? (
+				) : action.kind === "Delete Folder" ? (
+                    <p className="text-sm text-[var(--text-secondary)]">Permanently delete folder “{action.folderName}” and all chats within it? All messages and chat data in this folder will also be deleted. This cannot be undone.</p>
+                ) : action.kind === "Delete" ? (
 					<p className="text-sm text-[var(--text-secondary)]">
 						Delete “{action.session.title || "Untitled chat"}” and all its messages?
 					</p>
@@ -124,11 +128,11 @@ function ActionDialog({ action, folders, busy, disabled, error, onClose, onSubmi
 					<input
 						autoFocus
 						required
-						aria-label={action.kind === "New Folder" ? "Folder name" : "Chat name"}
+						aria-label={(action.kind === "New Folder" || action.kind === "Rename Folder") ? "Folder name" : "Chat name"}
 						value={value}
 						disabled={busy || disabled}
 						onChange={(event) => setValue(event.target.value)}
-						placeholder={action.kind === "New Folder" ? "Folder name" : "Chat name"}
+						placeholder={(action.kind === "New Folder" || action.kind === "Rename Folder") ? "Folder name" : "Chat name"}
 						className="chat-action-input material-well sk-well w-full px-3 py-2 text-xs"
 					/>
 				)}
@@ -143,8 +147,8 @@ function ActionDialog({ action, folders, busy, disabled, error, onClose, onSubmi
 						Cancel
 					</button>
 					<button
-						className={`${action.kind === "Delete" ? "ui-secondary-button material-control sk-button material-control--danger" : "material-primary sk-button sk-primary"} px-3 py-1.5 text-xs font-medium cursor-pointer`}
-						disabled={busy || disabled || (action.kind !== "Delete" && !value.trim())}
+						className={`${(action.kind === "Delete" || action.kind === "Delete Folder") ? "ui-secondary-button material-control sk-button material-control--danger" : "material-primary sk-button sk-primary"} px-3 py-1.5 text-xs font-medium cursor-pointer`}
+						disabled={busy || disabled || (!["Delete", "Delete Folder"].includes(action.kind) && !value.trim())}
 					>
 						{busy
 							? "Saving…"
@@ -154,7 +158,7 @@ function ActionDialog({ action, folders, busy, disabled, error, onClose, onSubmi
 									? "Move chat"
 									: action.kind === "New Folder"
 										? "Create folder"
-										: action.kind === "Delete"
+										: action.kind === "Delete Folder" ? "Delete folder and chats" : action.kind === "Delete"
 											? "Delete chat"
 											: "Save"}
 					</button>
@@ -248,7 +252,69 @@ export default function ChatHistory({
 	tasksActive = false,
 }) {
 	const [search, setSearch] = useState("");
-	const [collapsed, setCollapsed] = useState(new Set());
+    const [pages, setPages] = useState({});
+    const [pageBusy, setPageBusy] = useState(null);
+    const [searchGroups, setSearchGroups] = useState(null);
+    const scopeKey = `${mode}:${workspaceId ?? ""}:${search.trim()}`;
+    const liveScope = useRef(scopeKey); liveScope.current = scopeKey;
+    const initialPageKey = JSON.stringify(groups.map(group => [group.folder_name, group.totalCount,
+        group.sessions.map(row => [row.id, row.title, row.last_active_at, row.sidebarPinned])]));
+    useEffect(() => { setPages({}); }, [initialPageKey, scopeKey]);
+    useEffect(() => {
+        let active = true;
+        setSearchGroups(null);
+        if (!search.trim() || !window.memoryPalace?.getSidebarSessions) return;
+        const timer = setTimeout(() => {
+            window.memoryPalace.getSidebarSessions({ query: search.trim() }).then(result => {
+                if (active) setSearchGroups(result.map(group => ({ ...group,
+                    sessions: group.sessions.filter(row => mode === "workspace" ? row.project_id === workspaceId : !row.project_id),
+                    totalCount: group.countsByProject?.[mode === "workspace" ? workspaceId : ""] ?? 0,
+                })));
+            }).catch(error => { if (active) setError(error.message); });
+        }, 150);
+        return () => { active = false; clearTimeout(timer); };
+    }, [scopeKey]);
+    const listing = searchGroups ?? groups;
+    async function loadMore(group) {
+        if (pageBusy) return;
+        if (!window.memoryPalace?.getFolderPage) {
+            setError("Chat pagination is unavailable. Restart Continuum to load the updated desktop bridge.");
+            return;
+        }
+        const scope = scopeKey;
+        const last = group.sessions.at(-1);
+        setPageBusy(group.folder_name);
+        try {
+            const result = await window.memoryPalace.getFolderPage({ folderName: group.folder_name,
+                projectId: mode === "workspace" ? workspaceId : null, query: search.trim(),
+                cursor: last ? { id: last.id, lastActiveAt: last.last_active_at } : null });
+            if (liveScope.current === scope) setPages(current => ({ ...current, [group.folder_name]: {
+                sessions: [...(current[group.folder_name]?.sessions ?? []), ...result.sessions], hasMore: result.hasMore,
+            }}));
+        } catch (error) { if (liveScope.current === scope) setError(error.message); }
+        finally { setPageBusy(null); }
+    }
+
+	const [collapsed, setCollapsed] = useState(() => {
+        try {
+            const saved = JSON.parse(localStorage.getItem("chat-folder-collapsed") || "[]");
+            return new Set(Array.isArray(saved) ? saved.filter(name => typeof name === "string") : []);
+        } catch { return new Set(); }
+    });
+    useEffect(() => {
+        try { localStorage.setItem("chat-folder-collapsed", JSON.stringify([...collapsed])); } catch { /* Storage may be unavailable. */ }
+    }, [collapsed]);
+    const [folderOrder, setFolderOrder] = useState(() => {
+        try {
+            const saved = JSON.parse(localStorage.getItem("chat-folder-order") || "[]");
+            return Array.isArray(saved) ? saved.filter(name => typeof name === "string") : [];
+        } catch { return []; }
+    });
+    useEffect(() => {
+        try { localStorage.setItem("chat-folder-order", JSON.stringify(folderOrder)); } catch { /* Storage may be unavailable. */ }
+    }, [folderOrder]);
+    const [folderDrop, setFolderDrop] = useState(null);
+    const draggingFolder = useRef(false);
 	const [menu, setMenu] = useState(null);
 	const [action, setAction] = useState(null);
 	const [error, setError] = useState("");
@@ -261,14 +327,17 @@ export default function ChatHistory({
 	const locked = disabled || busy;
 	const folders = useMemo(
 		() =>
-			[...new Set(groups.map((group) => group.folder_name).filter((name) => name !== UNASSIGNED))].sort(
+			[...new Set(listing.map((group) => group.folder_name).filter((name) => name !== UNASSIGNED))].sort(
 				(a, b) => a.localeCompare(b),
 			),
-		[groups],
+		[listing],
 	);
-	const orderedGroups = [...folders, UNASSIGNED].map((name) => ({
+	const folderNames = [...new Set([...folderOrder.filter(name => [...folders, UNASSIGNED].includes(name)), ...folders, UNASSIGNED])];
+    const orderedGroups = folderNames.map((name) => ({
 		folder_name: name,
-		sessions: groups.find((group) => group.folder_name === name)?.sessions || [],
+		sessions: [...new Map([...(listing.find(group => group.folder_name === name)?.sessions ?? []).filter(row => !row.sidebarPinned), ...(pages[name]?.sessions ?? [])].map(row => [row.id, row])).values()].sort((a,b) => (a.last_active_at === b.last_active_at ? (a.id < b.id ? 1 : a.id > b.id ? -1 : 0) : a.last_active_at < b.last_active_at ? 1 : -1)),
+        totalCount: listing.find(group => group.folder_name === name)?.totalCount ?? listing.find(group => group.folder_name === name)?.sessions.length ?? 0,
+        hasMore: pages[name]?.hasMore,
 	}));
 	const query = search.trim().toLocaleLowerCase();
 	const visibleGroups = orderedGroups
@@ -345,12 +414,21 @@ export default function ChatHistory({
 					notify("Chat exported successfully.", "success");
 				}
 			} else await onAction(kind, id, value);
-			if (kind === "Move to Folder" || kind === "New Folder")
+			if (kind === "New Folder")
 				setCollapsed((current) => {
 					const next = new Set(current);
 					next.delete(value);
 					return next;
 				});
+            if (kind === "Rename Folder" || kind === "Delete Folder") {
+                setFolderOrder(current => current.flatMap(name => name === id ? kind === "Rename Folder" ? [value] : [] : [name]));
+                setCollapsed(current => {
+                    const next = new Set(current);
+                    const wasClosed = next.delete(id);
+                    if (kind === "Rename Folder" && wasClosed) next.add(value);
+                    return next;
+                });
+            }
 			setAction(null);
 		} catch (err) {
 			setError(err.message);
@@ -364,7 +442,7 @@ export default function ChatHistory({
 		setDropTarget(null);
 		if (locked) return;
 		const id = event.dataTransfer.getData(DRAG_TYPE);
-		const session = groups.flatMap((group) => group.sessions).find((item) => item.id === id);
+		const session = orderedGroups.flatMap((group) => group.sessions).find((item) => item.id === id);
 		if (session && session.folder_name !== folder) perform("Move to Folder", id, folder);
 	}
 
@@ -425,8 +503,14 @@ export default function ChatHistory({
 						<section
 							key={group.folder_name}
 							aria-label={group.folder_name === UNASSIGNED ? "Chats" : group.folder_name}
-							className={`history-folder history-section ui-card material-panel sk-panel mt-3 p-2 ${dropTarget === group.folder_name ? "ring-1 ring-[var(--accent)]" : ""}`}
+							className={`group/folder history-folder history-section ui-card material-panel sk-panel mt-3 p-2 ${dropTarget === group.folder_name ? "ring-1 ring-[var(--accent)]" : ""}`}
 							onDragOver={(event) => {
+                                if (!locked && [...event.dataTransfer.types].includes(FOLDER_DRAG_TYPE)) {
+                                    event.preventDefault(); event.dataTransfer.dropEffect = "move";
+                                    const rect = event.currentTarget.getBoundingClientRect();
+                                    setFolderDrop({ name: group.folder_name, after: event.clientY >= rect.top + rect.height / 2 });
+                                    return;
+                                }
 								if (!locked && [...event.dataTransfer.types].includes(DRAG_TYPE)) {
 									event.preventDefault();
 									event.dataTransfer.dropEffect = "move";
@@ -436,10 +520,40 @@ export default function ChatHistory({
 							onDragLeave={(event) => {
 								if (!event.currentTarget.contains(event.relatedTarget)) setDropTarget(null);
 							}}
-							onDrop={(event) => drop(event, group.folder_name)}
+							onDrop={event => {
+                                if ([...event.dataTransfer.types].includes(FOLDER_DRAG_TYPE)) {
+                                    event.preventDefault(); event.stopPropagation();
+                                    const source = event.dataTransfer.getData(FOLDER_DRAG_TYPE);
+                                    const rect = event.currentTarget.getBoundingClientRect();
+                                    const after = event.clientY >= rect.top + rect.height / 2;
+                                    if (!locked && source !== group.folder_name && folderNames.includes(source)) {
+                                        setFolderOrder(current => {
+                                            const order = [...new Set([...current, ...folderNames])].filter(name => name !== source);
+                                            const index = order.indexOf(group.folder_name);
+                                            order.splice(index + (after ? 1 : 0), 0, source);
+                                            return order;
+                                        });
+                                    }
+                                    setFolderDrop(null); return;
+                                }
+                                drop(event, group.folder_name);
+                            }}
+                            style={folderDrop?.name === group.folder_name ? { [folderDrop.after ? "borderBottom" : "borderTop"]: "2px solid var(--accent)" } : undefined}
 						>
+                            <div className="history-folder-heading flex items-center cursor-grab active:cursor-grabbing"
+                              draggable={!locked && !query}
+                              title="Drag to reorder folder"
+                              onDragStart={event => {
+                                if (event.target.closest('[aria-haspopup="listbox"]')) { event.preventDefault(); return; }
+                                draggingFolder.current = true;
+                                event.dataTransfer.setData(FOLDER_DRAG_TYPE, group.folder_name);
+                                event.dataTransfer.effectAllowed = "move";
+                              }}
+                              onDragEnd={() => { setFolderDrop(null); setTimeout(() => { draggingFolder.current = false; }, 0); }}
+                              onClickCapture={event => { if (draggingFolder.current) { event.preventDefault(); event.stopPropagation(); } }}>
+
 							<button
-								className={`${buttonStyle} sk-hover-surface w-full text-xs font-medium text-[var(--text-muted)]`}
+								className={`${buttonStyle} sk-hover-surface min-w-0 flex-1 text-xs font-medium text-[var(--text-muted)]`}
 								aria-expanded={expanded}
 								onClick={() =>
 									setCollapsed((current) => {
@@ -475,8 +589,15 @@ export default function ChatHistory({
 										{group.folder_name === UNASSIGNED ? "Chats" : group.folder_name}
 									</span>
 								</Tooltip>
-								<span>{group.sessions.length}</span>
+								<span>{group.totalCount}</span>
 							</button>
+                            {group.folder_name !== UNASSIGNED && <SelectField
+                              className="w-5 shrink-0 opacity-0 group-hover/folder:opacity-100 focus-within:opacity-100"
+                              aria-label={`Actions for folder ${group.folder_name}`} iconOnly hideChevron bareTrigger
+                              icon={<FiMoreHorizontal />} placeholder="Folder actions" value="" menuMinWidth={180} disabled={locked}
+                              items={[{ value: "Rename Folder", label: "Rename", icon: <FiEdit2 /> }, { value: "Delete Folder", label: "Delete", icon: <FiTrash2 className="text-[var(--error)]" /> }]}
+                              onChange={event => { setAction({ kind: event.target.value, folderName: group.folder_name }); setError(""); }} />}
+                            </div>
 							{expanded && (
 								<div className="material-flat sk-list mt-1 space-y-0.5 p-1">
 									{!group.sessions.length && (
@@ -497,6 +618,12 @@ export default function ChatHistory({
 											session={session}
 										/>
 									))}
+                                    {(group.hasMore ?? group.sessions.length < group.totalCount) && <button
+                                      type="button" className="ui-secondary-button material-control sk-button flex w-full cursor-pointer items-center justify-center gap-2 px-3 py-2 text-xs"
+                                      aria-busy={pageBusy === group.folder_name}
+                                      disabled={locked || pageBusy !== null} onClick={() => loadMore(group)}>
+                                      {pageBusy === group.folder_name ? <><FiLoader className="animate-spin" aria-hidden="true" />Loading…</> : "Load more"}
+                                    </button>}
 								</div>
 							)}
 						</section>
@@ -518,7 +645,7 @@ export default function ChatHistory({
 					disabled={disabled}
 					error=""
 					onClose={() => setAction(null)}
-					onSubmit={(value) => perform(action.kind, action.session?.id, value)}
+					onSubmit={(value) => perform(action.kind, action.folderName ?? action.session?.id, value)}
 				/>
 			)}
 		</aside>

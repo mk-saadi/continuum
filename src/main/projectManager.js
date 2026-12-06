@@ -112,10 +112,21 @@ function updateProject(id, input) {
 
 function deleteProject(id) {
 	text(id, "ID");
-	// Foreign keys remove context files and detach (preserve) existing chats.
-	if (!db.prepare("DELETE FROM projects WHERE id = ?").run(id).changes)
-		throw new Error("Project not found.");
-	return { deleted: true };
+	const result = db.transaction(() => {
+		getProject(id);
+		const sessions = db.prepare('SELECT id FROM sessions WHERE project_id=?').all(id);
+		for (const session of sessions) require('./sessionManager').deleteSession(session.id);
+		db.prepare('DELETE FROM scheduled_task_runs WHERE task_id IN (SELECT id FROM scheduled_tasks WHERE project_id=?)').run(id);
+		db.prepare('DELETE FROM scheduled_task_changes WHERE task_id IN (SELECT id FROM scheduled_tasks WHERE project_id=?)').run(id);
+		db.prepare('DELETE FROM scheduled_tasks WHERE project_id=?').run(id);
+		db.prepare('UPDATE permanent_memories SET superseded_by=NULL WHERE superseded_by IN (SELECT id FROM permanent_memories WHERE scope=?)').run(id);
+		db.prepare('DELETE FROM permanent_memories WHERE scope=?').run(id);
+		db.prepare('DELETE FROM token_usage WHERE project_id=?').run(id);
+		db.prepare('DELETE FROM projects WHERE id=?').run(id);
+		return { deleted: true };
+	}).immediate();
+	require('./db').compactAfterDeletion();
+	return result;
 }
 
 function addProjectFile(projectId, input) {

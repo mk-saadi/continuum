@@ -65,9 +65,7 @@ async function parseModelMetadata(filePath, fileName, stats, projectors) {
 			.map(([, value]) => value).join('\n');
 		result.generalName = typeof metadata['general.name'] === 'string' ? metadata['general.name'] : null;
 		result.chatTemplate = chatTemplate;
-		const efforts = chatTemplate.match(/reasoning_effort\s*==\s*['"](.*?)['"]/g)
-			?.map(match => match.match(/['"](.*?)['"]/)[1]) || [];
-		result.reasoningEfforts = [...new Set(efforts)].filter(Boolean);
+		result.reasoningEfforts = require('./templateReasoningEfforts').templateReasoningEfforts(chatTemplate);
 		result.hasReasoning ||= result.reasoningEfforts.length > 0;
 		result.reasoningFormat = chatTemplate.includes('<think>') ? 'deepseek' : 'auto';
 		result.hasReasoning ||= /deepseek|qwq|think|reasoning/i.test(result.generalName || '');
@@ -128,6 +126,11 @@ async function scanDirectoryForModels(dir) {
 			const fullPath = path.resolve(dir, entry.name);
 			if (entry.isDirectory()) {
 				models.push(...await scanDirectoryForModels(fullPath));
+			} else if (entry.isFile() && /\.basalt$/i.test(entry.name)) {
+				try {
+					const metadata = await require('./basaltEngine').readBasaltMetadata(fullPath, fs.statSync(fullPath));
+					models.push({ id: fullPath, name: `${path.basename(dir)}/${entry.name}`, path: fullPath, modelPath: fullPath, ...metadata });
+				} catch (error) { console.warn(`Cannot read Basalt pack ${entry.name}: ${error.message}`); }
 			} else if (entry.isFile() && /\.gguf$/i.test(entry.name) && !isProjector(entry.name)) {
 				// Split GGUFs load through shard 1; later shards can contain only tensors
 				// (for example an engram) and must not become selectable models.
@@ -140,7 +143,7 @@ async function scanDirectoryForModels(dir) {
 					const projector = matches.length === 1 ? matches[0] : null;
 					const metadata = await parseModelMetadata(fullPath, entry.name, fs.statSync(fullPath), projectors);
 					models.push({
-						id: fullPath, name: `${path.basename(dir)}/${entry.name}`, path: fullPath, modelPath: fullPath,
+						id: fullPath, name: `${path.basename(dir)}/${entry.name}`, path: fullPath, modelPath: fullPath, engine: 'llama.cpp', format: 'gguf',
 						...metadata, isVision: metadata.hasVision, hasVisionProjector: !!projector,
 						projectorCandidates,
                         mmprojPath: projector ? path.resolve(dir, projector.name) : null,

@@ -4,6 +4,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const esbuild = require('esbuild');
 app.disableHardwareAcceleration();
+app.on('window-all-closed', () => {});
 app.whenReady().then(async () => {
   const directory = await fs.mkdtemp(path.join(require('node:os').tmpdir(), 'recovery-modal-ui-'));
   const window = new BrowserWindow({ show: false, width: 1400, height: 900, webPreferences: { sandbox: true } });
@@ -58,7 +59,7 @@ app.whenReady().then(async () => {
     const assets = path.resolve('dist/assets');
     const css = (await fs.readdir(assets)).filter(name => /^(index|App)-.*\.css$/.test(name));
     const { pathToFileURL } = require('node:url');
-    await fs.writeFile(path.join(directory, 'index.html'), '<html><head>' + css.map(name => '<link rel="stylesheet" href="' + pathToFileURL(path.join(assets, name)).href + '">').join('') + '</head><body><div id="root"></div><script src="fixture.js"></script></body></html>');
+    await fs.writeFile(path.join(directory, 'index.html'), '<html><head>' + css.map(name => '<link rel="stylesheet" href="' + pathToFileURL(path.join(assets, name)).href + '">').join('') + '<link rel="stylesheet" href="fixture.css"></head><body><div id="root"></div><script src="fixture.js"></script></body></html>');
     await window.loadFile(path.join(directory, 'index.html'));
     const scenario = `(async () => {
       const tick = () => new Promise(resolve => setTimeout(resolve, 50));
@@ -105,8 +106,12 @@ app.whenReady().then(async () => {
       check(!text().includes('a.txt'), 'search hides nonmatching paths');
       setValue.call(search, ''); search.dispatchEvent(new Event('input', {bubbles:true})); await tick();
       check(text().includes('How to recover a file'), 'inline help present');
+      check(document.querySelector('.recovery-file-identity strong')?.textContent === 'a.txt', 'prominent filename');
+      check(text().includes('Saved checkpoint') && text().includes('Current file'), 'comparison sides labeled');
+      check(document.querySelectorAll('.recovery-diff-side pre').length === 2, 'separate saved and current content');
+
       check(text().includes('Partial capture'), 'partial coverage called out, not complete');
-      check(text().includes('Not captured (too_large)'), 'uncapturable path labeled with reason');
+      check(text().includes('Not captured') && [...document.querySelectorAll('.recovery-file-reason')].some(element => element.textContent === 'too_large'), 'uncapturable path labeled with reason');
       const preview = [...document.querySelectorAll('button')].find(b => b.textContent === 'Preview restore');
       check(preview && !preview.disabled, 'preview available');
       preview.click(); await tick(); await tick();

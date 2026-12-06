@@ -32,6 +32,13 @@ const SCHEMA = `
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   );
 
+  CREATE TABLE IF NOT EXISTS memory_origins (
+    memory_id INTEGER NOT NULL REFERENCES permanent_memories(id) ON DELETE CASCADE,
+    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    message_id INTEGER REFERENCES messages(id) ON DELETE CASCADE,
+    PRIMARY KEY(memory_id, session_id, message_id)
+  );
+
   CREATE VIRTUAL TABLE IF NOT EXISTS memory_fts USING fts5(
     content, category, content='permanent_memories', content_rowid='id'
   );
@@ -326,9 +333,8 @@ const SCHEMA = `
   -- Workspace task briefs: verbatim copies of Workspace user requirements,
   -- independent of the source message rows and the rolling summary. Rows are
   -- append-only; edits insert a revision row that supersedes (never updates)
-  -- the prior row. message_id is SET NULL when the anchor message is deleted
-  -- so the requirement text is retained for inspection while no longer
-  -- applying to prompt construction (applicability follows the active path).
+  -- the prior row. Explicit message deletion removes dependent briefs before
+  -- deleting the source, including on databases with legacy SET NULL keys.
   CREATE TABLE IF NOT EXISTS workspace_task_briefs (
     id INTEGER PRIMARY KEY,
     session_id TEXT NOT NULL REFERENCES sessions(id),
@@ -548,6 +554,7 @@ function initDatabase(directory = require("./configStore").getConfig().appDataDi
   try {
     connection.pragma('journal_mode = WAL');
     connection.pragma('synchronous = FULL');
+    connection.pragma('secure_delete = ON');
     connection.pragma('foreign_keys = ON');
     connection.pragma('busy_timeout = 5000');
     connection.transaction(() => {
@@ -824,6 +831,22 @@ function initDatabase(directory = require("./configStore").getConfig().appDataDi
   }
 }
 
+// Run after the outer deletion transaction commits. VACUUM reclaims free pages;
+// truncating WAL on both sides removes older page images from the live files.
+function compactAfterDeletion() {
+  const connection = getConnection();
+  if (connection.inTransaction) return;
+  const truncate = () => {
+    const result = connection.pragma('wal_checkpoint(TRUNCATE)')[0];
+    if (result?.busy) throw new Error('Deletion committed, but database cleanup is busy. Retry cleanup after other database readers finish.');
+  };
+  // Rebuild FTS segments so deleted saved-memory terms cannot survive in its index.
+  connection.exec("INSERT INTO memory_fts(memory_fts) VALUES('rebuild')");
+  truncate();
+  connection.exec('VACUUM');
+  truncate();
+}
+
 function syncSystemDate(db) {
   const todayStr = `System Date: ${new Date().toISOString().split('T')[0]}`;
   db.prepare(`
@@ -915,4 +938,4 @@ function branchUserMessage({ messageId, newContent }) {
   }).immediate();
 }
 
-module.exports = { isInitialized: () => Boolean(database?.open), db, initDatabase, syncSystemDate, closeDatabase, getDatabasePath, searchChatHistory, searchMemory, recordContextRewind, branchUserMessage };
+module.exports = { compactAfterDeletion, isInitialized: () => Boolean(database?.open), db, initDatabase, syncSystemDate, closeDatabase, getDatabasePath, searchChatHistory, searchMemory, recordContextRewind, branchUserMessage };

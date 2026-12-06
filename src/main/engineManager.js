@@ -1,5 +1,4 @@
 "use strict";
-const { localEngineFetch } = require("./localEngineFetch");
 const { normalizeLoadConfig } = require("./configManager");
 const { parseOffloadDiagnostics } = require("./gpuMemory");
 const { createHash, randomUUID } = require("node:crypto");
@@ -335,10 +334,8 @@ function buildLlamaServerEnv(source = process.env) {
 }
 module.exports.buildLlamaServerEnv = buildLlamaServerEnv;
 
-// One warmup per process, across both output streams and split log chunks.
-function createStartupHandler({ port = 8080, getTools, onStatus, onDiagnostics, onProgress, fetchImpl = localEngineFetch }) {
-	const { BASE_SYSTEM_PROMPT_WITH_TOOLS } = require("./baseSystemPrompt");
-	const controller = new AbortController();
+// Report readiness once both load and listening markers arrive, including split chunks.
+function createStartupHandler({ onStatus, onDiagnostics, onProgress }) {
 	const buffers = { stdout: "", stderr: "" };
 	// Offload lines can be split across chunks, so the diagnostic scan uses its
 	// own bounded accumulator until a result is found (or the process ends).
@@ -352,37 +349,6 @@ function createStartupHandler({ port = 8080, getTools, onStatus, onDiagnostics, 
 	function reportProgress(value) {
 		const next = Math.min(100, Math.max(progress, value));
 		if (next > progress) { progress = next; onProgress?.(next); }
-	}
-	async function warmup() {
-		reportProgress(100);
-		onStatus("warming");
-		try {
-			const tools = await getTools();
-			controller.signal.throwIfAborted();
-			const response = await fetchImpl(`http://127.0.0.1:${port}/v1/chat/completions`, {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				signal: controller.signal,
-				body: JSON.stringify({
-					messages: [
-						{ role: "system", content: BASE_SYSTEM_PROMPT_WITH_TOOLS },
-						{ role: "user", content: "Warmup sequence initialized." },
-					],
-					tools,
-					tool_choice: "auto",
-					max_tokens: 1,
-					stream: false,
-					cache_prompt: true,
-				}),
-			});
-			if (!response.ok) throw new Error(`Context warmup failed: HTTP ${response.status}`);
-			const result = await response.json(); // Wait for prefill and generation, not just headers.
-			if (result.error || !result.choices?.[0]?.message)
-				throw new Error(result.error?.message || "Invalid warmup response.");
-			if (!controller.signal.aborted) onStatus("ready");
-		} catch (error) {
-			if (!cancelled) onStatus("warmup-failed", error.message);
-		}
 	}
 	let cancelled = false;
 	return {
@@ -420,12 +386,12 @@ function createStartupHandler({ port = 8080, getTools, onStatus, onDiagnostics, 
 			listening ||= /(?:listening|server is listening)/i.test(buffers[stream]);
 			if (loaded && listening) {
 				started = true;
-				void warmup();
+				reportProgress(100);
+				void onStatus("ready");
 			}
 		},
 		cancel() {
 			cancelled = true;
-			controller.abort();
 		},
 	};
 }

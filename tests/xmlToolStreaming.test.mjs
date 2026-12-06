@@ -1,6 +1,31 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createXmlToolCallInterceptor, runMemoryChat } from '../src/lib/memoryChat.mjs';
+import { createXmlToolCallInterceptor, runMemoryChat, MAX_TOOL_ARGUMENT_CHARS, TOOL_ARGUMENT_SIZE_ERROR } from '../src/lib/memoryChat.mjs';
+
+test('large fragmented file arguments survive split closing tags and multiple calls', () => {
+  for (const wrapped of [true, false]) {
+    const parser = createXmlToolCallInterceptor();
+    const body = 'const value = 123;\n'.repeat(12000);
+    let visible = parser.push(`Before ${wrapped ? '<tool_call>' : ''}<function=write_project_file><parameter=content>`);
+    for (let i = 0; i < body.length; i += 17) visible += parser.push(body.slice(i, i + 17));
+    assert.equal(parser.calls.length, 0);
+    const close = `</parameter></function>${wrapped ? '</tool_call   >' : ''}After`;
+    for (const char of close) visible += parser.push(char);
+    visible += parser.push(qwenCall) + parser.finish();
+    assert.equal(visible, 'Before After');
+    assert.equal(JSON.parse(parser.calls[0].function.arguments).content, body.trim());
+    assert.equal(parser.calls[1].function.name, 'execute_command');
+  }
+});
+
+test('oversized XML arguments stop before an incomplete or complete write can execute', () => {
+  for (const close of ['', '</parameter></function></tool_call>']) {
+    const parser = createXmlToolCallInterceptor();
+    parser.push('<tool_call><function=write_project_file><parameter=content>');
+    assert.throws(() => parser.push('x'.repeat(MAX_TOOL_ARGUMENT_CHARS) + close), { message: TOOL_ARGUMENT_SIZE_ERROR });
+    assert.deepEqual(parser.calls, []);
+  }
+});
 
 const qwenCall = '<tool_call> <function=execute_command> <parameter=command> npm test </parameter> </function> </tool_call>';
 

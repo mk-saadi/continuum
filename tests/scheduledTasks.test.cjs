@@ -273,6 +273,55 @@ test('a scheduled run waits for a freshly launched engine to become ready before
   assert.equal(store.listRunRecords({ taskId: task.id }).runs[0].status, 'completed');
 });
 
+for (const existing of [false, true]) {
+  test(`Basalt ${existing ? 'already loading' : 'fresh load'} waits for its process to become ready`, async () => {
+    const modelPath = 'task.basalt';
+    const task = makeTask({ model: { kind: 'local', modelPath } });
+    let status = existing ? 'loading' : null;
+    let loads = 0;
+    const { scheduler, calls } = makeScheduler({
+      modelReadyPollMs: 5,
+      getEngineConfig: () => status === 'ready' ? { port: 1, modelPath, contextStatus: status } : null,
+      getEngines: () => status ? [{ modelPath, engine: 'basalt', childProcess: {}, contextStatus: status }] : [],
+      launchModel: async () => { loads++; status = 'loading'; return { success: true }; },
+    });
+    const run = store.createManualRunRecord(task.id, { now: clock });
+    await scheduler.tick();
+    await waitFor(() => status === 'loading');
+    await delay(15);
+    assert.equal(calls.filter(call => call.type === 'run').length, 0);
+    assert.equal(loads, existing ? 0 : 1, 'reuse a starting process instead of replacing it');
+    status = 'ready';
+    await scheduler.waitForIdle();
+    assert.equal(store.getRunRecord(run.id).status, 'completed');
+    assert.equal(calls.filter(call => call.type === 'run').length, 1);
+  });
+}
+
+for (const outcome of ['exit', 'warmup-failed']) {
+  test(`Basalt hidden inference config still reports startup ${outcome}`, async () => {
+    const modelPath = 'task.basalt';
+    const task = makeTask({ model: { kind: 'local', modelPath } });
+    let status = null;
+    const { scheduler, calls } = makeScheduler({
+      modelReadyPollMs: 5,
+      getEngineConfig: () => null,
+      getEngines: () => status ? [{ modelPath, engine: 'basalt', childProcess: {}, contextStatus: status,
+        warmupError: 'Startup failed' }] : [],
+      launchModel: async () => { status = 'loading'; return { success: true }; },
+    });
+    const run = store.createManualRunRecord(task.id, { now: clock });
+    await scheduler.tick();
+    await waitFor(() => status === 'loading');
+    status = outcome === 'exit' ? null : outcome;
+    await scheduler.waitForIdle();
+    const result = store.getRunRecord(run.id);
+    assert.equal(result.status, 'deferred');
+    assert.match(result.failureReason, outcome === 'exit' ? /exited while starting/ : /failed to warm up: Startup failed/);
+    assert.equal(calls.filter(call => call.type === 'run').length, 0);
+  });
+}
+
 test('a scheduled run stays pending with a clear retry reason when the launched engine exits during startup', async () => {
   const task = makeTask();
   setNextRun(task.id, Date.UTC(2026, 0, 10, 9));

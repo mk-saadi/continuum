@@ -1,6 +1,6 @@
 'use strict';
 const { db } = require('./db');
-const MONTHS = [1, 3, 6, 12];
+const MONTHS = [0, 1, 3, 6, 12];
 const KEY = 'token_history_retention_months';
 const COVERAGE = new Set(['measured', 'estimated', 'partially_measured', 'unavailable']);
 const SOURCE = new Set(['provider', 'server-timings', 'derived', 'unavailable']);
@@ -8,7 +8,7 @@ const COVERAGE_ALIASES = { partial: 'partially_measured', mixed: 'partially_meas
 const COST_COMPLETENESS = new Set(['complete', 'partial', 'unavailable', 'not_applicable']);
 
 function validateMonths(months) {
-  if (!MONTHS.includes(months)) throw new TypeError('Retention must be 1, 3, 6, or 12 months.');
+  if (!MONTHS.includes(months)) throw new TypeError('Retention must be indefinite (0), or 1, 3, 6, or 12 months.');
   return months;
 }
 function getRetention() {
@@ -25,7 +25,9 @@ function cutoff(months, now) {
   return date.toISOString();
 }
 function prune(now = new Date()) {
-  db.prepare('DELETE FROM token_usage WHERE timestamp < ?').run(cutoff(getRetention(), now));
+  const retention = getRetention();
+  if (retention === 0) return; // Indefinite retention disables age-based deletion.
+  db.prepare('DELETE FROM token_usage WHERE timestamp < ?').run(cutoff(retention, now));
 }
 function setRetention(months, now = new Date()) {
   validateMonths(months);
@@ -206,14 +208,15 @@ function sumKnown(...values) {
   const known = values.filter(value => typeof value === 'number' && Number.isFinite(value));
   return known.length ? known.reduce((total, value) => total + value, 0) : null;
 }
-function getTokenHistory({ groupBy = 'month', projectId = null, modelId = null, chatId = null, months = getRetention() } = {}, now = new Date()) {
+function getTokenHistory({ groupBy = 'month', projectId = null, modelId = null, chatId = null, months = getRetention() || 12 } = {}, now = new Date()) {
   validateMonths(months);
   if (!['week', 'month'].includes(groupBy)) throw new TypeError('Invalid grouping.');
   for (const [label, value] of [['project ID', projectId], ['model ID', modelId], ['chat ID', chatId]]) {
     if (value !== null && typeof value !== 'string') throw new TypeError(`Invalid ${label}.`);
   }
   const retentionMonths = getRetention();
-  months = Math.min(months, retentionMonths);
+  months = months || 12;
+  if (retentionMonths !== 0) months = Math.min(months, retentionMonths);
   prune(now);
   const from = cutoff(months, now), to = new Date(now).toISOString();
   const bucket = groupBy === 'month' ? "strftime('%Y-%m-01', timestamp)" : "date(timestamp, '-' || ((CAST(strftime('%w', timestamp) AS INTEGER) + 6) % 7) || ' days')";

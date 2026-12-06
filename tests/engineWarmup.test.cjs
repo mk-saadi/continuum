@@ -17,52 +17,34 @@ test('engine environment clears inherited authentication and opens CORS', () => 
   assert.equal(source.LLAMA_API_KEY, 'secret');
 });
 
-test('split startup logs trigger one unauthenticated warmup; readiness waits for completion', async () => {
-  const statuses = [], requests = [];
-  let finish;
-  const tools = [{ type: 'function', function: { name: 'example' } }];
-  const handler = createStartupHandler({ port: 9090, apiKey: 'secret', getTools: async () => tools,
-    onStatus: value => statuses.push(value), fetchImpl: async (url, options) => {
-      requests.push({ url, ...options });
-      return { ok: true, json: () => new Promise(resolve => { finish = resolve; }) };
-    } });
+test('split startup logs report ready once without tool collection or a completion request', () => {
+  const statuses = [];
+  let requests = 0, toolReads = 0;
+  const handler = createStartupHandler({
+    getTools: async () => { toolReads++; return []; },
+    fetchImpl: async () => { requests++; throw new Error('Startup must not prefill'); },
+    onStatus: value => statuses.push(value),
+  });
   handler.onOutput('model loa', 'stderr');
   handler.onOutput('ded\n', 'stderr');
-  await tick();
-  assert.equal(requests.length, 0);
-  handler.onOutput('server is listening on 127.0.0.1:9090', 'stdout');
+  assert.deepEqual(statuses, []);
+  handler.onOutput('server is lis', 'stdout');
+  assert.deepEqual(statuses, []);
+  handler.onOutput('tening on 127.0.0.1:9090', 'stdout');
   handler.onOutput('model loaded and listening', 'stderr');
-  await tick();
-  assert.deepEqual(statuses, ['warming']);
-  assert.equal(requests.length, 1);
-  assert.equal(requests[0].url, 'http://127.0.0.1:9090/v1/chat/completions');
-  assert.deepEqual(requests[0].headers, { 'Content-Type': 'application/json' });
-  const payload = JSON.parse(requests[0].body);
-  assert.deepEqual(payload.messages, [{ role: 'system', content: BASE_SYSTEM_PROMPT_WITH_TOOLS }, { role: 'user', content: 'Warmup sequence initialized.' }]);
-  assert.deepEqual(payload.tools, tools);
-  assert.equal(payload.max_tokens, 1);
-  assert.equal(payload.cache_prompt, true);
-  finish({ choices: [{ message: { content: '' } }] });
-  await tick();
-  assert.deepEqual(statuses, ['warming', 'ready']);
+  assert.deepEqual(statuses, ['ready']);
+  assert.equal(requests, 0);
+  assert.equal(toolReads, 0);
 });
 
-test('failed warmup reports failure; cancelled warmup cannot report ready', async () => {
+test('listening alone is not ready, and cancellation prevents late readiness', () => {
   const statuses = [];
-  const failed = createStartupHandler({ getTools: async () => [], onStatus: value => statuses.push(value),
-    fetchImpl: async () => ({ ok: false, status: 500 }) });
-  failed.onOutput('model loaded\nlistening');
-  await tick();
-  assert.deepEqual(statuses, ['warming', 'warmup-failed']);
-  let finish;
-  const cancelled = createStartupHandler({ getTools: async () => [], onStatus: value => statuses.push(value),
-    fetchImpl: async () => ({ ok: true, json: () => new Promise(resolve => { finish = resolve; }) }) });
-  cancelled.onOutput('model loaded\nlistening');
-  await tick();
-  cancelled.cancel();
-  finish({ choices: [{ message: {} }] });
-  await tick();
-  assert.deepEqual(statuses, ['warming', 'warmup-failed', 'warming']);
+  const handler = createStartupHandler({ onStatus: value => statuses.push(value) });
+  handler.onOutput('server is listening\n');
+  assert.deepEqual(statuses, []);
+  handler.cancel();
+  handler.onOutput('model loaded\n');
+  assert.deepEqual(statuses, []);
 });
 
 test('prefix alignment preserves dynamic context without duplicating the base', () => {

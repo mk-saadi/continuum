@@ -40,6 +40,8 @@ These are the default bindings; you can change them in **Settings → Keyboard S
 
 The file-view shortcut works in an active workspace chat. It reopens the last file viewed in that workspace during the current app session; if no file has been opened, it does nothing. It does not choose a new file for you. Closing a file view is separate from closing a chat tab. Chat-tab close shortcuts do nothing on Tasks or Engine.
 
+**Alt+1 through Alt+9** select the first through ninth chat/workspace tab from left to right in the tab bar. The order follows tab rearrangement; Tasks, Engine, and the new-tab button are not counted. A shortcut does nothing if that position has no tab. These fixed bindings are not configurable in Settings → Keyboard Shortcuts and do not activate while a modal dialog is handling keyboard input.
+
 Ctrl+Shift+Tab and Ctrl+Tab also switch to the previous and next chat tabs while those actions retain their default bindings.
 
 To change a binding, see [Configure keyboard shortcuts](appearance-and-settings.md#keyboard-shortcuts).
@@ -51,3 +53,5 @@ Spotlight searches commands, chats, saved messages, workspaces, themes, models, 
 Check the selected model, engine/provider status, and any attachment warnings. A configured provider is not the same as a selected chat model. A local model must finish loading before it can answer. An attachment needing attention can block sending until resolved.
 
 Sources: src/lib/keyboardShortcuts.mjs; src/lib/tabShortcuts.mjs; src/components/TabBar.jsx; src/components/settings/KeyboardShortcuts.jsx; README.md; src/components/CommandSpotlight.jsx; src/components/RightSidebar.jsx; src/components/main-app/SettingsModal.jsx.
+
+When an agent successfully finishes in a chat you are not viewing, its tab shows an accent-colored circle in place of the chat or workspace icon. Opening that chat clears the unread-response circle. Cancelled or interrupted runs do not create this indicator.

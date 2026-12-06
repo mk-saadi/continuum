@@ -11,4 +11,5 @@ test('header shows model identity without provider, path or packaging', () => {
 test('compact local engine labels drop packaging and retain family version and size', () => {
   assert.equal(headerModelName('Spark-X2.5-4B-Q8_0.gguf'), 'Spark X 2.5 4B');
   assert.equal(headerModelName('MiniCPM5-2B-Q8_0.gguf'), 'MiniCPM 5 2B');
+  assert.equal(headerModelName('Qwen4-35B-A3B-UD-IQ3_S-nextn.basalt'), 'Qwen 4 35B A 3B');
 });

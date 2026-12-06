@@ -24,7 +24,7 @@ app.whenReady().then(async () => {
       localStorage.clear();sessionStorage.clear();rememberViewedChat('previous');
       window.render=(active=true,sessionId='empty')=>root.render(<div><textarea defaultValue=""/><CasualSuggestions active={active} sessionId={sessionId} projects={[{id:"invoice",name:"invoice-website"}]} onWorkspace={id=>window.workspace=id} groups={[{sessions:[{id:'previous',title:'Previous conversation'}]}]} onContinue={id=>window.continued=id} onTask={run=>window.selectedRun=run} onStage={text=>window.staged=text}/></div>);
       window.tasks=()=>root.render(<ToastProvider><TasksView initialRun={window.run}/></ToastProvider>);
-    ` }, bundle: true, outfile: path.join(dir, 'fixture.js'), define: { 'process.env.NODE_ENV': '"test"' } });
+    ` }, bundle: true, loader: { '.png':'dataurl' }, outfile: path.join(dir, 'fixture.js'), define: { 'process.env.NODE_ENV': '"test"' } });
     const assets = path.resolve('dist/assets');
     const css = (await fs.readdir(assets)).filter(name => name.endsWith('.css'));
     await fs.writeFile(path.join(dir, 'index.html'), `<html data-theme="dark"><head>${css.map(name => `<link rel="stylesheet" href="${pathToFileURL(path.join(assets, name)).href}">`).join('')}<link rel="stylesheet" href="fixture.css"><style>html,body,#root{height:100%;margin:0}*{transition:none!important}</style></head><body><div id="root"></div><script src="fixture.js"></script></body></html>`);
@@ -49,8 +49,8 @@ app.whenReady().then(async () => {
 
       window.render(true,'next-empty');await tick();
       const rotated=[...document.querySelectorAll('.casual-empty-suggestions button')];check(rotated.length===3,'At most three rows');check(rotated[0].textContent.includes('Continue working on invoice-website'),'New chat rotates');rotated.find(button=>button.textContent.includes('Generate an image')).click();await tick();check(window.staged==='Generate an image of ','Image prompt staged only');check(window.mediaDefaults.default_image_provider_id==='image','Configured provider selected when no default exists');
-      const input=document.querySelector('textarea');input.value='My draft';input.dispatchEvent(new Event('input',{bubbles:true}));await tick();check(document.querySelector('.casual-empty-suggestions').dataset.concealed==='true','Hide while typing');
-      input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));await tick();check(document.querySelector('.casual-empty-suggestions').dataset.concealed==='false','Restore when cleared');
+      const input=document.querySelector('textarea');input.value='My draft';input.dispatchEvent(new Event('input',{bubbles:true}));await tick();check(document.querySelector('.casual-empty-suggestions button').checkVisibility(),'Suggestions remain while typing');
+      input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));await tick();check(document.querySelector('.casual-empty-suggestions button').checkVisibility(),'Suggestions remain when cleared');
       window.render(false);await tick();check(window.subscriptions===0,'Inactive pane unsubscribes');const calls=window.calls;window.dispatchEvent(new Event('focus'));await tick();check(window.calls===calls,'Inactive pane does not refresh');
       window.tasks();await until(()=>document.querySelector('[data-run-id="run-1"]'),'Task results open');
       check(document.querySelector('[aria-label="Results task"]').value==='task-1','Task filter selected');check(document.querySelector('[data-run-id="run-1"]').dataset.highlighted==='true','Requested run highlighted');check(document.querySelector('[data-run-id="run-1"]').textContent.includes('No saved chat'),'Run details without chat');

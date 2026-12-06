@@ -40,6 +40,15 @@ try {
   closeDatabase(); initDatabase(directory);
   assert.equal(getTokenHistory({ months: 12 }, now).retentionMonths, 1, 'retention survives restart');
   assert.equal(getTokenHistory({ projectId: 'missing' }, now).data.reduce((sum, row) => sum + row.turns, 0), 0);
+  setRetention(0, now);
+  log('ancient', '2020-01-01T00:00:00Z', 'p1');
+  assert.ok(db.prepare("SELECT 1 FROM token_usage WHERE turn_id = 'ancient'").get(), 'indefinite retention keeps old records on write');
+  getTokenHistory({ months: 12 }, new Date('2030-01-01T00:00:00Z'));
+  assert.ok(db.prepare("SELECT 1 FROM token_usage WHERE turn_id = 'ancient'").get(), 'history reads never prune indefinite records');
+  closeDatabase(); initDatabase(directory);
+  assert.equal(getTokenHistory({}, now).retentionMonths, 0, 'indefinite retention survives restart');
+  setRetention(12, now);
+  assert.equal(db.prepare("SELECT 1 FROM token_usage WHERE turn_id = 'ancient'").get(), undefined, 'switching to limited retention resumes pruning');
   console.log('Token logging, deduplication, project filters, UTC buckets, retention and reopen checks passed.');
 } finally {
   Module._load = originalLoad;

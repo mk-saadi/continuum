@@ -57,8 +57,6 @@
   margin: 12px auto auto;
 }
 .casual-empty-suggestions[hidden] { display: none; }
-.casual-empty-suggestions[data-concealed="true"] { margin-top: 0; }
-.casual-empty-suggestions[data-concealed="true"] > button { display: none; }
 .casual-empty-suggestions button {
   display: flex;
   align-items: center;

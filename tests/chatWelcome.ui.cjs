@@ -33,6 +33,33 @@ app.whenReady().then(async () => {
                 check(title.bottom<composer.top,'Welcome precedes composer');
                 if(workspace)check(composer.bottom<innerHeight-50,'Workspace composer belongs to centered welcome group');
                 check(!workspace||!body.querySelector('.casual-empty-suggestions'),'Casual suggestions stay scoped to casual chat');
+                const input=body.querySelector('textarea[aria-label="Message"]'),art=body.querySelector('[data-new-chat-mascot] canvas');
+                input.focus();await wait(80);
+                check(art.dataset.gazeSource==='cursor','Empty focused composer keeps cursor tracking');
+                const type=text=>{Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(input,text);input.dispatchEvent(new Event('input',{bubbles:true}));input.setSelectionRange(text.length,text.length);};
+                type('Hello');await wait(80);check(art.dataset.gazeSource==='composer','Typing starts composer gaze');const shortX=Number(art.dataset.gazeX);
+                type('Hello, I am writing a longer sentence for the mascot to follow.');await wait(80);
+                check(Number(art.dataset.gazeX)>shortX,'Longer sentence moves eye target across composer');
+                const endX=Number(art.dataset.gazeX);
+                input.setSelectionRange(0,0);input.dispatchEvent(new Event('select'));await wait(80);
+                check(Number(art.dataset.gazeX)<endX,'Moving caret back moves gaze back');
+                const target=art.dataset.gazeX+','+art.dataset.gazeY;
+                window.dispatchEvent(new PointerEvent('pointermove',{clientX:innerWidth,clientY:0,pointerType:'mouse'}));await wait(80);
+                check(art.dataset.gazeSource==='composer'&&art.dataset.gazeX+','+art.dataset.gazeY===target,'Mouse movement does not steal focused gaze');
+                type('A long wrapped sentence '.repeat(35));await wait(100);
+                check(Number.isFinite(Number(art.dataset.gazeY)),'Wrapped caret remains a valid gaze target');
+                if(!workspace&&provider==='local'&&loaded) {
+                    type('Pause while writing');await wait(100);
+                    check(art.dataset.gazeSource==='composer','Fresh typing watches composer');
+                    await wait(15200);check(art.dataset.gazeSource==='cursor','15 seconds without typing restores cursor tracking');
+                    input.dispatchEvent(new Event('click'));window.dispatchEvent(new Event('resize'));await wait(80);
+                    check(art.dataset.gazeSource==='cursor','Clicking or resizing does not restart timed-out gaze');
+                    type('Pause while writing again');await wait(80);
+                    check(art.dataset.gazeSource==='composer','Typing again restarts composer gaze');
+                }
+                type('');await wait(80);check(art.dataset.gazeSource==='cursor','Clearing focused composer immediately restores cursor gaze');
+                input.blur();await wait(80);check(art.dataset.gazeSource==='cursor','Blur restores cursor tracking');
+
             }
         })()`);
         await new Promise(resolve=>setTimeout(resolve,1200));
@@ -41,6 +68,16 @@ app.whenReady().then(async () => {
         window.setSize(420,700);
         await new Promise(resolve=>setTimeout(resolve,250));
         await window.webContents.executeJavaScript(`(()=>{const r=document.querySelector('.modern-composer').getBoundingClientRect();if(r.left<0||r.right>innerWidth||r.bottom>innerHeight)throw Error('Small viewport overflow');})()`);
+        await window.webContents.executeJavaScript(`(async()=>{
+            const wait=ms=>new Promise(r=>setTimeout(r,ms));
+            window.renderScenario({key:'first-send',sessionId:'first-send',messages:[],workspace:false,engineRunning:true,tabSaved:false});await wait(300);
+            const input=document.querySelector('textarea[aria-label="Message"]');input.focus();
+            Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(input,'Hello from the welcome page');input.dispatchEvent(new Event('input',{bubbles:true}));await wait(100);
+            if(!document.querySelector('.casual-empty-suggestions'))throw Error('Suggestions must remain before sending');
+            input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
+            for(let i=0;i<40&&document.querySelector('[data-chat-empty]');i++)await wait(50);
+            if(document.querySelector('[data-chat-empty]')||document.querySelector('.casual-empty-suggestions'))throw Error('Sending must remove welcome and suggestions');
+        })()`);
         console.log('Chat welcome passed: real Workspace/Casual UI, loaded/unloaded local and cloud selections, single mascot, composer layout, small viewport.');
     } catch(error) { console.error(error);process.exitCode=1; }
     finally {window?.destroy();await fs.rm(directory,{recursive:true,force:true});app.quit();}

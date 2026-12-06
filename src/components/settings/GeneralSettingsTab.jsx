@@ -1,6 +1,7 @@
 import React from "react";
 import packageInfo from "../../../package.json";
 import LocalTaskBackgroundSettings from "./LocalTaskBackgroundSettings.jsx";
+import EnginePathSettings from "../EnginePathSettings";
 import GitIdentitySettings from "../GitIdentitySettings";
 import { SettingsCard } from "./SettingsSection";
 
@@ -10,6 +11,7 @@ const authorUrl = new URL(repositoryUrl).origin + "/" + new URL(repositoryUrl).p
 export default function GeneralSettingsTab() {
   return <>
     <LocalTaskBackgroundSettings />
+    <EnginePathSettings />
     <GitIdentitySettings />
     <SettingsCard title="About Continuum">
       <p className="text-xs text-[var(--text-secondary)]">Created by {packageInfo.author.name}</p>

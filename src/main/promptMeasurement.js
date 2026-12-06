@@ -45,13 +45,9 @@ function invalidateMeasuredContext(sessionId, modelId = null) {
 
 // Mirrors the provider tool filtering in the engine:chat request path so the
 // measured schema set matches what the model actually receives.
-function filterToolsForProvider(tools, { cloud, commandAvailable }) {
-  return tools.filter(tool => {
-    const name = tool.function?.name;
-    if (cloud && ['delegate_task', 'extract_web_page_data'].includes(name)) return false;
-    if (commandAvailable && name === 'delegate_task') return false;
-    return true;
-  });
+function filterToolsForProvider(tools) {
+  // Delegation and extraction use the same provider-aware child runtime.
+  return tools;
 }
 
 function samplingCaps(sessionId, modelId) {
@@ -107,8 +103,7 @@ async function measurePreparedContextOnce({
   const mcpManager = require('./mcpManager');
   const mcpTools = mcpToolsOverride ?? mcpManager.getTools(sessionId);
   const { tools: availableTools } = getToolContext(mcpTools, memoryEnabled, sessionId, mode, modelId);
-  const commandAvailable = availableTools.some(tool => tool.function?.name === 'execute_command');
-  const tools = filterToolsForProvider(availableTools, { cloud, commandAvailable });
+  const tools = filterToolsForProvider(availableTools);
 
   // Same builder the context-recovery path uses for the current history.
   const activeMessages = require('./sessionManager').getActiveMessages(sessionId);

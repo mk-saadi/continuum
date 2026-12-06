@@ -2,6 +2,7 @@ const { app, BrowserWindow } = require('electron');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const esbuild = require('esbuild');
+const { pathToFileURL } = require('node:url');
 
 app.disableHardwareAcceleration();
 // Keep the main process alive through cleanup so a failed assertion reaches the
@@ -32,10 +33,13 @@ app.whenReady().then(async () => {
         <RichBlock kind={kind} raw={raw} streaming={streaming} fallback={<pre>fallback:{raw}</pre>} />
       );
     `, loader: 'jsx', resolveDir: process.cwd(),
-      }, bundle: true, outfile: path.join(directory, 'fixture.js'),
+      }, bundle: true,
+      loader: { '.png': 'dataurl' }, outfile: path.join(directory, 'fixture.js'),
       define: { 'process.env.NODE_ENV': '"test"' },
     });
-    await fs.writeFile(path.join(directory, 'index.html'), '<div id="root"></div><script src="fixture.js"></script>');
+    const assets = path.resolve('dist/assets');
+    const styles = (await fs.readdir(assets)).filter(name => name.endsWith('.css')).map(name => `<link rel="stylesheet" href="${pathToFileURL(path.join(assets,name)).href}">`).join('');
+    await fs.writeFile(path.join(directory, 'index.html'), `<html data-theme="dark"><head>${styles}<link rel="stylesheet" href="fixture.css"></head><body><div id="root"></div><script src="fixture.js"></script></body></html>`);
     await browser.loadFile(path.join(directory, 'index.html'));
     const result = await browser.webContents.executeJavaScript(`(async () => {
       const waitFor = async predicate => {
@@ -143,15 +147,35 @@ app.whenReady().then(async () => {
       // 6. Flow renders arrows.
       const flow = JSON.stringify({ title: 'Pipe', steps: [{ title: 's1', body: 'b1' }, { title: 's2' }] });
       window.renderMessage(fence + 'json:flow\\n' + flow + '\\n' + fence);
-      await waitFor(() => document.querySelector('.rich-arrow'));
+      await waitFor(() => document.querySelector('.rich-flow-connectors path[marker-end]'));
       out.flow = document.querySelector('.rich-flow').textContent.includes('s1');
       // 6d. Parallel flow rows: branches side by side, arrow after the row.
       const pflow = JSON.stringify({ title: 'P', steps: [{ title: 'a' }, { parallel: [{ title: 'b1' }, { title: 'b2' }, { title: 'b3' }] }, { title: 'c' }] });
       window.renderMessage(fence + 'json:flow\\n' + pflow + '\\n' + fence);
-      await waitFor(() => document.querySelector('.rich-flow-row'));
-      out.parallelLanes = document.querySelectorAll('.rich-flow-row .rich-card').length;
-      out.parallelArrows = document.querySelectorAll('.rich-arrow').length;
+      await waitFor(() => [...document.querySelectorAll('.rich-card-title')].some(el => el.textContent === 'b3'));
+      await waitFor(() => document.querySelectorAll('.rich-flow-connectors path[marker-end]').length === 6);
+      out.parallelLanes = document.querySelectorAll('.rich-flow-row:nth-of-type(2) .rich-card').length;
+      out.parallelArrows = document.querySelectorAll('.rich-flow-connectors path[marker-end]').length;
       out.parallelConverges = [...document.querySelectorAll('.rich-card-title')].some(el => el.textContent === 'c');
+      const checkEndpoints = () => {
+        const flow = document.querySelector('.rich-flow');
+        const bounds = flow.getBoundingClientRect();
+        const targets = [...flow.querySelectorAll('.rich-flow-row')].slice(1).flatMap(row => [...row.children]);
+        const arrows = [...flow.querySelectorAll('path[marker-end]')];
+        return arrows.every(arrow => {
+          const values = arrow.getAttribute('d').match(/[-\\d.]+/g).map(Number);
+          return targets.some(card => {
+            const rect = card.getBoundingClientRect();
+            return Math.abs(values[6] - (rect.left + rect.width/2 - bounds.left)) < 1 && Math.abs(values[7] - (rect.top - bounds.top)) < 1;
+          });
+        });
+      };
+      if (!checkEndpoints()) throw Error('flow arrows miss target centers');
+      const flowElement = document.querySelector('.rich-flow');
+      flowElement.style.width = '280px';
+      await waitFor(checkEndpoints);
+      flowElement.style.width = '';
+
       // 6b. Bare-array cards (models improvise [...] instead of {"items":[...]}).
       const bare = JSON.stringify([
         { title: 'Cloud', body: 'Managed infrastructure with elastic scaling.' },
@@ -209,10 +233,15 @@ app.whenReady().then(async () => {
     if (!result.clipped) throw new Error('strings not clipped');
     if (!result.flow) throw new Error('flow missing');
     if (result.parallelLanes !== 3) throw new Error('parallel lanes wrong: ' + result.parallelLanes);
-    if (result.parallelArrows !== 2) throw new Error('parallel arrows wrong: ' + result.parallelArrows);
+    if (result.parallelArrows !== 6) throw new Error('parallel arrows wrong: ' + result.parallelArrows);
     if (!result.parallelConverges) throw new Error('parallel row did not converge to next step');
     if (result.bareArray !== 'Cloud|Local|Hybrid') throw new Error('bare-array cards failed: ' + result.bareArray);
     if (!result.emptyFallback) throw new Error('empty items did not fall back');
+    await browser.reload();
+    await new Promise(resolve => browser.webContents.once('did-finish-load', resolve));
+    await browser.webContents.executeJavaScript(`window.renderRich('flow', JSON.stringify({title:'Split and merge',steps:[{title:'Start',body:'Plan the work'},{parallel:[{title:'Design',body:'Build the interface'},{title:'Runtime',body:'Build the engine'},{title:'Tests',body:'Verify the result'}]},{title:'Ship',body:'Bring the branches together'}]}), false)`);
+    await new Promise(resolve => setTimeout(resolve, 1200));
+    await fs.writeFile('/tmp/continuum-flow-connectors.png', (await browser.webContents.capturePage()).toPNG());
     const got = hexOf(result.chartSwatch) || (result.chartFill || '').toUpperCase();
     if (!pastel.map(p => p.toUpperCase()).includes(got)) throw new Error('chart pastel default missing: ' + JSON.stringify(result.chartSwatch) + ' ' + result.chartFill);
     console.log('Rich blocks UI passed: ' + JSON.stringify({ swatches: result.swatchCount, fill: got }));

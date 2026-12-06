@@ -1922,6 +1922,14 @@ pre {
 	gap: 8px;
 	grid-template-columns: repeat(2, minmax(0, 1fr));
 }
+@media (min-width: 561px) {
+	.rich-cards[data-cols="2"] > .rich-card:last-child:nth-child(odd) {
+		grid-column: 1 / -1;
+		justify-self: center;
+		width: calc((100% - 8px) / 2);
+		box-sizing: border-box;
+	}
+}
 .rich-cards[data-cols="1"] {
 	grid-template-columns: 1fr;
 }
@@ -2165,25 +2173,33 @@ pre {
 	color: var(--text-secondary);
 }
 .rich-flow {
+	position: relative;
 	display: grid;
-	gap: 4px;
+	gap: 56px;
+	isolation: isolate;
 }
 .rich-flow-row {
 	display: grid;
 	grid-auto-flow: column;
 	grid-auto-columns: minmax(0, 1fr);
-	gap: 8px;
+	gap: 12px;
 	align-items: stretch;
+	min-width: 0;
 }
-@media (max-width: 640px) {
-	.rich-flow-row {
-		grid-auto-flow: row;
-		grid-auto-columns: auto;
-	}
+.rich-flow-row > .rich-card {
+	position: relative;
+	z-index: 1;
+	min-width: 0;
+	overflow-wrap: anywhere;
 }
-.rich-arrow {
-	text-align: center;
+.rich-flow-connectors {
+	opacity: 0.6;
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
 	color: var(--text-muted);
+	overflow: visible;
+	z-index: 0;
 }
 
 /* ==========================================================================
@@ -2489,3 +2505,76 @@ html .material-tab .material-tab-label:focus-visible {
 .chat-inline-code {
 	padding: 1px 4px;
 }
+
+/* Response summaries use the active theme, including semantic status colors. */
+.rich-block.rich-timeline ol{list-style:none;margin:10px 0 0;padding:0}
+.rich-timeline li{position:relative;display:grid;grid-template-columns:110px minmax(0,1fr);gap:12px;margin:0 0 0 6px;padding:0 0 14px 18px;border-left:1px solid var(--border)}
+.rich-timeline li:last-child{padding-bottom:0;border-left-color:transparent}
+.rich-timeline-dot{position:absolute;left:-5px;top:7px;width:9px;height:9px;border-radius:50%;background:var(--accent)}
+.rich-timeline-date{font-size:12px;color:var(--text-muted)}
+.rich-callout{--callout-color:var(--accent);display:flex;gap:12px;border-left:3px solid var(--callout-color)}
+.rich-callout[data-tone="success"]{--callout-color:var(--success)}
+.rich-callout[data-tone="warning"]{--callout-color:var(--warning)}
+.rich-callout[data-tone="error"]{--callout-color:var(--error)}
+.rich-callout-icon{flex-shrink:0;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;color:var(--callout-color);border:1px solid currentColor;font-weight:700}
+.rich-callout .rich-card-body{margin-top:4px}
+.rich-choices{box-sizing:border-box;min-width:0;width:100%;margin:12px 0;padding-top:12px}
+.rich-choice-question{font-weight:600;max-width:100%;overflow-wrap:anywhere;margin:0 0 6px}
+.rich-choice-options{display:grid;gap:8px}
+.rich-choice{display:flex;align-items:flex-start;gap:10px;padding:8px 10px;background:var(--surface-raised);border:1px solid var(--subtle-border);border-radius:var(--ui-radius-control);cursor:pointer}
+.rich-choice:has(input:checked){border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--surface-raised))}
+.rich-choice .sk-checkbox-face{margin-top:3px}
+.rich-choice strong{font-weight:600;font-size:13px;overflow-wrap:anywhere}
+.rich-choice small{display:block;color:var(--text-muted);font-size:12px}
+.rich-choice-detail,.rich-choice-hint{font-size:12px;color:var(--text-muted);margin:4px 0 12px}
+.rich-choice-hint{margin:12px 0 0}
+.rich-choice-staged{display:flex;justify-content:space-between;gap:12px;color:var(--text-muted);font-size:12px;padding:8px 12px;border:1px solid var(--border);border-radius:var(--ui-radius-control)}
+.rich-choice-staged button{color:var(--accent);cursor:pointer}
+@media(max-width:560px){.rich-timeline li{grid-template-columns:minmax(0,1fr);gap:4px}}
+
+.rich-block.rich-timeline,.rich-block.rich-callout,.rich-block.rich-choices{padding:10px 12px}
+.rich-block.rich-timeline .rich-card-body,.rich-block.rich-callout .rich-card-body{margin:4px 0 0;line-height:1.5}
+.rich-block.rich-choices .rich-choice-detail{margin:0 0 8px;line-height:1.5}
+.rich-block.rich-choices .rich-choice-hint{margin:8px 0 0;line-height:1.5}
+.rich-block.rich-timeline li:last-child{padding-bottom:0}
+
+.rich-choice > span,.rich-callout > div{min-width:0;overflow-wrap:anywhere}
+
+.rich-block.rich-timeline .rich-card-body{font-size:13px;color:var(--text-muted)}
+.rich-block.rich-choices .rich-choice-detail,
+.rich-block.rich-choices .rich-choice-hint,
+.rich-block.rich-choices .rich-choice small{font-size:12px;color:var(--text-muted)}
+
+/* Only the checkbox key inherits FormControls' physical treatment. */
+html[data-theme][data-appearance] .rich-choice.sk-check-row:is(label, :hover, :active, :focus-within) {
+	background: var(--surface-raised);
+	border-color: var(--subtle-border);
+	box-shadow: none;
+	text-shadow: none;
+	transform: none;
+	filter: none;
+}
+.rich-block.rich-callout .rich-card-body {
+	font-size: 13px;
+	color: var(--text-muted);
+}
+
+.rich-block.rich-callout {
+	margin-block: 6px;
+}
+.rich-block.rich-callout .rich-card-body {
+	margin-top: 2px;
+}
+
+.rich-timeline-header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.rich-timeline-heading,.rich-timeline-content{min-width:0;overflow-wrap:anywhere}
+.rich-timeline-header .rich-title{margin-bottom:0}
+.rich-block.rich-timeline .rich-timeline-subtitle{margin:3px 0 0;font-size:13px;line-height:1.5;color:var(--text-muted)}
+.rich-timeline-event-heading{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.rich-timeline-badge{display:inline-block;flex-shrink:0;max-width:100%;padding:2px 8px;border-radius:var(--ui-radius-round);font-size:10px;line-height:1.5;overflow-wrap:anywhere;color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent)}
+.rich-block.rich-timeline ol{margin-top:18px}
+.rich-timeline-dot{box-sizing:border-box;left:-6px;top:6px;width:11px;height:11px}
+.rich-timeline li[data-status="done"] .rich-timeline-dot{background:var(--success)}
+.rich-timeline li[data-status="current"] .rich-timeline-dot{background:var(--accent);box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 15%,transparent)}
+.rich-timeline li[data-status="planned"] .rich-timeline-dot{background:var(--surface);border:2px solid var(--text-muted)}
+@media(max-width:560px){.rich-timeline-header{align-items:flex-start}}

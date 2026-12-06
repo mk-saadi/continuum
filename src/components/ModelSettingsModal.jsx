@@ -3,6 +3,7 @@ import { LuChevronRight, LuCpu, LuHardDrive, LuLayers, LuPlay, LuSlidersHorizont
 import { CheckboxField, NumberField, SelectField } from "./FormControls";
 import Tooltip from "./Tooltip";
 import ModelGpuPlacement from "./ModelGpuPlacement";
+import BasaltModelSettingsModal from './BasaltModelSettingsModal';
 import defaultLoadConfig from "../lib/defaultModelLoadConfig.json";
 import { estimateMemoryUsage } from "../lib/memoryEstimate.mjs";
 
@@ -30,7 +31,10 @@ function SectionHeading({
             {description && <p className="mt-1 text-[11px] leading-relaxed text-[var(--text-muted)]">{description}</p>}
         </div>;
 }
-export default function ModelSettingsModal({
+export default function ModelSettingsModal(props) {
+  return /\.basalt$/i.test(props.model.modelPath || props.model.id) ? <BasaltModelSettingsModal {...props} /> : <LlamaModelSettingsModal {...props} />;
+}
+function LlamaModelSettingsModal({
   model,
   onClose,
   onLoaded
@@ -174,7 +178,7 @@ export default function ModelSettingsModal({
                         </span>
                         <div className="min-w-0">
 						<h2 id="load-settings-title" className="text-sm font-semibold">
-							Model load settings
+							Model load settings · llama.cpp
 						</h2>
 						<Tooltip content={model.name || model.id}>
 							<p className="mt-0.5 truncate text-[11px] text-[var(--text-muted)]">

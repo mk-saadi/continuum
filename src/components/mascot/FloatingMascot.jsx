@@ -35,6 +35,7 @@ export default function FloatingMascot() {
     const [menu, setMenu] = useState(false);
     const node = useRef(null);
     const drag = useRef(null);
+    const artwork = useRef(null);
     const location = useRef(null);
     const lastActivity = useRef(Date.now());
     const actions = useModalActions();
@@ -44,6 +45,7 @@ export default function FloatingMascot() {
     const reduced = useReducedAnimation(settings.animation);
     const size = Math.max(1, Math.min(settings.size, viewport.width, viewport.height));
 
+    const restingState = asleep && !activity.busy && activity.state === 'idle' ? 'sleepy' : activity.state;
     const insets = mascotInsets(size, settings.shape);
     const anchor = useComposerAnchor(settings.positionMode === 'composer');
     const position = anchor
@@ -118,6 +120,9 @@ export default function FloatingMascot() {
         if (event.button !== 0) return;
         if (menu) { setMenu(false); return; }
         event.currentTarget.setPointerCapture(event.pointerId);
+        const rect = event.currentTarget.getBoundingClientRect();
+        if (!settings.locked) artwork.current?.beginDrag((event.clientX - rect.left) * 300 / size - 150,
+            (event.clientY - rect.top) * 300 / size - 150);
         drag.current = {
             id: event.pointerId, x: event.clientX, y: event.clientY,
             origin: location.current || position, moved: false,
@@ -129,12 +134,16 @@ export default function FloatingMascot() {
         const dx = event.clientX - current.x, dy = event.clientY - current.y;
         if (!current.moved && Math.hypot(dx, dy) < 5) return;
         current.moved = true;
-        place(point(normalized({ x: current.origin.x + dx, y: current.origin.y + dy }, viewport, size, insets), viewport, size, insets));
+        const next = point(normalized({ x: current.origin.x + dx, y: current.origin.y + dy }, viewport, size, insets), viewport, size, insets);
+        const previous = location.current || current.origin;
+        artwork.current?.moveDrag((next.x - previous.x) * 300 / size, (next.y - previous.y) * 300 / size);
+        place(next);
     }
     function finishDrag(event, cancelled = false) {
         const current = drag.current;
         if (!current || event.pointerId !== current.id) return;
         drag.current = null;
+        artwork.current?.endDrag();
         if (cancelled) place(position);
         else if (current.moved) updateMascotSettings({ positionMode: 'custom', position: normalized(location.current, viewport, size, insets) });
 
@@ -152,7 +161,6 @@ export default function FloatingMascot() {
         }, viewport, size, insets) });
     }
 
-    const restingState = asleep && !activity.busy && activity.state === 'idle' ? 'sleepy' : activity.state;
     const {state, onPointerEnter: greet, onPointerLeave: leaveGreeting, onPointerCancel: cancelGreeting} = useMascotGreeting(activity, showFloating, restingState);
     if (!showFloating) return null;
     return createPortal(
@@ -166,7 +174,7 @@ export default function FloatingMascot() {
                 onContextMenu={event => { event.preventDefault(); setMenu(open => !open); }}
                 style={{ display: 'block', width: '100%', height: size, padding: 0, border: 0,
                     background: 'transparent', pointerEvents: 'auto', WebkitAppRegion: 'no-drag', touchAction: 'none', cursor: settings.locked ? 'pointer' : 'grab' }}>
-                <MascotArtwork {...settings} state={state} reduced={reduced} />
+                <MascotArtwork ref={artwork} {...settings} state={state} reduced={reduced} />
             </button>
             {menu && (
                 <div role="group" aria-label="Mascot actions" onContextMenu={event => { event.preventDefault(); setMenu(false); }} style={{ position: 'absolute',

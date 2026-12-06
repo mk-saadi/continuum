@@ -36,6 +36,7 @@ const {
 const {
 	getRegenerationTarget, setActiveVariant, appendReplyVariant,
 	getOrCreateSession,
+	setSessionModel,
 	saveMessage,
 	getContextUsage,
 	getActiveMessages,
@@ -255,9 +256,26 @@ function registerIpcHandlers({
                 await require("./lspManager").manager.closeRoot(previous.root_path).catch(() => {});
             return updated;
         },
-        "project:delete": async ({ id }) => {
+        "project:delete": async ({ id }, _notify, sender) => {
             const previous = projects.getProject(id);
+            for (const session of db.prepare('SELECT id FROM sessions WHERE project_id=?').all(id)) {
+                const controller = require('./engineManager').activeStreams.get(session.id);
+                if (controller && ![...(requests.get(sender)?.values() ?? [])].includes(controller))
+                    throw new Error('A workspace conversation is running in another session. Stop it before deleting this workspace.');
+            }
+            const scheduler = getScheduledTasks?.();
+            const taskIds = db.prepare('SELECT id FROM scheduled_tasks WHERE project_id=?').all(id);
+            for (const task of taskIds) scheduler?.deleteTask(task.id);
+            for (const session of db.prepare('SELECT id FROM sessions WHERE project_id=?').all(id)) {
+                await require('./sessionDeletion').deleteConversation(session.id, sender,
+                    controller => [...(requests.get(sender)?.values() ?? [])].includes(controller));
+            }
             const result = projects.deleteProject(id);
+            for (const task of taskIds) {
+                db.prepare('DELETE FROM scheduled_task_runs WHERE task_id=?').run(task.id);
+                db.prepare('DELETE FROM scheduled_task_changes WHERE task_id=?').run(task.id);
+            }
+            require('./db').compactAfterDeletion();
             if (previous.root_path) await require("./lspManager").manager.closeRoot(previous.root_path).catch(() => {});
             return result;
         },
@@ -348,6 +366,11 @@ function registerIpcHandlers({
         "config:network-status": () => require('./configStore').getWorkspaceNetworkStatus(),
         "config:set-workspace-network": value => require('./configStore').setWorkspaceNetwork(value),
         "config:get": () => require('./configStore').getConfig(),
+        "config:set-engine-paths": ({ paths }) => {
+            const next = require('./enginePaths').normalizeEnginePaths(paths);
+            for (const [kind, location] of Object.entries(next)) if (location) require('./basaltEngine').resolveInstalledEngine(kind, location);
+            return require('./configStore').saveConfig({ enginePaths: next });
+        },
         "config:set-idle-timeout": minutes => {
             const config = require('./configStore').saveConfig({ engineIdleTimeoutMinutes: minutes });
             onIdleTimeoutChanged?.();
@@ -825,15 +848,9 @@ function registerIpcHandlers({
                     const currentUserContent = [...messages].reverse().find(message => message.role === 'user')?.content;
                     const currentUserText = typeof currentUserContent === 'string' ? currentUserContent
                         : Array.isArray(currentUserContent) ? currentUserContent.filter(part => part?.type === 'text').map(part => part.text).join('\n') : '';
-                    const commandAvailable = availableTools.some(tool => tool.function.name === 'execute_command');
                     const filterTools = toolList => toolList.filter(tool => {
                         const name = tool.function.name;
                         if (sender.scheduledBudget && ['create_scheduled_task', 'update_scheduled_task', 'manage_scheduled_task'].includes(name)) return false;
-                        // The legacy delegate/extract runners stay local-only; spawn_sub_agent
-                        // (the Step 1-7 tool) is available to cloud chats too, because its
-                        // child model is resolved independently of the chat's model.
-                        if (cloud && ['delegate_task', 'extract_web_page_data'].includes(name)) return false;
-                        if (commandAvailable && name === 'delegate_task') return false;
                         return true;
                     });
                     const tools = filterTools(availableTools);
@@ -1350,7 +1367,7 @@ function registerIpcHandlers({
 						console.error('[steering] could not finalize the run:', error?.message ?? error);
 					}
 				}
-				if (sessionId && !sender.isDestroyed()) sender.send('engine:stream-status', { sessionId, status: 'idle', runId });
+				if (sessionId && !sender.isDestroyed()) sender.send('engine:stream-status', { sessionId, status: 'idle', runId, completed: backgroundNormalCompletion });
                 } finally { settleRun(); }
 			}
 		},
@@ -1467,11 +1484,24 @@ function registerIpcHandlers({
         },
 		"workspace:compaction-activity-list": ({ sessionId }) => require('./workspaceCompactionActivity').list(sessionId),
         "session:get-all": () => getAllSessions(),
-        "session:spotlight-search": ({ query, cursor } = {}) => require('./messageSearch').searchMessages(
-            require('./db').db, query, { cursor, limit: 5, includeVariants: true, deadline: Date.now() + 50 }),
+        "session:project-page": options => require('./sidebarSessions').getProjectPage(options),
+        "session:sidebar-list": options => require('./sidebarSessions').getSidebarSessions(options),
+        "session:folder-page": options => require('./sidebarSessions').getFolderPage(options),
+        "session:search-titles": input => require('./spotlightSearch').searchChatTitles(require('./db').db, input),
+        "session:spotlight-search": input => require('./spotlightSearch').searchSpotlight(require('./db').db, input),
 		"session:create-folder": ({ folderName }) => createFolder(folderName),
+        "session:rename-folder": ({ folderName, newName }) => require('./sessionManager').renameFolder(folderName, newName),
+        "session:delete-folder": ({ folderName }, _notify, sender) => require('./sessionDeletion').deleteFolder(
+            folderName, sender, controller => [...(requests.get(sender)?.values() ?? [])].includes(controller)),
+
 		"session:load": ({ sessionId }) => loadSession(sessionId),
-		"session:load-display": async ({ sessionId }) => {
+		"session:message-page": async ({ sessionId, beforeId = null }) => {
+            const session = require('./sessionManager').loadMessagePage(sessionId, beforeId);
+            if (!session) return null;
+            const { compactMessageForDisplay } = await import('../lib/toolDisplay.mjs');
+            return { ...session, messages: session.messages.map(compactMessageForDisplay) };
+        },
+        "session:load-display": async ({ sessionId }) => {
 			// A restored tab can outlive its session row: the chat was deleted in
 			// another tab, or the tab was flagged saved for a session whose first
 			// message never reached the database. The renderer renders that as an
@@ -1487,6 +1517,7 @@ function registerIpcHandlers({
 			const { compactMessageForDisplay } = await import('../lib/toolDisplay.mjs');
 			return { ...session, messages: session.messages.map(compactMessageForDisplay) };
 		},
+		"session:set-model": ({ sessionId, modelId }) => setSessionModel(sessionId, modelId),
 		"session:rename": ({ sessionId, title }) => updateSession(sessionId, "title", title),
 		// Name only the persisted first prompt, before the main response starts.
 		"session:generate-title": async ({ sessionId, prompt, modelId, activeChatProvider }) => {
@@ -1540,7 +1571,8 @@ function registerIpcHandlers({
 			updateSession(sessionId, "folder_name", folderName),
 		"session:delete": ({ sessionId }, _notify, sender) => require('./sessionDeletion').deleteConversation(
             sessionId, sender, controller => [...(requests.get(sender)?.values() ?? [])].includes(controller)),
-		"session:delete-message": ({ sessionId, messageId }) => deleteMessage(sessionId, messageId),
+		"session:delete-message": ({ sessionId, messageId }) =>
+            require('./sessionDeletion').deleteConversationMessage(sessionId, messageId),
 		"session:branch-chat": ({ sourceSessionId, targetMessageId }) =>
 			branchChat(sourceSessionId, targetMessageId),
 		"session:edit-message": ({ messageId, newContent }) => editMessage(messageId, newContent),
@@ -1741,7 +1773,7 @@ function registerIpcHandlers({
 				// sender identity to prove run ownership. No stream dispatcher is
 				// involved: status updates are compact direct events. The scheduled
 				// task subscriber needs the sender to address future events.
-				if (channel.startsWith("attachment:") || channel.startsWith("steering:") || channel === 'subagent:continue' || channel === 'subagent:recover' || channel === "engine:set-permission-mode" || channel === "session:delete" ||
+				if (channel.startsWith("attachment:") || channel.startsWith("steering:") || channel === 'subagent:continue' || channel === 'subagent:recover' || channel === "engine:set-permission-mode" || channel === "session:delete" || channel === "session:delete-folder" ||
 					channel === "scheduled-task:subscribe") return handler(payload, () => {}, event.sender);
 				return handler(payload);
                 });

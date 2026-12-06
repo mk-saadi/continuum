@@ -3,12 +3,14 @@
 // Serialize deletion while existing execution/authorization owners settle. The
 // content-free SQL marker handles stale requests across application restarts.
 const pending = new Map();
+const messageDeletions = new Map();
 function assertAvailable(sessionId) {
-  if (pending.has(sessionId) || require('./db').db.prepare('SELECT 1 FROM deleted_sessions WHERE id = ?').get(sessionId))
+  if (pending.has(sessionId) || messageDeletions.has(sessionId) || require('./db').db.prepare('SELECT 1 FROM deleted_sessions WHERE id = ?').get(sessionId))
     throw Object.assign(new Error('Conversation was permanently deleted or is being deleted.'), { code: 'deleted-conversation' });
 }
 function deleteConversation(sessionId, sender, ownsController) {
   if (typeof sessionId !== 'string' || !sessionId.trim() || sessionId.includes('\0')) throw new TypeError('Invalid sessionId.');
+  if (messageDeletions.has(sessionId)) throw new Error('Message deletion is in progress. Retry after it completes.');
   const controller = require('./engineManager').activeStreams.get(sessionId);
   if (controller && !ownsController(controller)) throw new Error('This conversation is running in another session.');
   if (pending.has(sessionId)) return pending.get(sessionId);
@@ -39,4 +41,33 @@ function deleteConversation(sessionId, sender, ownsController) {
   })().then(resolve, reject).finally(() => pending.delete(sessionId));
   return promise;
 }
-module.exports = { assertAvailable, deleteConversation };
+function deleteConversationMessage(sessionId, messageId) {
+  assertAvailable(sessionId);
+  if (!Number.isSafeInteger(messageId) || messageId <= 0) throw new TypeError('Invalid messageId.');
+  if (!require('./db').db.prepare('SELECT id FROM messages WHERE session_id=? AND id=?').get(sessionId, messageId))
+    throw new Error('Message not found in this session.');
+  if (require('./engineManager').activeStreams.has(sessionId)) throw new Error('Stop the active run before deleting messages.');
+  const promise = Promise.resolve().then(async () => {
+    await require('./mainChatCompaction').cancelSessionCompression(sessionId);
+    await require('./subagents/continuationManager').forgetParent(sessionId);
+    await require('./backgroundCommands').forgetSession(sessionId);
+    return require('./sessionManager').deleteMessage(sessionId, messageId);
+  }).finally(() => messageDeletions.delete(sessionId));
+  messageDeletions.set(sessionId, promise);
+  return promise;
+}
+async function deleteFolder(folderName, sender, ownsController) {
+  const { db } = require('./db');
+  if (typeof folderName !== 'string' || !folderName.trim() || folderName.includes('\0') || folderName === 'Uncategorized') throw new Error('Invalid folder.');
+  if (!db.prepare('SELECT 1 FROM chat_folders WHERE name=?').get(folderName)) throw new Error('Folder not found.');
+  const sessions = db.prepare('SELECT id FROM sessions WHERE folder_name=?').all(folderName);
+  for (const { id } of sessions) {
+    const controller = require('./engineManager').activeStreams.get(id);
+    if (controller && !ownsController(controller)) throw new Error('A chat in this folder is running in another session. Stop it before deleting this folder.');
+  }
+  for (const { id } of sessions) await deleteConversation(id, sender, ownsController);
+  if (db.prepare('SELECT 1 FROM sessions WHERE folder_name=?').get(folderName)) throw new Error('A chat was added while deleting. Please retry.');
+  db.prepare('DELETE FROM chat_folders WHERE name=?').run(folderName);
+  return { deleted: true, deletedChats: sessions.length };
+}
+module.exports = { assertAvailable, deleteConversation, deleteConversationMessage, deleteFolder };

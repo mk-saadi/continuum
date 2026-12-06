@@ -104,19 +104,56 @@ const RICH_BLOCKS_FLOW_V2 = `- Process/flow:
 Every flow step MUST have a "title".
 `;
 
-const RICH_BLOCKS_FLOW = `- Process/flow:
+const RICH_BLOCKS_FLOW_V4 = `- Process/flow:
 \`\`\`json:flow
 {"title":"...","steps":[{"title":"...","body":"..."}]}
 \`\`\`
-Every flow step MUST have a "title". For parallel steps use {"parallel":[{"title":"..."},{"title":"..."}]} (2-4 branches) as one step; branches run side by side, then flow continues.
+Every flow step MUST have a "title". For parallel steps use {"parallel":[{"title":"..."},{"title":"..."}]} (2-4 branches) as one step; branches run side by side, then flow continues. Connections default to one-to-many, many-to-one, or position-paired equal rows. To choose connections, give every card a unique "id" and add top-level "edges":[{"from":"card-id","to":"next-row-card-id"}]. Explicit edges replace ALL default connections; list every intended connection, only between adjacent rows. Always specify edges for unequal multi-card rows; do not infer all-to-all links.
+`;
+
+const RICH_BLOCKS_FLOW = `- Process/flow: render directly in your reply using a fenced json:flow block. The app draws the cards and SVG arrows; do not write HTML/SVG, edit project files, or inspect renderer source merely to display a flow.
+FORMAT: top-level {"title":"optional diagram title","steps":[...],"edges":[...optional...]}. Use valid JSON and plain text inside strings.
+ROWS: each entry in steps is one row, top to bottom (maximum 8 rows). A single-card row is {"id":"unique-id","title":"Card title","body":"Optional description"}. A parallel row is {"parallel":[{"id":"a","title":"A"},{"id":"b","title":"B"}]} with 2-4 cards, left to right. Every CARD needs a title; the parallel wrapper does not. Do not use separate steps for cards intended to share a row.
+CONNECTIONS: when edges is omitted, adjacent rows connect automatically: 1→1 straight down; 1→many splits to every next card; many→1 merges every source; equal multi-card counts pair by position (left→left, right→right). Unequal multi-card counts have no automatic connections: choose and specify edges.
+CUSTOM ROUTING: give all cards unique string ids and add top-level edges:[{"from":"source-id","to":"target-id"}]. Every edge must reference existing cards in ADJACENT rows and point downward. You choose the logical connections from the user's intended flow; do not guess an all-to-all graph. Explicit edges replace ALL automatic connections for the ENTIRE diagram, so list every intended link, including ordinary splits/merges. edges:[] intentionally draws no arrows. Never put edges inside steps or parallel. No skip-row, backward, or same-row edges are supported. Arrange rows accordingly.
+EXAMPLE — split then merge (automatic arrows):
+\`\`\`json:flow
+{"title":"Delivery","steps":[{"title":"Plan","body":"Agree on the work"},{"parallel":[{"title":"Design"},{"title":"Build"}]},{"title":"Review"}]}
+\`\`\`
+EXAMPLE — author-selected routing from two cards into three, then merge (every arrow explicit):
+\`\`\`json:flow
+{"title":"Delivery routes","steps":[{"parallel":[{"id":"design","title":"Design"},{"id":"build","title":"Build"}]},{"parallel":[{"id":"visual","title":"Visual QA"},{"id":"access","title":"Accessibility"},{"id":"runtime","title":"Runtime QA"}]},{"id":"ship","title":"Ship"}],"edges":[{"from":"design","to":"visual"},{"from":"design","to":"access"},{"from":"build","to":"runtime"},{"from":"visual","to":"ship"},{"from":"access","to":"ship"},{"from":"runtime","to":"ship"}]}
+\`\`\`
+The renderer owns arrow geometry, theme color and opacity. Reference-image captions/legends are not required JSON fields; do not claim a renderer mismatch because a caption is absent from source. Emit the block without implementation caveats unless an actual format limitation prevents the requested diagram.
 `;
 
 const RICH_BLOCKS_FLOW_V1 = `- Process/flow: \`\`\`json:flow {"steps":[{"title":"","body":""}]}
 `;
 
-function richText(level, includePastel) {
+const RESPONSE_BLOCKS = `
+ADDITIONAL RESPONSE BLOCKS: use these fenced JSON formats only when clearer than ordinary prose. Render directly in the reply; do not edit files to display them. The app chooses all colors from its theme. Do not add color fields.
+Timeline — dated events or milestones, not the agent's live task plan:
+\`\`\`json:timeline
+{"title":"Release history","subtitle":"Milestones and next steps","badge":"In progress","events":[{"date":"2026-12-01","title":"First version","body":"Core workflows shipped","status":"done"},{"date":"2026-12-06","title":"Testing","body":"Verify everyday use","status":"current"},{"date":"Planned","title":"Next release","status":"planned"}]}
+\`\`\`
+Keep events in intended display order. Top-level subtitle and badge are optional. Each event needs a title; date, body, and status are optional. Status is done (completed dot), current (highlighted dot and Current badge), or planned (hollow dot). Omit status when unknown. Keep dates as date labels: do not fake status by adding Current to the date. Maximum 16 events. Never invent actual dates or completed milestones. These are descriptive statuses, not live task-plan updates.
+Choices — optional answers the user may include in their NEXT message, after this response finishes:
+\`\`\`json:choices
+{"question":"Which storage should we use?","detail":"You can select more than one or type your own answer.","options":[{"label":"JSON file","hint":"Simple, no dependencies"},{"label":"SQLite","hint":"Useful for structured queries"}]}
+\`\`\`
+Use 2-8 short options with label and optional hint. The user may select multiple, deselect, ignore the block, and type additional text. Selection does NOT send a message, approve an action, or resume a paused run. The app includes selected labels and the question with the user's next normal Send action. No Send button in the block. This is separate from ask_user: use ask_user for a clarification needed during an active run. Do not claim choices were submitted until a user message includes them. Do not use choices as permission controls.
+`;
+const WORKSPACE_CALLOUT = `
+Workspace-only callout — one important finding, result, or caveat:
+\`\`\`json:callout
+{"tone":"info","title":"A useful detail","body":"Use the matching \`model\` setting."}
+\`\`\`
+Allowed tone: info, success, warning, error. Required title and body strings. Body supports limited inline Markdown: **bold**, *italic*, ~~strikethrough~~, \`inline code\`, and [label](https://example.com) links (HTTP, HTTPS, or mailto). No HTML, images, headings, tables, lists, nested rich blocks, or code fences. Use sparingly. A success callout must describe verified success. It is descriptive, not an approval or authoritative system notification. Callouts are unavailable in Casual Chat; use ordinary prose there.
+`;
+
+function richText(level, includePastel, workspace = false) {
 	if (level !== "basic" && level !== "full") return "";
-	let text = RICH_BLOCKS_BASIC_CORE;
+	let text = RICH_BLOCKS_BASIC_CORE + RESPONSE_BLOCKS + (workspace ? WORKSPACE_CALLOUT : "");
 	if (level === "full") text += RICH_BLOCKS_FLOW;
 	if (includePastel) text += PASTEL_COLOR_RULE;
 	return text;
@@ -153,6 +190,7 @@ function richSuffixes(core, flow) {
 const RICH_SUFFIX_HISTORY = [
 	...richSuffixes(RICH_BLOCKS_BASIC_CORE, ""),
 	...richSuffixes(RICH_BLOCKS_BASIC_CORE, RICH_BLOCKS_FLOW_V2),
+	...richSuffixes(RICH_BLOCKS_BASIC_CORE, RICH_BLOCKS_FLOW_V4),
 	...richSuffixes(RICH_BLOCKS_BASIC_CORE, RICH_BLOCKS_FLOW),
 	...richSuffixes(RICH_BLOCKS_BASIC_CORE_V1, ""),
 	...richSuffixes(RICH_BLOCKS_BASIC_CORE_V1, RICH_BLOCKS_FLOW_V1),
@@ -221,7 +259,7 @@ function prependBaseSystemPrompt(messages, memoryEnabled = true, mediaGeneration
 	if (!mediaGeneration) basePrompt = basePrompt.replace(MEDIA_GENERATION_TOOL_RULE, "");
 	if (richLevel === "basic" || richLevel === "full") {
 		const includePastel = !messageHasPastel(messages);
-		basePrompt += richText(richLevel, includePastel);
+		basePrompt += richText(richLevel, includePastel, messages.some(message => message.role === 'system' && typeof message.content === 'string' && message.content.includes('[NATIVE TOOLS]')));
 	}
 
 	return [

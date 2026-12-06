@@ -90,7 +90,10 @@ const ChatInputBar = memo(
 			element.style.overflowY = element.scrollHeight > element.clientHeight + 1 ? "auto" : "hidden";
 		}, []);
 
-		useLayoutEffect(resizeTextarea, [draftText, resizeTextarea]);
+		useLayoutEffect(() => {
+            resizeTextarea();
+            textarea.current?.dispatchEvent(new Event('continuum:composer-draft'));
+        }, [draftText, resizeTextarea]);
 		useLayoutEffect(() => {
 			const element = textarea.current;
 			let frame;
