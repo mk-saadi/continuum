@@ -374,11 +374,11 @@ define("list_directory", "List up to 200 entries; {} lists workspace root. Unkno
 	),
 	define(
 		"git_sync",
-		"Sync the project with a configured remote: fetch new history, fast-forward-pull the current branch, or push it. Use this instead of shell `git fetch`, `git pull`, or `git push`. Pulls never merge or rebase; pushes never force-push. Workspace Write fetches without a prompt and asks once before pulling. Ask for Approval reviews every remote operation; Full Access bypasses prompts. Push first approves remote preparation, then reviews outgoing history before publication. Authenticated operations use host Git credentials (SSH agent, credential helpers, gh CLI) automatically.",
+		"Sync or verify the current branch against a configured remote. Use action verify for a read-only remote SHA check instead of shell git ls-remote or fetch. Push returns verified=true, localSha and remoteSha after confirming the remote tip. Fetch downloads history; pull is fast-forward-only; push never forces. Workspace Write allows these operations; Ask for Approval reviews remote operations; Full Access uses host execution. Uses configured host Git authentication; shell authentication remains isolated.",
 		{
-			action: { type: "string", enum: ["fetch", "pull", "push"], description: "fetch reads remote history, pull fast-forwards the current branch, push publishes it" },
+			action: { type: "string", enum: ["fetch", "pull", "push", "verify"], description: "fetch reads remote history, pull fast-forwards the current branch, push publishes and verifies it, verify compares local and remote SHAs without downloading objects or changing Git metadata" },
 			remote: string("Configured remote name (defaults to origin); never a URL"),
-			branch: string("Branch name (fetch: any branch, defaults to all; pull/push: must be the current branch)"),
+			branch: string("Branch name (fetch: any branch, defaults to all; pull/push/verify: must be the current branch)"),
 		},
 		["action"],
 	),
@@ -1530,8 +1530,8 @@ async function executeGitToolInScope(root, name, args, signal, uncontained, appr
 		// deliberately excluded. Remote sync retains the contained network
         // profile outside Full Access; the explicit Full Access scope uses host execution.
 		const action = args.action;
-		if (action !== "fetch" && action !== "pull" && action !== "push")
-			throw new Error('action must be one of "fetch", "pull", or "push".');
+		if (action !== "fetch" && action !== "pull" && action !== "push" && action !== "verify")
+			throw new Error('action must be one of "fetch", "pull", "push", or "verify".');
 		const remote = await requireGitRemote(root, args.remote ?? "origin", signal);
 		const remoteUrl = (await runGit(root, ["remote", "get-url", remote], signal)).trim();
 		return await withRemoteAuth(remote, remoteUrl, async (askpass) => {
@@ -1543,6 +1543,11 @@ async function executeGitToolInScope(root, name, args, signal, uncontained, appr
 				return { output: fetched, action, remote, ...(fetchBranch ? { branch: fetchBranch } : {}) };
 			}
 			const branch = await resolveSyncBranch(root, args.branch, signal);
+			if (action === "verify") {
+				const localSha = (await runGit(root, ["rev-parse", "--verify", branch], signal)).trim();
+				const remoteSha = await lsRemoteSha(root, remote, branch, signal, askpass);
+				return { action, remote, branch, localSha, remoteSha, verified: localSha === remoteSha };
+			}
 			if (action === "pull") {
 				await requireCleanGitWorktree(root, signal, false, "pulling");
 				// --ff-only is hard-coded, never model-supplied: a diverged
@@ -1572,8 +1577,8 @@ async function executeGitToolInScope(root, name, args, signal, uncontained, appr
 			// through runGit; this catches anything stranger.
 			const confirmed = await withRemoteAuth(remote, remoteUrl, (retryAskpass) => lsRemoteSha(root, remote, branch, signal, retryAskpass));
 			if (confirmed !== snapshot.localSha)
-				throw new Error(`Push reported success but '${remote}/${branch}' does not point at the published commit. Re-fetch and inspect before retrying.`);
-			return { output: pushed, action, remote, branch };
+				throw new Error(`Push reported success but '${remote}/${branch}' does not point at the published commit. Inspect git_status and use git_sync action verify before retrying.`);
+			return { output: pushed, action, remote, branch, localSha: snapshot.localSha, remoteSha: confirmed, verified: true };
 		});
 	}
 	throw new Error("Unknown agent tool.");

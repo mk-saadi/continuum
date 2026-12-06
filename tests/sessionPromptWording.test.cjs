@@ -51,6 +51,8 @@ async function main() {
     assert.match(prompt, /Shell commands must never modify Git metadata/);
     assert.match(prompt, /stage explicit paths, commit, push with git_sync, then verify status/);
     assert.match(prompt, /Original approvals apply/);
+    assert.match(prompt, /git_sync action verify checks remote SHA without fetch/);
+    assert.match(prompt, /Push reports verified\/localSha\/remoteSha/);
     assert.match(prompt, /do not retry, change permissions or request Full Access/);
     for (const name of ['git_stage', 'git_unstage', 'git_commit', 'git_create_branch', 'git_switch', 'git_sync', 'git_stash']) assert.ok(prompt.includes(name));
     assert.doesNotMatch(content('auto'), /### Git Execution Protocol/);
@@ -133,7 +135,7 @@ async function main() {
   await test('condensed Workspace policy retains the rule map without changing profiles or schemas', () => {
     const prompt = workspaceContent('auto');
     const native = prompt.slice(prompt.indexOf('[NATIVE TOOLS]'), prompt.indexOf('[SAFETY RULES]'));
-    assert.ok(Buffer.byteLength(native) < 6800, 'Workspace orchestration stays bounded');
+    assert.ok(Buffer.byteLength(native) < 6800, `Workspace orchestration stays bounded (${Buffer.byteLength(native)} bytes)`);
     // Rule groups from the previous instructions; syntax remains schema-owned.
     const rules = {
       paths: [/list_directory with \{\}/, /directory_name:"context"/, /multiple matches/, /recurse.*omissions\/limits/],

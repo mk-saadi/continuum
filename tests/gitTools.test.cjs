@@ -526,6 +526,9 @@ test('sync push publishes without approval in Workspace Write', async () => {
     const done = await syncCall(root, { action: 'push' });
     assert.ok(!('success' in done) || done.success !== false, JSON.stringify(done));
     assert.equal(done.action, 'push');
+    assert.equal(done.verified, true);
+    assert.equal(done.remoteSha, done.localSha);
+    assert.equal(done.remoteSha, git(['rev-parse', 'HEAD'], root).trim());
     assert.match(git(['log', '--pretty=%s', 'main'], upstream), /add p/);
     assert.equal(git(['rev-parse', 'main'], upstream).trim(), git(['rev-parse', 'HEAD'], root).trim());
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
@@ -580,7 +583,7 @@ test('sync push rejects stale approval and diverged remotes', async () => {
 test('sync schema exposes no force or refspec surface', () => {
   const definition = agentTools.find((tool) => tool.function.name === 'git_sync').function;
   assert.deepEqual(Object.keys(definition.parameters.properties).sort(), ['action', 'branch', 'remote']);
-  assert.deepEqual(definition.parameters.properties.action.enum, ['fetch', 'pull', 'push']);
+  assert.deepEqual(definition.parameters.properties.action.enum, ['fetch', 'pull', 'push', 'verify']);
   assert.deepEqual(definition.parameters.required, ['action']);
 });
 
@@ -860,4 +863,24 @@ test('missing sandbox fails closed without running Git directly', async () => {
     process.env.PATH = originalPath;
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('sync verify reports remote SHA without fetch or metadata writes, even with a broken checkpoint ref', async () => {
+  const { root, upstream } = makePushRepo();
+  try {
+    await syncCall(root, { action: 'push' });
+    const ref = path.join(root, '.git', 'refs', 'codex', 'turn-diffs', 'checkpoints', 'broken');
+    fs.mkdirSync(path.dirname(ref), { recursive: true }); fs.writeFileSync(ref, '');
+    const fetchHead = path.join(root, '.git', 'FETCH_HEAD');
+    const before = fs.existsSync(fetchHead) ? fs.readFileSync(fetchHead, 'utf8') : null;
+    const result = await syncCall(root, { action: 'verify' });
+    assert.equal(result.action, 'verify'); assert.equal(result.verified, true);
+    assert.equal(result.remoteSha, git(['rev-parse', 'main'], upstream).trim());
+    assert.equal(fs.existsSync(fetchHead) ? fs.readFileSync(fetchHead, 'utf8') : null, before);
+    fs.unlinkSync(ref);
+    fs.writeFileSync(path.join(root, 'ahead'), 'not pushed'); git(['add', 'ahead'], root);
+    git(['-c', 'user.name=Fixture', '-c', 'user.email=test@test', 'commit', '-m', 'ahead'], root);
+    const ahead = await syncCall(root, { action: 'verify' });
+    assert.equal(ahead.verified, false); assert.notEqual(ahead.localSha, ahead.remoteSha);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });

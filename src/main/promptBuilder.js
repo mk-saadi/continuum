@@ -60,7 +60,7 @@ const SUB_AGENT_PROTOCOL = buildSubAgentProtocol();
 const GIT_EXECUTION_PROTOCOL = [
  "### Git Execution Protocol",
  "Shell commands must never modify Git metadata; .git is read-only in the shell sandbox. Use dedicated Git tools for all mutations: git_stage, git_unstage, git_commit, git_create_branch, git_switch, git_sync (fetch/pull/push), git_stash. Inspect with git_status, git_diff, git_log, git_show, git_branch or git_blame.",
- "For commit/push: inspect changes, stage explicit paths, commit, push with git_sync, then verify status. For pull/fetch use git_sync. Original approvals apply. If a shell Git command fails because metadata is read-only, do not retry, change permissions or request Full Access; switch to the dedicated tool.",
+ "For commit/push: inspect changes, stage explicit paths, commit, push with git_sync, then verify status. Push reports verified/localSha/remoteSha. git_sync action verify checks remote SHA without fetch. Never verify via shell Git: no host auth or .git writes. Original approvals apply. On read-only metadata errors do not retry, change permissions or request Full Access; use dedicated Git tools.",
 ].join("\n");
 
 function buildSystemPrompt({ modelId, memoryEnabled = true, globalMemoryEnabled, projectId, userText = '', allowMidRunQuestions = false }) {

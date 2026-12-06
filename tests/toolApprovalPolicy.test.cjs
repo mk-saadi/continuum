@@ -9,7 +9,7 @@ const rows = [
   ['run_tests', { command: 'npm test' }, ['ask', 'ask', 'block', 'allow']],
   ...['git_stage', 'git_unstage', 'git_create_branch', 'git_switch', 'git_commit'].map(tool => [tool, {}, ['allow', 'ask', 'block', 'allow']]),
   ...['list', 'show', 'push', 'drop', 'clear'].map(action => ['git_stash', { action }, [['list', 'show', 'push'].includes(action) ? 'allow' : 'ask', 'ask', 'block', 'allow']]),
-  ...['fetch', 'pull', 'push'].map(action => ['git_sync', { action }, ['allow', 'ask', 'block', 'allow']]),
+  ...['fetch', 'pull', 'push', 'verify'].map(action => ['git_sync', { action }, ['allow', 'ask', 'block', 'allow']]),
   ['delete_project_file', {}, ['allow', 'ask', 'block', 'allow']],
   ...['generate_image', 'generate_video', 'approve_mcp_mutation'].map(tool => [tool, {}, ['ask', 'ask', 'block', 'allow']]),
   ...['read_project_file', 'search_project_content', 'web_search', 'search_memory', 'spawn_sub_agent', 'delegate_task'].map(tool => [tool, {}, ['allow', 'allow', 'allow', 'allow']]),

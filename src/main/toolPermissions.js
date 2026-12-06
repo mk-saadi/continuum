@@ -415,7 +415,7 @@ async function evaluateTool({ name, args = {}, permissionMode, project, requestA
         ...(policyInput.trustedMcpActivation ? { trustedMcpActivation: true } : {}) };
 	if (policy.route === 'git_sync') {
 		if (!root) throw new Error('Git tools require a project workspace.');
-		if (!['fetch', 'pull', 'push'].includes(args.action)) throw new Error('action must be one of "fetch", "pull", or "push".');
+		if (!['fetch', 'pull', 'push', 'verify'].includes(args.action)) throw new Error('action must be one of "fetch", "pull", "push", or "verify".');
 		const incoming = mode === 'workspace_write' && args.action === 'pull'
 			? await require('./tools/agentTools').prepareGitPullReview(root, args, signal) : null;
 		// Remote preparation may invoke repository-controlled transport helpers. Ask
