@@ -63,3 +63,6 @@ __pycache__/
 
 # Transient UI test artifacts
 .chat-message-test-*.css
+
+# Agent scratch space (reports, temporary analysis)
+agent-scratch/
