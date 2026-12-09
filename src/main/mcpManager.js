@@ -521,10 +521,11 @@ class McpManager extends EventEmitter {
     this.sessionServers.delete(sessionId);
     this.sessionDisabled.delete(sessionId);
   }
-  endRun(sessionId, runId) {
+  async endRun(sessionId, runId) {
     if (this.activeRuns.get(sessionId) !== runId) return;
     this.activeRuns.delete(sessionId);
-    // Keep chat selections; only execution ownership ends here.
+    // Chat selections persist, but browser execution resources belong to this run.
+    await this.workspaceBrowsers.closeWhere(entry => entry.sessionId === sessionId);
   }
   persistSelections(sessionId) {
     require('./chatToolSelections').save(sessionId, 'mcp',

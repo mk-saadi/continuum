@@ -43,7 +43,7 @@ function Speedometer({ label, samples, baseMax }) {
       <circle className="engine-dial-hub" cx="100" cy="100" r="6" />
       <text className="engine-dial-unit" x="100" y="126">TOK / SEC</text>
     </svg>
-    <div className="engine-speed-legend">{samples.map(sample => <div key={sample.path}><span><i style={{ background: sample.color }} />{sample.name}</span><strong style={{ color: sample.color }}>{sample.value == null ? '—' : sample.value.toFixed(1)}</strong><p>{sample.value == null ? 'Awaiting speed' : sample.live ? 'Live speed' : 'Last speed'}</p></div>)}</div>
+    <div className="engine-speed-legend">{samples.map(sample => <div key={sample.path}><span><i style={{ background: sample.color }} />{sample.name}</span><strong style={{ color: sample.color }}>{sample.value == null ? '—' : sample.value.toFixed(1)}</strong><p>{sample.value == null ? 'Awaiting speed' : sample.live ? 'Live speed' : 'Last speed'}</p>{sample.note && <p>{sample.note}</p>}</div>)}</div>
   </div>;
 }
 function Counter({ label, value, detail }) {
@@ -106,7 +106,7 @@ export default function EngineDashboard({ engines = [], active = true, onUnload,
   const samples = phase => loaded.map(engine => {
     const reading = readings.find(item => item.modelPath === engine.modelPath);
     const suffix = phase === 'input' ? 'Input' : 'Output';
-    return { path: engine.modelPath, name: headerModelName(engine.modelName || engine.modelPath), color: modelColor(engines.indexOf(engine)), live: reading?.[`${phase}Live`], value: unavailable ? null : reading?.[`${reading?.[`${phase}Live`] ? 'live' : 'last'}${suffix}Speed`] ?? null };
+    return { note: phase === 'input' && engine.engine === 'basalt' ? 'Basalt prefill: completed requests only; live prefill is not shown.' : null, path: engine.modelPath, name: headerModelName(engine.modelName || engine.modelPath), color: modelColor(engines.indexOf(engine)), live: reading?.[`${phase}Live`], value: unavailable ? null : reading?.[`${reading?.[`${phase}Live`] ? 'live' : 'last'}${suffix}Speed`] ?? null };
   });
   const devices = snapshot?.gpu?.available && !unavailable ? snapshot.gpu.devices.filter(device => Number.isFinite(device.usedMiB)) : [];
   return <section className="engine-dashboard material-panel sk-surface-panel" aria-label="Live engine performance">
@@ -149,6 +149,7 @@ export default function EngineDashboard({ engines = [], active = true, onUnload,
         return <article key={`${engine.modelPath}:${engine.pid}`} className="engine-model-card material-panel sk-surface-panel">
           <div className="engine-model-heading"><h3><i className="engine-model-dot" style={{ background: modelColor(index) }} />{headerModelName(engine.modelName || engine.modelPath)}</h3><span>{status}</span></div>
           <div className="engine-model-speeds">{['input', 'output'].map(phase => <div key={phase}><SpeedHistory heading={phase === 'input' ? 'Prefill' : 'Generation'} currentSpeed={speed(phase)} points={points[phase]} color={modelColor(index)} label={phase === 'input' ? 'Prefill speed' : 'Generation speed'} /></div>)}</div>
+          {engine.engine === 'basalt' && <p className="engine-history-caption">Basalt prefill uses reported completed-request speeds only. Live prefill is not shown; unavailable speeds are left blank.</p>}
           <dl>{[
             ['Engine', engine.engine === 'basalt' ? 'Basalt' : 'llama.cpp'],
             ['API', engine.port ? `http://127.0.0.1:${engine.port}/v1` : '—'],

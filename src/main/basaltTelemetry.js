@@ -9,12 +9,10 @@ function createBasaltTelemetry({ now = () => performance.now(), port, fetchImpl 
   function recordMetrics(metrics) {
     const state = metrics?.live;
     if (!state || typeof state.state !== 'string') throw new Error('Invalid Basalt metrics');
-    const input = state.state === 'reading' && Number.isFinite(state.prefill_tok_s_mean) && state.prefill_tok_s_mean > 0;
+    // Do not mix the engine's live prefill field with completed request timings.
     const output = state.state === 'generating' && Number.isFinite(state.tok_s) && state.tok_s > 0;
-    live = { at: now(), input, output, inputSpeed: input ? state.prefill_tok_s_mean : null, outputSpeed: output ? state.tok_s : null };
-    if (input) { lastInputSpeed = live.inputSpeed; lastInputAt = live.at; }
+    live = { at: now(), input: false, output, inputSpeed: null, outputSpeed: output ? state.tok_s : null };
     if (output) { lastOutputSpeed = live.outputSpeed; lastOutputAt = live.at; }
-    if (input) history.record('input', live.inputSpeed, live.at);
     if (output) history.record('output', live.outputSpeed, live.at);
   }
   return {
@@ -37,12 +35,13 @@ function createBasaltTelemetry({ now = () => performance.now(), port, fetchImpl 
       for (const line of lines) {
         if (!/\[server\].*\bdone\b/.test(line)) continue;
         live = null;
-        const input = line.match(/\bpp=(\d+)\/(\d+)c\s+([\d.]+)s/);
+        const input = line.match(/\bpp=(\d+)\/(\d+)c\s+([\d.]+)s(?:\s+([\d.]+)t\/s)?/);
         const output = line.match(/\btg=(\d+)(?:\s+([\d.]+)t\/s)?/);
         if (input) {
           const tokens = Math.max(0, Number(input[1]) - Number(input[2])), ms = Number(input[3]) * 1000;
           totals.inputTokens += tokens; totals.inputMs += ms;
-          if (ms > 0 && tokens > 0) { lastInputSpeed = tokens * 1000 / ms; lastInputAt = now(); history.record('input', lastInputSpeed, lastInputAt, { final: true }); }
+          const reportedSpeed = Number(input[4]);
+          if (tokens > 0 && Number.isFinite(reportedSpeed) && reportedSpeed > 0) { lastInputSpeed = reportedSpeed; lastInputAt = now(); history.record('input', lastInputSpeed, lastInputAt, { final: true }); }
         }
         if (output) {
           const tokens = Number(output[1]), speed = Number(output[2]);

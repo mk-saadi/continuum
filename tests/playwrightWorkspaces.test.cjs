@@ -160,3 +160,27 @@ test('trusted bundled navigation resolves with chat identity and hands credentia
     await manager.close(); await fs.rm(directory, {recursive: true, force: true});
   }
 });
+
+
+test('ending a run awaits browser cleanup, ignores stale endings, and preserves other chats', async () => {
+  const manager = new McpManager({ configPath: '/tmp/unused-browser-lifecycle.json' });
+  const closed = [];
+  manager.workspaceBrowsers = new PlaywrightWorkspaces(async () => ({ async close() {
+    await new Promise(resolve => setTimeout(resolve, 10)); closed.push(this);
+  } }));
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'browser-run-end-'));
+  const server = {name: 'playwright-native', definition: nativePlaywrightConfig(root)};
+  try {
+    manager.beginRun('a', 'new'); manager.beginRun('b', 'other');
+    const a = await manager.workspaceBrowsers.connection(server, 'a', root);
+    const b = await manager.workspaceBrowsers.connection(server, 'b', root);
+    await manager.endRun('a', 'old');
+    assert.equal(closed.length, 0);
+    await manager.endRun('a', 'new');
+    assert.deepEqual(closed, [a.client]);
+    assert.equal(manager.activeRuns.has('b'), true);
+    const fresh = await manager.workspaceBrowsers.connection(server, 'a', root);
+    assert.notEqual(fresh.client, a.client);
+    assert.equal((await manager.workspaceBrowsers.connection(server, 'b', root)).client, b.client);
+  } finally { await manager.workspaceBrowsers.closeWhere(() => true); await fs.rm(root, {recursive: true, force: true}); }
+});

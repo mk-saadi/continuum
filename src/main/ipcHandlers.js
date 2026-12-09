@@ -1349,7 +1349,6 @@ function registerIpcHandlers({
                 }
 				steeringRuns.delete(runId);
                 require('./nativeToolActivation').end(sessionId, runId);
-                mcpManager.endRun?.(sessionId, runId);
 				// Close the steering queue only after the run is no longer
 				// discoverable, so a late submission cannot slip in after this
 				// reconciliation. Anything not delivered is reported, never applied.
@@ -1367,8 +1366,12 @@ function registerIpcHandlers({
 						console.error('[steering] could not finalize the run:', error?.message ?? error);
 					}
 				}
+                await mcpManager.endRun?.(sessionId, runId);
 				if (sessionId && !sender.isDestroyed()) sender.send('engine:stream-status', { sessionId, status: 'idle', runId, completed: backgroundNormalCompletion });
-                } finally { settleRun(); }
+                } finally {
+                    try { await mcpManager.endRun?.(sessionId, runId); }
+                    finally { settleRun(); }
+                }
 			}
 		},
 		"session:regenerate-last": async (data, notify, sender) => {

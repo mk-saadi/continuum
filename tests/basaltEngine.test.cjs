@@ -133,8 +133,10 @@ test('Basalt metrics supplies live speeds before completion without counting sam
       return { ok: true, json: async () => metrics };
     } });
   await telemetry.refresh();
-  assert.equal(telemetry.snapshot().inputLive, true);
-  assert.equal(telemetry.snapshot().liveInputSpeed, 400);
+  assert.equal(telemetry.snapshot().inputLive, false);
+  assert.equal(telemetry.snapshot().liveInputSpeed, null);
+  assert.equal(telemetry.snapshot().lastInputSpeed, null);
+  assert.equal(telemetry.snapshot().speedHistory.input.length, 0);
   metrics = { live: { state: 'generating', tok_s: 35, prefill_tok_s_mean: 400 } };
   time += 1000; await telemetry.refresh();
   const { updateEngineSpeedHistory } = await import('../src/lib/engineSpeedHistory.mjs');
@@ -225,4 +227,15 @@ test('Basalt pack metadata detects block drafters and exposes known KV formats',
   assert.equal(metadata.hasDraft, true);
   assert.ok(!metadata.supportedKvFormats.includes('fp8'));
   assert.ok(basalt.buildBasaltArgs({ ...metadata, modelPath: file }, { basaltDraftTokens: 4 }, 8080).includes('--spec'));
+});
+
+ test('Basalt prefill displays only an explicitly reported completed speed', () => {
+  const telemetry = require('../src/main/basaltTelemetry').createBasaltTelemetry();
+  telemetry.append('[server] s1 done pp=1000/900c 0.1s tg=20 40t/s end=stop\n');
+  assert.equal(telemetry.snapshot().lastInputSpeed, null);
+  assert.equal(telemetry.snapshot().speedHistory.input.length, 0);
+  telemetry.append('[server] s1 done pp=55661/24217c 11.9s 2636t/s tg=9867 46.3t/s end=length\n');
+  assert.equal(telemetry.snapshot().lastInputSpeed, 2636);
+  assert.equal(telemetry.snapshot().inputLive, false);
+  assert.equal(telemetry.snapshot().speedHistory.input.length, 1);
 });

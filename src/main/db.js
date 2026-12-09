@@ -624,7 +624,7 @@ function initDatabase(directory = require("./configStore").getConfig().appDataDi
         missed_policy_json: 'TEXT', permission_mode: "TEXT NOT NULL DEFAULT 'read_only'", budget_json: 'TEXT',
         enabled: 'INTEGER NOT NULL DEFAULT 1', next_run_at: 'INTEGER', last_run_at: 'INTEGER',
         last_status: 'TEXT', created_at: 'INTEGER', updated_at: 'INTEGER',
-        chat_mode: "TEXT NOT NULL DEFAULT 'new'", shared_session_id: 'TEXT', file_checkpoint_json: 'TEXT', completion_count: 'INTEGER NOT NULL DEFAULT 0', archived_at: 'INTEGER', revision: 'INTEGER NOT NULL DEFAULT 1', creation_key: 'TEXT', snoozed_for: 'INTEGER',
+        show_chat_date: "INTEGER NOT NULL DEFAULT 0", chat_mode: "TEXT NOT NULL DEFAULT 'new'", shared_session_id: 'TEXT', file_checkpoint_json: 'TEXT', completion_count: 'INTEGER NOT NULL DEFAULT 0', archived_at: 'INTEGER', revision: 'INTEGER NOT NULL DEFAULT 1', creation_key: 'TEXT', snoozed_for: 'INTEGER',
       })) {
         if (!scheduledTaskColumns.has(name)) connection.exec(`ALTER TABLE scheduled_tasks ADD COLUMN ${name} ${type}`);
       }

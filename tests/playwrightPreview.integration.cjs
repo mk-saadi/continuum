@@ -11,9 +11,11 @@ const { PlaywrightWorkspaces, connectWorkspaceBrowser } = require('../src/main/p
 const { nativePlaywrightConfig } = require('../src/main/nativePlaywright');
 (async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'preview-browser-'));
+  let renderedFrames = 0;
   const project = http.createServer((req, res) => {
+    if (req.url === '/frame') { renderedFrames++; res.end('ok'); return; }
     assert.ok(!String(req.headers.cookie).includes('continuum_'));
-    res.end('<html><title>Nectar fixture</title><button onclick="this.textContent=\'Selected\'">Nectar</button></html>');
+    res.end('<html><script>window.framesRun=0;function frame(){window.framesRun++;fetch("/frame");requestAnimationFrame(frame)};requestAnimationFrame(frame)</script><title>Nectar fixture</title><button onclick="this.textContent=\'Selected\'">Nectar</button></html>');
   });
   const controller = new AbortController();
   const authority = { expiresAt: Date.now() + 60000, signal: controller.signal,
@@ -34,6 +36,30 @@ const { nativePlaywrightConfig } = require('../src/main/nativePlaywright');
       assert.match(JSON.stringify(result), /Nectar fixture/);
       assert.ok(!JSON.stringify(result).includes(credential));
     }
+    const readFrames = async () => {
+      const result = await client.callTool({name: 'browser_evaluate', arguments: {function: '() => window.framesRun'}});
+      assert.ok(!result.isError, JSON.stringify(result));
+      const text = result.content.filter(item => item.type === 'text').map(item => item.text).join('\n');
+      const match = text.match(/### Result\s+(\d+)/);
+      assert.ok(match, text);
+      return Number(match[1]);
+    };
+    await readFrames();
+    await new Promise(resolve => setTimeout(resolve, 200));
+    const before = renderedFrames;
+    await new Promise(resolve => setTimeout(resolve, 1200));
+    assert.equal(renderedFrames, before, 'Idle page kept animating while no tool was running');
+    await readFrames();
+    const active = await client.callTool({name: 'browser_evaluate', arguments: {
+      function: 'async () => { const before = window.framesRun; await new Promise(r => setTimeout(r, 250)); return window.framesRun > before; }',
+    }});
+    assert.ok(!active.isError && JSON.stringify(active).includes('true'), JSON.stringify(active));
+    const failed = await client.callTool({name: 'browser_evaluate', arguments: {function: '() => { throw new Error("intentional fixture error"); }'}});
+    assert.ok(failed.isError, JSON.stringify(failed));
+    await new Promise(resolve => setTimeout(resolve, 200));
+    const afterError = renderedFrames;
+    await new Promise(resolve => setTimeout(resolve, 300));
+    assert.equal(renderedFrames, afterError, 'Failed tools must also suspend the page');
     assert.equal(gateway.status({}, 'owned').url, preview.url);
     const screenshot = await client.callTool({name: 'browser_take_screenshot', arguments: {filename: path.join(root, 'preview.png')}});
     assert.ok(!screenshot.isError, JSON.stringify(screenshot));

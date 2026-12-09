@@ -9,7 +9,7 @@ import "../styles/agent-activity.css";
 import "./tabBar.css";
 import { getTabTitle } from "../lib/tabTitle.mjs";
 
-function TabTooltip({ tab, projects }) {
+function TabTooltip({ tab, projects, taskName }) {
 	const project = projects.find((item) => item.id === tab.projectId);
 	const isChat = !tab.view || tab.view === "chat";
 	const kind = tab.view === "tasks" ? "Tasks" : tab.view === "projects" ? "All projects"
@@ -23,6 +23,7 @@ function TabTooltip({ tab, projects }) {
 	return (
 		<div className="tab-hover-card">
 			<div className="tab-hover-title">{getTabTitle(tab, projects)}</div>
+			{taskName && <div className="tab-hover-row"><LuCalendar aria-hidden="true" /><span>Task: {taskName}</span></div>}
 			{tab.projectId && <div className="tab-hover-row"><LuFolder aria-hidden="true" /><span>{project?.name || "Workspace unavailable"}</span></div>}
 			{tab.projectId && project?.root_path && <div className="tab-hover-row tab-hover-path"><LuFolder aria-hidden="true" /><span>{project.root_path}</span></div>}
 			<div className="tab-hover-row"><LuMessageCircle aria-hidden="true" /><span>{kind}</span></div>
@@ -34,6 +35,26 @@ function TabTooltip({ tab, projects }) {
 export default function TabBar({ projects = [] }) {
 	const { tabs, activeTabId, activateTab, closeTab, closeAllTabs, cycleTab, openTab, activeTab, moveTab, utilityPage, openUtility } =
 		useTabs();
+	const [taskNames, setTaskNames] = useState({});
+    const sessionKey = tabs.map(tab => tab.sessionId).filter(Boolean).join('|');
+    useEffect(() => {
+      let cancelled = false;
+      const api = window.api?.scheduledTasks;
+      const refresh = async () => {
+        if (!api?.history) return;
+        const entries = await Promise.all(sessionKey.split('|').filter(Boolean).map(async sessionId => {
+          const result = await api.history({sessionId, limit: 1});
+          const run = result.runs?.[0];
+          if (!run) return [sessionId, null];
+          const task = await api.get(run.taskId).catch(() => null);
+          return [sessionId, task?.name || run.taskSnapshot?.name || 'Deleted task'];
+        }));
+        if (!cancelled) setTaskNames(Object.fromEntries(entries));
+      };
+      void refresh().catch(console.error);
+      const off = api?.onEvent?.(() => { void refresh().catch(console.error); });
+      return () => { cancelled = true; off?.(); };
+    }, [sessionKey]);
 	const tabButtons = useRef(new Map());
 	const tabBar = useRef(null);
 	useEffect(() => {
@@ -178,7 +199,8 @@ export default function TabBar({ projects = [] }) {
 					}}
 				>
 					<Tooltip
-						content={<TabTooltip tab={tab} projects={projects} />}
+						delay={0}
+						content={<TabTooltip tab={tab} projects={projects} taskName={taskNames[tab.sessionId]} />}
 						placement="bottom"
 					>
 						<button

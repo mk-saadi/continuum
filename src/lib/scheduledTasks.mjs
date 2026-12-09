@@ -651,6 +651,7 @@ export function draftFromTask(task, { now = Date.now() } = {}) {
 	const once = schedule?.type === 'once';
 	return {
 		chatMode: task?.chatMode ?? 'new',
+		showChatDate: task ? Boolean(task.showChatDate) : true,
 		name: task?.name ?? '',
 		prompt: task?.prompt ?? '',
 		projectId: task?.projectId ?? '',
@@ -853,6 +854,7 @@ export function buildTaskPayload(draft, { existing = null, now = Date.now() } = 
 	if (!['new', 'same'].includes(draft.chatMode ?? 'new')) return { ok: false, errors: { chatMode: 'Choose a chat mode.' }, warnings, payload: null };
 	const payload = {
 		chatMode: draft.chatMode ?? 'new',
+		showChatDate: Boolean(draft.showChatDate),
 		name,
 		prompt,
 		projectId: draft.projectId ? String(draft.projectId) : null,

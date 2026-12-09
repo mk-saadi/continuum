@@ -200,6 +200,9 @@ export default function TaskEditor({ task = null, tasks = [], models = [], proje
 							hint={withError('prompt', "These instructions are sent each time the task runs.")}
 							onChange={(event) => update({ prompt: event.target.value })}
 						/>
+                        <CheckboxField label="Show date in chat title" checked={draft.showChatDate}
+                          hint="Minute and hour schedules also show the time. Uses the scheduled run date in the task’s timezone."
+                          onChange={event => update({showChatDate: event.target.checked})} />
                         <SelectField label="Chat for each run" value={draft.chatMode}
                           items={[{value:'new',label:'Start a new chat every time'}, {value:'same',label:'Use the same chat for this task'}]}
                           hint={withError('chatMode', draft.chatMode === 'same' ? 'Each run adds these instructions to this task’s chat and continues with its previous conversation. If that chat is deleted, a new one is created.' : 'Each run starts its own chat with no conversation from earlier runs.')}

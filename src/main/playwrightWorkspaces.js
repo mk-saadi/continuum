@@ -118,14 +118,61 @@ async function connectWorkspaceBrowser(definition, root) {
       credentials.add(cookie.value);
       await (await getContext()).addCookies([cookie]);
     };
+    // Keep DOM/ref state between calls, but never let an idle page animate or
+    // run timers while the model is thinking. Serialize calls so one call's
+    // teardown cannot freeze another call in progress.
+    const sessions = new Map();
+    const lifecycle = async state => {
+      for (const page of context?.pages() ?? []) {
+        if (page.isClosed()) continue;
+        let session = sessions.get(page);
+        if (!session) {
+          session = await context.newCDPSession(page);
+          sessions.set(page, session);
+          page.once('close', () => sessions.delete(page));
+        }
+        if (state === 'active') {
+          await session.send('Debugger.resume').catch(error => {
+            if (!/not paused|only perform operation while paused/i.test(error.message)) throw error;
+          });
+          await session.send('Debugger.disable');
+        }
+        await session.send('Animation.enable');
+        await session.send('Animation.setPlaybackRate', { playbackRate: state === 'frozen' ? 0 : 1 });
+        if (state === 'frozen') {
+          await session.send('Debugger.enable');
+          await session.send('Debugger.pause');
+        }
+      }
+    };
+    let queue = Promise.resolve();
+    let closing = false;
     const call = client.callTool.bind(client);
-    client.callTool = async (...args) => {
-      const redact = text => { for (const value of credentials) text = text.split(value).join('[preview credential]'); return text; };
-      try { return JSON.parse(redact(JSON.stringify(await call(...args)))); }
-      catch (error) { throw new Error(redact(error.message)); }
+    client.callTool = (...args) => {
+      const operation = queue.then(async () => {
+        if (closing) throw new Error('Browser run has ended.');
+        const redact = text => { for (const value of credentials) text = text.split(value).join('[preview credential]'); return text; };
+        try {
+          await lifecycle('active');
+          return JSON.parse(redact(JSON.stringify(await call(...args))));
+        } catch (error) { throw new Error(redact(error.message)); }
+        finally {
+          if (!closing) {
+            try { await lifecycle('frozen'); }
+            catch (error) {
+              // Fail closed: a page we cannot suspend must not keep rendering.
+              closing = true;
+              await client.close();
+              throw new Error(redact(error.message));
+            }
+          }
+        }
+      });
+      queue = operation.catch(() => {});
+      return operation;
     };
     const close = client.close.bind(client);
-    client.close = async () => { try { await close(); } finally { await browser.close(); } };
+    client.close = async () => { closing = true; try { await close(); } finally { await browser.close(); } };
     return client;
   } catch (error) { await browser.close(); throw error; }
 }

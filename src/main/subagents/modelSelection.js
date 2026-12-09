@@ -51,6 +51,12 @@ function effectiveContextLength(config) {
   const values = [config.capabilities?.contextLength, config.activeModelConfig?.contextLength].filter(n => Number.isSafeInteger(n) && n > 0);
   return values.length ? Math.min(...values) : undefined;
 }
+function localConcurrency(config) {
+  const parallel = config.activeModelConfig?.parallel;
+  // Use the loaded engine's slot count; absent/invalid values retain the
+  // local provider's conservative single-generation default.
+  return Number.isSafeInteger(parallel) && parallel >= 1 ? { maxConcurrency: parallel } : {};
+}
 function providerIdOf(engine) {
   if (typeof engine?.provider === 'string' && engine.provider.trim()) return engine.provider.trim();
   return engine?.chatTarget ? 'cloud' : 'local';
@@ -69,6 +75,7 @@ function buildChatEngine({ cloud, target, config, modelId }) {
   if (cloud) return { provider: 'cloud', modelId: target?.model ?? null, chatTarget: target ?? null };
   if (!config) return null;
   return { provider: 'local', port: config.port, modelId, contextLength: effectiveContextLength(config),
+    ...localConcurrency(config),
     ...(config.runtimeIdentity ? { runtimeIdentity: config.runtimeIdentity } : {}),
     ...(config.modelMetadata ? { localModel: config.modelMetadata } : {}) };
 }
@@ -156,6 +163,7 @@ function resolveChildEngine(parentEngine = null) {
       port: config.port,
       modelId: config.modelPath,
       contextLength: effectiveContextLength(config),
+      ...localConcurrency(config),
     ...(config.runtimeIdentity ? { runtimeIdentity: config.runtimeIdentity } : {}),
       ...(config.modelMetadata ? { localModel: config.modelMetadata } : {}),
     };

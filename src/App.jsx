@@ -335,6 +335,28 @@ function AppContent() {
 		},
 		[setSelectedModel],
 	);
+	const onLoadModel = useCallback(async (modelPath) => {
+		if (!modelPath || modelPath.startsWith("cloud:")) return;
+		try {
+			const model = models.find(item => item.id === modelPath);
+			const { config, remembered, projectorPath } = await window.api.getModelLoadConfig(modelPath);
+			const result = await window.api.launchEngine(modelPath, {
+				...config,
+				reasoningFormat: remembered ? (config.reasoningFormat ?? "auto") : (model?.reasoningFormat ?? "auto"),
+				mmprojPath: projectorPath !== undefined ? projectorPath : model?.mmprojPath || null,
+				rememberSettings: remembered,
+				allowPartialOffload: false,
+			});
+			if (result?.requiresConfirmation) {
+				setServerError("Review this model’s load settings in the model selector before loading.");
+				return;
+			}
+			if (!result?.success) throw new Error(result?.error || "Could not load this model.");
+			setServerError(result.warning || null);
+		} catch (error) {
+			setServerError(error.message || "Could not load this model.");
+		}
+	}, [models]);
 	// Unload one engine without touching the others in the pool.
 	const onUnloadModel = useCallback(async (modelPath) => {
 		try {
@@ -403,6 +425,7 @@ function AppContent() {
 					avatars={avatars}
 					models={chatModels}
 					localModels={models}
+					onLoadModel={onLoadModel}
 					onCreateProject={modalActions.openProjectModal}
 					onUnloadModel={onUnloadModel}
 					engines={engines}
@@ -434,6 +457,7 @@ const TabPane = memo(function TabPane({
 	avatars,
 	models,
 	localModels,
+	onLoadModel,
 	onCreateProject,
 	onUnloadModel,
 	engines,
@@ -503,6 +527,7 @@ const TabPane = memo(function TabPane({
 				}
 				engineRunning={localReady}
 				modelId={tab.modelId}
+				onLoadModel={onLoadModel}
 				onUnloadModel={onUnloadModel}
 				palace={palace}
 				workspace={utilityPage ? null : view === "tasks" && workspaceHeader ? { ...workspaceHeader, name: null } : workspaceHeader}

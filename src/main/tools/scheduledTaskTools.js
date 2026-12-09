@@ -5,6 +5,7 @@ let service = null;
 function registerService(value) { service = value; return () => { if (service === value) service = null; }; }
 const str = description => ({ type: 'string', description });
 const taskFields = {
+  showChatDate: { type: 'boolean', description: 'Show the scheduled date in the chat title, including time for minute/hour intervals. Defaults to true for new tasks.' },
   chatMode: { type: 'string', enum: ['new', 'same'], description: 'new starts a fresh chat per run (default); same continues one chat belonging to this task.' },
   name: str('Task name'), prompt: str('Instructions sent on each task execution'),
   timezone: str('IANA timezone; defaults to the computer timezone'),

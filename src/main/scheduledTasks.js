@@ -53,7 +53,7 @@ const MAX_RUN_REASON = 1000;
 
 const TASK_FIELDS = Object.freeze([
   'name', 'prompt', 'projectId', 'schedule', 'recurrence', 'timezone', 'model', 'modelRef',
-  'fallback', 'missedPolicy', 'catchup', 'permissionMode', 'budget', 'enabled', 'chatMode', 'creationKey', 'expectedRevision',
+  'fallback', 'missedPolicy', 'catchup', 'permissionMode', 'budget', 'enabled', 'showChatDate', 'chatMode', 'creationKey', 'expectedRevision',
 ]);
 const TASK_UPDATE_FIELDS = new Set([...TASK_FIELDS.filter(field => field !== 'creationKey' && field !== 'expectedRevision'), 'expectedRevision']);
 
@@ -223,6 +223,7 @@ function taskFromRow(row) {
     permissionMode: row.permission_mode,
     budget: parseJson(row.budget_json, null),
     chatMode: row.chat_mode ?? 'new',
+    showChatDate: Boolean(row.show_chat_date),
     enabled: Boolean(row.enabled),
     archivedAt: row.archived_at ?? null,
     revision: row.revision ?? 1,
@@ -233,6 +234,19 @@ function taskFromRow(row) {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
+}
+
+function scheduledChatTitle(task, timestamp) {
+  if (!task.showChatDate) return `Scheduled: ${task.name}`;
+  const date = new Date(timestamp);
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: task.timezone, month: 'short', day: 'numeric', year: '2-digit' }).formatToParts(date);
+  const part = type => parts.find(item => item.type === type)?.value;
+  const day = `${part('month')} ${part('day')}, ${part('year')}`;
+  if (task.schedule.type === 'interval') {
+    const time = new Intl.DateTimeFormat('en-GB', { timeZone: task.timezone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(date);
+    return `Scheduled: ${time}, ${day} ${task.name}`;
+  }
+  return `Scheduled ${day} ${task.name}`;
 }
 
 function runFromRow(row) {
@@ -290,7 +304,7 @@ function getRunRecord(id) {
   return runFromRow(getRunRow(id));
 }
 
-function listRunRecords({ taskId = null, limit = 50, offset = 0, status = null } = {}) {
+function listRunRecords({ sessionId = null, taskId = null, limit = 50, offset = 0, status = null } = {}) {
   if (taskId !== null && taskId !== undefined) taskId = requireId(taskId, 'taskId');
   const boundedLimit = optionalInteger(limit, 'limit', { min: 1, max: 200 }) ?? 50;
   const boundedOffset = optionalInteger(offset, 'offset', { min: 0, max: 1_000_000 }) ?? 0;
@@ -302,6 +316,7 @@ function listRunRecords({ taskId = null, limit = 50, offset = 0, status = null }
   }
   const clauses = [];
   const params = [];
+  if (sessionId !== null) { clauses.push('session_id = ?'); params.push(requireId(sessionId, 'sessionId')); }
   if (taskId !== null) { clauses.push('task_id = ?'); params.push(taskId); }
   if (statuses) { clauses.push(`status IN (${statuses.map(() => '?').join(', ')})`); params.push(...statuses); }
   const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
@@ -369,11 +384,11 @@ function createTaskRecord(input, { now = Date.now() } = {}) {
   const nextRunAt = enabled ? nextOccurrenceFor(schedule, timezone, now) : null;
   db.prepare(`INSERT INTO scheduled_tasks
     (id, name, prompt, project_id, schedule_json, timezone, model_json, fallback_json,
-     missed_policy_json, permission_mode, budget_json, enabled, next_run_at, created_at, updated_at, creation_key, chat_mode)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+     missed_policy_json, permission_mode, budget_json, enabled, next_run_at, created_at, updated_at, creation_key, chat_mode, show_chat_date)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
     id, name, prompt, projectId, JSON.stringify(schedule), timezone, JSON.stringify(model),
     fallback.length ? JSON.stringify(fallback) : null, JSON.stringify(missedPolicy), permissionMode,
-    budget ? JSON.stringify(budget) : null, enabled ? 1 : 0, nextRunAt, now, now, creationKey, chatMode,
+    budget ? JSON.stringify(budget) : null, enabled ? 1 : 0, nextRunAt, now, now, creationKey, chatMode, (optionalBoolean(input.showChatDate, 'showChatDate') ?? true) ? 1 : 0,
   );
   if (fileBaseline) db.prepare('UPDATE scheduled_tasks SET file_checkpoint_json = ? WHERE id = ?').run(JSON.stringify(fileBaseline), id);
   return getTaskRecord(id);
@@ -434,10 +449,10 @@ function updateTaskRecord(id, patch, { now = Date.now() } = {}) {
 
   db.prepare(`UPDATE scheduled_tasks SET name = ?, prompt = ?, project_id = ?, schedule_json = ?,
     timezone = ?, model_json = ?, fallback_json = ?, missed_policy_json = ?, permission_mode = ?,
-    budget_json = ?, enabled = ?, next_run_at = ?, updated_at = ?, revision = revision + 1, snoozed_for = ?, chat_mode = ? WHERE id = ?`).run(
+    budget_json = ?, enabled = ?, next_run_at = ?, updated_at = ?, revision = revision + 1, snoozed_for = ?, chat_mode = ?, show_chat_date = ? WHERE id = ?`).run(
     name, prompt, projectId, JSON.stringify(schedule), timezone, JSON.stringify(model),
     fallback.length ? JSON.stringify(fallback) : null, JSON.stringify(missedPolicy), permissionMode,
-    budget ? JSON.stringify(budget) : null, enabled ? 1 : 0, nextRunAt, now, scheduleChanged ? null : existing.snoozedFor, chatMode, id,
+    budget ? JSON.stringify(budget) : null, enabled ? 1 : 0, nextRunAt, now, scheduleChanged ? null : existing.snoozedFor, chatMode, (optionalBoolean(patch.showChatDate, 'showChatDate') ?? existing.showChatDate) ? 1 : 0, id,
   );
   if (fileBaseline) db.prepare('UPDATE scheduled_tasks SET file_checkpoint_json = ? WHERE id = ?').run(JSON.stringify(fileBaseline), id);
   if (scheduleChanged) db.prepare('UPDATE scheduled_tasks SET completion_count = 0 WHERE id = ?').run(id);
@@ -1495,7 +1510,8 @@ function createScheduler({
       active.sessionId = sessionId;
       getOrCreate()(sessionId, prepared.chatModelId, task.projectId);
       if (reuseChat) db.prepare('UPDATE scheduled_tasks SET shared_session_id = ? WHERE id = ?').run(sessionId, task.id);
-      try { updateSessionRecord()(sessionId, 'title', `Scheduled: ${task.name}`); } catch { /* title is cosmetic */ }
+      const chatTitle = scheduledChatTitle(task, run.scheduledFor);
+      try { updateSessionRecord()(sessionId, 'title', chatTitle); } catch { /* title is cosmetic */ }
       const prepareRunMessages = () => {
         if (reuseChat) db.prepare('UPDATE sessions SET model_id = ? WHERE id = ?').run(prepared.chatModelId, sessionId);
         return prepareMessages()({
@@ -1534,7 +1550,7 @@ function createScheduler({
         modelId: prepared.chatModelId,
         messages,
         sessionId,
-        displayName: `Scheduled: ${task.name}`,
+        displayName: chatTitle,
         modelName: prepared.modelName,
         activeChatProvider: prepared.chatProvider,
         permissionMode: task.permissionMode,

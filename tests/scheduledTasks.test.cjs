@@ -1093,7 +1093,7 @@ test('dependency outcome selects success and failure branches independently', as
  const success=makeTask({schedule:{type:'after_task',taskId:parent.id,outcome:'success'}});
  const failure=makeTask({schedule:{type:'after_task',taskId:parent.id,outcome:'failure'}});
  const {scheduler}=makeScheduler({runAgentTurn:async request=>{
-  if(request.displayName==='Scheduled: Branch parent')throw new Error('Parent failure');
+  if(request.scheduledTaskId===parent.id)throw new Error('Parent failure');
   return {text:'done',message:{status:'completed'}};
  }});
  const run=scheduler.runNow(parent.id);await scheduler.waitForIdle();
@@ -1158,4 +1158,22 @@ test('a task cannot carry its shared conversation into a different workspace', a
  const firstId=scheduler.getRun(first.id).sessionId,secondId=scheduler.getRun(second.id).sessionId;
  assert.notEqual(firstId,secondId);
  assert.equal(db.prepare('SELECT project_id FROM sessions WHERE id = ?').get(secondId).project_id,secondProject.id);
+});
+
+
+test('dated chat titles use scheduled time in the task timezone and preference persists', async () => {
+  const {scheduler, calls} = makeScheduler();
+  const daily = makeTask({showChatDate:true, timezone:'Asia/Dhaka'});
+  assert.equal(store.getTaskRecord(daily.id).showChatDate, true);
+  scheduler.runNow(daily.id); await scheduler.waitForIdle();
+  assert.equal(calls.filter(call=>call.type==='run').at(-1).request.displayName, 'Scheduled Jan 10, 26 Daily briefing');
+  const interval = makeTask({showChatDate:true, timezone:'Asia/Dhaka', schedule:{type:'interval', intervalMinutes:30}});
+  scheduler.runNow(interval.id); await scheduler.waitForIdle();
+  assert.equal(calls.filter(call=>call.type==='run').at(-1).request.displayName, 'Scheduled: 18:00, Jan 10, 26 Daily briefing');
+  store.updateTaskRecord(interval.id, {showChatDate:false});
+  scheduler.runNow(interval.id); await scheduler.waitForIdle();
+  assert.equal(calls.filter(call=>call.type==='run').at(-1).request.displayName, 'Scheduled: Daily briefing');
+  const request = calls.filter(call=>call.type==='run').at(-1).request;
+  assert.equal(store.listRunRecords({sessionId:request.sessionId}).runs.length, 1);
+  scheduler.stop();
 });

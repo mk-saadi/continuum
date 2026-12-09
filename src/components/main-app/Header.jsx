@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { FaBars, FaCog, FaEject, FaSlidersH } from "react-icons/fa";
+import { FaBars, FaCog, FaEject, FaPlay, FaSlidersH } from "react-icons/fa";
 import { FiChevronDown } from "react-icons/fi";
 import { LuFolder, LuHouse } from "react-icons/lu";
 
@@ -23,6 +23,7 @@ export default function Header({
 	loadProgress = 0,
 	onOpenModels: onOpenModelsProp,
 	onUnloadModel,
+	onLoadModel,
 	palace,
 	onOpenSettings: onOpenSettingsProp,
 	workspace = null,
@@ -59,8 +60,16 @@ export default function Header({
 		"ui-secondary-button header-icon-button material-control sk-button flex items-center justify-center size-7 cursor-pointer shrink-0";
 
 	const [ejecting, setEjecting] = useState(false);
+	const [starting, setStarting] = useState(false);
 	const loading = !isCloud && ["loading", "warming"].includes(contextStatus);
 	const canEject = !isCloud && engineRunning && !!modelId && typeof onUnloadModel === "function";
+	const canLoad = !isCloud && !engineRunning && !!modelId && typeof onLoadModel === "function";
+	const loadModel = async () => {
+		if (!canLoad || starting || loading) return;
+		setStarting(true);
+		try { await onLoadModel(modelId); }
+		finally { setStarting(false); }
+	};
 	const ejectModel = async () => {
 		if (!canEject || ejecting) return;
 		setEjecting(true);
@@ -172,6 +181,15 @@ export default function Header({
 						<FiChevronDown />
 					</span>
 				</button>
+				{canLoad && (
+					<Tooltip content={starting || loading ? "Loading model..." : "Load model"}>
+						<button type="button" onClick={loadModel} disabled={starting || loading}
+							className={`${button} pointer-events-auto disabled:cursor-not-allowed disabled:opacity-40`}
+							aria-label="Load model" aria-busy={starting || loading}>
+							<FaPlay className="size-3.5" aria-hidden="true" />
+						</button>
+					</Tooltip>
+				)}
 				{canEject && (
 					<Tooltip content={ejecting ? "Unloading model..." : "Unload model"}>
 						<button

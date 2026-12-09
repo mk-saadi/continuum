@@ -252,13 +252,6 @@ function formatTokens(stats) {
 	return `${value.toLocaleString()} tokens`;
 }
 
-function formatStageElapsed(ms) {
-	if (typeof ms !== "number" || !Number.isFinite(ms)) return "";
-	const seconds = ms / 1000;
-	if (seconds < 60) return `${seconds.toFixed(seconds < 10 ? 1 : 0)}s`;
-	return `${Math.floor(seconds / 60)}m ${Math.round(seconds % 60)}s`;
-}
-
 function RunHeader({
 	message,
 	activeModelName,
@@ -484,9 +477,7 @@ function StageSection({ stage, messageId, pendingQuestions, isStreaming }) {
 	const visibleEvents = stage.events.filter(hasInteractionOutcome);
 	const summary = summarizeStage({ ...stage, events: visibleEvents });
 	const thought = stage.thought;
-	const elapsed = formatStageElapsed(summary.elapsedMs);
-	const metaParts = [...summary.status];
-	if (elapsed) metaParts.push(elapsed);
+	const metaParts = summary.status.filter((status) => status !== `${summary.failed} failed`);
 
 	if (visibleEvents.length === 0) {
 		if (!thought?.content && typeof thought?.durationMs !== "number") return null;
@@ -519,11 +510,6 @@ function StageSection({ stage, messageId, pendingQuestions, isStreaming }) {
 				className="flex w-full min-w-0 cursor-pointer items-center gap-1.5 ui-radius-control px-0 py-0.5 text-left focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
 			>
 				<span className="truncate text-xs font-normal text-[var(--text-muted)]">{summary.title}</span>
-				{summary.failed > 0 && (
-					<span className="stage-failure-count shrink-0 ui-radius-control bg-[var(--error)]/10 px-1.5 py-0.5 text-[10px] font-medium text-[var(--error)]">
-						{summary.failed} failed
-					</span>
-				)}
 				{summary.blocked > 0 && (
 					<span className="shrink-0 ui-radius-control bg-amber-400/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-500">
 						needs approval
