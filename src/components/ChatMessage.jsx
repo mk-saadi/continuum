@@ -169,7 +169,7 @@ function localPathFromHref(href) {
 	}
 }
 
-function MarkdownMedia({ src, alt = "", children }) {
+function MarkdownMedia({ src, alt = "", children, width, height, linked = false }) {
 	const source = mediaSource(src);
 	const [failedSource, setFailedSource] = useState(null);
 	const childCount = React.Children.count(children);
@@ -248,6 +248,8 @@ function MarkdownMedia({ src, alt = "", children }) {
 	const image = (
 		<img
 			src={source}
+			width={width}
+			height={height}
 			alt={alt}
 			loading="lazy"
 			className="max-w-full ui-radius-control my-2 max-h-[500px] object-contain"
@@ -265,7 +267,7 @@ function MarkdownMedia({ src, alt = "", children }) {
 		</button>
 	);
 
-	const content = registration ? mediaButton : image;
+	const content = registration && !linked ? mediaButton : image;
 
 	// Render folder path link for local media
 	if (folderPath) {
@@ -295,10 +297,13 @@ function MarkdownMedia({ src, alt = "", children }) {
 // session's base directory, so the components map is built per session.
 function makeComponents(isStreaming, sessionId = null) {
 	return {
-		img: ({ src, alt }) => (
+		img: ({ src, alt, width, height, node }) => (
 			<MarkdownMedia
 				src={src}
 				alt={alt}
+				width={width}
+				height={height}
+				linked={node?.properties?.dataLinkedImage === "true"}
 			/>
 		),
 		video: ({ src, title, children }) => (
@@ -1134,6 +1139,16 @@ export function ThinkingAccordion({ text, duration, stateKey = null }) {
 	);
 }
 
+function rehypeLinkedImages() {
+  return tree => {
+    const visit = (node, linked = false) => {
+      if (node.tagName === 'img' && linked) node.properties = { ...node.properties, dataLinkedImage: 'true' };
+      for (const child of node.children || []) visit(child, linked || node.tagName === 'a');
+    };
+    visit(tree);
+  };
+}
+
 // Keep parsing and media DOM independent of message metadata and parent renders.
 const MarkdownContent = React.memo(function MarkdownContent({ text, sessionId = null, streaming = false }) {
 	// Bare paths are swapped for markers before markdown parses the message, so
@@ -1150,7 +1165,7 @@ const MarkdownContent = React.memo(function MarkdownContent({ text, sessionId = 
 		<MediaGalleryProvider>
 			<ReactMarkdown
 				remarkPlugins={[remarkGfm, [remarkLocalPaths, { paths }]]}
-				rehypePlugins={[rehypeRaw, rehypeMediaSources, [rehypeSanitize, mediaSchema]]}
+				rehypePlugins={[rehypeRaw, rehypeMediaSources, [rehypeSanitize, mediaSchema], rehypeLinkedImages]}
 				urlTransform={mediaUrlTransform}
 				components={components}
 			>

@@ -1053,3 +1053,11 @@ html[data-appearance="flat"] [data-chat-mode] .material-chat-composer:focus-with
 .spotlight-empty strong { font-size: 13px; font-weight: 600; color: var(--text-primary); }
 .spotlight-empty p { max-width: 360px; margin: 0; font-size: 12px; line-height: 1.6; color: var(--text-muted); }
 html[data-theme][data-appearance="skeu"] .command-spotlight .spotlight-status { background: var(--surface); }
+
+/* Swap chat tokens and actions immediately, including appearance overrides. */
+.history-chat-row .history-token-count,
+.history-chat-row .history-action-select,
+.history-chat-row .history-action-select .select-field-trigger {
+  transition: none !important;
+  transition-delay: 0s !important;
+}

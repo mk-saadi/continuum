@@ -16,6 +16,7 @@ import {
 	FiMessageSquare,
 	FiMoreHorizontal,
 	FiPlus,
+	FiStar,
 	FiSearch,
 	FiTrash2,
 } from "react-icons/fi";
@@ -215,7 +216,7 @@ function SessionRow({ choose, session, locked, activeId, closeMenu, openMenu, me
 			</Tooltip>
 			<Tooltip content={`${(session.total_tokens || 0).toLocaleString()} estimated tokens in saved messages`}>
 				<span
-					className="shrink-0 block group-hover:invisible group-focus-within:invisible text-[12px] tabular-nums text-[var(--text-muted)] duration-300 pr-1.5"
+					className="history-token-count shrink-0 block group-hover:invisible group-focus-within:invisible text-[12px] tabular-nums text-[var(--text-muted)] pr-1.5"
 				>
 					{tokenFormatter.format(session.total_tokens || 0)} tokens
 				</span>
@@ -225,7 +226,7 @@ function SessionRow({ choose, session, locked, activeId, closeMenu, openMenu, me
 				aria-label={`Actions for ${session.title || "Untitled chat"}`}
 				iconOnly hideChevron bareTrigger icon={<FiMoreHorizontal />} placeholder="Chat actions" value=""
 				menuMinWidth={180} disabled={locked}
-				items={[[FiEdit2,"Rename"],[FiFolder,"Move to Folder"],[FiDownload,"Export Chat..."],[FiTrash2,"Delete"]].map(([Icon,kind])=>({value:kind,label:kind,icon:<Icon className={kind === "Delete" ? "text-[var(--error)]" : ""} />}))}
+				items={[[FiStar,session.is_pinned ? "Unpin" : "Pin"],[FiEdit2,"Rename"],[FiFolder,"Move to Folder"],[FiDownload,"Export Chat..."],[FiTrash2,"Delete"]].map(([Icon,kind])=>({value:kind,label:kind,icon:<Icon className={kind === "Delete" ? "text-[var(--error)]" : ""} />}))}
 				onChange={event => choose(event.target.value, session)}
 			/>
 		</div>
@@ -258,7 +259,7 @@ export default function ChatHistory({
     const scopeKey = `${mode}:${workspaceId ?? ""}:${search.trim()}`;
     const liveScope = useRef(scopeKey); liveScope.current = scopeKey;
     const initialPageKey = JSON.stringify(groups.map(group => [group.folder_name, group.totalCount,
-        group.sessions.map(row => [row.id, row.title, row.last_active_at, row.sidebarPinned])]));
+        group.sessions.map(row => [row.id, row.title, row.last_active_at, row.sidebarPinned, row.is_pinned])]));
     useEffect(() => { setPages({}); }, [initialPageKey, scopeKey]);
     useEffect(() => {
         let active = true;
@@ -353,6 +354,11 @@ export default function ChatHistory({
 			(group) =>
 				!query || group.sessions.length || group.folder_name.toLocaleLowerCase().includes(query),
 		);
+    const pinnedSessions = [...new Map([...listing.flatMap(group => group.sessions), ...Object.values(pages).flatMap(page => page.sessions)]
+        .filter(session => session.is_pinned && (mode === "workspace" ? session.project_id === workspaceId : !session.project_id))
+        .map(session => [session.id, session])).values()]
+        .filter(session => !query || (session.title || "Untitled chat").toLocaleLowerCase().includes(query))
+        .sort((a, b) => String(b.last_active_at || "").localeCompare(String(a.last_active_at || "")));
 	const recentSessions = useMemo(() => {
 		if (!showRecents) return [];
 		return getRecentSessions(
@@ -396,6 +402,7 @@ export default function ChatHistory({
 		trigger?.click();
 	}
 	function choose(kind, session) {
+        if (kind === "Pin" || kind === "Unpin") { closeMenu(); void perform(kind, session.id); return; }
 		setAction({ kind, session });
 		setError("");
 		closeMenu();
@@ -464,6 +471,22 @@ export default function ChatHistory({
 				aria-label="Saved chats"
 				className="min-h-0 flex-1 overflow-y-auto px-2 pb-4"
 			>
+                {pinnedSessions.length > 0 && <section aria-label="Pinned chats" className="history-folder history-section ui-card material-panel sk-panel mt-3 p-2">
+                    <div className="history-folder-heading flex items-center">
+                    <button type="button" className={`${buttonStyle} sk-hover-surface min-w-0 flex-1 text-xs font-medium text-[var(--text-muted)]`}
+                        aria-expanded={!collapsed.has(`pinned:${mode}:${workspaceId ?? ""}`)}
+                        onClick={() => setCollapsed(current => {
+                            const next = new Set(current); const key = `pinned:${mode}:${workspaceId ?? ""}`;
+                            if (next.has(key)) next.delete(key); else next.add(key); return next;
+                        })}>
+                        {collapsed.has(`pinned:${mode}:${workspaceId ?? ""}`) ? <FiChevronRight /> : <FiChevronDown />}
+                        <FiStar size={13} aria-hidden="true" /><span className="min-w-0 flex-1 text-left">Pinned</span><span>{pinnedSessions.length}</span>
+                    </button>
+                    </div>
+                    {!collapsed.has(`pinned:${mode}:${workspaceId ?? ""}`) && <div className="material-flat sk-list mt-1 space-y-0.5 p-1">
+                        {pinnedSessions.map(session => <SessionRow key={session.id} {...{session, choose, locked, activeId, closeMenu, openMenu, menu, onLoad, setDropTarget}} />)}
+                    </div>}
+                </section>}
 				{showRecents && !query && recentSessions.length > 0 && (
 					<section
 						aria-label="Recent chats"

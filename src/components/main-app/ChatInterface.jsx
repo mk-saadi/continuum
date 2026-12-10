@@ -2223,6 +2223,7 @@ export function ChatInterface({
 									setLoading(true);
 									try {
 										if (kind === "New Folder") await palace.api.createFolder(value);
+                                        else if (kind === "Pin" || kind === "Unpin") await palace.api.setSessionPinned(id, kind === "Pin");
                                         else if (kind === "Rename Folder") await palace.api.renameFolder(id, value);
                                         else if (kind === "Delete Folder") await palace.api.deleteFolder(id);
 										else if (kind === "Rename") {

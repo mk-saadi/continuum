@@ -819,3 +819,11 @@ function loadMessagePage(sessionId, beforeId = null) {
   })();
 }
 module.exports.loadMessagePage = loadMessagePage;
+
+function setSessionPinned(sessionId, pinned) {
+  requireIdentifier(sessionId, 'sessionId');
+  if (typeof pinned !== 'boolean') throw new Error('Invalid pin state.');
+  const result = db.prepare('UPDATE sessions SET is_pinned = ? WHERE id = ?').run(pinned ? 1 : 0, sessionId);
+  if (!result.changes) throw new Error('Session not found.');
+}
+module.exports.setSessionPinned = setSessionPinned;

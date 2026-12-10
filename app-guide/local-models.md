@@ -2,12 +2,43 @@
 
 ## Set up local chat
 
-1. Obtain a compatible GGUF model for llama.cpp, or a version 2 `.basalt` model pack for Basalt. Model weights and the installed engine are separate requirements.
-2. Set **Settings → Storage & Data → Model Directory → Change Directory** to the folder containing your models.
+1. Set **Settings → Storage & Data → Model Directory → Change Directory** to the folder where you want to keep your models.
+2. Download a compatible GGUF model for llama.cpp or a version 2 `.basalt` pack for Basalt from the **Models** page, or place existing files in that folder. Model weights and the installed engine are separate requirements.
 3. Use the app's model list/picker to select a discovered local model and open its loading controls.
 4. Review loading settings, load it, and wait for engine readiness before sending.
 
 The server must be available through the configured launch setup or PATH. Hardware capacity and model architecture affect compatibility. Do not promise that any GGUF will run on any machine.
+
+## Discover and download models
+
+Open **Models** using the cube icon beside Tasks and Engine in the top navigation, or open the header model picker and choose **Discover models**. The page keeps its search and selected model when you switch to another page during the current app session.
+
+1. Search by model name or author. Choose **Most downloaded**, **Most liked**, or **Recently updated** to sort results, and use **Previous** / **Next** for more results. Results are filtered to repositories containing GGUF or Basalt model files; projector-only repositories are excluded.
+2. Select a result to view its model card, license when available, capability badges, and download options.
+3. Choose **Model file**. Each option identifies GGUF or Basalt, its filename, size, and the number of parts for split GGUFs. All parts of a selected split GGUF are downloaded together. An incomplete split set cannot be selected for downloading.
+4. For GGUF models with separate vision/audio projectors, choose the matching file under **Vision / audio projector** if needed. It is optional and is not selected automatically. Basalt packs use their own embedded components and engine settings.
+5. Check the destination shown beneath **Models**, then choose **Download**. Files are saved directly into the **Model Directory** configured in Settings; there is no separate Hugging Face model cache to select. Each download keeps the destination it started with, even if the setting changes later. Existing files with the same names are not overwritten.
+
+The app downloads public ungated models without a Hugging Face login or token. Gated models can appear in results but show **Gated · Download unavailable**; terminal login does not enable their download in Continuum. A successful download does not establish that the installed engine supports that model's architecture.
+
+### Manage downloads
+
+Click **Downloads** at the top right of the Models page. This opens a download activity popover; it also opens when a download starts. Each entry shows its status, downloaded/total size, and transfer speed while available. Downloads run in a queue and continue when you switch to chat or another page while Continuum remains open.
+
+- **Pause** (pause icon) stops a queued or active transfer without discarding its partial files.
+- **Resume** (play icon) continues a paused or failed transfer. After an app restart, unfinished jobs are paused and can be resumed here. If the server cannot resume a partial file, that file starts over.
+- **Cancel** (× on an unfinished entry) stops the download, deletes its partial files, and removes the entry.
+- **Dismiss** (× on a finished entry) or **Clear finished** removes finished activity entries without deleting downloaded models.
+
+Files remain unfinished until all selected files have downloaded. The app checks sizes and verifies SHA-256 checksums when provided by Hugging Face before publishing the files to the library. Completed downloads trigger a model-library refresh; open the model picker to load the model. Downloading does not automatically load it.
+
+### Capability badges and memory warnings
+
+**Vision**, **Tool calling**, and **Thinking** appear beneath the selected model's title, with compact icons in search results. Highlighted badges indicate advertised support. **Unsupported** requires an explicit negative metadata value; **Unknown** means there is insufficient evidence, not that the capability is absent. Search icons use the metadata available in search results; selecting a model can reveal additional evidence.
+
+Hover a badge or icon for its evidence and source. Detection uses Hugging Face tags, model configuration, and chat-template metadata. When a repository declares one base model, missing capability information can be inherited from that model, with the source named in the tooltip. These are metadata-based indications, not runtime tests: the installed engine, load settings, template, and any required projector still determine what works.
+
+The **Likely exceeds GPU VRAM** warning compares selected download sizes with detected GPU memory. It is a rough guide, not a complete loading estimate. Context, runtime buffers, and other GPU use require additional memory; absence of a warning does not guarantee the model fits. Memory readings may be unavailable on unsupported hardware.
 
 ## Keep multiple models loaded
 
@@ -57,7 +88,7 @@ These local endpoints are separate from external cloud provider connections. Eng
 
 Read the engine error/log first. Check the server executable, architecture support, model file, available RAM/VRAM, context size, and projector compatibility. Reduce memory-heavy loading choices when the error indicates memory pressure. Slow generation, slow loading, and a frozen interface are separate symptoms. Cloud chat can use a selected cloud endpoint independently of local-engine inference.
 
-Sources: src/main/engineTelemetry.js; src/main/basaltEngine.js; src/main/engineManager.js; src/main/basaltTelemetry.js; src/main/engineTimingHistory.js; src/components/ModelSettingsModal.jsx; src/components/ModelGpuPlacement.jsx; src/components/main-app/ModelSelectorModal.jsx; src/components/EngineDashboard.jsx; src/components/EngineIdleSettings.jsx; src/components/LocalApiSettings.jsx; src/main/engineDevices.js; src/main/modelApiPorts.js; main.js.
+Sources: src/components/ModelsPage.jsx; src/main/modelDownloads.js; src/main/hubCapabilities.js; src/main/modelScanner.js; src/main/engineTelemetry.js; src/main/basaltEngine.js; src/main/engineManager.js; src/main/basaltTelemetry.js; src/main/engineTimingHistory.js; src/components/ModelSettingsModal.jsx; src/components/ModelGpuPlacement.jsx; src/components/main-app/ModelSelectorModal.jsx; src/components/EngineDashboard.jsx; src/components/EngineIdleSettings.jsx; src/components/LocalApiSettings.jsx; src/main/engineDevices.js; src/main/modelApiPorts.js; main.js.
 
 ## Basalt and engine installation paths
 

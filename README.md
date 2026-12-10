@@ -1,6 +1,6 @@
 # Continuum 🌊
 
-A local-first desktop AI assistant for chat, coding, and scheduled tasks. Use local GGUF models or cloud providers, work with project files, and control tool execution from one Electron app.
+A local-first desktop AI assistant for chat, coding, and scheduled tasks. Use local GGUF or Basalt models, or cloud providers, work with project files, and control tool execution from one Electron app.
 
 **Casual Chat** handles conversations, attachments, and persistent history. **Agentic Workspace** adds a project directory, file explorer, editor, Git review, and development tools.
 
@@ -16,6 +16,9 @@ Choose **Flat or Skeu** surfaces, **28 themes across 14 light/dark families**, a
 
 ### Local & Cloud Models
 
+- Browse Hugging Face on the **Models** page, or choose **Discover models** in the model picker. Search results include repositories with GGUF or Basalt files, with sorting by downloads, likes, or update date.
+- Download selected model files directly into **Settings → Storage & Data → Model Directory**, including split GGUF parts and an optional matching projector. Use **Downloads** at the top right to pause, resume, cancel, or clear finished entries; downloads continue while you use other pages, and interrupted downloads can be resumed after restarting.
+- Inspect **Vision**, **Tool calling**, and **Thinking** badges with evidence/source tooltips. Missing metadata is **Unknown**, not unsupported; advertised capabilities and rough VRAM warnings do not guarantee engine compatibility or memory fit. Public ungated downloads require no Hugging Face credentials; gated models remain visible with downloading disabled.
 - Discover GGUF files and load them through an external llama.cpp `llama-server`, with `hyllama` providing GGUF support.
 - Discover version 2 `.basalt` packs and load them through an installed Basalt engine. File extensions select the engine automatically; configure independent installation paths in Settings → General.
 - Keep multiple local models loaded, switch between them with **Use** in the header's model picker, and unload models individually. Each chat uses its selected model's engine and API endpoint.
@@ -25,7 +28,7 @@ Choose **Flat or Skeu** surfaces, **28 themes across 14 light/dark families**, a
 - Set model profiles, per-chat sampling, generation limits, and supported reasoning controls.
 - Choose cloud models independently of the local engine. Context reporting and engine diagnostics show active capacity and load state.
 
-Model weights and `llama-server` are installed separately. Capabilities, reasoning controls, and token reporting vary by model and provider. See [reasoning compatibility](docs/reasoning-controls-compatibility-report.md) and [engine lifecycle](docs/s1-engine-startup-lifecycle-report.md).
+Download weights in the app or place existing files in the configured model directory. Install the appropriate llama.cpp or Basalt engine separately. Capabilities, reasoning controls, and token reporting vary by model and provider. See [reasoning compatibility](docs/reasoning-controls-compatibility-report.md) and [engine lifecycle](docs/s1-engine-startup-lifecycle-report.md).
 
 ### Chat & Workspace
 
@@ -180,7 +183,7 @@ These policies are not a universal OS security guarantee. Database mutation dete
 - **Node.js ≥22.12** for development/build tooling, despite the package's older ≥20 engine declaration.
 - **Linux x86_64:** Ubuntu 22.04 / Debian 12 or newer is the approved baseline; minimum-distribution execution and Windows/macOS packaging remain unverified.
 - Desktop runtime libraries; Python, make, and C/C++ tools if native dependencies need rebuilding. Contained execution also needs bubblewrap and working namespaces.
-- For local inference: compatible `llama-server` on `PATH` or a configured launch command, GGUF weights, and enough RAM/VRAM. Vision models may need projector weights.
+- For local inference: a compatible llama.cpp or Basalt installation, GGUF weights or a version 2 `.basalt` pack, and enough RAM/VRAM. Vision models may need projector weights.
 - For optional features: provider credentials, MCP runtimes, Playwright browser assets, or downloaded document-embedding assets.
 
 ### Install & Develop

@@ -18,6 +18,11 @@ function getSidebarSessions({ query = '', sessionId = null } = {}) {
   }
   const rows = db.prepare(`SELECT * FROM (SELECT s.*, ROW_NUMBER() OVER (PARTITION BY folder_name, project_id ORDER BY last_active_at DESC, id DESC) AS sidebar_rank FROM sessions s WHERE 1=1 ${filter.sql}) WHERE sidebar_rank <= ?`).all(...filter.values, PAGE_SIZE);
   for (const row of rowsWithTokens(rows)) group(row.folder_name).sessions.push(row);
+  const pinnedRows = db.prepare('SELECT * FROM sessions WHERE is_pinned = 1' + filter.sql).all(...filter.values);
+  for (const row of rowsWithTokens(pinnedRows.filter(row => !rows.some(loaded => loaded.id === row.id)))) {
+    group(row.folder_name).sessions.push({ ...row, sidebarPinned: true });
+    rows.push(row);
+  }
   if (sessionId && !rows.some(row => row.id === sessionId)) {
     const row = db.prepare('SELECT * FROM sessions WHERE id=?').get(sessionId);
     if (row) group(row.folder_name).sessions.push({ ...row, sidebarPinned: true });

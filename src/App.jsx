@@ -6,6 +6,7 @@ import CommandSpotlight from "./components/CommandSpotlight.jsx";
 import NotificationSoundLifecycle from './components/NotificationSoundLifecycle.jsx';
 import ProjectsView from "./components/ProjectsView";
 import ProjectWorkspace from "./components/ProjectWorkspace";
+import ModelsPage from "./components/ModelsPage.jsx";
 import EnginePage from "./components/EnginePage.jsx";
 import TasksView from "./components/scheduled-tasks/TasksView.jsx";
 import ProjectModal from "./components/ProjectModal";
@@ -47,6 +48,7 @@ function GlobalModals({
 }) {
 	const actions = useModalActions();
 	const modals = useModalState();
+	const openUtility = useUtilityNavigation();
 	return (
 		<>
 			{modals?.modelSelectorOpen && (
@@ -64,6 +66,7 @@ function GlobalModals({
 					serverError={serverError}
 					onLoaded={onLoadedModel}
 					onUnloadModel={onUnloadModel}
+					onDiscover={() => { actions.closeModelSelector(); openUtility("models"); }}
 					onClose={actions.closeModelSelector}
 				/>
 			)}
@@ -381,6 +384,7 @@ function AppContent() {
 			<Titlebar />
 			<TabBar projects={projects} />
             <div ref={utilityHeaderHost} className="shrink-0" />
+            <ModelsPage active={utilityPage === "models"} onDownloaded={handleScanClick} />
             {utilityPage === "engine" && <div className="flex min-h-0 flex-1 flex-col">
               <EnginePage engines={engines} serverError={serverError} active={utilityPage === "engine"} />
             </div>}
@@ -512,7 +516,7 @@ const TabPane = memo(function TabPane({
 		>
 			<PageChrome utilityPage={utilityPage} host={headerHost}>
 			<Header
-                pageTitle={utilityPage === "tasks" ? "Tasks" : utilityPage === "engine" ? "Local engine" : "Chat"}
+                pageTitle={utilityPage === "models" ? "Models" : utilityPage === "tasks" ? "Tasks" : utilityPage === "engine" ? "Local engine" : "Chat"}
 				contextStatus={contextStatus}
 				loadProgress={tabEngine?.loadProgress ?? 0}
 				loadWarning={loadWarning}

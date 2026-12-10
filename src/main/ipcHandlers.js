@@ -134,6 +134,7 @@ function registerIpcHandlers({
 		(modelId) => getEngineConfig?.(modelId) ?? null,
 	);
 
+	const disposeModelDownloads = require('./modelDownloads').registerModelDownloads({ ipcMain, isTrustedSender });
 	const requests = new Map();
     const childOwners = new WeakMap();
     const claimChild = (child, sender) => {
@@ -1521,6 +1522,7 @@ function registerIpcHandlers({
 			return { ...session, messages: session.messages.map(compactMessageForDisplay) };
 		},
 		"session:set-model": ({ sessionId, modelId }) => setSessionModel(sessionId, modelId),
+		"session:set-pinned": ({ sessionId, pinned }) => require('./sessionManager').setSessionPinned(sessionId, pinned),
 		"session:rename": ({ sessionId, title }) => updateSession(sessionId, "title", title),
 		// Name only the persisted first prompt, before the main response starts.
 		"session:generate-title": async ({ sessionId, prompt, modelId, activeChatProvider }) => {
@@ -1716,6 +1718,7 @@ function registerIpcHandlers({
 
 	const unregisterChatTurnHandler = require('./agentTurnRunner').registerChatTurnHandler(handlers["engine:chat"]);
 	const dispose = () => {
+        disposeModelDownloads();
 		unregisterChatTurnHandler();
 		mcpManager.off("changed", broadcast);
 		subscribers.clear();

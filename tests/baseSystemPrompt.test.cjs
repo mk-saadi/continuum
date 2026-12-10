@@ -31,12 +31,20 @@ test('memory-enabled variant keeps every required memory behavior', () => {
   const prompt = BASE_SYSTEM_PROMPT_WITH_TOOLS;
   // Search before answering recall tasks (rules 3).
   assert.match(prompt, /call the `search_memory` tool before answering/);
-  // Explicit-request gate + atomic facts + example (rule 4).
-  assert.match(prompt, /Only when the user tells you to remember/);
+  // Explicit requests and automatic durable facts both qualify (rule 4).
+  assert.match(prompt, /user explicitly asks you to remember something, or states clear, enduring information/);
+  assert.match(prompt, /Would knowing this change how I help this user in a future session/);
+  assert.match(prompt, /Do not wait for the words/);
+  const { saveMemoryTool } = require('../src/main/tools/saveMemory');
+  assert.match(saveMemoryTool.description, /An explicit "remember" request is not required/);
+  assert.doesNotMatch(saveMemoryTool.description, /did not explicitly ask|fundamentally change how you write code/);
+  assert.equal(saveMemoryTool.input_schema.properties.content.maxLength, 150);
   assert.match(prompt, /atomic fact per call/);
   assert.match(prompt, /Prefers TypeScript over JavaScript/);
-  // User-scope gate (rule 5).
-  assert.match(prompt, /ONLY SAVE USER FACTS/);
+  // Durable user/project scope and temporary-content exclusions (rule 5).
+  assert.match(prompt, /ONLY SAVE ENDURING USER INFORMATION/);
+  assert.match(prompt, /temporary task state/);
+  assert.match(prompt, /Respect requests not to remember/);
   // Identity/banter/correction ban with example (merged rule 6).
   assert.match(prompt, /NEVER SAVE NON-USER CONTENT/);
   assert.match(prompt, /you are not Gemma 4/);
@@ -46,7 +54,7 @@ test('memory-enabled variant keeps every required memory behavior', () => {
   assert.match(prompt, /do NOT have raw context from other past chat threads/);
   // Removed duplicates are covered elsewhere: continuation lives in the
   // always-present search_memory schema; past-conversation recall in rule 3.
-  assert.match(searchMemoryTool.description, /continuation cursor|repeat it with the returned cursor/);
+  assert.match(searchMemoryTool.description, /repeat with next_cursor as cursor/);
   assert.doesNotMatch(prompt, /NEVER SAVE BANTER OR CORRECTIONS/);
 });
 

@@ -49,6 +49,17 @@ try {
  assert.equal(search.countsByProject[''],1,'search finds older rows outside first page');
  const pinned=getSidebarSessions({sessionId:'c-000'}).find(g=>g.folder_name==='Folder');
  assert.ok(pinned.sessions.some(row=>row.id==='c-000'&&row.sidebarPinned),'older active chat metadata retained');
+ const {setSessionPinned}=require('../src/main/sessionManager');
+ setSessionPinned('c-000',true); setSessionPinned('p-000',true);
+ const pins=getSidebarSessions().flatMap(group=>group.sessions).filter(row=>row.is_pinned);
+ assert.deepEqual(pins.map(row=>row.id).sort(),['c-000','p-000']);
+ assert.ok(pins.every(row=>row.sidebarPinned),'pins outside first page retained without altering pagination');
+ assert.equal(db.prepare('SELECT folder_name FROM sessions WHERE id=?').get('c-000').folder_name,'Folder');
+ assert.equal(getSidebarSessions({query:'Chat 122'}).flatMap(group=>group.sessions).filter(row=>row.is_pinned).length,0);
+ assert.throws(()=>setSessionPinned('c-000','yes'),/pin state/);
+ assert.throws(()=>setSessionPinned('missing',true),/not found/);
+ setSessionPinned('c-000',false);
+ assert.equal(getSidebarSessions().flatMap(group=>group.sessions).filter(row=>row.is_pinned).length,1);
  assert.throws(()=>getFolderPage({folderName:'Folder',cursor:{id:4}}),/cursor/);
  console.log('Sidebar first-page limits, counts, keyset pagination, project isolation, old-chat search and pinned chat metadata passed.');
 } finally {storage.closeDatabase();Module._load=originalLoad;fs.rmSync(directory,{recursive:true,force:true});}

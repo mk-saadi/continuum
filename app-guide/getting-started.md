@@ -6,7 +6,7 @@ Continuum is a desktop AI app with local and cloud chat, workspaces, native tool
 
 ## First conversation
 
-1. Set up either a local GGUF model or a cloud text provider; see the corresponding guide.
+1. Set up a local GGUF or Basalt model, or a cloud text provider; see the corresponding guide. Download local weights from **Models**, or use files already in your configured Model Directory.
 2. Open the chat model selector and choose the model you want to use.
 3. Start a conversation and send a message. Model capabilities determine which attachments and tools it supports.
 4. Open the right sidebar for chat-specific behavior, sampling, memory, and context controls.
@@ -15,7 +15,7 @@ Use Casual Chat for general conversation. Use a Workspace when work belongs to a
 
 ## Navigation
 
-Settings normally opens on **General**. Feature-specific shortcuts can open their relevant Settings tab. Local engine controls are on the engine page, separate from the main Settings modal. Tasks has its own list, editor, results, and history.
+Settings normally opens on **General**. Feature-specific shortcuts can open their relevant Settings tab. Local engine controls are on the engine page, separate from the main Settings modal. Tasks has its own list, editor, results, and history. **Models** (the cube icon beside Tasks and Engine) opens Hugging Face discovery and downloads; **Discover models** in the model picker opens the same page. Manage transfers through **Downloads** at the top right of Models.
 
 These are the default bindings; you can change them in **Settings → Keyboard Shortcuts**. On Mac, use Command in place of Ctrl.
 
@@ -38,9 +38,9 @@ These are the default bindings; you can change them in **Settings → Keyboard S
 | Ctrl+PageUp | Previous chat tab |
 | Ctrl+PageDown | Next chat tab |
 
-The file-view shortcut works in an active workspace chat. It reopens the last file viewed in that workspace during the current app session; if no file has been opened, it does nothing. It does not choose a new file for you. Closing a file view is separate from closing a chat tab. Chat-tab close shortcuts do nothing on Tasks or Engine.
+The file-view shortcut works in an active workspace chat. It reopens the last file viewed in that workspace during the current app session; if no file has been opened, it does nothing. It does not choose a new file for you. Closing a file view is separate from closing a chat tab. Chat-tab close shortcuts do nothing on Tasks, Engine, or Models.
 
-**Alt+1 through Alt+9** select the first through ninth chat/workspace tab from left to right in the tab bar. The order follows tab rearrangement; Tasks, Engine, and the new-tab button are not counted. A shortcut does nothing if that position has no tab. These fixed bindings are not configurable in Settings → Keyboard Shortcuts and do not activate while a modal dialog is handling keyboard input.
+**Alt+1 through Alt+9** select the first through ninth chat/workspace tab from left to right in the tab bar. The order follows tab rearrangement; Tasks, Engine, Models, and the new-tab button are not counted. A shortcut does nothing if that position has no tab. These fixed bindings are not configurable in Settings → Keyboard Shortcuts and do not activate while a modal dialog is handling keyboard input.
 
 Ctrl+Shift+Tab and Ctrl+Tab also switch to the previous and next chat tabs while those actions retain their default bindings.
 

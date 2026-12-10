@@ -1,0 +1,78 @@
+const { app, BrowserWindow } = require('electron');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const esbuild = require('esbuild');
+app.disableHardwareAcceleration();
+app.on('window-all-closed', () => {});
+app.whenReady().then(async () => {
+ const dir = await fs.mkdtemp('/tmp/models-page-ui-');
+ const win = new BrowserWindow({show:true,width:1440,height:1000,webPreferences:{sandbox:true}});
+ try {
+  await esbuild.build({stdin:{contents:`
+    import React from 'react'; import {createRoot} from 'react-dom/client'; import ModelsPage from './src/components/ModelsPage.jsx';
+    let jobs=[]; window.downloadCalls=[]; window.scanCalls=0;
+    const caps={vision:{status:'supported',source:'example/base',detail:'Model configuration includes a vision encoder.'},tools:{status:'unsupported',source:'example/model',detail:'supports_tools: false'},thinking:{status:'unknown',source:null,detail:'No reliable capability metadata found.'}};
+    const detail={capabilities:caps,id:'example/model-GGUF',revision:'a'.repeat(40),downloads:1234,likes:80,gated:false,license:'apache-2.0',readme:'<!-- hidden author note --><div><strong>HTML model summary</strong></div><a href="https://example.com/docs"><img src="https://example.com/badge.svg" alt="Documentation" width="160" height="32"></a><script>window.modelCardScriptRan=true</script>\\n\\n# Example model\\nA model for local chat.\\n\\n- Supports tools\\n- Runs locally',projectors:[],groups:[{name:'model-Q4_K_M.gguf',files:['model-Q4_K_M.gguf'],size:30*1024**3,complete:true}],files:[]};
+    window.api={modelHub:{snapshot:async()=>({directory:'/tmp/configured-model-directory',jobs}),hardware:async()=>({available:true,devices:[{name:'GPU',totalMiB:24*1024}]}),search:async()=>({models:[{id:'example/model-GGUF',downloads:1234,capabilities:caps},{id:'example/gated',gated:true},{id:'example/basalt'}],hasMore:false}),detail:async({repo})=>({...detail,id:repo,gated:repo.endsWith('gated'),...(repo.endsWith('basalt')?{groups:[{name:'model-NVFP4.basalt',format:'basalt',files:['model-NVFP4.basalt'],size:30*1024**3,complete:true}]}:{})}),start:async(p)=>{window.downloadCalls.push(p);jobs=[{id:'test-job',repo:p.repo,directory:'/tmp/configured-model-directory',files:[{name:p.files[0]}],total:30*1024**3,received:1024**3,status:'downloading',speed:1024**2}];},control:async({action})=>{jobs[0].status=action==='pause'?'paused':action==='resume'?'downloading':'cancelled'}}};
+    const root=createRoot(document.getElementById('root')); window.renderModels=active=>root.render(<ModelsPage active={active} onDownloaded={()=>window.scanCalls++}/>);window.renderModels(true);
+    window.completeDownload=()=>{jobs[0].status='completed';jobs[0].received=jobs[0].total;};
+  `,resolveDir:process.cwd(),loader:'jsx'},bundle:true,outfile:path.join(dir,'app.js'),loader:{'.css':'empty'}});
+  const assets=path.resolve('dist/assets');const styles=(await fs.readdir(assets)).filter(n=>/^(index|App)-.*\.css$/.test(n));
+  await fs.writeFile(path.join(dir,'index.html'),styles.map(n=>`<link rel="stylesheet" href="file://${assets}/${n}">`).join('')+'<style>:root{--surface:#10151b;--surface-raised:#21272f;--text-primary:#c8cbd0;--text-muted:#8b929d;--border:#363c43;--accent:#efbd62}html,body,#root{margin:0;height:100%;display:flex;flex-direction:column;width:100%;background:var(--surface)}</style><div id="root"></div><script src="app.js"></script>');
+  await win.loadFile(path.join(dir,'index.html'));
+  await win.webContents.executeJavaScript(`document.documentElement.dataset.theme='ayu-dark';document.documentElement.dataset.appearance='skeu';document.documentElement.dataset.themeMode='dark';`);
+  await win.webContents.executeJavaScript(`(async()=>{
+    const assert=(v,m)=>{if(!v)throw Error(m)}; const wait=async fn=>{for(let i=0;i<100;i++){if(fn())return;await new Promise(r=>setTimeout(r,40));}throw Error('UI timeout: '+fn.toString())};
+    await wait(()=>document.querySelectorAll('.models-result').length===3);
+    assert(document.body.textContent.includes('/tmp/configured-model-directory'),'saved directory visible');
+    assert(document.querySelector('.models-result').getBoundingClientRect().height < 70,'compact model rows');
+    assert(document.querySelector('.models-browser').getBoundingClientRect().top < 85,'compact header');
+    assert(getComputedStyle(document.querySelector('.models-results')).backgroundImage.includes('skeu-matte-grain'),'shared textured panel');
+    assert(document.querySelector('.models-search .text-field-frame'),'shared TextField');
+    assert(document.querySelector('.models-sort button'),'shared SelectField');
+    document.querySelector('.models-download-toggle').click();await wait(()=>document.querySelector('.models-downloads'));
+    assert(document.querySelector('.models-downloads').textContent.includes('No downloads'),'empty downloads popover');
+    document.querySelector('[aria-label=\"Close downloads\"]').click();
+    await wait(()=>!document.querySelector('.models-downloads'));
+    document.querySelectorAll('.models-result')[1].click();await wait(()=>document.querySelector('.models-primary')?.textContent.includes('Gated'));
+    assert(document.querySelector('.models-primary').disabled,'gated download disabled');
+    document.querySelectorAll('.models-result')[0].click();await wait(()=>document.querySelector('.models-primary')&&!document.querySelector('.models-primary').disabled);
+    assert(document.querySelector('.models-warning').textContent.includes('VRAM'),'VRAM warning visible');
+    assert(document.querySelector('.models-card .assistant-markdown strong').textContent==='HTML model summary','sanitized HTML renders');
+    assert(!document.querySelector('.models-card').textContent.includes('hidden author note'),'HTML comments hidden');
+    assert(!document.querySelector('.models-card script')&&!window.modelCardScriptRan,'script removed');
+    const docs=document.querySelector('.models-card a[href=\"https://example.com/docs\"]');
+    assert(!docs.querySelector('button'),'linked image does not nest gallery button');
+    docs.click();await wait(()=>document.querySelector('[aria-label=\"Link actions\"]'));
+    assert(document.querySelector('[aria-label=\"Link actions\"]').textContent.includes('Copy link'),'copy link action');
+    assert(document.querySelector('[aria-label=\"Link actions\"]').textContent.includes('Open in browser'),'open browser action');
+    document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+    assert(getComputedStyle(document.querySelector('.models-result strong')).userSelect==='text','model names selectable');
+    assert(getComputedStyle(document.querySelector('.models-card')).userSelect==='text','model card selectable');
+    assert(document.querySelector('.models-detail [aria-label="Vision: supported"]'),'vision supported badge');
+    assert(document.querySelector('.models-detail [aria-label="Tool calling: unsupported"]'),'explicit unsupported badge');
+    assert(document.querySelector('.models-detail [aria-label="Thinking: unknown"]'),'missing thinking metadata shown unknown');
+    assert(document.querySelector('.models-result [aria-label="Vision: supported"]'),'capability icons in search');
+    document.querySelector('.models-detail [aria-label="Vision: supported"]').dispatchEvent(new MouseEvent('mouseover',{bubbles:true}));await wait(()=>document.querySelector('[role="tooltip"]')?.textContent.includes('example/base'));
+    document.querySelector('.models-detail [aria-label="Vision: supported"]').dispatchEvent(new MouseEvent('mouseout',{bubbles:true}));
+
+    document.querySelector('.models-primary').click();await wait(()=>document.querySelector('[aria-label="Pause example/model-GGUF"]'));
+    assert(window.downloadCalls[0].repo==='example/model-GGUF','correct repository selected');
+    assert(window.downloadCalls[0].files[0]==='model-Q4_K_M.gguf','correct quantization selected');
+    document.querySelector('[aria-label="Pause example/model-GGUF"]').click();await wait(()=>document.querySelector('[aria-label="Resume example/model-GGUF"]'));
+    document.querySelector('[aria-label="Resume example/model-GGUF"]').click();await wait(()=>document.querySelector('[aria-label="Pause example/model-GGUF"]'));
+    window.renderModels(false);await wait(()=>document.querySelector('.models-page').style.display==='none');window.renderModels(true);await wait(()=>document.querySelector('.models-page').style.display!=='none');
+    assert(document.querySelector('.models-detail h2').textContent==='example/model-GGUF','selected model retained across navigation');
+    window.completeDownload();await wait(()=>window.scanCalls>0);await wait(()=>document.querySelector('.models-primary').textContent==='Downloaded');
+    document.querySelectorAll('.models-result')[2].click();await wait(()=>document.querySelector('[aria-label="Model file"]')?.textContent.includes('Basalt'));
+    assert(!document.querySelector('.models-primary').disabled,'Basalt download enabled');
+    document.querySelector('.models-primary').click();await wait(()=>window.downloadCalls.length===2);
+    assert(window.downloadCalls[1].files[0]==='model-NVFP4.basalt','Basalt pack dispatched for download');
+    assert(document.documentElement.scrollWidth<=innerWidth,'no horizontal viewport overflow');
+  })()`);
+  await new Promise(resolve => setTimeout(resolve, 700));
+  await fs.writeFile('/tmp/continuum-models-page.png',(await win.webContents.capturePage()).toPNG());
+  console.log('Models UI passed: directory, search, gated label, VRAM warning, download selection, pause/resume, navigation retention, completion refresh. Screenshot: /tmp/continuum-models-page.png');
+ } finally {win.destroy();await fs.rm(dir,{recursive:true,force:true});}
+ app.exit(0);
+}).catch(error=>{console.error(error);app.exit(1)});

@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { useTabs } from "../context/TabContext.jsx";
 import { getTabShortcut, getNumberedTabIndex } from "../lib/tabShortcuts.mjs";
 import { PiWarning } from "react-icons/pi";
-import { LuCalendar, LuServer, LuX, LuCircle, LuFolder, LuMessageCircle, LuActivity } from "react-icons/lu";
+import { LuCalendar, LuServer, LuBox, LuX, LuCircle, LuFolder, LuMessageCircle, LuActivity } from "react-icons/lu";
 import { getTabTypeIcon } from "../lib/tabIcons.mjs";
 import Tooltip from "./Tooltip.jsx";
 import "../styles/agent-activity.css";
@@ -131,7 +131,7 @@ export default function TabBar({ projects = [] }) {
 	return (
         <div className="app-tabbar material-tabbar sk-toolbar flex h-8 shrink-0 min-w-0">
           <div className="app-tabbar-utilities flex shrink-0 items-center gap-1 border-r border-[var(--border)] px-2" aria-label="App pages">
-            {[["tasks", "Tasks", LuCalendar], ["engine", "Engine", LuServer]].map(([id, label, Icon]) => (
+            {[["tasks", "Tasks", LuCalendar], ["engine", "Engine", LuServer], ["models", "Models", LuBox]].map(([id, label, Icon]) => (
               <Tooltip key={id} content={label} placement="bottom"><button type="button" aria-label={label} aria-current={utilityPage === id ? "page" : undefined} onClick={() => openUtility(id)} className={`app-utility-tab flex h-7 w-9 items-center justify-center cursor-pointer ${utilityPage === id ? "text-[var(--accent)]" : ""}`} data-active={utilityPage === id}><Icon size={15} /></button></Tooltip>
             ))}
           </div>

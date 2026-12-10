@@ -125,6 +125,7 @@ export default function ModelSelectorModal({
 	onSelectModel,
 	scanning,
 	onScan,
+	onDiscover,
 	engineRunning,
 	onClose,
 	onLoaded,
@@ -522,6 +523,7 @@ export default function ModelSelectorModal({
 						{localModels.length} local models · {providers.length} cloud providers
 					</p>
 					<div className="flex items-center gap-3">
+                        <button type="button" className={secondaryButton} onClick={onDiscover}>Discover models</button>
 						<SelectField
 							aria-label="Sort models"
 							value={sort}

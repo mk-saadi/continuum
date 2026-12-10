@@ -103,6 +103,7 @@ contextBridge.exposeInMainWorld('api', {
   // it against the session's project root (or the agent's cwd) before opening.
   openChatPath: ({ path: filePath, sessionId } = {}) => ipcRenderer.invoke('chat:open-path', { path: filePath, sessionId }),
   setGitIdentity: identity => ipcRenderer.invoke('config:set-git-identity', identity),
+  modelHub: Object.freeze(Object.fromEntries(['search', 'detail', 'snapshot', 'hardware', 'start', 'control'].map(name => [name, payload => ipcRenderer.invoke(`model-hub:${name}`, payload)]))),
   getConfig: () => ipcRenderer.invoke('config:get'),
   setEnginePaths: paths => ipcRenderer.invoke('config:set-engine-paths', { paths }),
   getWorkspaceNetworkStatus: () => ipcRenderer.invoke('config:network-status'),
@@ -281,6 +282,7 @@ contextBridge.exposeInMainWorld('memoryPalace', {
   deleteFolder: folderName => ipcRenderer.invoke('session:delete-folder', { folderName }),
   loadSession: (sessionId) => ipcRenderer.invoke('session:load', { sessionId }),
   setSessionModel: (sessionId, modelId) => ipcRenderer.invoke('session:set-model', { sessionId, modelId }),
+  setSessionPinned: (sessionId, pinned) => ipcRenderer.invoke('session:set-pinned', { sessionId, pinned }),
   renameSession: (sessionId, title) => ipcRenderer.invoke('session:rename', { sessionId, title }),
   generateSessionTitle: payload => ipcRenderer.invoke('session:generate-title', payload),
   moveSession: (sessionId, folderName) => ipcRenderer.invoke('session:move-to-folder', { sessionId, folderName }),

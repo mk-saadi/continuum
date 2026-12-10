@@ -769,6 +769,9 @@ function initDatabase(directory = require("./configStore").getConfig().appDataDi
       if (!connection.pragma('table_info(sessions)').some((column) => column.name === 'folder_name')) {
         connection.exec("ALTER TABLE sessions ADD COLUMN folder_name TEXT NOT NULL DEFAULT 'Uncategorized'");
       }
+      if (!connection.pragma('table_info(sessions)').some(column => column.name === 'is_pinned')) {
+        connection.exec('ALTER TABLE sessions ADD COLUMN is_pinned INTEGER NOT NULL DEFAULT 0');
+      }
       connection.exec(`INSERT OR IGNORE INTO chat_folders(name)
         SELECT DISTINCT folder_name FROM sessions WHERE folder_name <> 'Uncategorized'`);
       // Triggers also support existing databases whose foreign keys lack ON DELETE CASCADE.
