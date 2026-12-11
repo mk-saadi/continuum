@@ -108,6 +108,10 @@ const TOOL_CAPABILITIES = Object.freeze({
  * policy fails closed (deny outside ask_approval) instead of guessing.
  */
 function capabilityOf(name, native = true) {
+  if (native !== false && Object.hasOwn(require('./consolidatedTools').families, name)) {
+    const target = Object.values(require('./consolidatedTools').families[name])[0];
+    return capabilityOf(target, native);
+  }
 	if (typeof name !== 'string' || !name) return null;
 	if (native === false) {
 		// MCP tools are externally hosted. Workspace Write authorizes ordinary
@@ -437,6 +441,13 @@ function chatApprovalDetails({ tool, native = true, serverName }) {
     chatRememberLabel: native ? tool : `${serverName}: ${tool}`, chatTool: true };
 }
 function decideToolApproval(input) {
+  if (input.native !== false && Object.hasOwn(require('./consolidatedTools').families, input.tool)) {
+    try {
+      const family = require('./consolidatedTools').families[input.tool];
+      const resolved = require('./consolidatedTools').resolve(input.tool, input.args ?? { operation: Object.keys(family)[0] });
+      input = { ...input, tool: resolved.name, args: resolved.args };
+    } catch (error) { return { decision: 'block', reason: error.message }; }
+  }
   const result = rawDecision(input);
   if (result.decision !== 'ask') return result;
   if (input.native !== false && input.tool === 'delete_skill') return { ...result, rememberable: false };

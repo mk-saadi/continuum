@@ -143,3 +143,25 @@ test('permission revision changes prevent later nested reads', async () => {
   assert.equal(changed, true);
   assert.ok(!result.executionSteps.some(step => step.parentToolCallId && step.toolName === 'read_project_file' && step.status === 'complete'));
 });
+
+
+test('real chat pipeline advertises and dispatches merged Git reads with operation evidence', async () => {
+  const root = require('../src/main/toolPermissions').sessionProject('scheduled-session').root_path;
+  require('node:child_process').execFileSync('git', ['init', '-q'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+  require('../src/main/nativeToolActivation').begin('scheduled-session', 'fixture');
+  require('../src/main/nativeToolActivation').manage({action:'activate',tool_names:['git_read']}, 'scheduled-session', require('../src/main/promptBuilder').getToolContext([], true, 'scheduled-session', 'full_access', 'model', {fullCatalog:true}).tools, 'fixture');
+  let round = 0;
+  fetchMock = async (url, options) => {
+    if (!String(url).endsWith('/v1/chat/completions')) return Response.json({ tokens: Array(100).fill(1), prompt: 'fixture' });
+    const body = JSON.parse(options.body);
+    if (!body.tools?.some(t => t.function.name === 'git_read')) return response('title');
+    assert.ok(!body.tools.some(t => ['git_status', 'git_diff', 'run_tests'].includes(t.function.name)));
+    if (++round > 1) return response('Inspected Git.');
+    return Response.json({ choices: [{ message: { role: 'assistant', tool_calls: [{ id: 'merged-git', type: 'function', function: { name: 'git_read', arguments: JSON.stringify({ operation: 'status' }) } }] }, finish_reason: 'tool_calls' }] });
+  };
+  await require('../src/main/lspExecutionContext').setMode('scheduled-session', 'full_access');
+  const result = await runAgentTurn({ ...request('merged-git-read'), permissionMode: 'full_access' });
+  const step = result.executionSteps.find(step => step.id === 'merged-git');
+  assert.ok(step, JSON.stringify(result)); assert.equal(step.status, 'complete', JSON.stringify(step));
+  assert.equal(step.args.operation, 'status'); assert.ok(!step.result.error, JSON.stringify(step.result));
+});

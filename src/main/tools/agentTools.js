@@ -134,7 +134,7 @@ const agentTools = [
 		["url", "query"],
 	),
 	define('execute_command',
-  "Run a shell command; cwd defaults to workspace root. Use git_* for Git mutations. Workspace Write is sandboxed; Ask for Approval reviews calls; Full Access permits host execution. Omit background for ordinary commands. A returned ID means still running, not completed: await automatic completion or check that ID; never restart it or use nohup/shell sleeps. No timeout unless specified. Output preserves the beginning and error tail.", {
+  "Run a shell command; cwd defaults to workspace root. Use git_* for Git mutations. Workspace Write is sandboxed; Ask for Approval reviews calls; Full Access permits host execution. Omit background for ordinary commands. A returned ID means still running, not completed: await automatic completion or check that ID; never restart it or use nohup/shell sleeps. Use this tool for tests, lint, type-checks and builds too. Run verification directly without piping to head/tail or masking exit codes. Completed execution alone does not prove tests passed: inspect exitCode, testEvidence and verificationStatus when present; non-TAP checks require interpreting their actual output. No timeout unless specified. Output preserves the beginning and error tail.", {
     command: string('Shell command to execute'),
     cwd: string('Working directory; defaults to workspace root'),
     required_capability: { type: 'string', enum: ['x11_display'], description: 'Required runtime capability; unsupported profiles reject before launch.' },
@@ -322,7 +322,7 @@ define("list_directory", "List up to 200 entries; {} lists workspace root. Unkno
 	define("git_branch", "List project branches with their latest commits and tracking info (git branch -vv --all). Use this instead of shell `git branch`. Read-only.", {}),
 	define(
 		"git_stage",
-		"Stage explicit project files for the next commit (equivalent to `git add -- paths`). Use this instead of shell `git add`. Only the listed paths are staged, never everything; use git_status to review first. Paths stay inside the project. Required before git_commit.",
+		"Stage explicit project files for the next commit (equivalent to `git add -- paths`). Use this instead of shell `git add`. Only the listed paths are staged, never everything; use git_read operation:status to review first. Paths stay inside the project. Required before git_commit.",
 		{
 			paths: {
 				type: "array",
@@ -350,7 +350,7 @@ define("list_directory", "List up to 200 entries; {} lists workspace root. Unkno
 	),
 	define(
 		"git_commit",
-		"Commit already-staged project changes with an explicit message. Use this instead of shell `git commit`. Stages nothing by itself: you MUST stage paths with git_stage first, then call git_commit. Workspace Write commits without a prompt and records the message and staged diff; Ask for Approval reviews the staged changes. The commit stays bound to the staged snapshot.",
+		"Commit already-staged project changes with an explicit message. Use this instead of shell `git commit`. Stages nothing by itself: you MUST stage explicit paths with git_index operation:stage first, then call git_commit. Workspace Write commits without a prompt and records the message and staged diff; Ask for Approval reviews the staged changes. The commit stays bound to the staged snapshot.",
 		{ message: string("Non-empty commit message (at most 2000 characters)") },
 		["message"],
 	),
@@ -404,6 +404,12 @@ define("list_directory", "List up to 200 entries; {} lists workspace root. Unkno
 		["relative_path"],
 	),
 ];
+
+const consolidated = require('../consolidatedTools');
+const memorySearchDefinition = require('./searchMemory').searchMemoryTool;
+const searchMemorySchema = { type: 'function', function: { name: memorySearchDefinition.name, description: memorySearchDefinition.description, parameters: memorySearchDefinition.input_schema } };
+const mergedTools = consolidated.definitions([...agentTools, searchMemorySchema]);
+agentTools.push(...mergedTools);
 
 // Unadvertised compatibility for older direct callers; new agent runs use
 // edit_project_files and spawn_sub_agent through the advertised manifest.
@@ -651,7 +657,8 @@ async function executeCommand(args, cwd, signal, workspaceRoot, timeoutMs = requ
  }
  const displayed = truncateOutput(result.stdout, result.stderr);
  if (timing) timing.add('result_assembly_ms', timing.now() - assemblyBegan);
- return { ...result, ...displayed, testEvidence, commandEnvironment, success: result.status === "completed", output_truncated: result.output_truncated || displayed.stdout !== result.stdout || displayed.stderr !== result.stderr };
+ const verification = testEvidence.detected ? { verificationStatus: verificationStatus({ ...result, testEvidence }, signal, args) } : {};
+ return { ...result, ...displayed, ...verification, testEvidence, commandEnvironment, success: result.status === "completed", output_truncated: result.output_truncated || displayed.stdout !== result.stdout || displayed.stderr !== result.stderr };
 }
 
 // ---------------------------------------------------------------------------
@@ -1028,7 +1035,7 @@ async function runGit(root, args, signal, { write = false, uncontained = false, 
                         : /Authentication failed|could not read Username|Permission denied/i.test(detail) ? 'GIT_REMOTE_AUTH_FAILED'
                         : /Could not resolve host|Network is unreachable|Failed to connect|Connection timed out/i.test(detail) ? 'GIT_NETWORK_UNAVAILABLE' : 'GIT_OPERATION_FAILED';
                     return reject(require('../workspaceGit').failure(code, `git ${args[0]}`, detail.slice(0, 500),
-                        'Inspect git_status before retrying; preserve changes and resolve the reported condition.',
+                        'Inspect git_read operation:status before retrying; preserve changes and resolve the reported condition.',
                         { operation_executed: 'unknown', side_effects: 'unknown' }));
 				}
 				resolve(stdout);
@@ -1577,7 +1584,7 @@ async function executeGitToolInScope(root, name, args, signal, uncontained, appr
 			// through runGit; this catches anything stranger.
 			const confirmed = await withRemoteAuth(remote, remoteUrl, (retryAskpass) => lsRemoteSha(root, remote, branch, signal, retryAskpass));
 			if (confirmed !== snapshot.localSha)
-				throw new Error(`Push reported success but '${remote}/${branch}' does not point at the published commit. Inspect git_status and use git_sync action verify before retrying.`);
+				throw new Error(`Push reported success but '${remote}/${branch}' does not point at the published commit. Inspect git_read operation:status and use git_sync action verify before retrying.`);
 			return { output: pushed, action, remote, branch, localSha: snapshot.localSha, remoteSha: confirmed, verified: true };
 		});
 	}
@@ -2636,6 +2643,30 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
     let editArgs;
     let releaseWorkspaceWrite;
     try {
+        if (Object.hasOwn(consolidated.families, name)) {
+            const mergedArgs = typeof rawArguments === 'string' ? JSON.parse(rawArguments) : rawArguments;
+            const schema = mergedTools.find(t => t.function.name === name).function.parameters;
+            require('../toolSchemaValidation').validate(schema, mergedArgs);
+            const resolved = consolidated.resolve(name, mergedArgs);
+            const target = resolved.name === 'search_memory' ? searchMemorySchema.function
+                : agentTools.find(t => t.function.name === resolved.name).function;
+            require('../toolSchemaValidation').validate(target.parameters, resolved.args);
+            if (name === 'read_history' && mergedArgs.operation === 'source' &&
+                !['source_history', 'source_message_id', 'source_step_id', 'source_brief_id'].some(key => Object.hasOwn(resolved.args, key)))
+                throw new Error('source requires source_history:true or a source ID.');
+            if (name === 'read_history' && mergedArgs.operation === 'recent' &&
+                Object.keys(resolved.args).some(key => !['query', 'limit'].includes(key)))
+                throw new Error('Use read_history operation:source for original evidence.');
+            name = resolved.name;
+            rawArguments = resolved.args;
+            if (name === 'search_memory') {
+                const settings = require('../profileSettings').getSessionSettings(sessionId, engine?.modelId).effective;
+                if (!settings.memoryEnabled) throw new Error('Memory is disabled for this chat.');
+                const permissions = require('../toolPermissions');
+                await permissions.guardTool({ name, args: resolved.args, sessionId, project: permissions.sessionProject(sessionId), permissionMode, signal });
+                return require('../memoryToolExecutor').executeMemoryTool({ name, arguments: resolved.args, sessionId, modelId: engine?.modelId, signal });
+            }
+        }
         if (sessionId && require('../db').isInitialized?.()) require('../sessionDeletion').assertAvailable(sessionId);
 		const definition = [...agentTools, ...legacyAgentTools].find((tool) => tool.function.name === name)?.function;
 		if (!definition) throw new Error("Unknown agent tool.");
@@ -2779,7 +2810,7 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
             return require("../mcpManager").findAndPrepare(args, sessionId, { signal, respectUserDisabled: !project?.root_path, validate: validateMcpActivation, validateAuthorization });
         }
 		if (name === "manage_mcp_servers") {
-			if (require('../configManager').getAppSettings().mcpMode === 'manual')
+			if (require('../configManager').getAppSettings().mcpMode === 'manual' && !['search', 'inspect', 'activate'].includes(args.action))
 				throw new Error('MCP server management is disabled in Manual Mode.');
             const manager = require('../mcpManager');
             if (args.action === 'search') return manager.searchCapabilities(args, sessionId);

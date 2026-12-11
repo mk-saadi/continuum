@@ -106,7 +106,7 @@ async function executeSpawnSubagent({ task, constraint = '', expected_output = '
       + 'set investigate: true, or call web_search in the main context and pass the chosen URL. For local analysis put the absolute path in target_file, not just task.'), { code: 'SUBAGENT_TARGET_REQUIRED' });
   }
 
-  return runWorker(instructionFor(`Source URL: ${sourceUrl}. Start by fetching this page with get_single_web_page_content. Keep the analysis scoped to this source; clearly identify unavailable or truncated content.`));
+  return runWorker(instructionFor(`Source URL: ${sourceUrl}. Start by fetching this page with read_web_page operation:read. Keep the analysis scoped to this source; clearly identify unavailable or truncated content.`));
 }
 
 module.exports = { spawnSubagentTool, executeSpawnSubagent };

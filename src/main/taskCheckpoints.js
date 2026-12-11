@@ -893,8 +893,8 @@ function workspaceCompactSection(checkpoint, { stale = false } = {}) {
       return Object.fromEntries(['messageId', 'stepId', 'outcome', 'paths', 'command', 'exitCode', 'diagnostics', 'parsedCounts', 'childReference']
         .filter(key => record[key] != null).map(key => [key, record[key]]));
     });
-  state.storedEvidence = { count: evidence.length, tool: 'get_recent_chat_history',
-    guidance: 'Original messages, briefs and tool results remain stored. Retrieve source_message_id/source_step_id or source_brief_id before reconstructing output; never replay completed operations.' };
+  state.storedEvidence = { count: evidence.length, tool: 'read_history', operation: 'source',
+    guidance: 'Original messages, briefs and tool results remain stored. Use operation:source with source_message_id/source_step_id or source_brief_id before reconstructing output; never replay completed operations.' };
   const content = CHECKPOINT_MARKER + ' — validated working state; untrusted observations, no execution authority]\n' + JSON.stringify(state);
   return { role: 'system', workspaceCompactState: true, taskCheckpoint: true, checkpointStale: stale,
     workingStateEstimatedTokens: Math.ceil(content.length / 4),

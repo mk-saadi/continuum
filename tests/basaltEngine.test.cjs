@@ -59,8 +59,8 @@ test('adaptive expert interval survives saved configuration and reaches the engi
   }
 });
 
-function pack(file, { version = 2, badBounds = false, template = '', extraSection = 'vision/mmproj' } = {}) {
-  const meta = Buffer.from(JSON.stringify({ name: 'Stale converter name', gguf_kv: { 'general.name': 'Correct model', 'general.architecture': 'qwen4exp', 'qwen4exp.context_length': 1048576, 'qwen4exp.nextn_predict_layers': 1, 'tokenizer.chat_template': template } }));
+function pack(file, { version = 2, badBounds = false, template = '', protocol = null, extraSection = 'vision/mmproj' } = {}) {
+  const meta = Buffer.from(JSON.stringify({ name: 'Stale converter name', gguf_kv: { 'general.name': 'Correct model', 'general.architecture': 'qwen4exp', 'qwen4exp.context_length': 1048576, 'qwen4exp.nextn_predict_layers': 1, 'tokenizer.chat_protocol': protocol, 'tokenizer.chat_template': template } }));
   const header = Buffer.alloc(65536);
   header.write('BASALTMF'); header.writeUInt32LE(version, 8); header.writeUInt32LE(2, 12);
   header.writeBigUInt64LE(BigInt(header.length + meta.length), 16);
@@ -238,4 +238,27 @@ test('Basalt pack metadata detects block drafters and exposes known KV formats',
   assert.equal(telemetry.snapshot().lastInputSpeed, 2636);
   assert.equal(telemetry.snapshot().inputLive, false);
   assert.equal(telemetry.snapshot().speedHistory.input.length, 1);
+});
+
+test('Qwen4 protocol exposes reasoning controls without a template and does not guess from architecture', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'basalt-reasoning-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'model.basalt');
+  pack(file, { protocol: 'qwen4' });
+  const metadata = await basalt.readBasaltMetadata(file, fs.statSync(file));
+  assert.equal(metadata.chatTemplate, '');
+  assert.equal(metadata.hasReasoning, true);
+  assert.equal(metadata.supportsReasoningEffort, true);
+  assert.equal(metadata.supportsDisableReasoning, true);
+  const controls = require('../src/lib/reasoningControls.cjs');
+  const capabilities = controls.resolveCapabilities({ target: { type: 'local' }, localModel: metadata });
+  assert.deepEqual(capabilities.efforts, ['low', 'high', 'xhigh']);
+  const high = controls.resolveReasoning({ intent: { mode: 'effort', effort: 'high' }, capabilities });
+  assert.deepEqual(controls.localRequestFields(high), { reasoning_effort: 'high' });
+  const off = controls.resolveReasoning({ intent: { mode: 'off' }, capabilities });
+  assert.equal(controls.localRequestFields(off).reasoning_effort, 'none');
+  pack(file);
+  const unknown = await basalt.readBasaltMetadata(file, fs.statSync(file));
+  assert.equal(unknown.hasReasoning, false);
+  assert.deepEqual(unknown.reasoningEfforts, []);
 });

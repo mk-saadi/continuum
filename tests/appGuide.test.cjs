@@ -63,6 +63,10 @@ test('guide exception rejects symlinks, traversal and arbitrary neighbors', asyn
 test('packaging includes every guide and resolves the index from the app module location', () => {
   const patterns = require('../package.json').build.files;
   assert.ok(patterns.includes('APP_GUIDE.md') && patterns.includes('app-guide/*.md'));
+  const unpack = require('../package.json').build.asarUnpack;
+  assert.ok(unpack.includes('APP_GUIDE.md') && unpack.includes('app-guide/*.md'));
+  const appRoot = path.resolve(__dirname, '..');
+  assert.equal(guide.root, appRoot.endsWith('.asar') ? `${appRoot}.unpacked` : appRoot);
   for (const relative of guide.files) assert.ok(fs.statSync(path.join(guide.root, relative)).isFile());
 });
 test('Casual reader is immediately exposed and a known tool activates without listing', () => {

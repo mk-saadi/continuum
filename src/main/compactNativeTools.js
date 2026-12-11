@@ -5,8 +5,7 @@
 const DEFAULT_NAMES = Object.freeze([
   'execute_code', 'use_skill', 'manage_native_tools', 'ask_user', 'list_directory', 'search_project_content',
   'read_project_file', 'edit_project_files', 'write_project_file', 'execute_command',
-  'get_command_status', 'stop_background_command', 'update_plan',
-  'git_status', 'git_diff', 'find_and_prepare_mcp_tools',
+  'get_command_status', 'stop_background_command', 'mcp_tools',
 ]);
 // Advertisement profile only: the native web tools are research primitives, so
 // every profile exposes them from the first request instead of hiding them

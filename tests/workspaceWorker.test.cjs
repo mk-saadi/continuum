@@ -50,7 +50,7 @@ test('a spawned worker edits real files, runs a real failing test, and persists 
   const owner = parent('full_access');
   const payloads = [];
   const queue = [reply('', [call('edit', 'write_project_file', { relative_path: 'worker.txt', content: 'implemented' })]),
-    reply('', [call('test', 'run_tests', { command: 'printf verification-failed; exit 7' })]), reply('Implemented worker.txt. Verification failed with exit 7.')];
+    reply('', [call('test', 'execute_command', { command: 'printf verification-failed; exit 7' })]), reply('Implemented worker.txt. Verification failed with exit 7.')];
   const run = runtime.runInvestigation;
   let childId;
   runtime.runInvestigation = options => run({ ...options, fetchImpl: async (_url, options) => {
@@ -64,7 +64,7 @@ test('a spawned worker edits real files, runs a real failing test, and persists 
     assert.equal(fs.readFileSync(path.join(root, 'fixture.txt'), 'utf8'), 'unrelated work');
     assert.match(payloads[0].messages[0].content, /Use focused checks/);
     const names = payloads[0].tools.map(t => t.function.name);
-    assert.ok(names.includes('edit_project_files') && names.includes('run_tests') && names.includes('read_child_history'));
+    assert.ok(names.includes('edit_project_files') && names.includes('execute_command') && names.includes('read_child_history'));
     for (const name of ['spawn_sub_agent', 'update_plan', 'save_memory', 'manage_mcp_servers']) assert.ok(!names.includes(name));
     assert.equal(payloads[0].tools.find(t => t.function.name === 'execute_command').function.parameters.properties.background, undefined);
     const child = children.getSession(childId);

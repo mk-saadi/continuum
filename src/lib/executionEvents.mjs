@@ -198,6 +198,17 @@ export const NATIVE_TOOL_LABELS = Object.freeze({
   // Commands
   execute_command: 'Shell',
   run_tests: 'Run test',
+  git_read: 'Inspect Git',
+  git_index: 'Update staging',
+  git_checkout: 'Change branch',
+  code_intelligence: 'Inspect code',
+  read_file_checkpoints: 'Read recovery history',
+  read_scheduled_tasks: 'Read schedules',
+  manage_scheduled_tasks: 'Manage schedule',
+  manage_skill: 'Manage skill',
+  read_history: 'Read history',
+  mcp_tools: 'Find external tools',
+  read_web_page: 'Read web page',
   get_command_status: 'Command status',
   stop_background_command: 'Stop command',
   // LSP
@@ -522,20 +533,20 @@ export function getTurnOutcomes(steps, options = {}) {
 // ---------------------------------------------------------------------------
 
 const COMMAND_TOOLS = new Set(['execute_command', 'run_tests']);
-const READ_TOOLS = new Set(['read_project_file', 'get_single_web_page_content']);
-const GIT_TOOLS = new Set(['git_status', 'git_diff', 'git_log', 'git_show', 'git_branch', 'git_blame']);
-const GIT_WRITE_TOOLS = new Set(['git_stage', 'git_unstage', 'git_stash', 'git_sync', 'git_commit', 'git_create_branch', 'git_switch']);
-const SEARCH_TOOLS = new Set(['search_project_content', 'get_recent_chat_history', 'search_memory', 'web_search']);
+const READ_TOOLS = new Set(['read_project_file', 'read_web_page', 'code_intelligence', 'read_file_checkpoints', 'read_scheduled_tasks', 'get_single_web_page_content']);
+const GIT_TOOLS = new Set(['git_read', 'git_status', 'git_diff', 'git_log', 'git_show', 'git_branch', 'git_blame']);
+const GIT_WRITE_TOOLS = new Set(['git_index', 'git_checkout', 'git_stage', 'git_unstage', 'git_stash', 'git_sync', 'git_commit', 'git_create_branch', 'git_switch']);
+const SEARCH_TOOLS = new Set(['read_history', 'search_project_content', 'get_recent_chat_history', 'search_memory', 'web_search']);
 const EDIT_TOOLS = new Set(['str_replace_editor', 'edit_project_files', 'apply_patch']);
 const MOVE_TOOLS = new Set(['move_project_file']);
 const DELETE_TOOLS = new Set(['delete_project_file']);
 const SAVE_TOOLS = new Set(['save_memory']);
-const MCP_TOOLS = new Set(['manage_mcp_servers', 'approve_mcp_mutation']);
+const MCP_TOOLS = new Set(['mcp_tools', 'manage_mcp_servers', 'approve_mcp_mutation']);
 const WRITE_TOOLS = new Set(['write_project_file']);
 const LIST_TOOLS = new Set(['list_directory', 'list_directory_with_size']);
 const SUBAGENT_TOOLS = new Set(['delegate_task', 'spawn_sub_agent', 'extract_web_page_data']);
 const MEDIA_TOOLS = new Set(['generate_image', 'generate_video', 'take_screenshot']);
-const SKILL_TOOLS = new Set(['propose_skill', 'use_skill', 'edit_skill', 'delete_skill']);
+const SKILL_TOOLS = new Set(['manage_skill', 'propose_skill', 'use_skill', 'edit_skill', 'delete_skill']);
 const PLAN_TOOLS = new Set(['update_plan', 'get_project_plans']);
 
 // Presentation category derived from the recorded tool name only.

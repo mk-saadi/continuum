@@ -98,10 +98,11 @@ const READ_TOOLS = new Set([
   'git_show',
   'git_branch',
   'git_blame',
+  'read_history', 'git_read', 'code_intelligence', 'read_file_checkpoints', 'read_scheduled_tasks',
   'get_recent_chat_history',
 ]);
 const DELEGATE_TOOLS = new Set(['spawn_sub_agent', 'delegate_task']);
-const WEB_TOOLS = new Set(['get_single_web_page_content', 'extract_web_page_data', 'web_search']);
+const WEB_TOOLS = new Set(['read_web_page', 'get_single_web_page_content', 'extract_web_page_data', 'web_search']);
 
 // Heuristic, documented: a shell command that IS a test-runner invocation.
 // Word-boundaried so `contest`, `testing`, or `jest.config` never match.

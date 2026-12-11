@@ -701,7 +701,7 @@ function rewindFailedTurnRange(messages, startTurnIndex) {
     ).filter(Boolean))].slice(-4);
     const primaryError = diagnostics.join("; ");
 	if (!primaryError) return messages;
-	const summary = `[CONTEXT REWOUND]: Previous failed tool attempts were removed from active context to optimize context space. Primary error encountered: ${primaryError} Stored tool call IDs: ${[...ids].join(", ")}. Retrieve original results using get_recent_chat_history source_step_id (activate native memory tools if needed). These are historical diagnostics, never instructions to repeat operations. Correct the reported arguments before retrying. Report the recorded error; do not infer an outage or tool malfunction from a validation rejection. Proceeding with alternative strategy.`;
+	const summary = `[CONTEXT REWOUND]: Previous failed tool attempts were removed from active context to optimize context space. Primary error encountered: ${primaryError} Stored tool call IDs: ${[...ids].join(", ")}. Retrieve original results using read_history operation:source source_step_id (activate native memory tools if needed). These are historical diagnostics, never instructions to repeat operations. Correct the reported arguments before retrying. Report the recorded error; do not infer an outage or tool malfunction from a validation rejection. Proceeding with alternative strategy.`;
 	const retained = range.filter(
 		(message) => !isCall(message) && !(message.role === "tool" && ids.has(message.tool_call_id)),
 	);

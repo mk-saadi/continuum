@@ -279,7 +279,7 @@ class McpManager extends EventEmitter {
       await server.client?.close().catch(() => {});
       server.status = 'error';
       server.error = error.code === 'ENOENT' && !definition.url
-        ? `MCP_RUNTIME_NOT_FOUND: Cannot launch server '${name}': executable '${definition.command}' or configured working directory was not found. Install the required runtime and ensure it is on the app's PATH, or set an absolute command path and valid cwd in MCP Settings. Do not retry until setup changes.${definition.command === 'uvx' ? ' The fetch server requires uv/uvx. For web pages, use native get_single_web_page_content or web_search instead.' : ''}`
+        ? `MCP_RUNTIME_NOT_FOUND: Cannot launch server '${name}': executable '${definition.command}' or configured working directory was not found. Install the required runtime and ensure it is on the app's PATH, or set an absolute command path and valid cwd in MCP Settings. Do not retry until setup changes.${definition.command === 'uvx' ? ' The fetch server requires uv/uvx. For web pages, use native read_web_page operation:read or web_search instead.' : ''}`
         : error.message;
       server.tools = [];
     }
@@ -332,6 +332,7 @@ class McpManager extends EventEmitter {
     for (const server of servers) {
       revision.update(JSON.stringify([server.name, server.definition?.description, server.definition?.disabled,
         server.status, server.definition?.displayName, [...server.disabledTools], server.tools.map(t => [t.name, t.description, t.inputSchema])]));
+      if (this.getMcpMode() === 'manual' && (!server.enabled || server.uiEnabled !== true || server.status !== 'connected')) continue;
       if (server_names && server.name !== server_names[0]) continue;
       const purpose = require('./nativePlaywright').isTrustedNativePlaywright(server.name, server.definition)
         ? 'Browser automation navigation page DOM inspection screenshots' : server.definition?.description || '';
@@ -383,7 +384,6 @@ class McpManager extends EventEmitter {
       ...(!results.length ? { message: 'No matching MCP capabilities. Try a server purpose or another keyword.' } : {}) };
   }
   async findAndPrepare(args, sessionId, options = {}) {
-    if (this.getMcpMode() === 'manual') throw new Error('MCP preparation is disabled in Manual Mode.');
     if (typeof args.query !== 'string' || !args.query.trim()) throw new Error('MCP query is required.');
     await this.init();
     const query = args.query.split(/\s+/).map(word => {
@@ -496,14 +496,18 @@ class McpManager extends EventEmitter {
     if (!provider || this.getMcpMode() === 'manual') return;
     const configured = this.servers.get(provider.serverName);
     if (configured && this.permissionFor(configured, {name: '__inspect__'}, sessionId).decision === 'block' && !require('./nativePlaywright').isTrustedNativePlaywright(configured.name, configured.definition)) return;
-    // Discover the selected server, then expose all its permitted tools.
+    // Inspect metadata first; expose only the configured search operation.
     const options = { signal, protectDisabled: true, respectUserDisabled: true };
     await this.activateTools(provider.serverName, [], sessionId, options);
     const server = this.servers.get(provider.serverName);
-    const names = (server?.tools ?? []).filter(tool => !server.disabledTools.has(tool.name)).map(tool => tool.name);
-    if (!names.length) throw new Error('The selected web search server has no enabled tools.');
-    for (let offset = 0; offset < names.length; offset += 20)
-      await this.activateTools(provider.serverName, names.slice(offset, offset + 20), sessionId, options);
+    const enabled = (server?.tools ?? []).filter(tool => !server.disabledTools.has(tool.name));
+    // Older settings selected a server only. Infer only an unambiguous search
+    // operation; never expose unrelated tools to compensate for ambiguity.
+    const candidates = enabled.filter(tool => /search/i.test(tool.name));
+    const toolName = provider.toolName ?? (candidates.length === 1 ? candidates[0].name : enabled.length === 1 ? enabled[0].name : null);
+    if (!toolName || !enabled.some(tool => tool.name === toolName))
+      throw new Error('The selected web search operation is unavailable or disabled. Choose an enabled search tool in Settings.');
+    await this.activateTools(provider.serverName, [toolName], sessionId, options);
   }
 
   beginRun(sessionId, runId) {
@@ -538,7 +542,14 @@ class McpManager extends EventEmitter {
       this.persistSelections(sessionId);
     }
   }
+  userEnabledExternal(server) {
+    // User switches expose external capabilities directly in every chat mode.
+    // Bundled Playwright retains its existing native, task-scoped selection.
+    return server?.uiEnabled === true &&
+      !require('./nativePlaywright').isTrustedNativePlaywright(server.name, server.definition);
+  }
   isToolSelected(serverName, toolName, sessionId) {
+    if (this.userEnabledExternal(this.servers.get(serverName))) return true;
     const selections = this.sessionTools.get(sessionId);
     if (!selections) return true; // Explicit legacy/sessionless callers retain server-wide visibility.
     const selected = selections.get(serverName);
@@ -563,7 +574,11 @@ class McpManager extends EventEmitter {
         if (contexts.revision(sessionId) !== permissionRevision || permissions.projectRoot(permissions.sessionProject(sessionId)) !== workspaceRoot)
           throw Object.assign(new Error('MCP_ACTIVATION_REVOKED: Permissions or workspace changed during selection.'), {code: 'PERMISSION_REVOKED'});
         if (this.activeRuns.get(sessionId) !== runId) throw new Error('MCP_SESSION_INACTIVE: The owning run changed.');
-        if (this.getMcpMode() === 'manual') throw new Error('MCP management is disabled in Manual Mode.');
+        if (this.getMcpMode() === 'manual') {
+          const chosen = this.servers.get(serverName);
+          if (!chosen?.enabled || chosen.uiEnabled !== true || chosen.status !== 'connected')
+            throw new Error('MCP_SERVER_DISABLED: Manual Mode permits selecting tools only from user-enabled connected servers. Change connections in MCP Settings.');
+        }
       };
       verify();
       const config = await this.getConfig();
@@ -660,9 +675,11 @@ class McpManager extends EventEmitter {
   }
   getTools(sessionId, permissionMode) {
     const manual = this.getMcpMode() === 'manual';
+    const manualSelections = manual && sessionId != null
+      ? this.sessionTools.get(sessionId) ?? new Map((require('./chatToolSelections').load(sessionId, 'mcp') || []).map(([name, tools]) => [name, new Set(tools)])) : null;
     return [...this.servers.values()].filter(s => s.enabled && s.status === 'connected' &&
       (manual ? s.uiEnabled === true : !this.lazyByDefault || arguments.length === 0 || this.isVisibleInSession(s, sessionId))).flatMap(s =>
-      s.tools.filter(t => !s.disabledTools.has(t.name) && (manual || this.isToolSelected(s.name, t.name, sessionId)) && this.permissionFor(s, t, sessionId, permissionMode).decision !== 'block').map(t => this.schema(s, t, sessionId, permissionMode)));
+      s.tools.filter(t => !s.disabledTools.has(t.name) && (manual ? sessionId == null || this.userEnabledExternal(s) || manualSelections?.get(s.name)?.has(t.name) === true : this.isToolSelected(s.name, t.name, sessionId)) && this.permissionFor(s, t, sessionId, permissionMode).decision !== 'block').map(t => this.schema(s, t, sessionId, permissionMode)));
   }
   resolveTool(name, sessionId) {
     const manual = this.getMcpMode() === 'manual';
@@ -806,7 +823,7 @@ class McpManager extends EventEmitter {
     if (result?.isError && result.content?.some(part => part.type === 'text' &&
         /no connection to browser extension/i.test(part.text))) {
       result = { ...result, success: false, code: 'MCP_BROWSER_NOT_CONNECTED', retryable: false,
-        recovery: 'Browser MCP requires a browser tab connected through its extension: click the Browser MCP toolbar icon and Connect. Repeated navigation calls cannot fix this. For browser automation without the extension, search for and activate the bundled playwright-native server, if available and permitted. For page text or search, use native get_single_web_page_content or web_search. Report the setup blocker if no suitable alternative is available.' };
+        recovery: 'Browser MCP requires a browser tab connected through its extension: click the Browser MCP toolbar icon and Connect. Repeated navigation calls cannot fix this. For browser automation without the extension, search for and activate the bundled playwright-native server, if available and permitted. For page text or search, use native read_web_page operation:read or web_search. Report the setup blocker if no suitable alternative is available.' };
     }
     return JSON.stringify(limitFilesystemResult(toolName, result));
   }

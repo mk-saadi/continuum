@@ -35,6 +35,8 @@ function chat(mode, workspace = true) {
   const sessionId = `${mode}-${workspace}`;
   sessions.getOrCreateSession(sessionId, 'fixture', workspace ? project.id : null);
   contexts.createContext(sessionId, mode);
+  // Permission parity is tested after explicit schema selection, not catalog-wide startup exposure.
+  manager.sessionTools.set(sessionId, new Map([...manager.servers.keys()].map(name => [name, new Set(tools.map(tool => tool.name))])));
   return sessionId;
 }
 function catalog(sessionId, mode) {return getToolContext(manager.getTools(sessionId, mode), true, sessionId, mode, null, {fullCatalog: true}).tools;}

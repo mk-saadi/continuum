@@ -12,7 +12,7 @@ const modes = [
 
 const descriptions = {
 	auto: "The AI dynamically enables MCP servers when needed to keep baseline prompt overhead minimal.",
-	manual: "The AI can only access tools you explicitly enable below. manage_mcp_servers is disabled.",
+	manual: "External tools you enable below are directly available in Casual and Workspace chats. The assistant cannot enable servers. Bundled Playwright keeps its task-scoped activation.",
 };
 
 export default function McpSettingsTab(props) {
@@ -58,6 +58,17 @@ export default function McpSettingsTab(props) {
 		definition.disabled !== true && definition.enabled !== false && definition.uiEnabled !== false
 	).map(([name]) => ({ value: name, label: name }));
 	const searchValue = searchProvider?.serverName ?? '';
+    const searchServer = props.status?.servers?.find(server => server.name === searchValue);
+    const searchTools = (searchServer?.tools ?? []).filter(tool => tool.enabled !== false);
+    async function selectSearchTool(toolName) {
+        setSaving(true); setModeError('');
+        try {
+            const settings = await window.api.saveAppSettings({ webSearchProvider: { serverName: searchValue, ...(toolName ? { toolName } : {}) } });
+            setSearchProvider(settings.webSearchProvider);
+            window.dispatchEvent(new Event('generation-settings-changed'));
+        } catch (error) { setModeError(error.message); }
+        finally { setSaving(false); }
+    }
 
 	async function selectSearch(value) {
 		setSaving(true); setModeError('');
@@ -102,7 +113,7 @@ export default function McpSettingsTab(props) {
 				<SettingsMessage>{modeError}</SettingsMessage>
 			</SettingsCard>
 			<SettingsCard icon={LuPlug} title="Default web search"
-				description="Use native DuckDuckGo, or choose a configured MCP server for web search. This applies to workspace and casual chats starting with the next message. The assistant chooses among its enabled tools for search, summaries, and page reading.">
+				description="Use native DuckDuckGo, or choose a configured MCP server for web search. This applies to workspace and casual chats starting with the next message. User-enabled external tools are directly available. When the assistant prepares a search provider, it selects only the requested search capability.">
 				<SelectField label="Search provider" value={searchValue} disabled={!searchLoaded || saving}
 					onChange={event => selectSearch(event.target.value)}>
 					<option value="">Native DuckDuckGo (default)</option>
@@ -110,7 +121,13 @@ export default function McpSettingsTab(props) {
 						<option value={searchValue}>{searchValue} (unavailable)</option>}
 					{searchChoices.map(choice => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
 				</SelectField>
-				<p className="mt-2 text-xs text-[var(--text-muted)]">All enabled tools from the selected server are available to the assistant. Their own approval rules apply. If unavailable, the assistant reports the problem instead of switching to DuckDuckGo.</p>
+				{searchValue && <SelectField label="Search capability" value={searchProvider?.toolName ?? ''} disabled={saving || !searchTools.length}
+                    onChange={event => selectSearchTool(event.target.value)}>
+                    <option value="">Automatic (one unambiguous search capability)</option>
+                    {searchProvider?.toolName && !searchTools.some(tool => tool.label === searchProvider.toolName) && <option value={searchProvider.toolName}>{searchProvider.toolName} (unavailable)</option>}
+                    {searchTools.map(tool => <option key={tool.label} value={tool.label}>{tool.label}</option>)}
+                </SelectField>}
+                <p className="mt-2 text-xs text-[var(--text-muted)]">User-enabled external tools remain directly available. Search preparation and tool calls retain their approval rules. If unavailable or ambiguous, choose a capability above; the assistant reports the problem instead of switching providers.</p>
 				{mode === 'manual' && searchProvider && <p className="mt-2 text-xs text-[var(--text-muted)]">Manual mode: keep the selected server and its tools enabled below.</p>}
 			</SettingsCard>
 			<IntegrationsTab {...props} />

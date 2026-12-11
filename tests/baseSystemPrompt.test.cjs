@@ -30,7 +30,7 @@ const { searchMemoryTool } = require('../src/main/tools/searchMemory');
 test('memory-enabled variant keeps every required memory behavior', () => {
   const prompt = BASE_SYSTEM_PROMPT_WITH_TOOLS;
   // Search before answering recall tasks (rules 3).
-  assert.match(prompt, /call the `search_memory` tool before answering/);
+  assert.match(prompt, /call the `read_history` tool with operation:"search".*before answering/);
   // Explicit requests and automatic durable facts both qualify (rule 4).
   assert.match(prompt, /user explicitly asks you to remember something, or states clear, enduring information/);
   assert.match(prompt, /Would knowing this change how I help this user in a future session/);

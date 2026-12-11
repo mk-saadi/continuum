@@ -173,6 +173,11 @@ function nativeActivationFacts(name, args = {}) {
     ? { trustedMcpActivation: require('./mcpManager').getApprovalFacts(args.server_names[0]).trustedNativePlaywright === true } : {};
 }
 function toolAvailability(name, { permissionMode, project, native = true, args, ...facts } = {}) {
+  if (native && Object.hasOwn(require('./consolidatedTools').families, name)) {
+    const family = require('./consolidatedTools').families[name];
+    const resolved = require('./consolidatedTools').resolve(name, args ?? { operation: Object.keys(family)[0] });
+    return toolAvailability(resolved.name, { permissionMode, project, native, args: resolved.args, ...facts });
+  }
   const mode = effectiveMode(permissionMode, project);
   // A mixed-action schema remains useful for discovery. Only the search
   // operation is promised here; actual operations always evaluate their args.
@@ -534,6 +539,10 @@ async function evaluateTool({ name, args = {}, permissionMode, project, requestA
 async function guardTool(options) {
  if (options.sessionId && require('./db').isInitialized?.()) require('./sessionDeletion').assertAvailable(options.sessionId);
  options = { ...options, args: structuredClone(options.args ?? {}) };
+ if (options.native !== false) {
+   const resolved = require('./consolidatedTools').resolve(options.name, options.args);
+   options = { ...options, name: resolved.name, args: resolved.args };
+ }
  const contexts = require('./lspExecutionContext');
  const { sessionId } = options;
  const workspaceAtStart = module.exports.sessionProject(sessionId);

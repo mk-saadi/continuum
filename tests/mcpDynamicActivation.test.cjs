@@ -208,7 +208,7 @@ test('enable and restart never widen exact browser selections; Manual mode retai
   assert.throws(()=>f.manager.resolveTool(f.manager.toolName('playwright-native','browser_click'),'narrow'),/unavailable|disabled/);
   f.manager.servers.get('playwright-native').uiEnabled=true;
   f.manager.getMcpMode=()=> 'manual';
-  assert.equal(f.manager.getTools('narrow').length,2,'Manual mode honors the user-enabled catalog');
+  assert.equal(f.manager.getTools('narrow').length,1,'Manual mode retains narrow schema selection within user-enabled servers');
   f.manager.getMcpMode=()=> 'auto';
   f.manager.endRun('narrow','owner');
   f.manager.beginRun('narrow','next');

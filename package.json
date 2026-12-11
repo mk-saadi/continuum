@@ -76,6 +76,8 @@
 			"src/lib/**/*.json"
 		],
 		"asarUnpack": [
+			"APP_GUIDE.md",
+			"app-guide/*.md",
 			"node_modules/@playwright/**/*",
 			"node_modules/playwright*/**/*",
 			"node_modules/typescript-language-server/**/*",

@@ -141,10 +141,11 @@ function normalizeAppSettings(input = {}) {
 	const mcpMode = input.mcpMode === undefined ? "auto" : input.mcpMode;
 	if (!["auto", "manual"].includes(mcpMode)) throw new Error("MCP mode must be auto or manual.");
 	const rawSearchProvider = input.webSearchProvider ?? null;
-	const webSearchProvider = rawSearchProvider === null ? null : { serverName: rawSearchProvider.serverName };
+	const webSearchProvider = rawSearchProvider === null ? null : { serverName: rawSearchProvider.serverName, ...(rawSearchProvider.toolName ? { toolName: rawSearchProvider.toolName } : {}) };
 	if (webSearchProvider !== null && (typeof rawSearchProvider !== 'object' || Array.isArray(rawSearchProvider) ||
 		!['serverName'].every(key => typeof webSearchProvider[key] === 'string' && webSearchProvider[key].trim() && webSearchProvider[key].length <= 200) ||
-		Object.keys(rawSearchProvider).some(key => !['serverName', 'toolName'].includes(key))))
+		Object.keys(rawSearchProvider).some(key => !['serverName', 'toolName'].includes(key)) ||
+        (rawSearchProvider.toolName !== undefined && (typeof rawSearchProvider.toolName !== 'string' || !rawSearchProvider.toolName.trim() || rawSearchProvider.toolName.length > 200))))
 		throw new Error("Select a valid MCP server, or native web search.");
 	const maxConsecutiveToolFailures =
 		input.maxConsecutiveToolFailures === undefined ? 5 : input.maxConsecutiveToolFailures;

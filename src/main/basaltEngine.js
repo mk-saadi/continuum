@@ -145,6 +145,8 @@ async function readBasaltMetadata(filePath, stats) {
     const meta = JSON.parse(await readSection('meta', 32 * 1024 * 1024));
     const kv = meta.gguf_kv ?? {}, arch = kv['general.architecture'];
     const template = await readSection('tokenizer/chat_template.jinja', 1024 * 1024) ?? kv['tokenizer.chat_template'] ?? '';
+    // Basalt selects its built-in Qwen4 encoder from the pack protocol even without a Jinja template.
+    const builtInQwen4 = ['qwen4exp', 'qwen35', 'qwen35moe'].includes(arch) && kv['tokenizer.chat_protocol'] === 'qwen4';
     const positive = key => Number.isSafeInteger(kv[`${arch}.${key}`]) && kv[`${arch}.${key}`] > 0 ? kv[`${arch}.${key}`] : null;
     const mtp = [...sections.keys()].some(name => /^(mtp|dspark|dfly2|dflash2)(?:\/|$)/.test(name));
     return { engine: 'basalt', format: 'basalt', metadataStatus: 'parsed', architecture: arch ?? null,
@@ -152,9 +154,9 @@ async function readBasaltMetadata(filePath, stats) {
       contextLength: positive('context_length'), layerCount: positive('block_count'), expertCount: positive('expert_count'), activeExpertCount: positive('expert_used_count'),
       isMoe: !!positive('expert_count'), hasDraft: mtp, supportedKvFormats: arch === 'qwen4exp' ? ['fp16', 'int8', 'q4_0', 'nvfp4', 'k8v4', 'k8v5'] : null, mtpLayers: mtp ? positive('nextn_predict_layers') ?? 1 : 0,
       hasVision: sections.has('vision/mmproj'), isVision: sections.has('vision/mmproj'), hasVisionProjector: sections.has('vision/mmproj'),
-      hasTools: /<tools>|tool_calls|tool_call/.test(template), hasReasoning: /think|reasoning/.test(template),
-      supportsReasoningEffort: /reasoning_effort/.test(template), supportsReasoningBudget: /think/.test(template), supportsDisableReasoning: /enable_thinking|reasoning_effort/.test(template),
-      reasoningEfforts: require('./templateReasoningEfforts').templateReasoningEfforts(template),
+      hasTools: /<tools>|tool_calls|tool_call/.test(template), hasReasoning: builtInQwen4 || /think|reasoning/.test(template),
+      supportsReasoningEffort: builtInQwen4 || /reasoning_effort/.test(template), supportsReasoningBudget: builtInQwen4 || /think/.test(template), supportsDisableReasoning: builtInQwen4 || /enable_thinking|reasoning_effort/.test(template),
+      reasoningEfforts: builtInQwen4 ? ['xhigh', 'high', 'low', 'off'] : require('./templateReasoningEfforts').templateReasoningEfforts(template),
       declaredCapabilities: { source: 'pack', image: sections.has('vision/mmproj'), audio: null, video: null },
       fileIdentity: { size: stats.size, mtimeMs: stats.mtimeMs }, sizeFormatted: `${(stats.size / 1024 ** 3).toFixed(2)} GB`,
       quantization: path.basename(filePath).match(/(?:IQ\d+_[A-Z0-9_]+|Q\d+_[A-Z0-9_]+|NVFP4|BF16|F16)(?=[.-]|$)/i)?.[0]?.toUpperCase() ?? null,

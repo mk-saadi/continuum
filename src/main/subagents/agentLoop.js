@@ -69,6 +69,7 @@ const CHILD_TOOL_NAMES = Object.freeze([
   ...LSP_TOOL_NAMES,
   'search_project_content',
   'read_project_file',
+  'code_intelligence', 'git_read', 'read_web_page',
   'read_child_history',
   'list_directory',
   'web_search',
@@ -145,7 +146,7 @@ async function executeChildTool({ name, rawArguments, rootPath, signal, executio
   const toContent = value => require('../../lib/secretRedaction.cjs').redactSecrets(typeof value === 'string' ? value : JSON.stringify(value) ?? String(value));
   if (!allowedNames.includes(name)) {
     return toContent(`Error: Tool "${name || ''}" is not available to this agent. `
-      + `Allowed tools: ${allowedNames.join(', ')}.`);
+      + `Allowed tools: ${allowedNames.filter(tool => !require('../consolidatedTools').retired.has(tool)).join(', ')}.`);
   }
   // Lazy require: the loop shares the application's tool registry rather than
   // carrying its own copies of the read/search/list implementations.
@@ -266,10 +267,10 @@ async function runInvestigationExecution({ session, task, rootPath, engine, sign
   const historyTool = { type: 'function', function: { name: 'read_child_history',
     description: 'Read stored original messages and tool results from your own conversation. Paginate by raw message ID and character offset; no parent or sibling history is accessible.',
     parameters: { type: 'object', properties: { id: { type: 'integer', minimum: 1 }, offset: { type: 'integer', minimum: 0 } }, required: ['id'], additionalProperties: false } } };
-  const toolsForTurn = () => [...agentTools, historyTool].filter(tool => toolNames.has(tool.function.name) &&
+  const toolsForTurn = () => require('../consolidatedTools').surface([...agentTools, historyTool]).filter(tool => toolNames.has(tool.function.name) &&
     (tool.function.name !== 'web_search' || !require('../configManager').getAppSettings().webSearchProvider) &&
     (!isWorker || tool.function.name === 'read_child_history' || (() => { const a = workers.authority(session); return require('../toolPermissions').isToolVisible(tool.function.name, { permissionMode: a.permissionMode, project: a.project, native: true }); })()) &&
-    (!LSP_TOOL_NAMES.includes(tool.function.name) || (lspContexts.eligible(lspContext?.permissionMode) && require('../tools/lspTools').available(require('../toolPermissions').sessionProject(lspContext.sessionId)))))
+    (!['code_intelligence', ...LSP_TOOL_NAMES].includes(tool.function.name) || (lspContexts.eligible(lspContext?.permissionMode) && require('../tools/lspTools').available(require('../toolPermissions').sessionProject(lspContext.sessionId)))))
     .map(tool => isWorker ? workers.commandSchema(tool) : tool);
   const advertised = require('../advertisedTools').createManifestStore({ sessionId: session.id,
     runId: session.runId ?? session.id, epoch: () => lspContexts.revision(lspContext?.sessionId),

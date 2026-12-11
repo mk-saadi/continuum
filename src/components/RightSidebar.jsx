@@ -205,6 +205,7 @@ function RightSidebarContent({
 	const [effectiveState, setEffectiveState] = useState(null);
 	const [settingsRevision, setSettingsRevision] = useState(0);
 	const [selecting, setSelecting] = useState(false);
+	const selectingPersona = useRef(false);
 	const [confirmReapply, setConfirmReapply] = useState(false);
 	const [confirmReset, setConfirmReset] = useState(false);
 	const [memoryBusyKey, setMemoryBusyKey] = useState(null);
@@ -233,7 +234,7 @@ function RightSidebarContent({
 			window.api
 				.getEffectiveSettings(sessionId, modelId)
 				.then((result) => {
-					if (active) {
+					if (active && !selectingPersona.current) {
 						const pendingPrompt = !sessionId && typeof sessionAgent?.system_prompt === "string";
 						const nextPrompt = pendingPrompt
 							? sessionAgent.system_prompt
@@ -314,22 +315,33 @@ function RightSidebarContent({
 		const agentId = !value || value === "default" ? null : value;
 		const preset = agents.find((agent) => agent.id === agentId);
 		const previousPrompt = prompt;
-		setPrompt(preset?.system_prompt || "");
 		setNotice("");
 		setConfirmReapply(false);
 		setConfirmReset(false);
 		setSelecting(true);
+		selectingPersona.current = true;
 		try {
 			const result = await onSelectAgent({ agentId, sessionId: sessionId || null });
 			if (result === false) {
 				setPrompt(previousPrompt);
 			} else {
-				setSavedPrompt(preset?.system_prompt || "");
+				// Default inherits the effective model/global prompt; it is not an empty preset.
+				const settings = !agentId && window.api?.getEffectiveSettings
+					? await window.api.getEffectiveSettings(sessionId, result?.modelId || modelId)
+					: null;
+				const nextPrompt = agentId
+					? (result?.agent?.system_prompt ?? preset?.system_prompt ?? "")
+					: (settings?.effective.systemPrompt ?? "");
+				if (settings) setEffectiveState(settings);
+				setPrompt(nextPrompt);
+				setSavedPrompt(nextPrompt);
+				setSettingsRevision((value) => value + 1);
 			}
 		} catch (error) {
 			setPrompt(previousPrompt);
 			setNotice(error.message);
 		} finally {
+			selectingPersona.current = false;
 			setSelecting(false);
 		}
 	};

@@ -30,7 +30,7 @@ const run = (args = {}, sessionId = 'current') => executeAgentTool({ name: 'get_
     insert.run('global', 'system', 'Internal instructions', '2026-09-05 10:00:00', 0, 0);
     insert.run('global', 'assistant', '  ', '2026-09-06 10:00:00', 0, 0);
     insert.run('current', 'user', 'Current message', '2026-09-07 10:00:00', 0, 0);
-    assert.ok(!Object.hasOwn(agentTools.find(tool => tool.function.name === 'get_recent_chat_history').function.parameters.properties, 'exclude_current_session'));
+    assert.ok(!Object.hasOwn(agentTools.find(tool => tool.function.name === 'read_history').function.parameters.properties, 'exclude_current_session'));
     const recent = await run();
     assert.equal(recent.length, 4);
     assert.deepEqual(recent.map(row => row.content), ['topicXname', 'the literal topic_name', 'Python tracing notes', 'Discussed lunar gardening']);
@@ -52,7 +52,7 @@ const run = (args = {}, sessionId = 'current') => executeAgentTool({ name: 'get_
     }
     for (const sessionId of [null, 'current', 'project']) {
       for (const enabled of [true, false]) {
-        assert.equal(getToolContext([], enabled, sessionId, undefined, null, { fullCatalog: true }).tools.filter(tool => tool.function.name === 'get_recent_chat_history').length, 1);
+        assert.equal(getToolContext([], enabled, sessionId, undefined, null, { fullCatalog: true }).tools.filter(tool => tool.function.name === 'read_history').length, 1);
       }
     }
     assert.match(buildSessionSystemPrompt({ sessionId: 'current', modelId: 'model' }).content, /activate it with manage_native_tools/);

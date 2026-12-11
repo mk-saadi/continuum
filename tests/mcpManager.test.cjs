@@ -146,7 +146,7 @@ test('manual mode exposes only UI-enabled servers and blocks dynamic activation'
     } }));
     await manager.init();
     await manager.manageServers('enable', ['dynamic'], 'chat');
-    assert.equal(manager.getTools('chat').length, 0);
+    assert.equal(manager.getTools('chat').length, 1, 'user-enabled external server is directly visible before discovery');
     manager.beginRun('chat', 'owner');
     await manager.activateTools('selected', ['echo'], 'chat');
     await manager.activateTools('dynamic', ['echo'], 'chat');
@@ -169,7 +169,7 @@ test('missing MCP runtime reports setup guidance and a native fetch alternative'
     createConnection: async () => { const error = new Error('spawn uvx ENOENT'); error.code = 'ENOENT'; throw error; } });
   try {
     await manager.saveConfig({ mcpServers: { fetch: { command: 'uvx' } } });
-    assert.match(manager.getStatus().servers[0].error, /MCP_RUNTIME_NOT_FOUND.*uvx.*get_single_web_page_content/);
+    assert.match(manager.getStatus().servers[0].error, /MCP_RUNTIME_NOT_FOUND.*uvx.*read_web_page/);
   } finally { await manager.close(); await fs.rm(directory, { recursive: true, force: true }); }
 });
 

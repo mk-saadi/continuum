@@ -114,7 +114,7 @@ export function formatToolResult(output, toolName = '', options = {}) {
   let source = formatted.content;
   let hashes;
   let searchCursor;
-  if (options.nativeTool === 'search_memory' && toolName === 'search_memory') {
+  if (options.nativeTool === toolName && ['search_memory', 'read_history'].includes(toolName)) {
     try {
       const result = JSON.parse(source);
       if (result.has_more === true && validMemoryCursor(result.next_cursor)) {

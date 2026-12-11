@@ -2,8 +2,10 @@
 
 const path = require('node:path');
 const fs = require('node:fs/promises');
-// __dirname resolves inside app.asar in installed builds and the checkout in dev.
-const root = path.resolve(__dirname, '../..');
+// Read the physical unpacked files in installed builds. Electron's virtual
+// ASAR stat identity differs from the descriptor opened by the stable reader.
+const appRoot = path.resolve(__dirname, '../..');
+const root = appRoot.endsWith('.asar') ? `${appRoot}.unpacked` : appRoot;
 const files = Object.freeze(['APP_GUIDE.md', ...[
   'getting-started', 'local-models', 'cloud-providers', 'chat-and-context',
   'memory', 'workspaces-and-files', 'tools-and-permissions', 'agents-and-skills',

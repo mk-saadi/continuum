@@ -13,13 +13,13 @@ Configuration changes hot-reload. Server switches control connections, expandabl
 
 ## Auto versus Manual
 
-**MCP tool management mode → Auto (dynamic AI)** lets the assistant dynamically enable MCP servers as needed to reduce baseline prompt overhead. **Manual (user control)** limits it to explicitly enabled tools and disables AI server management. Tool availability and action approval are separate concerns.
+**MCP tool management mode → Auto (dynamic AI)** lets the assistant dynamically enable MCP servers as needed to reduce baseline prompt overhead. **Manual (user control)** limits it to explicitly enabled tools and disables AI server management. In both modes, external tools you enable yourself are directly visible in Casual and Workspace chats without discovery. Disabled tools remain hidden and action permissions still apply. Bundled Playwright keeps its native task-scoped activation. In Manual mode the assistant cannot enable or restart servers. Tool availability and action approval are separate concerns.
 
 ## Default web search
 
-**Settings → MCP Integrations → Default web search → Search provider.** Choose **Native DuckDuckGo (default)** or an enabled configured MCP server. This applies to workspace and casual chats starting with the next message. The assistant chooses among enabled tools for searching, summarizing, and reading pages.
+**Settings → MCP Integrations → Default web search → Search provider.** Choose **Native DuckDuckGo (default)** or an enabled configured MCP server. This applies to workspace and casual chats starting with the next message. User-enabled external tools remain directly available. For connections prepared by the assistant in Auto mode, only the selected search capability is loaded automatically.
 
-A selected MCP provider exposes its enabled tools under their existing approval rules. In Manual mode, keep the selected server and tools enabled. If the chosen provider is unavailable, the assistant reports the problem rather than silently switching to DuckDuckGo.
+A selected MCP provider uses its existing approval rules. Select a Search capability when the server has multiple possible search tools; unrelated schemas are not loaded automatically. In Manual mode, keep the selected server and tools enabled. If the chosen provider is unavailable, the assistant reports the problem rather than silently switching to DuckDuckGo.
 
 ## Page extraction activity
 
