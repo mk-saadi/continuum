@@ -1164,6 +1164,7 @@ if (hasSingleInstanceLock)
 		getLocalModelMetadata: (modelId) =>
 			engines.has(modelId) ? (scannedModels.get(modelId) ?? null) : null,
 		getEngineConfig,
+		getDelegationLocalModels: () => [...engines.values()].filter(entry=>getEngineConfig(entry.modelPath)).map(entry=>({modelId:entry.modelPath,name:scannedModels.get(entry.modelPath)?.name ?? path.basename(entry.modelPath)})),
 		getEngineForPort,
 		getEngineLifecycle: (modelId) => getEngine(modelId)?.lifecycle ?? null,
 		getScheduledTasks: () => scheduledTaskScheduler,

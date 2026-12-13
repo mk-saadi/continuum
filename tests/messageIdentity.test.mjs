@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assistantLabel, formatModelName, resolveDisplayName } from '../src/lib/messageIdentity.mjs';
+import { assistantLabel, assistantAvatarUrl, formatModelName, resolveDisplayName } from '../src/lib/messageIdentity.mjs';
 
 test('formats model paths without changing model spelling', () => {
   assert.equal(formatModelName('/models/Gemma4-26B-A4B-Uncensored.gguf'), 'Gemma4-26B-A4B-Uncensored');
@@ -46,4 +46,13 @@ test('streaming and finalized legacy variants keep the captured message name', (
   assert.equal(assistantLabel({ ...streaming, variants: [{ content: 'Done', model_name: 'raw-model.gguf' }] }), 'qwey');
   assert.equal(assistantLabel({ model: 'raw-model.gguf' }), 'raw-model');
   assert.equal(assistantLabel({ ...streaming, variants: [{ content: 'Old reply', model_name: 'Older', displayName: null }] }), 'Older');
+});
+
+test('persona avatars belong to the reply and its selected variant', () => {
+  const first = { agentAvatarUrl: 'first-avatar' };
+  assert.equal(assistantAvatarUrl(first), 'first-avatar');
+  assert.equal(assistantAvatarUrl({ ...first, agent_avatar_url: null }), null);
+  assert.equal(assistantAvatarUrl({ ...first, variants: [{ content: 'First', agent_avatar_url: 'first-avatar' }, { content: 'Second', agent_avatar_url: 'second-avatar' }], active_variant_index: 1 }), 'second-avatar');
+  assert.equal(assistantAvatarUrl({ ...first, variants: [{ content: 'Default', agent_avatar_url: null }] }), null);
+  assert.equal(assistantAvatarUrl({ content: 'Legacy reply' }), null);
 });

@@ -12,6 +12,7 @@ const spawnSubagentTool = {
       type: 'object',
       properties: {
         profile: { type: 'string', enum: ['research', 'workspace_worker', 'reviewer'], description: 'research for read-only investigation; workspace_worker for implementation/debugging/tests; reviewer for investigation and verification commands. Worker/reviewer require a workspace and follow the main agent permission mode.' },
+        crew_task_id: { type: 'string', description: 'Claimed Crew task ID. Role comes from its registered member; omit profile. Without a target or URL, Crew automatically uses general investigation.' },
         task: { type: 'string', description: 'Concrete bounded question, paths or sources, exclusions, and acceptance criterion. Avoid overlap with other children.' },
         constraint: { type: 'string', description: 'Optional length and omission rules, such as no raw HTML or boilerplate.' },
         expected_output: { type: 'string', description: 'Research: findings with file/line or URL evidence. Implementation/review: changed paths or actionable findings, actual checks and exit codes, uncertainties and unfinished work.' },
@@ -25,9 +26,14 @@ const spawnSubagentTool = {
   },
 };
 
-async function executeSpawnSubagent({ task, constraint = '', expected_output = '', url, target_file, investigate, profile = 'research',
+async function executeSpawnSubagent({ task, constraint = '', expected_output = '', url, target_file, investigate, profile = 'research', crew_task_id,
   engine, signal, parentSessionId = null, parentToolCallId = null, rootPath, onSpawn = null, budgetScope, executionContext = null, requestApproval = null }) {
   const workers = require('../subagents/workerContext');
+  if (crew_task_id !== undefined) {
+    // The registered member owns the role; Crew tasks default to general work.
+    profile = require('../crew').dispatchInfo(parentSessionId, crew_task_id).profile;
+    if (investigate === undefined && url === undefined && target_file === undefined) investigate = true;
+  }
   workers.normalizeProfile(profile);
   if (profile !== 'research') {
     const contexts = require('../lspExecutionContext');
@@ -50,14 +56,31 @@ async function executeSpawnSubagent({ task, constraint = '', expected_output = '
   }
 
   const runWorker = async instruction => {
+    const crew = crew_task_id !== undefined ? require('../crew') : null;
+    const assignment = crew?.assignment(parentSessionId, crew_task_id, profile);
+    const controller = crew ? new AbortController() : null;
+    const crewContext = crew?.workerContext(parentSessionId, crew_task_id, controller);
+    const workerSignal = controller ? (signal ? AbortSignal.any([signal, controller.signal, crewContext.signal]) : AbortSignal.any([controller.signal, crewContext.signal])) : signal;
+    if (assignment) instruction = `Crew assignment ${assignment.id}, member ${assignment.owner}. Scope and acceptance criteria:\n${assignment.description}\n\n${instruction}`;
     const runtime = require('../subagents');
-    return runtime.runInvestigation({ task: instruction, rootPath, engine, signal, profile,
-      parentSessionId, parentToolCallId, budgetScope, onSpawn: id => {
-        const child = require('../subagents/sessionManager').getSession(id);
-        require('../lspExecutionContext').authorizeChild(child, executionContext);
-        if (profile !== 'research') workers.bind(child, executionContext, requestApproval);
-        onSpawn?.(id);
-      } });
+    let result;
+    try {
+      result = await runtime.runInvestigation({ task: instruction, rootPath, engine, signal: workerSignal, profile, modelScope: crew ? 'crew' : 'subagent',
+        parentSessionId, parentToolCallId, budgetScope: crewContext?.budgetScope ?? budgetScope, onSpawn: id => {
+          try {
+            const child = require('../subagents/sessionManager').getSession(id);
+            require('../lspExecutionContext').authorizeChild(child, executionContext);
+            if (profile !== 'research') workers.bind(child, executionContext, requestApproval);
+            if (crew) crew.bindChild(parentSessionId, crew_task_id, id, assignment.reservation);
+            onSpawn?.(id);
+          } catch (error) { controller?.abort(error); throw error; }
+        } });
+    } catch (error) {
+      if (crew) crew.recordResult(parentSessionId, crew_task_id, { summary: `Child did not finish: ${error.message}` });
+      throw error;
+    } finally { crewContext?.release(); }
+    if (crew) crew.recordResult(parentSessionId, crew_task_id, result);
+    return result;
   };
   const instructionFor = source => [task, source,
     expected_output && `Expected output: ${expected_output}`,

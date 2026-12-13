@@ -14,6 +14,7 @@ const groups = Object.freeze({
   scheduled_tasks: ['read_scheduled_tasks', 'create_scheduled_task', 'manage_scheduled_tasks'],
   tasks: ['update_plan', 'get_project_plans'],
   subagents: ['spawn_sub_agent'],
+  crew: ['manage_crew'],
   web: ['web_search', 'read_web_page'],
   memory: ['read_history', 'save_memory'],
   media: ['generate_image', 'generate_video'],
@@ -54,11 +55,12 @@ function filter(tools, sessionId, modelId) {
   if (!sessionId || (!modelId && !runs.has(sessionId))) return tools;
   const { ALWAYS_ON_GROUPS } = require('./compactNativeTools');
   const active = new Set([
+    ...(require('./crew').enabled(sessionId) ? ['manage_crew', 'spawn_sub_agent'] : []),
     ...ALWAYS_ON_GROUPS.flatMap(group => groups[group] || []),
     ...snapshot(sessionId).activatedToolGroups.flatMap(group => groups[group]),
     ...snapshot(sessionId).activatedToolNames,
   ]);
-  return tools.filter(item => ['manage_native_tools', 'mcp_tools', 'ask_user', 'read_project_file'].includes(item.function.name) || active.has(item.function.name));
+  return tools.filter(item => ['manage_native_tools', 'mcp_tools', 'ask_user', 'read_project_file', 'execute_command'].includes(item.function.name) || active.has(item.function.name));
 }
 function manage({ action, groups: requested = [], tool_names: requestedTools = [], query }, sessionId, availableTools, runId, statusOf = () => 'unavailable', reasonOf = () => null) {
   if ((query !== undefined && (typeof query !== 'string' || query.length > 200)) || !['list', 'activate', 'deactivate', 'reset'].includes(action) || !Array.isArray(requested) || requested.length > Object.keys(groups).length || requested.some(group => !Object.hasOwn(groups, group)))
@@ -69,6 +71,7 @@ function manage({ action, groups: requested = [], tool_names: requestedTools = [
   requestedTools = require('./consolidatedTools').migratedNames(requestedTools);
   const available = new Set(availableTools.map(item => item.function.name));
   const descriptions = {
+    crew: 'Opt-in Crew membership and shared assignments; start a Workspace request with @crew',
     recovery: 'Inspect and restore workspace file checkpoints without Git',
     files: 'List, search and read source files', editing: 'Exact replacement, atomic batch edits, patch, move and delete files',
     lsp: 'code_intelligence operation: definition, references, document_symbols, workspace_symbols, hover or diagnostics', commands: 'Run tests and manage background commands',

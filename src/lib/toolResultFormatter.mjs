@@ -114,6 +114,27 @@ export function formatToolResult(output, toolName = '', options = {}) {
   let source = formatted.content;
   let hashes;
   let searchCursor;
+  let crewIds;
+  // Only native Crew routing fields have this exception. Never exempt IDs
+  // found in findings, mailbox bodies, nested JSON or external tool output.
+  if (options.nativeTool === 'manage_crew' && toolName === 'manage_crew') {
+    try {
+      const result = JSON.parse(source);
+      const uuid = '[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}';
+      const childId = new RegExp(`^${uuid}_child_${uuid}$`, 'i');
+      if (result?.success === true && new RegExp(`^${uuid}$`, 'i').test(result.crew_id)) {
+        crewIds = [];
+        for (const field of ['tasks', 'member_sessions']) if (Array.isArray(result[field]))
+          result[field].forEach((row, index) => {
+            if (childId.test(row?.child_session_id)) {
+              crewIds.push({ field, index, id: row.child_session_id });
+              row.child_session_id = null;
+            }
+          });
+        source = JSON.stringify(result);
+      }
+    } catch { /* Invalid or unstructured data has no routing exception. */ }
+  }
   if (options.nativeTool === toolName && ['search_memory', 'read_history'].includes(toolName)) {
     try {
       const result = JSON.parse(source);
@@ -137,6 +158,11 @@ export function formatToolResult(output, toolName = '', options = {}) {
   }
   let content = redactModelContent(source, options);
   if (hashes && Object.keys(hashes).length) content = JSON.stringify({ ...JSON.parse(content), ...hashes });
+  if (crewIds?.length) {
+    const result = JSON.parse(content);
+    for (const { field, index, id } of crewIds) result[field][index].child_session_id = id;
+    content = JSON.stringify(result);
+  }
   if (searchCursor) content = JSON.stringify({ ...JSON.parse(content), next_cursor: searchCursor });
   const redacted = JSON.stringify(content) !== JSON.stringify(formatted.content);
   const displayResult = redacted && formatted.displayResult && typeof formatted.displayResult === 'object' && !Array.isArray(formatted.displayResult)

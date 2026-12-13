@@ -332,7 +332,7 @@ test('18. continueChild renews, enqueues one instruction, and drives the same ch
   assert.ok(request.messages.some(message => typeof message.content === 'string' && message.content.includes('[Continuation]')));
   // Permission scope is unchanged for a continuation turn: read-only allowlist only.
   const allowed = new Set(['read_child_history', 'search_project_content', 'read_project_file', 'list_directory',
-    'web_search', 'get_single_web_page_content', 'git_status', 'git_diff', 'git_log', 'git_show', 'git_branch', 'git_blame']);
+    'web_search', 'read_web_page', 'git_read', 'code_intelligence']);
   for (const tool of request.tools ?? []) assert.ok(allowed.has(tool.function?.name ?? tool.name), tool.function?.name);
 });
 
@@ -600,3 +600,33 @@ test('34. an aggregate-bounded renewal is refused end to end', async () => {
 });
 
 console.log('Phase 1.3C continuation: eligibility, renewal, control surface, durability, recovery passed.');
+
+test('Crew member turns preserve the context and consumed budget without permitting parallel turns', async () => {
+  const script=scripted([reply('Remembered the earlier evidence.'),reply('Second answer.')]);
+  const child=await stoppedChild({parentSessionId:'crew-continuation-owner',status:'completed',stopReason:'completed',fetchImpl:script.fetchImpl});
+  const before=child.budgetState.toolCalls;
+  const first=cm.runMemberTurn(child.id,'Use the earlier evidence.',{parentSessionId:child.parentSessionId});
+  await assert.rejects(cm.runMemberTurn(child.id,'Overlapping turn',{parentSessionId:child.parentSessionId}), /busy/);
+  assert.match(await first,/Remembered/);
+  assert.equal(child.budgetState.toolCalls,before);
+  assert.ok(script.requests[0].messages.some(message=>message.content==='file listing evidence'));
+  assert.match(await cm.runMemberTurn(child.id,'Another assignment',{parentSessionId:child.parentSessionId}),/Second answer/);
+  assert.ok(script.requests[1].messages.some(message=>message.content==='Remembered the earlier evidence.'));
+  await assert.rejects(cm.runMemberTurn(child.id,'Foreign',{parentSessionId:'other-owner'}),/owning parent/);
+  const controller=new AbortController();controller.abort(new Error('Crew stopped'));
+  await assert.rejects(cm.runMemberTurn(child.id,'Must not run',{parentSessionId:child.parentSessionId,signal:controller.signal}),/Crew stopped/);
+  assert.equal(script.requests.length,2);
+});
+
+test('Crew member turns propagate cancellation into active inference without waking again', async () => {
+  let entered;
+  const started=new Promise(resolve=>{entered=resolve;});
+  const child=await stoppedChild({parentSessionId:'crew-cancel-owner',status:'completed',stopReason:'completed',fetchImpl:async(_url,options)=>{
+    entered();return await new Promise((_resolve,reject)=>{if(options.signal.aborted) reject(options.signal.reason);else options.signal.addEventListener('abort',()=>reject(options.signal.reason),{once:true});});
+  }});
+  const controller=new AbortController();
+  const running=cm.runMemberTurn(child.id,'Continue verification',{parentSessionId:child.parentSessionId,signal:controller.signal});
+  const rejected=assert.rejects(running,/Crew cancelled/);
+  await started;controller.abort(Object.assign(new Error('Crew cancelled'),{name:'AbortError'}));
+  await rejected;assert.equal(child.status,'cancelled');assert.equal(child.inbox.length,0);
+});

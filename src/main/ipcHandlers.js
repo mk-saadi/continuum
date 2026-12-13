@@ -116,6 +116,7 @@ function registerIpcHandlers({
 	getReasoningEfforts = () => [],
 	getLocalModelMetadata = () => null,
 	getEngineConfig,
+    getDelegationLocalModels = () => [],
 	getEngineForPort = () => null,
 	getEngineLifecycle = () => null,
 	getScheduledTasks = () => null,
@@ -472,7 +473,18 @@ function registerIpcHandlers({
 		// it is a model selection, validated against the saved cloud providers,
 		// and it decides what a spawned child runs on (see
 		// ./subagents/modelSelection.js). null = follow the chat's model.
-		"subagent:get-model": () => require("./subagents/modelSelection").getSubagentModel(),
+		"subagent:get-role-models": () => require('./subagents/modelSelection').getRoleModels(),
+        "subagent:save-role-model": args => require('./subagents/modelSelection').saveRoleModel(args),
+        "subagent:local-models": () => getDelegationLocalModels(),
+        "subagent:get-model": () => require("./subagents/modelSelection").getSubagentModel(),
+        'crew:message': ({ crewId, recipient, message } = {}) => {
+          const state = require('./crew').display(crewId);
+          if (!state.found) throw new Error('Crew not found.');
+          const row = require('./db').db.prepare('SELECT session_id FROM crews WHERE id=?').get(crewId);
+          return require('./crew').execute(row.session_id,{operation:'message',recipient,message});
+        },
+        'crew:cancel': ({ crewId, taskId } = {}) => require('./crew').cancelDisplay(crewId, taskId),
+        'crew:inspect': ({ crewId } = {}) => require('./crew').display(crewId),
 		"subagent:save-model": (selection) => require("./subagents/modelSelection").saveSubagentModel(selection),
 		// Cumulative task token budgets (Automatic default, optional Custom
 		// hard limits). Same standalone settings pattern as the model above.
@@ -732,6 +744,7 @@ function registerIpcHandlers({
 			)
 				throw new Error("Invalid chat request.");
 			if (displayName != null && (typeof displayName !== "string" || !displayName.trim() || displayName.includes("\0"))) throw new Error("Invalid display name.");
+            const capturedAgent = agents.getSessionAgent(sessionId);
             const capturedDisplayName = displayName ?? (typeof modelName === "string" && modelName.trim() ? modelName : modelId).split(/[\\/]/).pop().replace(/\.gguf$/i, "");
 			const streamKey = sessionId || `request:${requestId}`;
 			if (standaloneDelegation || activeStreams.has(streamKey) || requests.get(sender)?.has(requestId))
@@ -772,7 +785,7 @@ function registerIpcHandlers({
                 // assistant row on every attempt. Existing real output persists.
                 if (!persistence && sessionId && (materializeContent() || executionSteps.length || currentStats)) {
                     persistence = require('./engineManager').createMessagePersistence({ sessionId, modelId, modelName,
-                        displayName: capturedDisplayName, agentName: agents.getSessionAgent(sessionId)?.name, runId });
+                        displayName: capturedDisplayName, agentName: capturedAgent?.name, agentAvatarUrl: capturedAgent?.avatar_url ?? null, runId });
                     notify({ type: 'message-created', messageId: persistence.messageId });
                 }
 
@@ -843,6 +856,10 @@ function registerIpcHandlers({
                 }
                 const usageProjectId = sessionId ? require('./db').db.prepare('SELECT project_id FROM sessions WHERE id = ?').get(sessionId)?.project_id ?? null : null;
 				const memoryEnabled = profiles.getSessionSettings(sessionId, modelId).effective.memoryEnabled;
+                const crewUserContent = [...messages].reverse().find(message => message.role === 'user')?.content;
+                const crewUserText = typeof crewUserContent === 'string' ? crewUserContent
+                    : Array.isArray(crewUserContent) ? crewUserContent.filter(part => part?.type === 'text').map(part => part.text).join('\n') : '';
+                require('./crew').begin(sessionId, runId, crewUserText, permissionMode, childBudgetScope);
 					const { tools: availableTools, pluginTokens, toolTokens } = getToolContext(mcpManager.getTools(sessionId), memoryEnabled, sessionId, permissionMode, modelId);
                     messages = messages.filter(message => !message.memoryContext);
                     const summaryIndex = messages.findIndex(message => message.role === 'system' && message.content?.startsWith(require('./conversationCompaction').MARKER));
@@ -888,11 +905,13 @@ function registerIpcHandlers({
                         // an explicit request to resume the existing task.
                         const taskBound = plan && (plan.revision !== initialPlanRevision ||
                             /^\s*(?:continue|resume|proceed|finish(?: the)? (?:task|work))\b/i.test(currentUserText));
-                        return { plan: taskBound ? plan : null, userText: currentUserText,
+                        return { crewCancelled: require('./crew').cancelled(sessionId), plan: taskBound ? plan : null, userText: currentUserText,
                             canContinue: taskPermissionRevision === require('./lspExecutionContext').revision(sessionId) };
                     } : null,
                     onTaskIncomplete: state => { incompleteTask = state; },
-                    onAdvertisedTools: schemas => advertisedTools.record(schemas),
+                    onAdvertisedTools: schemas => advertisedTools.record(schemas,
+                        getToolContext(mcpManager.getTools(sessionId), memoryEnabled, sessionId,
+                            lspExecutionContext?.permissionMode ?? permissionMode, modelId).tools),
                         projectId: usageProjectId,
                         workspaceRoot: backgroundContext?.workspace,
                         takeCommandCompletions: backgroundContext ? () => require('./backgroundCommands').take(backgroundContext) : null,
@@ -1178,6 +1197,7 @@ function registerIpcHandlers({
                                 lspExecutionContext?.permissionMode ?? permissionMode, modelId).tools.find(t => t.function.name === call.name);
                             if (!currentSchema) throw new Error('TOOL_NOT_ADVERTISED: Tool was revoked.');
                             let acceptedManifest = advertisedTools.accept(activationRequest?.advertisedManifest, call.name, currentSchema.function.parameters, target);
+                            advertisedTools.validateArguments(acceptedManifest, call.name, args);
                             require('./toolSchemaValidation').validate(currentSchema.function.parameters, args);
 
 							if (isMemory && !profiles.getSessionSettings(sessionId, modelId).effective.memoryEnabled) throw new Error('Memory is disabled for this chat.');
@@ -1300,6 +1320,9 @@ function registerIpcHandlers({
 							});
 							return output;
 						} catch (error) {
+                            const planFailure = call.name === 'update_plan' && !toolSignal.aborted &&
+                                (error instanceof SyntaxError || /^TOOL_/.test(error.message ?? ''))
+                                ? require('./planToolRecovery').planToolFailure(error, getWorkspacePlan(sessionId)) : null;
                             const editFailure = target?.serverName === 'native' &&
                                 ['str_replace_editor', 'edit_project_files', 'apply_patch'].includes(call.name)
                                 ? error.editDetails : null;
@@ -1310,9 +1333,10 @@ function registerIpcHandlers({
 								status: toolSignal.aborted ? "cancelled" : "error",
 								error: error.message,
                                 ...(editFailure ? { result: { success: false, ...editFailure } } : {}),
+                                ...(planFailure ? { result: planFailure } : {}),
 							});
 							toolSignal.throwIfAborted();
-							return { isError: true, error: error.message, ...(editFailure || {}) };
+							return { isError: true, error: error.message, ...(editFailure || {}), ...(planFailure || {}) };
 						}
 					},
 				});
@@ -1334,6 +1358,7 @@ function registerIpcHandlers({
                 throw error;
 			} finally {
                 try {
+                require('./crew').end(sessionId, runId);
                 // Release the model lease on every exit path — success, error,
                 // abort, or an exception during teardown below.
                 if (turnLease) { turnLease.release(); turnLease = null; }
@@ -1383,7 +1408,7 @@ function registerIpcHandlers({
             const variant = {
                 content: result.text, status: result.message.status, executionSteps: result.executionSteps, displayName: result.message.displayName,
                 model_name: typeof data.modelName === 'string' && data.modelName.trim() ? data.modelName : data.modelId,
-                model_id: data.modelId, agent_name: agent?.name ?? null,
+                model_id: data.modelId, agent_name: agent?.name ?? null, agent_avatar_url: agent?.avatar_url ?? null,
                 run_id: result.runId ?? null,
                 stats: result.stats ? { ...result.stats, tokens_per_sec: result.stats.tokensPerSecond,
                     total_tokens: result.stats.totalTokens, duration: result.stats.time } : null,

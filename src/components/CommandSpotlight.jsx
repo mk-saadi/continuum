@@ -71,6 +71,7 @@ export default function CommandSpotlight({ projects = [], models = [], engines =
       else if (command === 'settings') actions?.openSettings();
       else if (command === 'mascot') void toggleMascotEnabled();
       else if (command === 'models') actions?.openModelSelector();
+      else if (command === 'models-page') tabs.openUtility('models');
       else if (command === 'tasks' || command === 'engine') tabs.openUtility(command);
       else if (command === 'file' && !tabs.utilityPage) window.dispatchEvent(new Event('continuum:toggle-file-view'));
     };

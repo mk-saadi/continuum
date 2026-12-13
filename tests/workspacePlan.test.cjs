@@ -50,6 +50,29 @@ function casualSession(id = crypto.randomUUID()) {
   return id;
 }
 
+test('plan mistakes return actionable state and corrected calls succeed without partial writes', () => {
+  const id = workspaceSession();
+  const invalidCreate = plan.updatePlan(id, { action: 'create', steps: [{ id: 1, description: 'Implement' }] });
+  assert.equal(invalidCreate.code, 'UNEXPECTED_STEP_ID');
+  assert.match(invalidCreate.next_action, /Remove id/);
+  assert.equal(plan.updatePlan(id, { action: 'get' }).exists, false);
+  const created = plan.updatePlan(id, { action: 'create', steps: [{ description: 'Implement' }, { description: 'Verify' }] }).plan;
+  const [first, second] = created.steps;
+  const failed = plan.updatePlan(id, { action: 'update', steps: [{ id: first.id, status: 'completed' }, { id: second.id, status: 'blocked' }] });
+  assert.equal(failed.code, 'BLOCKED_NOTE_REQUIRED');
+  assert.equal(failed.changes_saved, false);
+  assert.equal(failed.current_plan.revision, created.revision);
+  assert.equal(failed.current_plan.steps[0].status, 'pending');
+  assert.match(failed.next_action, /note/);
+  assert.equal(plan.updatePlan(id, { action: 'update', expected_revision: failed.current_plan.revision,
+    steps: [{ id: first.id, status: 'in_progress' }] }).success, true);
+  const stale = plan.updatePlan(id, { action: 'update', expected_revision: created.revision, steps: [{ id: first.id, status: 'completed' }] });
+  assert.equal(stale.code, 'STALE_PLAN');
+  assert.match(stale.next_action, /current_plan.revision/);
+  assert.equal(plan.updatePlan(id, { action: 'update', expected_revision: stale.current_plan.revision,
+    steps: [{ id: first.id, status: 'completed' }] }).success, true);
+});
+
 function serializePrompt(prompt) {
   return prompt
     .map((message) => `${message.role}:${typeof message.content === 'string' ? message.content : JSON.stringify(message.content)}`)
@@ -414,6 +437,10 @@ test('update_plan is a workspace-only PLAN_WRITE tool and runs through the dispa
   assert.equal(isToolVisible('update_plan', { permissionMode: 'read_only', project }), false);
   assert.equal(isToolVisible('update_plan', { permissionMode: 'ask_approval', project: null }), false);
 
+  // Compact chats discover/activate plan tools before using them.
+  const activation = require('../src/main/nativeToolActivation');
+  activation.begin(id, 'plan-dispatch-test');
+  activation.manage({ action: 'activate', tool_names: ['update_plan'] }, id, agentTools, 'plan-dispatch-test');
   const workspaceTools = getToolContext([], true, id, 'workspace_write').tools.map((tool) => tool.function.name);
   assert.ok(workspaceTools.includes('update_plan'));
   const casualTools = getToolContext([], true, casual, 'ask_approval').tools.map((tool) => tool.function.name);
@@ -490,8 +517,9 @@ test('the update_plan schema tells the model exactly what to pass', () => {
   assert.match(text, /create once.*without IDs/);
   assert.match(text, /existing steps use IDs/);
   assert.match(text, /new steps omit IDs/);
-  assert.match(text, /creating an existing plan.*get/);
-  assert.match(text, /Revision conflicts require get/);
+  assert.match(text, /Use get if state is unknown/);
+  assert.match(text, /current_plan supplies valid IDs and revision/);
+  assert.match(text, /Never repeat an unchanged rejected call/);
   assert.match(text, /Updates require nonempty steps/);
   assert.ok(JSON.stringify(tool).length < 2600);
   const step = tool.parameters.properties.steps.items.properties;

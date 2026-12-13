@@ -30,6 +30,7 @@ import {
 import FileBrowserWidget from "../FileBrowserWidget";
 import { isDirectoryTool, parseDirectoryListing } from "../../lib/directoryListing.mjs";
 import SubagentTranscriptModal from "./SubagentTranscriptModal.jsx";
+import CrewModal from './CrewModal.jsx';
 import SubagentLimitBadge from "./SubagentLimitBadge.jsx";
 import { mediaSource, isVideoSource } from "../../lib/markdownMedia.mjs";
 import { MediaGalleryProvider, useRegisterMedia } from "./MediaGallery.jsx";
@@ -115,6 +116,20 @@ function mediaUrls(value, acc = []) {
 		for (const item of Object.values(value)) mediaUrls(item, acc);
 	}
 	return acc;
+}
+
+function CrewSummary({ step }) {
+  const result = step.result;
+  if (!result || typeof result !== 'object') return <p className="text-xs text-[var(--text-muted)]">{isRunning(step) ? 'Coordinating Crew work…' : 'No Crew snapshot was recorded.'}</p>;
+  if (result.success === false) return result.next_action ? <p className="text-xs whitespace-pre-wrap">{result.next_action}</p> : null;
+  const tasks = Array.isArray(result.tasks) ? result.tasks : [];
+  return <div className="space-y-2 text-xs text-[var(--text-secondary)]" aria-label="Recorded Crew progress">
+    <p>{tasks.length ? `${tasks.filter(task=>task.status==='completed').length} completed · ${tasks.filter(task=>task.status==='running').length} working · ${tasks.filter(task=>task.status==='blocked').length} blocked` : result.queued_task_id ? 'Assignment queued for its member.' : result.message_id ? 'Message sent to Crew.' : 'Crew updated.'}</p>
+    {!!result.members?.length && <p>Members: {result.members.map(member=>member.name).join(', ')}</p>}
+    {!!tasks.length && <ul className="space-y-1">{tasks.slice(0,5).map((task,index)=><li key={task.id??index} className="flex gap-2"><span>{task.owner??'Unassigned'}</span><span className="text-[var(--text-muted)]">{task.status==='pending'?'Queued':task.status==='running'?'Working':task.status==='blocked'?'Blocked':task.status==='completed'?'Completed':task.status}</span></li>)}</ul>}
+    {result.run && <p className="text-[var(--text-muted)]">Shared tool budget: {result.run.tool_calls} / {result.run.max_tool_calls??'unlimited'}</p>}
+    <p className="text-[var(--text-muted)]">Open Crew activity for assignments, messages, and worker details.</p>
+  </div>;
 }
 
 function SubagentSummary({ step }) {
@@ -322,6 +337,8 @@ export default function ToolEventCard({ step, compact = false, defaultExpanded =
 }
 
 function ToolEventRow({ step, compact, defaultExpanded, timeline }) {
+  const [crewOpen, setCrewOpen] = useState(false);
+  const crewId = step?.toolName === 'manage_crew' && step.result?.crew_id;
 	// Expansion choices survive the row scrolling out of the mounted virtual
 	// range and back (Phase 8). Keyed by the step's stable id.
 	const webTool = /(web[_-]?search|search[_-]?web|get[_-]?single[_-]?web[_-]?page|fetch[_-]?(?:web[_-]?)?page)/i.test(step.toolName);
@@ -342,9 +359,12 @@ function ToolEventRow({ step, compact, defaultExpanded, timeline }) {
 	);
 	if (!step || step.type !== "tool_call") return null;
 	const classification = classifyStep(step);
-	const { summary, paths } = summarizeStep(step);
+	const { summary: defaultSummary, paths } = summarizeStep(step);
+  const isCrew = step.toolName === 'manage_crew';
+  const crewActions = {inspect:'Check progress',add_member:'Add member',add_task:'Create task',dispatch:'Dispatch worker',wait:'Wait for updates',message:'Send message',read_messages:'Read messages',complete:'Complete task',cancel:'Stop work',claim:'Claim task',release:'Release task',block:'Block task'};
+  const summary = isCrew ? [crewActions[step.args?.operation] ?? 'Coordinate work', step.args?.name ?? step.args?.recipient].filter(Boolean).join(' · ') : defaultSummary;
 	const kind = toolKind(step);
-	const verb = toolVerb(step);
+	const verb = isCrew ? 'Manage Crew' : toolVerb(step);
   const hasReadImage = useMemo(() => kind === "read" && classification.key === "success" &&
     Array.isArray(step.toolImages) && step.toolImages.some(src => validateImageDataUrl(src)),
     [kind, classification.key, step.toolImages]);
@@ -395,7 +415,7 @@ function ToolEventRow({ step, compact, defaultExpanded, timeline }) {
 
 	return (
 		<div
-			aria-label={isSubagent ? "Sub-agent execution" : "Tool execution"}
+			aria-label={isCrew ? "Crew execution" : isSubagent ? "Sub-agent execution" : "Tool execution"}
 			data-tool={step.toolName}
 			data-status={classification.key}
 			data-expanded={expanded}
@@ -422,6 +442,7 @@ function ToolEventRow({ step, compact, defaultExpanded, timeline }) {
 				{step.serverName && !["native", "playwright-native"].includes(step.serverName) && <span className="tool-call-server">{step.serverName}</span>}
 				{(!rowOnly || hasReadImage) && <FiChevronRight aria-hidden="true" className={`tool-call-chevron ${(hasReadImage ? imageExpanded : expanded) ? 'rotate-90' : ''}`} />}
 			</Trigger>
+			{crewOpen && crewId && <CrewModal crewId={crewId} onClose={() => setCrewOpen(false)} />}
 			{hasReadImage ? (
         <div id={imagePreviewId} hidden={!imageExpanded}>
           {imageExpanded && <ToolImagePreview images={step.toolImages} compact />}
@@ -434,6 +455,7 @@ function ToolEventRow({ step, compact, defaultExpanded, timeline }) {
           <div className="tool-detail-tabs" role="tablist" aria-label="Tool details">
             {tabs.map(([id,label])=><button key={id} type="button" role="tab" id={`${detailId}-${id}`} aria-controls={`${detailId}-panel`} tabIndex={detailTab===id?0:-1} aria-selected={detailTab===id} onKeyDown={event=>{const ids=tabs.map(([id])=>id);let next;if(event.key==="ArrowRight")next=ids[(ids.indexOf(id)+1)%ids.length];if(event.key==="ArrowLeft")next=ids[(ids.indexOf(id)+ids.length-1)%ids.length];if(event.key==="Home")next=ids[0];if(event.key==="End")next=ids[ids.length-1];if(next){event.preventDefault();setDetailTab(next);document.getElementById(`${detailId}-${next}`)?.focus();}}} onClick={()=>setDetailTab(id)} className="cursor-pointer">{label}</button>)}
             <div className="tool-detail-actions" role="group" aria-label="Tool actions">
+              {crewId && <Tooltip content="Show Crew activity"><button type="button" aria-label="Show Crew activity" onClick={()=>setCrewOpen(true)} className="ui-secondary-button material-control sk-button flex h-6 shrink-0 cursor-pointer items-center justify-center gap-1 px-2 ui-radius-control"><FiActivity aria-hidden="true"/>Open</button></Tooltip>}
               {isSubagent && typeof step.childSessionId === "string" && step.childSessionId && (
                 <Tooltip content="Show sub-agent activity">
                   <button type="button" aria-label="Show sub-agent activity" onClick={() => setTranscriptOpen(true)}
@@ -522,6 +544,7 @@ function ToolEventRow({ step, compact, defaultExpanded, timeline }) {
 						/>
 					)}
 					{isSubagent && <SubagentSummary step={step} />}
+          {isCrew && <CrewSummary step={step} />}
 
 					{kind === "media" && !imageOnly && step.result != null && (
 						<section aria-label="Tool result">
@@ -554,7 +577,7 @@ function ToolEventRow({ step, compact, defaultExpanded, timeline }) {
 						kind !== "search" &&
 						kind !== "git" &&
 						kind !== "media" &&
-						!isSubagent &&
+						!isSubagent && !isCrew &&
 						step.toolName !== "ask_user" &&
 						step.toolName !== "propose_skill" &&
 						!diff &&

@@ -148,3 +148,18 @@ test('merged editor revision diagnostics retain only trusted top-level hashes', 
   assert.notEqual(trusted.details.content_hash,hash,'nested content remains untrusted');
   assert.ok(!formatToolResult(output,'edit_project_files').content.includes(hash),'MCP or claimed provenance cannot preserve token-shaped values');
 });
+
+test('native Crew routing IDs survive model formatting while evidence and credentials remain redacted', () => {
+  const id='ca61a6e0-e027-4234-beb7-308635ee3357_child_983025ef-dc59-49e6-95cb-b8fa2c59fd1e';
+  const output={success:true,crew_id:'8beb7200-48f1-4d10-af6e-0bafa10d2224',tasks:[{child_session_id:id,result:id,details:{child_session_id:id}}],member_sessions:[{name:'reader-a',child_session_id:id}],messages:[{body:'api_key=sk-1234567890secretcredentials'}]};
+  const formatted=JSON.parse(formatToolResult(output,'manage_crew',{nativeTool:'manage_crew'}).content);
+  assert.equal(formatted.tasks[0].child_session_id,id);
+  assert.equal(formatted.member_sessions[0].child_session_id,id);
+  assert.notEqual(formatted.tasks[0].result,id);
+  assert.notEqual(formatted.tasks[0].details.child_session_id,id);
+  assert.doesNotMatch(formatted.messages[0].body,/secretcredentials/);
+  const external=JSON.parse(formatToolResult(output,'manage_crew').content);
+  assert.notEqual(external.tasks[0].child_session_id,id,'external output has no native routing exception');
+  const invalid=JSON.parse(formatToolResult({...output,tasks:[{child_session_id:'sk-1234567890secretcredentials'}]},'manage_crew',{nativeTool:'manage_crew'}).content);
+  assert.doesNotMatch(invalid.tasks[0].child_session_id,/secretcredentials/);
+});

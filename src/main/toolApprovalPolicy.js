@@ -96,6 +96,7 @@ const TOOL_CAPABILITIES = Object.freeze({
 	save_memory: CAPABILITIES.MEMORY_WRITE,
 	// PLAN_WRITE
 	update_plan: CAPABILITIES.PLAN_WRITE,
+    manage_crew: CAPABILITIES.PLAN_WRITE,
 	// PLAN_READ (read-only, same-project)
 	get_project_plans: CAPABILITIES.PLAN_READ,
 	// AGENT_SPAWN

@@ -3,7 +3,12 @@
 function normalizeExecutionSteps(steps) {
   if (steps == null) return null;
   if (!Array.isArray(steps)) throw new TypeError('executionSteps must be an array.');
-  for (const step of steps) {
+  // Earlier Crew cancellation emitted an unsupported status. Preserve those
+  // saved transcripts using the canonical status for calls that never ran.
+  const normalized = steps.map(step => step?.type === 'tool_call' && step.status === 'cancelled' &&
+    step.result?.code === 'CREW_CANCELLED' && step.result?.not_executed === true
+    ? { ...step, status: 'rejected' } : step);
+  for (const step of normalized) {
     if (!step || typeof step !== 'object') throw new TypeError('Invalid execution step.');
     if (step.type === 'thought') {
       if (typeof step.content !== 'string' || !Number.isFinite(step.durationMs) || step.durationMs < 0) throw new TypeError('Invalid thought step.');
@@ -17,7 +22,7 @@ function normalizeExecutionSteps(steps) {
           (step.args != null && (typeof step.args !== 'object' || Array.isArray(step.args)))) throw new TypeError('Invalid tool step.');
     } else throw new TypeError('Unknown execution step type.');
   }
-  return JSON.parse(JSON.stringify(steps));
+  return JSON.parse(JSON.stringify(normalized));
 }
 
 // Old records did not retain ordering; preserve their known metadata as a fallback.

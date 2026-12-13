@@ -15,7 +15,7 @@ Open Settings normally to start on **General**. The sidebar is grouped into Pref
 
 ### Keyboard shortcuts
 
-Open **Settings → Keyboard Shortcuts**, under Preferences. The [navigation shortcut table](getting-started.md#navigation) lists the defaults, including separate bindings for **New casual chat** (Ctrl+T) and **New chat in current workspace** (Ctrl+Shift+T).
+Open **Settings → Keyboard Shortcuts**, under Preferences. **Open Models page** defaults to **Ctrl+Shift+L** and can be changed here. The [navigation shortcut table](getting-started.md#navigation) lists the defaults, including separate bindings for **New casual chat** (Ctrl+T) and **New chat in current workspace** (Ctrl+Shift+T).
 
 1. Select the shortcut button beside an action. It changes to **Press shortcut…**.
 2. Press a new combination with Ctrl, or Command on Mac. Shift is optional; Alt combinations are not supported.

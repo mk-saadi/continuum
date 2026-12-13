@@ -4,6 +4,7 @@ export const SHORTCUTS = [
   ['settings', 'Open settings', 'Ctrl+.'],
   ['mascot', 'Enable / disable mascot', 'Ctrl+Shift+m'],
   ['models', 'Open model picker', 'Ctrl+m'],
+  ['models-page', 'Open Models page', 'Ctrl+Shift+l'],
   ['left', 'Toggle left sidebar', 'Ctrl+['],
   ['right', 'Toggle right sidebar', 'Ctrl+]'],
   ['tasks', 'Open Tasks', 'Ctrl+Shift+s'],

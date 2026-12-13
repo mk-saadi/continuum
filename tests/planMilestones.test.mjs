@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runMemoryChat } from '../src/lib/memoryChat.mjs';
 import { createPlanMilestones, preservesPlanScope } from '../src/lib/planMilestones.mjs';
+import manifests from '../src/main/advertisedTools.js';
 const tool = name => ({ type: 'function', function: { name, parameters: { type: 'object' } } });
 const call = (id, name, args = {}) => ({ id, type: 'function', function: { name, arguments: JSON.stringify(args) } });
 const answer = (content = '', calls = [], finish = calls.length ? 'tool_calls' : 'stop') =>
@@ -14,14 +15,25 @@ const verify = call('verify', 'execute_command', { command: 'npm run dev -- --po
 const tools = ['update_plan', 'write_project_file', 'edit_project_files', 'execute_command', 'browser_navigate', 'inspect'].map(tool);
 async function run(responses, options = {}) {
   let plan = null;
+  const identity = name => ({ serverName: 'native', toolName: name });
+  const manifest = manifests.createManifestStore({ sessionId: 's', runId: 'r', epoch: () => 1, resolve: identity });
+  const failures = [];
   const requests = [], executed = [];
   let stateReads = 0;
   const text = await runMemoryChat({ baseUrl: 'http://fixture.invalid', modelId: 'fixture', projectId: 'workspace',
     messages: [{ role: 'system', content: 'Implement this task.' }, { role: 'user', content: 'Build and verify it.' }],
     chatTools: tools,
+    onAdvertisedTools: schemas => manifest.record(schemas, tools),
     getTaskState: async () => { stateReads++; return { plan, canContinue: true, ...(options.taskState?.(stateReads) ?? {}) }; },
-    executeTool: async entry => {
+    executeTool: async (entry, request) => {
       const args = JSON.parse(entry.arguments);
+      if (options.manifest) {
+        try {
+          const schema = tools.find(tool => tool.function.name === entry.name).function.parameters;
+          const accepted = manifest.accept(request.advertisedManifest, entry.name, schema, identity(entry.name));
+          manifest.validateArguments(accepted, entry.name, args);
+        } catch (error) { failures.push(error.message); return { success: false, isError: true, error: error.message }; }
+      }
       executed.push({ name: entry.name, args });
       if (options.fail?.(entry)) return { success: false, error: 'fixture failure' };
       if (entry.name === 'update_plan') {
@@ -38,8 +50,22 @@ async function run(responses, options = {}) {
     },
     ...(options.hooks ?? {}),
   });
-  return { requests, executed, plan, text };
+  return { requests, executed, plan, text, failures };
 }
+test('real manifest accepts milestone projection and recovers from wrong step ID on next call', async () => {
+  const result = await run([
+    answer('', [create]), answer('', [write('source')]),
+    answer('', [call('wrong-id', 'update_plan', { action: 'update', steps: [{ id: 99, status: 'completed' }] })]),
+    answer('', [update('corrected', ['completed', 'in_progress', 'pending'])]),
+    answer('', [update('done', ['completed', 'completed', 'completed'])]), answer('Finished.'),
+  ], { manifest: true });
+  assert.equal(result.failures.length, 1);
+  assert.match(result.failures[0], /allowedValues.*1,2,3/);
+  assert.ok(!result.failures.some(error => error.includes('TOOL_SCHEMA_CHANGED')));
+  assert.equal(result.plan.revision, 3);
+  assert.ok(result.plan.steps.every(step => step.status === 'completed'));
+  assert.equal(result.executed.filter(entry => entry.name === 'write_project_file').length, 1);
+});
 const notice = request => request.messages.find(message => typeof message.content === 'string' && message.content.includes('[Plan milestone:'))?.content ?? '';
 const forced = result => result.requests.filter(request => request.tool_choice?.function?.name === 'update_plan');
 const complete = ['completed', 'completed', 'completed'];

@@ -248,6 +248,9 @@ async function drive(record) {
       // turns — interrupt and cancellation both travel through it, and the
       // `interrupted` flag is what tells them apart at settlement.
       const controller = new AbortController();
+      const onCrewAbort = () => controller.abort(record.crewSignal.reason);
+      if (record.crewSignal?.aborted) onCrewAbort();
+      else record.crewSignal?.addEventListener('abort', onCrewAbort, { once:true });
       const attempt = createExecution({
         sessionId: session.id, kind: record.options.kind, background: true, controller,
       });
@@ -279,6 +282,7 @@ async function drive(record) {
         settleStoppedTurn(record, session, attempt, controller, error);
         return; // any non-completed settlement ends this drive entirely
       } finally {
+        record.crewSignal?.removeEventListener('abort', onCrewAbort);
         releaseExecutionDeadline(session.id);
       }
     }
@@ -813,6 +817,29 @@ function recoverChild(childId, {
     ...continuationStatus(session.id, { parentSessionId }) };
 }
 
+// Crew owns the durable mailbox and serializes member jobs. This entry point
+// drives exactly one queued instruction with the existing context and ledger.
+async function runMemberTurn(childId, message, { parentSessionId, signal } = {}) {
+  const session = requireSession(childId);
+  authorize(session, parentSessionId);
+  const record = requireContinuable(session, 'continued');
+  if (session.status !== SESSION_STATUS.COMPLETED || record.driving || record.scheduled || session.inbox.length)
+    throw new Error('Crew member is busy or stopped; inspect its state before continuing.');
+  if (typeof message !== 'string' || !message.trim() || message.length > MAX_MESSAGE_CHARACTERS)
+    throw new Error('Invalid Crew instruction.');
+  signal?.throwIfAborted();
+  if (session.budgetState) session.budgetState.seenCalls = new Map();
+  record.crewSignal = signal;
+  session.inbox.push({ message, enqueuedAt: new Date().toISOString() });
+  try {
+    await drive(record);
+    signal?.throwIfAborted();
+    if (session.status !== SESSION_STATUS.COMPLETED)
+      throw Object.assign(new Error(session.result || session.error || `Member stopped: ${session.status}`), { code:'CREW_MEMBER_STOPPED' });
+    return session.result;
+  } finally { record.crewSignal = null; }
+}
+
 // ---- Bounded retention (process-lifetime memory) ----
 //
 // The sessions/executions/records maps grow with every delegation and nothing
@@ -907,6 +934,7 @@ function pruneChildSessions({ now = Date.now(), ttlMs = COMPLETED_TTL_MS, maxCom
 }
 
 module.exports = {
+  runMemberTurn,
   forgetParent,
   registerChild, onTurnSettled, noteInterruptedTurn,
   sendMessage, interrupt, resume,

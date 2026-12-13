@@ -9,6 +9,9 @@ test('requested shortcut bindings and keyboard guards', () => {
     assert.equal(getAppShortcut(event(key, { shiftKey: true })), key === 'm' ? 'mascot' : null);
   }
   assert.equal(getAppShortcut(event('P', { shiftKey: true })), 'spotlight');
+  assert.equal(getAppShortcut(event('L', { shiftKey: true })), 'models-page');
+  assert.equal(getAppShortcut(event('l', { ctrlKey: false, metaKey: true, shiftKey: true })), 'models-page');
+  assert.equal(getAppShortcut(event('l')), null);
   for (const guard of [{ ctrlKey: false }, { altKey: true }, { isComposing: true }, { repeat: true }])
     assert.equal(getAppShortcut(event('m', guard)), null);
   for (const key of ['t','w','Tab','PageUp','PageDown','f','r']) assert.equal(getAppShortcut(event(key)), null);

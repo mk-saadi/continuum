@@ -26,6 +26,11 @@ function validate(schema, args) {
     if (details) require('./tools/editDiagnostics').throwDetails(details);
   }
   const compiled = compile(schema);
-  if (!compiled(args)) throw new Error(`TOOL_ARGUMENTS_INVALID: ${validator.errorsText(compiled.errors).slice(0, 400)}`);
+  if (!compiled(args)) {
+    const details = compiled.errors.map(item => ({ field: item.instancePath || '/', reason: item.message, ...item.params }));
+    const error = new Error(`TOOL_ARGUMENTS_INVALID: ${JSON.stringify(details).slice(0, 2000)}`);
+    error.code = 'TOOL_ARGUMENTS_INVALID';
+    throw error;
+  }
 }
 module.exports = { validate, compile };

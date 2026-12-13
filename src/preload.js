@@ -167,7 +167,13 @@ contextBridge.exposeInMainWorld('api', {
   // Sub-agent model selection: null follows the chat's model, { type: 'local' }
   // is the local model server, { type: 'cloud', provider, model } a saved
   // cloud provider (see src/main/subagents/modelSelection.js).
+  getDelegationRoleModels: () => ipcRenderer.invoke('subagent:get-role-models'),
+  saveDelegationRoleModel: args => ipcRenderer.invoke('subagent:save-role-model', args),
+  getDelegationLocalModels: () => ipcRenderer.invoke('subagent:local-models'),
   getSubagentModel: () => ipcRenderer.invoke('subagent:get-model'),
+  messageCrew: (crewId, recipient, message) => ipcRenderer.invoke('crew:message', { crewId, recipient, message }),
+  cancelCrew: (crewId, taskId) => ipcRenderer.invoke('crew:cancel', { crewId, taskId }),
+  getCrewSnapshot: crewId => ipcRenderer.invoke('crew:inspect', { crewId }),
   saveSubagentModel: selection => ipcRenderer.invoke('subagent:save-model', selection),
   getSubagentBudgets: () => ipcRenderer.invoke('subagent:get-budgets'),
   saveSubagentBudgets: patch => ipcRenderer.invoke('subagent:save-budgets', patch),

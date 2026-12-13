@@ -542,14 +542,15 @@ class McpManager extends EventEmitter {
       this.persistSelections(sessionId);
     }
   }
-  userEnabledExternal(server) {
-    // User switches expose external capabilities directly in every chat mode.
-    // Bundled Playwright retains its existing native, task-scoped selection.
+  userEnabledExternal(server, sessionId) {
+    // Settings-enabled tools are immediately exposed. Bundled Playwright only
+    // inherits that selection in Workspace; Casual keeps exact activation.
     return server?.uiEnabled === true &&
-      !require('./nativePlaywright').isTrustedNativePlaywright(server.name, server.definition);
+      (!require('./nativePlaywright').isTrustedNativePlaywright(server.name, server.definition) ||
+        Boolean(sessionId && require('./toolPermissions').projectRoot(require('./toolPermissions').sessionProject(sessionId))));
   }
   isToolSelected(serverName, toolName, sessionId) {
-    if (this.userEnabledExternal(this.servers.get(serverName))) return true;
+    if (this.userEnabledExternal(this.servers.get(serverName), sessionId)) return true;
     const selections = this.sessionTools.get(sessionId);
     if (!selections) return true; // Explicit legacy/sessionless callers retain server-wide visibility.
     const selected = selections.get(serverName);
@@ -679,7 +680,7 @@ class McpManager extends EventEmitter {
       ? this.sessionTools.get(sessionId) ?? new Map((require('./chatToolSelections').load(sessionId, 'mcp') || []).map(([name, tools]) => [name, new Set(tools)])) : null;
     return [...this.servers.values()].filter(s => s.enabled && s.status === 'connected' &&
       (manual ? s.uiEnabled === true : !this.lazyByDefault || arguments.length === 0 || this.isVisibleInSession(s, sessionId))).flatMap(s =>
-      s.tools.filter(t => !s.disabledTools.has(t.name) && (manual ? sessionId == null || this.userEnabledExternal(s) || manualSelections?.get(s.name)?.has(t.name) === true : this.isToolSelected(s.name, t.name, sessionId)) && this.permissionFor(s, t, sessionId, permissionMode).decision !== 'block').map(t => this.schema(s, t, sessionId, permissionMode)));
+      s.tools.filter(t => !s.disabledTools.has(t.name) && (manual ? sessionId == null || this.userEnabledExternal(s, sessionId) || manualSelections?.get(s.name)?.has(t.name) === true : this.isToolSelected(s.name, t.name, sessionId)) && this.permissionFor(s, t, sessionId, permissionMode).decision !== 'block').map(t => this.schema(s, t, sessionId, permissionMode)));
   }
   resolveTool(name, sessionId) {
     const manual = this.getMcpMode() === 'manual';

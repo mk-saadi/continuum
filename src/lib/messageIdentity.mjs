@@ -34,3 +34,9 @@ export function assistantLabel(message, activeModelName) {
   return (typeof displayName === 'string' && displayName.trim()) || agentName || formatModelName(modelName) || formatModelName(modelId) || formatModelName(message.model) ||
     formatModelName(activeModelName) || 'Assistant';
 }
+
+// A reply owns its persona avatar. Never fall back to the current session persona.
+export function assistantAvatarUrl(message) {
+  const reply = activeReplyVariant(message);
+  return (Object.hasOwn(reply, 'agent_avatar_url') ? reply.agent_avatar_url : reply.agentAvatarUrl) ?? null;
+}

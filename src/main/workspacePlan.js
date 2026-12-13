@@ -642,8 +642,8 @@ function updatePlan(sessionId, args) {
     return compactMutationResult(sessionId, mutation);
   } catch (error) {
     if (error instanceof PlanError) {
-      return { success: false, error: error.message, code: error.code,
-        ...(['UNKNOWN_STEP', 'STALE_PLAN'].includes(error.code) ? { current_plan: planState(sessionId) } : {}),
+      const current = isWorkspaceSession(sessionId) ? readPlan(sessionId) : null;
+      return { ...require('./planToolRecovery').planToolFailure(error, current ? { ...current, ...planState(sessionId), steps: current.steps } : null),
         ...(error.code === 'PLAN_EXISTS' ? { existing_plan: planState(sessionId), next_action: 'update_plan action="update"; use transition="new_task" after completion or explicit transition="supersede" for authorized replacement' } : {}) };
     }
     return {

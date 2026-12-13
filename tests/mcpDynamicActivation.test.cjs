@@ -215,3 +215,32 @@ test('enable and restart never widen exact browser selections; Manual mode retai
   assert.equal(f.manager.getTools('narrow').length,1,'later runs retain the exact chat selection');
  } finally {await f.close()}
 });
+
+for (const mode of ['auto', 'manual']) test(`settings-enabled Playwright is immediate in Workspace and retains Casual activation (${mode})`, async () => {
+  const f = await fixture();
+  const permissions = require('../src/main/toolPermissions');
+  const previousProject = permissions.sessionProject;
+  permissions.sessionProject = id => id === 'workspace' ? { root_path: '/tmp' } : null;
+  try {
+    f.manager.getMcpMode = () => mode;
+    f.manager.beginRun('workspace', 'workspace-run');
+    f.manager.beginRun('casual', 'casual-run');
+    await f.manager.setServerEnabled('playwright-native', true);
+    const snapshot = f.manager.toolName('playwright-native', 'browser_snapshot');
+    const click = f.manager.toolName('playwright-native', 'browser_click');
+    assert.deepEqual(f.manager.getTools('workspace').map(t => t.function.name), [snapshot, click]);
+    assert.deepEqual(f.manager.resolveTool(snapshot, 'workspace'), { serverName: 'playwright-native', toolName: 'browser_snapshot' });
+    assert.deepEqual(f.manager.getTools('casual'), [], 'settings selection does not expand Casual context');
+    assert.equal(f.manager.isToolSelected('playwright-native', 'browser_click', 'casual'), false);
+    const server = f.manager.servers.get('playwright-native');
+    server.disabledTools.add('browser_click');
+    assert.deepEqual(f.manager.getTools('workspace').map(t => t.function.name), [snapshot]);
+    assert.throws(() => f.manager.resolveTool(click, 'workspace'), /unavailable|disabled/);
+    await f.manager.setServerEnabled('playwright-native', false);
+    assert.deepEqual(f.manager.getTools('workspace'), []);
+    assert.throws(() => f.manager.resolveTool(snapshot, 'workspace'), /unavailable|disabled/);
+  } finally {
+    permissions.sessionProject = previousProject;
+    await f.close();
+  }
+});

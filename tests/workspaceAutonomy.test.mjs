@@ -167,3 +167,43 @@ test('casual runs still pause at the turn budget', async () => {
   assert.equal(requests, 2);
   assert.equal(pauses, 1);
 });
+
+test('Crew stop during a returned tool batch skips remaining calls and ends without retries', async () => {
+  let stopped = false, requests = 0, executions = 0, circuits = 0;
+  const steps = [];
+  const text = await runMemoryChat({...base, casualMode:false, projectId:'crew-project',
+    chatTools:[{type:'function',function:{name:'manage_crew'}}],
+    getTaskState:()=>({crewCancelled:stopped,canContinue:true}),
+    onExecutionSteps:value=>steps.push(value), onCircuitBreak:()=>circuits++,
+    executeTool:async()=>{executions++;stopped=true;return {success:true};},
+    fetchImpl:async()=>{requests++;return Response.json({choices:[{message:{content:null,tool_calls:[1,2,3,4].map(i=>({id:`stop-${i}`,type:'function',function:{name:'manage_crew',arguments:JSON.stringify({operation:'dispatch',task_id:`task-${i}`})}}))},finish_reason:'tool_calls'}]});}
+  });
+  assert.equal(executions,1); assert.equal(requests,1); assert.equal(circuits,0);
+  assert.match(text,/Crew stopped by your request/);
+  const { normalizeExecutionSteps } = require('../src/main/executionSteps');
+  const saved = normalizeExecutionSteps(steps.at(-1));
+  assert.equal(saved.filter(step=>step.result?.not_executed).length,3);
+  assert.ok(saved.filter(step=>step.result?.not_executed).every(step=>step.status==='rejected'));
+});
+
+test('Crew stop during model generation prevents every returned dispatch', async () => {
+  let stopped=false,executions=0,requests=0;
+  const text=await runMemoryChat({...base,casualMode:false,projectId:'crew-project',
+    getTaskState:()=>({crewCancelled:stopped,canContinue:true}),
+    executeTool:async()=>{executions++;return {success:true};},
+    fetchImpl:async()=>{requests++;stopped=true;return Response.json({choices:[{message:{content:null,tool_calls:[{id:'late',type:'function',function:{name:WRITE,arguments:'{}'}}]},finish_reason:'tool_calls'}]});}
+  });
+  assert.equal(executions,0);assert.equal(requests,1);assert.match(text,/Crew stopped/);
+});
+
+
+test('saved Crew cancellation steps remain readable without losing earlier history', () => {
+  const { normalizeExecutionSteps, readExecutionSteps } = require('../src/main/executionSteps');
+  const steps = [{type:'tool_call',toolName:'manage_crew',status:'complete',result:{success:true}},
+    {type:'tool_call',toolName:'manage_crew',status:'cancelled',result:{code:'CREW_CANCELLED',not_executed:true}}];
+  const restored=readExecutionSteps({execution_steps:JSON.stringify(steps)});
+  assert.equal(restored.length,2);assert.equal(restored[1].status,'rejected');
+  assert.equal(steps[1].status,'cancelled');
+  assert.deepEqual(normalizeExecutionSteps(restored),restored);
+  assert.throws(()=>normalizeExecutionSteps([{type:'tool_call',toolName:'bad',status:'cancelled'}]),/Invalid tool step/);
+});

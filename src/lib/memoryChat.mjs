@@ -741,11 +741,19 @@ export async function runMemoryChat({
     turnCount = 0; toolRounds = 0; executionState = 'running';
     return true;
   };
+  const crewWasCancelled = async () => Boolean(projectId && getTaskState && (await getTaskState())?.crewCancelled === true);
+  const finishCrewCancellation = () => {
+    const notice = '\n\nCrew stopped by your request. Unfinished assignments remain blocked; no further work will be dispatched.';
+    text += notice; onText(notice);
+    onStats({ ...mergePhaseStats(phases, startTime), raw: phases.map(phase => phase.raw) });
+    return text;
+  };
   let activeReasoning = reasoning;
   let activeReasoningContext = loadedContextSize;
   try {
   let scheduledTurns = 0, scheduledTools = 0;
   while (executionState === 'running') {
+    if (await crewWasCancelled()) return finishCrewCancellation();
     if (executionLimits?.maxTurns != null && scheduledTurns >= executionLimits.maxTurns) throw new Error('Scheduled task reached its turn limit.');
     scheduledTurns++;
     if ((overflowPending) && getTaskState) {
@@ -889,7 +897,7 @@ export async function runMemoryChat({
         if (requestSignal.aborted) return;
         onPhase({ round, requestSequence: ++requestSequence, promptTokens: measurement.tokens, method: measurement.method,
           budgetContract: measurement.budgetContract, timestamp: measurement.timestamp,
-          isEstimate: measurement.method !== 'server-template-tokenizer', dispatched: true });
+          isEstimate: !['server-template-tokenizer', 'backend-reported-input'].includes(measurement.method), dispatched: true });
       },
       contextWindowLimit: loadedContextSize,
       contextRecovery: compactContext ? async ({ contextWindowLimit }) => {
@@ -1182,6 +1190,7 @@ export async function runMemoryChat({
       id: result.toolCalls[0].id, index: Math.floor(index / MAX_TOOL_CALLS_PER_RESPONSE) + 1,
       total: Math.ceil(result.toolCalls.length / MAX_TOOL_CALLS_PER_RESPONSE),
     } } : {};
+    let crewStopped = false;
     const pendingEntries = [];
     const settleEntry = async (entry) => {
       const nativeTool = (entry.step.serverName === 'native' ||
@@ -1245,7 +1254,7 @@ export async function runMemoryChat({
       entry.historyMessage = { role: 'tool', tool_call_id: entry.call.id,
         [NATIVE_RESULT]: nativeTool,
         content: evidenceNotice ? (typeof guarded === 'string' ? guarded + evidenceNotice : Array.isArray(guarded) ? [...guarded, { type: 'text', text: evidenceNotice }] : guarded) : guarded };
-      if (!entry.validationBlocked) projectToolLoopGuard?.record?.(entry.call.function.name, entry.step.args, output);
+      if (!entry.validationBlocked) projectToolLoopGuard?.record?.(entry.call.function.name, entry.step.args, output, { nativeTool });
       toolFailureCircuitBreaker?.record(output, entry.call.function.name, entry.step.status === 'error');
       if (projectId && failedToolReason) {
         if (failedToolReason(output, entry.call.function.name)) batchFailures++;
@@ -1262,6 +1271,20 @@ export async function runMemoryChat({
       }
     };
     for (const [callIndex, call] of result.toolCalls.entries()) {
+      if (crewStopped || await crewWasCancelled()) {
+        crewStopped = true;
+        await drainPending();
+        const stopped = {success:false,code:'CREW_CANCELLED',terminal:true,retryable:false,not_executed:true,error:'Not executed: the user stopped Crew.'};
+        let step = executionSteps.find(step => step.id === call.id);
+        if (!step) { step = {id:call.id,type:'tool_call',toolName:call.function.name}; executionSteps.push(step); }
+        Object.assign(step,{status:'rejected',result:stopped});
+        delete step.streamingArguments;
+        delete step.streamingParameter;
+        publishSteps(true);
+        history.push({role:'tool',tool_call_id:call.id,content:JSON.stringify(stopped)});
+        continue;
+      }
+
       if (batchPolicy?.safe && callIndex % MAX_TOOL_CALLS_PER_RESPONSE === 0 && !automaticStop) {
         await drainPending();
         try {
@@ -1315,7 +1338,7 @@ export async function runMemoryChat({
         step.args = JSON.parse(call.function.arguments || '{}');
         if (!step.args || typeof step.args !== 'object' || Array.isArray(step.args)) throw new Error('Tool arguments must be an object.');
         if (!allowedNames.has(call.function.name)) throw new Error('Unknown tool.');
-        const loopNotice = projectId && projectToolLoopGuard?.inspect(call.function.name, step.args);
+        const loopNotice = projectId && projectToolLoopGuard?.inspect(call.function.name, step.args, { nativeTool: resolveTool(call.function.name)?.serverName === 'native' ? call.function.name : undefined });
         if (loopNotice) {
           entry.validationBlocked = loopNotice.startsWith('[VALIDATION RETRY BLOCKED]');
           if (!entry.validationBlocked) batchLoopDetected = true;
@@ -1355,7 +1378,7 @@ export async function runMemoryChat({
           try {
             if (!allowedNames.has(name)) throw new Error('Tool is not advertised for this request.');
             if (toolFailureCircuitBreaker?.abortReason) throw new Error(toolFailureCircuitBreaker.abortReason);
-            const notice = projectToolLoopGuard?.inspect(name, args);
+            const notice = projectToolLoopGuard?.inspect(name, args, { nativeTool: nestedStep.serverName === 'native' ? name : undefined });
             if (notice) throw new Error(notice);
             nested.outcome = await executeTool({ id, name, arguments: JSON.stringify(args), modelId },
               { ...activationRequest, executionSignal });
@@ -1392,6 +1415,7 @@ export async function runMemoryChat({
       if (!SUB_AGENT_TOOL_NAMES.has(call.function.name)) await drainPending();
     }
     await drainPending();
+    if (crewStopped || await crewWasCancelled()) return finishCrewCancellation();
     const planBatch = planMilestones.finishBatch();
     if (milestoneActive()) {
       if (planBatch.updated || milestoneCheckpoint.rounds >= 2) releaseMilestone();

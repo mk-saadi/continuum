@@ -16,7 +16,7 @@ const { loadSession } = require('../src/main/sessionManager');
 if (process.env.PERSISTENCE_TEST_DIR) {
   initDatabase(directory);
   db.prepare("INSERT INTO sessions(id) VALUES ('test')").run();
-  const turn = createMessagePersistence({ sessionId: 'test', modelId: 'model', displayName: 'Assistant' });
+  const turn = createMessagePersistence({ sessionId: 'test', modelId: 'model', displayName: 'Assistant', agentAvatarUrl: 'data:image/png;base64,Zmlyc3Q=' });
   assert.equal(db.prepare('SELECT status FROM messages WHERE id = ?').get(turn.messageId).status, 'in_progress');
   assert.equal(db.prepare('SELECT content FROM messages WHERE id = ?').get(turn.messageId).content, '');
   const executionSteps = [
@@ -37,6 +37,8 @@ if (process.env.PERSISTENCE_TEST_DIR) {
     initDatabase(directory);
     let messages = loadSession('test').messages;
     assert.equal(messages.length, 2);
+    assert.equal(messages[0].agentAvatarUrl, 'data:image/png;base64,Zmlyc3Q=');
+    assert.equal(messages[0].variants[0].agent_avatar_url, messages[0].agentAvatarUrl);
     assert.equal(messages[0].status, 'interrupted');
     assert.equal(messages[0].content, 'Partial answer\n\n*[Response interrupted by application restart]*');
     assert.equal(messages[0].variants[0].content, messages[0].content);

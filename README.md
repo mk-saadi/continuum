@@ -114,9 +114,16 @@ Delegate scoped work to children with their own conversation, model selection, b
 
 Workspace Workers and Reviewers follow the **main agent's live permission mode** and reuse its existing command executor and sandbox policy. They have no additional child sandbox. Required approvals appear in the owning chat, and commands run to completion with child cancellation. Reviewer commands retain the same execution permissions and can produce build/test outputs; the profile is not a separate no-write sandbox.
 
-Workers and Reviewers receive project instructions and repository guidelines and can load active project skills. Children cannot spawn more agents or use tools to mutate shared plans/memory, schedule tasks, or send messages. Long chat previews may be shortened; the parent receives the full returned summary. Active jobs do not resume automatically after restart; eligible saved children support explicit recovery and continuation.
+Workers and Reviewers receive project instructions and repository guidelines and can load active project skills. Children cannot spawn more agents or use tools to mutate shared plans/memory, schedule tasks, or send messages outside Crew. Long chat previews may be shortened; the parent receives the full returned summary. Active jobs do not resume automatically after restart; eligible saved children support explicit recovery and continuation.
 
 See [Workspace Worker capabilities and verification](docs/workspace-workers.md) and [subagent execution](docs/subagents.md).
+
+### Crew
+
+Start a writable Workspace request with **`@crew`** to coordinate named members with shared assignments, dependencies, direct messaging, and retained session context for follow-ups. Crew uses the existing subagent models, permissions, automatic compaction, and budgets; it supports one local inference slot. Choose local or cloud models per Research, Workspace Worker, and Reviewer role; Crew can inherit subagent choices or use separate settings. Open **Crew activity** from a Manage Crew tool call to follow tasks, members, messages, and saved history, or stop active work. Ordinary subagents remain available.
+
+See [how Crew works and how to use it](app-guide/agents-and-skills.md#crew).
+
 
 ### Code Mode (experimental)
 
@@ -152,6 +159,7 @@ Default shortcuts are listed below. On Mac, use Command instead of Ctrl.
 | `Ctrl+[` / `Ctrl+]` | Toggle left / right sidebar |
 | `Ctrl+.` | Settings |
 | `Ctrl+M` | Model picker |
+| `Ctrl+Shift+L` | Open Models page |
 | `Ctrl+Shift+M` | Enable / disable the floating mascot |
 | `Ctrl+Shift+P` | Command spotlight (All Commands) |
 | `Ctrl+W` / `Ctrl+Shift+W` | Close current / all chat tabs |

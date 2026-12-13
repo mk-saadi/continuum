@@ -471,7 +471,7 @@ module.exports.notifyChatOutcome = notifyChatOutcome;
 module.exports.isContextLimitError = isContextLimitError;
 
 // Synchronous commits ensure each published snapshot survives process termination.
-function createMessagePersistence({ sessionId, modelId, modelName, displayName, agentName, runId = null }) {
+function createMessagePersistence({ sessionId, modelId, modelName, displayName, agentName, agentAvatarUrl = null, runId = null }) {
 	const { db } = require("./db");
 	const { variantFromRow } = require("./messageVariants");
 	const parentId =
@@ -480,10 +480,10 @@ function createMessagePersistence({ sessionId, modelId, modelName, displayName, 
 		db
 			.prepare(
 				`INSERT INTO messages
-    (session_id, parent_id, role, content, status, model_id, model_name, display_name, agent_name, run_id)
-    VALUES (?, ?, 'assistant', '', 'in_progress', ?, ?, ?, ?, ?)`,
+    (session_id, parent_id, role, content, status, model_id, model_name, display_name, agent_name, agent_avatar_url, run_id)
+    VALUES (?, ?, 'assistant', '', 'in_progress', ?, ?, ?, ?, ?, ?)`,
 			)
-			.run(sessionId, parentId, modelId, modelName ?? modelId, displayName, agentName ?? null, runId)
+			.run(sessionId, parentId, modelId, modelName ?? modelId, displayName, agentName ?? null, agentAvatarUrl, runId)
 			.lastInsertRowid,
 	);
 	db.prepare("UPDATE sessions SET active_leaf_id = ? WHERE id = ?").run(messageId, sessionId);
@@ -716,9 +716,12 @@ module.exports.rewindFailedTurnRange = rewindFailedTurnRange;
 function createProjectToolLoopGuard(projectId) {
 	const recentTools = [];
 	let validationStreak = null;
+    let activeCrewWait = false;
 	return {
-        record(toolName, args, output) {
+        record(toolName, args, output, { nativeTool } = {}) {
             if (!projectId) return;
+            activeCrewWait = nativeTool === 'manage_crew' && toolName === 'manage_crew' &&
+                args?.operation === 'wait' && output?.success === true && output?.wait_state?.pending_work === true;
             const diagnostic = validationDiagnostic(output, toolName);
             const shape = invalidShape(toolName, args);
             if (!diagnostic || !shape || !shape.startsWith(diagnostic.code)) { validationStreak = null; return; }
@@ -727,8 +730,14 @@ function createProjectToolLoopGuard(projectId) {
                 summary: validationSummary(output, toolName) };
         },
 		recentTools,
-		inspect(toolName, args) {
+		inspect(toolName, args, { nativeTool } = {}) {
 			if (!projectId) return null;
+            // A runtime-backed blocking wait is not a repeated action. Idle,
+            // failed, untrusted and non-wait calls retain normal loop checks.
+            if (nativeTool === 'manage_crew' && toolName === 'manage_crew' && args?.operation === 'wait' && activeCrewWait) {
+                recentTools.length = 0;
+                return null;
+            }
             const shape = invalidShape(toolName, args);
             if (shape && validationStreak?.key === `${toolName}:${shape}` && validationStreak.count >= 2)
                 return `[VALIDATION RETRY BLOCKED]: ${validationStreak.summary} Two attempts already failed for this argument shape. Changing ranges, hashes or revisions does not correct it. Correct the identified fields; distinct work may continue.`;

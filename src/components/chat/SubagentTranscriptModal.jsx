@@ -84,7 +84,7 @@ function ChildControls({ childSessionId, transcript }) {
 // the final answer or error. Polls while open so running children update
 // live; the runtime is in-memory, so unknown ids render as unavailable
 // instead of throwing.
-export default function SubagentTranscriptModal({ childSessionId, task, onClose }) {
+export default function SubagentTranscriptModal({ childSessionId, task, onClose, memberName = null, memberWaiting = false }) {
 	const dialogRef = useRef(null);
 	const [transcript, setTranscript] = useState(null);
 	const [error, setError] = useState("");
@@ -119,7 +119,7 @@ export default function SubagentTranscriptModal({ childSessionId, task, onClose 
 				if (active) {
 					setTranscript(result);
 					setError("");
- if (!result?.found || LIVE_STATUSES.has(result.status)) timer = setTimeout(load, 1000);
+ if (memberName || !result?.found || LIVE_STATUSES.has(result.status)) timer = setTimeout(load, 1000);
 				}
 			} catch (cause) {
 				if (active) { setError(cause?.message ?? String(cause)); timer = setTimeout(load, 2000); }
@@ -132,11 +132,14 @@ export default function SubagentTranscriptModal({ childSessionId, task, onClose 
 			active = false;
 			clearTimeout(timer);
 		};
-	}, [childSessionId]);
+	}, [childSessionId, memberName]);
 
 	const live = transcript?.found && LIVE_STATUSES.has(transcript.status);
 
-	const messages = useMemo(() => subagentMessages(transcript, task, childSessionId), [transcript, task, childSessionId]);
+	const messages = useMemo(() => {
+    const rows = subagentMessages(transcript, task, childSessionId);
+    return memberName ? rows.map(row => row.role === 'assistant' ? { ...row, agent_name: memberName } : row) : rows;
+  }, [transcript, task, childSessionId, memberName]);
 	useLayoutEffect(() => {
 		if (following.current && viewport.current) viewport.current.scrollTop = viewport.current.scrollHeight;
 	}, [transcript, childSessionId]);
@@ -144,7 +147,7 @@ export default function SubagentTranscriptModal({ childSessionId, task, onClose 
 	return (
 		<dialog
 			ref={dialogRef}
-			aria-label="Sub-agent activity"
+			aria-label={memberName ? `Crew member: ${memberName}` : 'Sub-agent activity'}
 			onCancel={(event) => {
 				event.preventDefault();
 				onClose();
@@ -160,12 +163,12 @@ export default function SubagentTranscriptModal({ childSessionId, task, onClose 
 						aria-hidden="true"
 						className="size-5 shrink-0 text-[var(--accent)]"
 					/>
-					<div className="min-w-0 flex-1"><h2 className="text-base font-semibold">Sub-agent activity</h2><p className="mt-0.5 text-xs text-[var(--text-muted)]">{transcript?.profile === 'workspace_worker' ? 'Workspace Worker · follows main agent permissions' : transcript?.profile === 'reviewer' ? 'Reviewer · follows main agent permissions' : 'Research · read-only investigation'}</p></div>
+					<div className="min-w-0 flex-1"><h2 className="text-base font-semibold">{memberName ? `Crew member · ${memberName}` : 'Sub-agent activity'}</h2><p className="mt-0.5 text-xs text-[var(--text-muted)]">{transcript?.found ? transcript.profile === 'workspace_worker' ? 'Workspace Worker · follows main agent permissions' : transcript.profile === 'reviewer' ? 'Reviewer · follows main agent permissions' : 'Research · read-only investigation' : 'Loading or unavailable worker history'}</p></div>
 					{transcript?.found && (
 						<span
-							className={`shrink-0 ui-radius-control px-2 py-1 text-[11px] font-medium capitalize ${STATUS_TONE[transcript.status] ?? STATUS_TONE.cancelled}`}
+							className={`shrink-0 ui-radius-control px-2 py-1 text-[11px] font-medium capitalize ${STATUS_TONE[memberWaiting ? 'waiting' : transcript.status] ?? STATUS_TONE.cancelled}`}
 						>
-							{transcript.status}
+							{memberWaiting ? 'Waiting for message' : transcript.status}
 							{live ? " · live" : ""}
 						</span>
 					)}

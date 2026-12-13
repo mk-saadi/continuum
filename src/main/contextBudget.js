@@ -17,10 +17,20 @@ function isContextOverflow(error) {
   let body;
   try { body = JSON.parse(error.responseBody); } catch { return false; }
   const detail = body?.error ?? body;
+  if (backendContextUsage(detail)) return true;
   return ['context_length_exceeded', 'prompt_too_long'].includes(detail?.code) ||
     (detail?.type === 'invalid_request_error' && /prompt is too long|input length.*exceeds.*context/i.test(detail?.message ?? '')) ||
     detail?.type === 'exceed_context_size_error' || detail?.code === 'exceed_context_size_error' ||
     (Number.isFinite(detail?.n_prompt_tokens) && Number.isFinite(detail?.n_ctx) && detail.n_prompt_tokens > detail.n_ctx);
+}
+// Basalt reports the expanded vision prompt here; template tokenizers alone
+// cannot count the projector's patches. Accept only its explicit overflow form.
+function backendContextUsage(detail) {
+  const match = /^request exceeds the context window: prompt \((\d+) tokens\) \+ max tokens \((\d+)\) exceeds the context \((\d+)\)/.exec(detail?.message ?? '');
+  if (!match) return null;
+  const [, input, output, limit] = match.map(Number);
+  return [input, output, limit].every(Number.isSafeInteger) && input >= 0 && output > 0 && limit > 0
+    ? { tokens: input, limit } : null;
 }
 let runtimeProvider = () => null;
 function setContextRuntimeProvider(provider) { runtimeProvider = provider; }
@@ -40,7 +50,17 @@ function fitGenerationToContext(payload, measured) {
   const input = Math.ceil(measured.tokens);
   const remaining = Math.floor(measured.limit - input - safety);
   if (remaining < 1) throw new ContextBudgetError('no room for generation');
-  const output = payload.max_tokens > 0 ? Math.min(payload.max_tokens, remaining) : remaining;
+  let output = payload.max_tokens > 0 ? Math.min(payload.max_tokens, remaining) : remaining;
+  // Media counts may be estimates until the encoder runs. An automatic reply
+  // allowance must not consume every estimated free token. Explicit user caps
+  // remain ceilings; an explicit thinking budget also needs visible answer room.
+  if (measured.imageCount > 0 || measured.note === 'media-tokens-estimated') {
+    const thinking = Math.max(0, ...['reasoning_budget_tokens', 'max_thinking_tokens', 'thinking_budget', 'reasoning_budget']
+      .map(key => Number.isSafeInteger(payload[key]) ? payload[key] : 0));
+    const allowance = thinking > 0 ? thinking + 8192 : Math.max(1024, Math.min(8192, Math.floor(remaining / 4)));
+    output = Math.min(output, allowance);
+  }
+  if (Number.isSafeInteger(measured.modelOutputLimit) && measured.modelOutputLimit > 0) output = Math.min(output, measured.modelOutputLimit);
   const result = { ...payload, max_tokens: output };
   // Keep answer room inside the same output allowance. Never increase a user's
   // cap, and never persist this request-specific reduction as a preference.
@@ -276,7 +296,14 @@ function createContextGuardedFetch(fetchImpl) {
       if (reservation) payload = normalize(reservation.payload);
       const wirePayload = fitGenerationToContext(payload, measured);
       options.signal?.throwIfAborted();
-      onRequestMeasurement?.({ ...measured, timestamp: new Date().toISOString() });
+      const safety = Math.min(128, Math.ceil(measured.limit / 100));
+      const usableInputTokens = measured.limit - wirePayload.max_tokens - safety;
+      onRequestMeasurement?.({ ...measured, ...(measured.budgetContract ? { budgetContract: {
+        ...measured.budgetContract, currentInputTokens: measured.tokens,
+        reservedOutputTokens: wirePayload.max_tokens, reservedSafetyTokens: safety, usableInputTokens,
+        autoCompactionTriggerTokens: triggerTokens(measured.limit, usableInputTokens, measured.method),
+        autoCompactionThresholdRatio: triggerTokens(measured.limit, usableInputTokens, measured.method) / usableInputTokens,
+      } } : {}), timestamp: new Date().toISOString() });
       const response = await fetchImpl(url, { ...wireOptions, body: JSON.stringify(wirePayload) });
       if (reservation) modelRequestBudget.trackResponse(response, reservation);
       return response;
@@ -289,6 +316,27 @@ function createContextGuardedFetch(fetchImpl) {
     if (!isContextOverflow({ status: 400, responseBody: body })) return response;
     await response.body?.cancel();
     let detail; try { detail = JSON.parse(body).error ?? JSON.parse(body); } catch { /* classification already checked */ }
+    const actual = backendContextUsage(detail);
+    if (actual) {
+      const limit = Math.min(knownLimit, actual.limit);
+      const safety = Math.min(128, Math.ceil(limit / 100));
+      if (actual.tokens < limit - safety) {
+        // The input fits: reduce generation, never compact or drop attachments.
+        const contract = measured.budgetContract && { ...measured.budgetContract,
+          capacityTokens: limit, currentInputTokens: actual.tokens,
+          measurementMethod: 'backend-reported-input', measurementConfidence: 'measured' };
+        measured = { ...measured, tokens: actual.tokens, limit, method: 'backend-reported-input',
+          measurementStatus: 'verified', budgetContract: contract };
+        response = await send(measured);
+        if (response.status === 400 && isContextOverflow({ status: 400, responseBody: await response.clone().text() })) {
+          await response.body?.cancel();
+          const error = new ContextBudgetError('the single recovery retry also exceeded context');
+          error.confirmedOverflow = true; error.contextWindowLimit = limit; throw error;
+        }
+        return response;
+      }
+      knownLimit = limit;
+    }
     if (Number.isSafeInteger(detail?.n_ctx) && detail.n_ctx > 0) knownLimit = Math.min(knownLimit, detail.n_ctx);
     try { await recover(`backend reported ${detail?.n_prompt_tokens ?? 'too many'} input tokens`); }
     catch (error) { error.confirmedOverflow = true; error.contextWindowLimit = knownLimit; throw error; }

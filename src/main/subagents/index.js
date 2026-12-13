@@ -272,7 +272,7 @@ async function runInSession({ parentSessionId = null, parentToolCallId = null, a
   // sub-agent model setting (or the parent's own model when it is unset) is
   // resolved into the engine descriptor that this whole run — first turn and
   // any continuation — will keep using.
-  const childEngine = resolveChildEngine(engine);
+  const childEngine = resolveChildEngine(engine, executionOptions);
   // The first turn also runs under a run-owned controller (the caller's signal
   // is forwarded into it), which is what lets interrupt(childId) stop a
   // foreground child at the same safe boundaries as any other turn. An
@@ -328,7 +328,7 @@ function startInBackground(options, kind) {
   // Same single resolution point as the foreground path: the detached run's
   // model is fixed before the handle exists, so a background child and a
   // foreground child of the same spawn behave identically.
-  const childEngine = resolveChildEngine(engine);
+  const childEngine = resolveChildEngine(engine, executionOptions);
 
   // The run owns its AbortController: once the start call has returned there
   // is no caller frame left to abort, so cancellation must reach the run's own

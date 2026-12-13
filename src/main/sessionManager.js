@@ -68,7 +68,7 @@ function saveMessage(sessionId, role, content, attachments = [], stats = null, t
   const messageThinking = normalizeThinking(thinking);
   if (identity !== null) {
     if (role !== 'assistant' || typeof identity !== 'object' || Array.isArray(identity)) throw new TypeError('Only assistant messages may have model identity metadata.');
-    for (const key of ['modelName', 'modelId', 'agentName', 'displayName']) {
+    for (const key of ['modelName', 'modelId', 'agentName', 'displayName', 'agentAvatarUrl']) {
       if (identity[key] != null) requireIdentifier(identity[key], key);
     }
   }
@@ -110,14 +110,14 @@ function saveMessage(sessionId, role, content, attachments = [], stats = null, t
         messageId, sessionId);
     } else {
       const result = db.prepare(`
-        INSERT INTO messages(session_id, parent_id, role, content, estimated_tokens, archived, stats, tool_calls, thinking_text, thinking_duration, model_name, model_id, agent_name, display_name)
-        VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO messages(session_id, parent_id, role, content, estimated_tokens, archived, stats, tool_calls, thinking_text, thinking_duration, model_name, model_id, agent_name, display_name, agent_avatar_url)
+        VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(sessionId, db.prepare('SELECT active_leaf_id FROM sessions WHERE id = ?').get(sessionId)?.active_leaf_id ?? null,
         role, content, estimatedTokens,
         messageStats ? JSON.stringify(messageStats) : null,
         messageTools ? JSON.stringify(messageTools) : null,
         messageThinking.text, messageThinking.duration,
-        identity?.modelName ?? identity?.modelId ?? null, identity?.modelId ?? null, identity?.agentName ?? null, identity?.displayName ?? null);
+        identity?.modelName ?? identity?.modelId ?? null, identity?.modelId ?? null, identity?.agentName ?? null, identity?.displayName ?? null, identity?.agentAvatarUrl ?? null);
       savedId = result.lastInsertRowid;
       db.prepare('UPDATE sessions SET active_leaf_id = ? WHERE id = ?').run(savedId, sessionId);
     }
@@ -502,6 +502,7 @@ function withAttachments(messages) {
       modelName: message.model_name,
       modelId: message.model_id,
       agentName: message.agent_name,
+      agentAvatarUrl: message.agent_avatar_url,
       stats: parseStats(message.stats),
       ...(execution_steps == null ? { toolCalls: parseToolCalls(tool_calls),
       thinkingText: typeof thinking_text === 'string' ? thinking_text : null,
@@ -702,7 +703,7 @@ function branchChat(sourceSessionId, targetMessageId) {
       parentId = Number(result.lastInsertRowid);
       messageIdMap.set(message.id, parentId);
       db.prepare('UPDATE messages SET variants = ?, active_variant_index = ? WHERE id = ?').run(JSON.stringify(parseVariants(message)), message.active_variant_index ?? 0, result.lastInsertRowid);
-      db.prepare('UPDATE messages SET execution_steps = ?, display_name = ? WHERE id = ?').run(message.execution_steps, message.display_name, result.lastInsertRowid);
+      db.prepare('UPDATE messages SET execution_steps = ?, display_name = ?, agent_avatar_url = ? WHERE id = ?').run(message.execution_steps, message.display_name, message.agent_avatar_url ?? null, result.lastInsertRowid);
       copyAttachments.run(result.lastInsertRowid, message.id);
     }
     db.prepare('UPDATE sessions SET active_leaf_id = ? WHERE id = ?').run(parentId, sessionId);
@@ -767,7 +768,7 @@ function setActiveVariant(sessionId, messageId, index) {
           totalTokens: variant.stats.total_tokens, time: variant.stats.duration }) : null,
         variant.thinking ?? null, variant.thinking_duration ?? null, JSON.stringify(variant.tool_calls ?? []),
         variant.model_name ?? null, variant.model_id ?? null, variant.agent_name ?? null, messageId);
-    db.prepare('UPDATE messages SET execution_steps = ?, display_name = ?, status = ? WHERE id = ?').run(steps === null ? null : JSON.stringify(steps), variant.displayName ?? null, variant.status ?? 'completed', messageId);
+    db.prepare('UPDATE messages SET execution_steps = ?, display_name = ?, status = ?, agent_avatar_url = ? WHERE id = ?').run(steps === null ? null : JSON.stringify(steps), variant.displayName ?? null, variant.status ?? 'completed', variant.agent_avatar_url ?? null, messageId);
     // A summary may contain the previously selected reply. Rebuild context from original turns.
     db.prepare('DELETE FROM session_summaries WHERE session_id = ?').run(sessionId);
     db.prepare('UPDATE sessions SET last_active_at = CURRENT_TIMESTAMP WHERE id = ?').run(sessionId);

@@ -30,6 +30,7 @@ These are the default bindings; you can change them in **Settings → Keyboard S
 | Ctrl+Shift+P | Open command spotlight (All Commands) |
 | Ctrl+. | Open Settings |
 | Ctrl+M | Open model picker |
+| Ctrl+Shift+L | Open Models page |
 | Ctrl+Shift+M | Enable / disable the floating mascot |
 | Ctrl+[ | Toggle left sidebar |
 | Ctrl+] | Toggle right sidebar |

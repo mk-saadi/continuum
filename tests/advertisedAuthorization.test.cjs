@@ -1,6 +1,20 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createManifestStore } = require('../src/main/advertisedTools');
+test('restricted plan projections retain authorization and validate both contracts', () => {
+  const identity = { serverName: 'native', toolName: 'update_plan' };
+  const full = { type: 'object', properties: { action: { enum: ['create', 'update', 'get'] }, steps: { type: 'array' } }, required: ['action'] };
+  const narrow = { type: 'object', properties: { action: { enum: ['update'] }, steps: { type: 'array', items: { type: 'object', properties: { id: { enum: [41, 42] } }, required: ['id'] } } }, required: ['action', 'steps'], additionalProperties: false };
+  const wrap = parameters => [{ function: { name: 'update_plan', parameters } }];
+  const store = createManifestStore({ sessionId: 's', runId: 'r', epoch: () => 1, resolve: () => identity });
+  const id = store.record(wrap(narrow), wrap(full));
+  const accepted = store.accept(id, 'update_plan', full, identity);
+  store.validateArguments(accepted, 'update_plan', { action: 'update', steps: [{ id: 41 }] });
+  assert.throws(() => store.validateArguments(accepted, 'update_plan', { action: 'create', steps: [] }), /allowedValues.*update/);
+  assert.throws(() => store.validateArguments(accepted, 'update_plan', { action: 'update', steps: [{ id: 1 }] }), /41,42/);
+  assert.throws(() => store.accept(id, 'update_plan', { ...full, required: ['action', 'steps'] }, identity), /TOOL_SCHEMA_CHANGED/);
+  assert.throws(() => store.accept(id, 'update_plan', full, { ...identity, serverName: 'other' }), /TOOL_SCHEMA_CHANGED/);
+});
 test('trusted approval revision preserves the accepted operation but not later revocations or configuration changes', () => {
   let current = { permission: 1, configuration: 'original', mcpMode: 'automatic' };
   const identity = { serverName: 'native', toolName: 'execute_command' };

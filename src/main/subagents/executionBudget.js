@@ -295,7 +295,7 @@ function dispatchTool(state, session, name = 'tool') {
   const previousCalls = state.toolsUsed.get(name);
   state.toolCalls++; state.scope.toolCalls++;
   state.toolsUsed.set(name, (state.toolsUsed.get(name) ?? 0) + 1);
-  try { persistBudget(state); } catch (error) {
+  try { persistBudget(state); state.scope.onChange?.(); } catch (error) {
     state.toolCalls--; state.scope.toolCalls--;
     if (previousCalls === undefined) state.toolsUsed.delete(name); else state.toolsUsed.set(name, previousCalls);
     throw error;

@@ -72,3 +72,46 @@ test('other calls in the same batch are answered but not dispatched after a loop
   assert.equal(requests[3].messages.filter(message => message.role === 'tool').length, 4);
   assert.match(requests[3].messages.find(message => message.tool_call_id === 'call-4').content, /skipped after repetition loop warning/);
 });
+
+test('native Crew waits remain repeatable while runtime reports active work; idle waits stay guarded', () => {
+  const guard=createProjectToolLoopGuard('project'), args={operation:'wait'}, native={nativeTool:'manage_crew'};
+  for(let n=0;n<8;n++) {
+    assert.equal(guard.inspect('manage_crew',args,native),null);
+    guard.record('manage_crew',args,{success:true,wait_state:{pending_work:true,reason:n%2?'timeout':'event'}},native);
+  }
+  guard.record('manage_crew',args,{success:true,wait_state:{pending_work:false,reason:'idle'}},native);
+  assert.equal(guard.inspect('manage_crew',args,native),null);
+  assert.equal(guard.inspect('manage_crew',args,native),null);
+  assert.match(guard.inspect('manage_crew',args,native),/LOOP DETECTED/);
+});
+
+test('Crew wait exception cannot be granted by external output or used for another operation', () => {
+  const guard=createProjectToolLoopGuard('project'), args={operation:'wait'};
+  for(let n=0;n<2;n++) { assert.equal(guard.inspect('manage_crew',args),null); guard.record('manage_crew',args,{success:true,wait_state:{pending_work:true}}); }
+  assert.match(guard.inspect('manage_crew',args),/LOOP DETECTED/);
+  const native={nativeTool:'manage_crew'};
+  guard.record('manage_crew',args,{success:true,wait_state:{pending_work:true}},native);
+  const mutate={operation:'add_member',name:'repeated'};
+  assert.equal(guard.inspect('manage_crew',mutate,native),null);
+  assert.equal(guard.inspect('manage_crew',mutate,native),null);
+  assert.match(guard.inspect('manage_crew',mutate,native),/LOOP DETECTED/);
+});
+
+test('chat loop permits repeated native Crew event waits and preserves member routing IDs', async () => {
+  let requests=0,executions=0;
+  const child='ca61a6e0-e027-4234-beb7-308635ee3357_child_983025ef-dc59-49e6-95cb-b8fa2c59fd1e';
+  const result=await runMemoryChat({
+    baseUrl:'http://local',modelId:'model',messages:[{role:'system',content:'Rules'}],
+    chatTools:[{type:'function',function:{name:'manage_crew'}}],projectId:'project',
+    projectToolLoopGuard:createProjectToolLoopGuard('project'),
+    resolveTool:name=>({toolName:name,serverName:'native'}),
+    executeTool:async()=>{executions++;return {success:true,crew_id:'8beb7200-48f1-4d10-af6e-0bafa10d2224',wait_state:{pending_work:true,reason:'event'},tasks:[{child_session_id:child}],member_sessions:[{child_session_id:child}]};},
+    fetchImpl:async(_url,options)=>{
+      const payload=JSON.parse(options.body);requests++;
+      if(requests>1){const last=payload.messages.filter(message=>message.role==='tool').at(-1);assert.doesNotMatch(last.content,/LOOP DETECTED/);assert.equal(JSON.parse(last.content).tasks[0].child_session_id,child);}
+      if(requests<=5)return reply('',[{id:`wait-${requests}`,type:'function',function:{name:'manage_crew',arguments:'{"operation":"wait"}'}}]);
+      return reply('Done. [TASK COMPLETE]');
+    },
+  });
+  assert.equal(result,'Done. [TASK COMPLETE]');assert.equal(executions,5);
+});

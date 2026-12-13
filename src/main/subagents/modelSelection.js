@@ -91,7 +91,10 @@ function normalizeSubagentModel(value) {
     throw new Error('Sub-agent model must be null (follow the chat model), { type: "local" }, or '
       + '{ type: "cloud", provider, model }.');
   }
-  if (value.type === 'local') return { type: 'local' };
+  if (value.type === 'local') {
+    if (value.modelId !== undefined && (typeof value.modelId !== 'string' || !value.modelId.trim() || value.modelId.length > 4096)) throw new Error('Choose a valid local model.');
+    return { type: 'local', ...(value.modelId ? {modelId:value.modelId} : {}) };
+  }
   if (value.type === 'cloud') {
     return require('../cloudProviders').validateChatProvider(value);
   }
@@ -146,17 +149,40 @@ function saveSubagentModel(value) {
  * Returns null/undefined untouched when there is nothing to inherit, so the
  * executions keep raising their own "start the local model server" error.
  */
-function resolveChildEngine(parentEngine = null) {
-  const selection = getSubagentModel();
+const ROLES = ['research','workspace_worker','reviewer'];
+function getRoleModels() {
+  let row;
+  try { row = require('../db').db.prepare('SELECT value_json FROM app_settings WHERE key=?').get('delegationRoleModels'); } catch { return {subagent:{},crew:{},crewInherit:true}; }
+  const value = row ? JSON.parse(row.value_json) : {};
+  return {subagent:value.subagent??{},crew:value.crew??{},crewInherit:value.crewInherit!==false};
+}
+function saveRoleModel({scope,role,selection,inherit} = {}) {
+  const value=getRoleModels();
+  if(scope==='crew' && role===undefined && typeof inherit==='boolean') value.crewInherit=inherit;
+  else {
+    if(!['subagent','crew'].includes(scope)||!ROLES.includes(role)) throw new Error('Choose a valid delegation role.');
+    if(inherit===true) delete value[scope][role];
+    else value[scope][role]=normalizeSubagentModel(selection);
+  }
+  require('../db').db.prepare('INSERT INTO app_settings(key,value_json) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json').run('delegationRoleModels',JSON.stringify(value));
+  return value;
+}
+function roleSelection(profile='research',scope='subagent') {
+  const settings=getRoleModels();
+  const group=scope==='crew'&&!settings.crewInherit?settings.crew:settings.subagent;
+  return Object.hasOwn(group,profile)?normalizeSubagentModel(group[profile]):getSubagentModel();
+}
+function resolveChildEngine(parentEngine = null, {profile='research',modelScope='subagent'} = {}) {
+  const selection = roleSelection(profile,modelScope);
   if (!selection) return parentEngine ?? null;
   if (selection.type === 'local') {
-    if (parentEngine && providerIdOf(parentEngine) === 'local') return parentEngine;
+    if (!selection.modelId && parentEngine && providerIdOf(parentEngine) === 'local') return parentEngine;
     // Prefer the parent's own local engine; otherwise fall back to the active
     // one. The provider is model-aware so a parent running model A does not
     // resolve model B's server.
-    const config = engineConfigProvider(parentEngine?.modelId ?? null);
-    if (!config || !Number.isInteger(config.port) || !config.modelPath) {
-      throw new Error('Start the local model server before delegating a task.');
+    const config = engineConfigProvider(selection.modelId ?? parentEngine?.modelId ?? null);
+    if (!config || !Number.isInteger(config.port) || !config.modelPath || (selection.modelId && config.modelPath !== selection.modelId)) {
+      throw new Error(selection.modelId ? 'The selected local worker model is not loaded. Load it or change the role model in Agents & Skills.' : 'Start the local model server before delegating a task.');
     }
     return {
       provider: 'local',
@@ -172,5 +198,5 @@ function resolveChildEngine(parentEngine = null) {
   return { provider: 'cloud', modelId: target.model, chatTarget: target };
 }
 
-module.exports = { getSubagentModel, saveSubagentModel, normalizeSubagentModel,
+module.exports = { getRoleModels, saveRoleModel, roleSelection, getSubagentModel, saveSubagentModel, normalizeSubagentModel,
   resolveChildEngine, setEngineConfigProvider, providerIdOf, buildChatEngine, currentLocalEngineConfig, effectiveContextLength };

@@ -35,7 +35,7 @@ import { FiArrowDown, FiChevronDown, FiMessageSquare } from "react-icons/fi";
 import ChatInput from "../ChatInput";
 import { composerFileName } from "../../utils/composerAttachments.mjs";
 import { FiFile, FiFilm } from "react-icons/fi";
-import { assistantLabel, resolveDisplayName, formatModelName } from "../../lib/messageIdentity.mjs";
+import { assistantLabel, assistantAvatarUrl, resolveDisplayName, formatModelName } from "../../lib/messageIdentity.mjs";
 import { combineQuotedMessage, extractScopedSelectionText } from "../../lib/textSelection.mjs";
 import {
 	applyFindMarks,
@@ -1644,6 +1644,7 @@ export function ChatInterface({
 				modelName: activeModelName || selectedModel,
 				modelId: selectedModel,
 				agentName: sessionAgent?.name || null,
+				agentAvatarUrl: sessionAgent?.avatar_url ?? null,
 			});
 			const assistantMsg = {
 				id: crypto.randomUUID(),
@@ -1971,6 +1972,7 @@ export function ChatInterface({
 						model_name: message.modelName,
 						model_id: message.modelId,
 						agent_name: message.agentName,
+						agent_avatar_url: assistantAvatarUrl(message),
 					},
 				];
 		const index = previousVariants.length;
@@ -1988,6 +1990,7 @@ export function ChatInterface({
 			model_name: activeModelName || selectedModel,
 			model_id: selectedModel,
 			agent_name: sessionAgent?.name ?? null,
+			agent_avatar_url: sessionAgent?.avatar_url ?? null,
 			created_at: new Date().toISOString(),
 		};
 		const updateDraft = (patch) => {
@@ -2460,7 +2463,7 @@ export function ChatInterface({
 													{msg.role === "assistant" && (
 														<span className="mb-2 flex items-center gap-2 text-xs font-medium text-[var(--text-secondary)]">
 															<AssistantAvatar
-																sessionAvatarUrl={sessionAgent?.avatar_url}
+																sessionAvatarUrl={assistantAvatarUrl(msg)}
 																settings={avatarSettings}
 																modelId={msg.modelId || selectedModel}
 															/>

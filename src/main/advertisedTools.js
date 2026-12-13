@@ -26,7 +26,8 @@ function createManifestStore({ sessionId, runId, epoch, resolve }) {
             this.validateEpoch(authorized);
             return authorized;
         },
-		record(tools) {
+		record(tools, authoritativeTools = tools) {
+			const authoritative = new Map(authoritativeTools.map(tool => [tool.function.name, tool.function.parameters]));
 			const requestId = randomUUID();
 			const names = new Set();
 			const entries = new Map(
@@ -37,7 +38,7 @@ function createManifestStore({ sessionId, runId, epoch, resolve }) {
 					const identity = resolve(tool.function.name);
 					return [
 						tool.function.name,
-						{ ...identity, schema: fingerprint(tool.function.parameters) },
+						{ ...identity, schema: fingerprint(authoritative.get(tool.function.name) ?? tool.function.parameters), parameters: structuredClone(tool.function.parameters) },
 					];
 				}),
 			);
@@ -63,6 +64,13 @@ function createManifestStore({ sessionId, runId, epoch, resolve }) {
 					"TOOL_SCHEMA_CHANGED: Tool identity or schema changed; request refreshed tools.",
 				);
 			return request;
+		},
+		validateArguments(request, name, args) {
+			// Validate the exact request projection as well as the live schema.
+			// A trusted narrowed projection is not a schema/configuration change.
+			const entry = request?.entries.get(name);
+			if (!entry) throw new Error('TOOL_NOT_ADVERTISED: Missing request tool.');
+			require('./toolSchemaValidation').validate(entry.parameters, args);
 		},
 	};
 }

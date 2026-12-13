@@ -15,6 +15,7 @@ export function subagentMessages(transcript, task, childId) {
   const messages = [];
   const prompt = task || transcript?.task || textOf(turns.find(turn => turn.role === 'user')?.text);
   if (prompt) messages.push({ id: `${childId}:task`, role: 'user', content: prompt });
+  if (transcript?.found === false || !transcript) return messages;
   const steps = [];
   let pending = [], assistantTurn = 0;
   const toolOutcomes = activity.filter(event => event.type === 'tool-result');

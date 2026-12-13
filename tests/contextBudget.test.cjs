@@ -180,3 +180,46 @@ test('generation fitting keeps the requested thinking ceiling when space permits
   assert.equal(capped.reasoning_budget_tokens, 3072);
   assert.equal(fitGenerationToContext({ reasoning_budget_tokens: 0 }, measured).reasoning_budget_tokens, 0);
 });
+
+test('media output allowance is dynamic and preserves images and explicit thinking ceilings', async () => {
+  const image = { type: 'image_url', image_url: { url: 'data:image/png;base64,unchanged' } };
+  const b = backend({ context: 131072 });
+  const request = { ...payload, max_tokens: -1, reasoning_budget_tokens: 32000,
+    messages: [{ role: 'user', content: [image, image] }] };
+  await send(b, request, { contextWindowLimit: 131072 });
+  assert.equal(b.calls[0].max_tokens, 40192);
+  assert.equal(b.calls[0].reasoning_budget_tokens, 32000);
+  assert.deepEqual(b.calls[0].messages, request.messages);
+  const plain = backend({ context: 131072 });
+  await send(plain, { ...request, reasoning_budget_tokens: undefined }, { contextWindowLimit: 131072 });
+  assert.equal(plain.calls[0].max_tokens, 8192);
+});
+
+test('Basalt expanded image count fits one retry without compaction or changing attachments', async () => {
+  let compactions = 0;
+  const measurements = [];
+  const image = { type: 'image_url', image_url: { url: 'data:image/png;base64,unchanged' } };
+  const b = backend({ context: 131072, infer: (_, attempt) => attempt === 1
+    ? Response.json({ error: { message: 'request exceeds the context window: prompt (126000 tokens) + max tokens (8192) exceeds the context (131072); requests are never truncated.' } }, { status: 400 })
+    : Response.json({ ok: true }) });
+  const response = await send(b, { ...payload, messages: [{ role: 'user', content: [image, image] }] }, {
+    contextWindowLimit: 131072, onRequestMeasurement: value => measurements.push(value),
+    contextRecovery: async () => { compactions++; throw new Error('must not compact'); } });
+  assert.equal(response.status, 200);
+  assert.equal(b.calls.length, 2);
+  assert.equal(compactions, 0);
+  assert.equal(b.calls[1].max_tokens, 1236);
+  assert.deepEqual(b.calls[1].messages, b.calls[0].messages);
+  assert.equal(measurements[1].tokens, 126000);
+  assert.equal(measurements[1].method, 'backend-reported-input');
+});
+
+test('Basalt overflow retry is bounded and model/user output ceilings are honored', async () => {
+  const { fitGenerationToContext } = require('../src/main/contextBudget');
+  assert.equal(fitGenerationToContext({ max_tokens: 2000 }, { limit: 131072, tokens: 26799, imageCount: 2, modelOutputLimit: 1000 }).max_tokens, 1000);
+  const b = backend({ context: 131072, infer: () => Response.json({ error: { message:
+    'request exceeds the context window: prompt (26799 tokens) + max tokens (117710) exceeds the context (131072)' } }, { status: 400 }) });
+  await assert.rejects(send(b, payload, { contextWindowLimit: 131072 }), /single recovery retry/);
+  assert.equal(b.calls.length, 2);
+  assert.equal(b.calls[1].max_tokens, 104145);
+});

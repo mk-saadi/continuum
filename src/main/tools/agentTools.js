@@ -29,6 +29,7 @@ const define = (name, description, properties, required = []) => ({
 });
 const { lspTools, LSP_TOOL_NAMES, executeLspTool } = require('./lspTools');
 const agentTools = [
+  require('./crewTools').definition,
   require('../codeMode').definition,
   ...require('./scheduledTaskTools').definitions,
   ...require('./recoveryTools').definitions,
@@ -164,7 +165,7 @@ const agentTools = [
 		["command"],
 	),
 	define('update_plan',
-  "Manage this chat’s durable plan: create once with steps without IDs. On update, existing steps use IDs; new steps omit IDs and require description. Updates require nonempty steps, remove_step_ids or objective; expected_revision alone changes nothing. get recovers full state after compaction; creating an existing plan requires get. Revision conflicts require get before retrying. update returns changed steps, removals, revision and progress only. Verify work before marking completed.", {
+  "Manage this chat’s durable plan: create once with steps without IDs. On update, existing steps use IDs; new steps omit IDs and require description. Updates require nonempty steps, remove_step_ids or objective. Use get if state is unknown. On failure read error and next_action; current_plan supplies valid IDs and revision for a corrected retry. Never repeat an unchanged rejected call. Updates return only changed_steps, removals, revision and progress; unchanged steps are not echoed. Verify work before marking completed.", {
     action: { type: 'string', enum: ['create', 'update', 'get'] },
     objective: string('Optional task goal; required for transitions'),
     transition: { type: 'string', enum: ['new_task', 'supersede'], description: 'Update only: replace steps, retain history. Requires expected_revision, objective, new steps without IDs. new_task: prior steps completed. supersede: user-authorized replacement.' },
@@ -2845,6 +2846,14 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
 		// is needed, so this resolves before the root checks below. Permission,
 		// workspace scoping, and casual-session rejection are enforced by the
 		// PLAN_WRITE capability and by workspacePlan itself.
+		if (name === 'manage_crew') {
+            signal?.throwIfAborted();
+            if (require('../crew').cancelled(sessionId) || ['inspect','cancel','read_messages'].includes(args.operation)) return require('../crew').execute(sessionId,args);
+            const collaboration=require('../crewCollaboration');
+            collaboration.configure(sessionId,{engine,rootPath:rootPath??project?.root_path,executionContext,requestApproval:requestChildApproval});
+            if(args.operation==='wait') return await collaboration.wait(sessionId,signal);
+            return require('../crew').execute(sessionId, args);
+        }
 		if (name === "update_plan") {
 			signal?.throwIfAborted();
 			return withValidationGuidance(require("../workspacePlan").updatePlan(sessionId, args), name);
@@ -3314,6 +3323,11 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
 		throw new Error('Unknown agent tool.');
 	} catch (error) {
 		const result = { success: false, error: error.message, ...(commandTiming ? { lifecycle_timing: commandTiming.snapshot() } : {}) };
+        if (name === 'spawn_sub_agent' && editArgs?.crew_task_id && error.code?.startsWith('CREW_')) {
+            result.code = error.code;
+            result.next_action = 'Inspect this assignment first. Claim a ready task if unclaimed; inspect an existing child instead of spawning again. Release only settled/interrupted work before retrying. Crew derives the registered member profile and defaults to general investigation; omit profile and source-routing fields unless selecting a specific source.';
+            result.recovery_call = { tool: 'manage_crew', arguments: { operation: 'inspect', task_id: editArgs.crew_task_id } };
+        }
         if (['execute_command', 'run_tests'].includes(name)) {
           const failure = require('../commandDiagnostics').fromError(error, { stage: error.sandboxPreparation?.stage || 'command_preparation',
             executionStarted: error.sandboxPreparation?.executionStarted ?? false, signal });

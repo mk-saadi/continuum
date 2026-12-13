@@ -10,6 +10,42 @@ const { searchMemoryDatabase } = require('./memorySearchCore');
 let database = null;
 
 const SCHEMA = `
+  CREATE TABLE IF NOT EXISTS crews (
+    id TEXT PRIMARY KEY, session_id TEXT NOT NULL UNIQUE REFERENCES sessions(id) ON DELETE CASCADE,
+    objective TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS crew_runs (
+    id TEXT PRIMARY KEY, crew_id TEXT NOT NULL REFERENCES crews(id) ON DELETE CASCADE,
+    status TEXT NOT NULL, tool_calls INTEGER NOT NULL DEFAULT 0, max_tool_calls INTEGER
+  );
+  CREATE TABLE IF NOT EXISTS crew_member_sessions (
+    crew_id TEXT NOT NULL REFERENCES crews(id) ON DELETE CASCADE, name TEXT NOT NULL,
+    child_session_id TEXT NOT NULL, PRIMARY KEY(crew_id,name)
+  );
+  CREATE TABLE IF NOT EXISTS crew_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, crew_id TEXT NOT NULL REFERENCES crews(id) ON DELETE CASCADE,
+    run_id TEXT NOT NULL, sender TEXT NOT NULL, recipient TEXT NOT NULL, body TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'queued', result TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+  CREATE TABLE IF NOT EXISTS crew_dispatches (
+    task_id TEXT PRIMARY KEY REFERENCES crew_tasks(id) ON DELETE CASCADE,
+    run_id TEXT NOT NULL, member TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'queued'
+  );
+  CREATE TABLE IF NOT EXISTS crew_assignment_outcomes (
+    task_id TEXT PRIMARY KEY REFERENCES crew_tasks(id) ON DELETE CASCADE,
+    outcome TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS crew_members (
+    crew_id TEXT NOT NULL REFERENCES crews(id) ON DELETE CASCADE, name TEXT NOT NULL,
+    profile TEXT NOT NULL, PRIMARY KEY(crew_id,name)
+  );
+  CREATE TABLE IF NOT EXISTS crew_tasks (
+    id TEXT PRIMARY KEY, crew_id TEXT NOT NULL REFERENCES crews(id) ON DELETE CASCADE,
+    description TEXT NOT NULL, dependencies TEXT NOT NULL DEFAULT '[]',
+    status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','running','blocked','completed')),
+    owner TEXT, child_session_id TEXT, result TEXT, evidence TEXT NOT NULL DEFAULT '',
+    FOREIGN KEY(crew_id,owner) REFERENCES crew_members(crew_id,name)
+  );
   -- Content-free deletion markers prevent stale renderer requests from reusing an ID.
   CREATE TABLE IF NOT EXISTS deleted_sessions (id TEXT PRIMARY KEY NOT NULL);
   CREATE TABLE IF NOT EXISTS background_commands (command_id TEXT PRIMARY KEY, session_id TEXT NOT NULL, workspace TEXT NOT NULL, record TEXT NOT NULL);
@@ -739,7 +775,7 @@ function initDatabase(directory = require("./configStore").getConfig().appDataDi
       if (!messageColumns.has('variants')) connection.exec('ALTER TABLE messages ADD COLUMN variants TEXT');
       if (!messageColumns.has('active_variant_index')) connection.exec('ALTER TABLE messages ADD COLUMN active_variant_index INTEGER DEFAULT 0');
       // Legacy origins are unknown; never backfill them from the current model/agent.
-      for (const name of ['model_name', 'model_id', 'agent_name', 'display_name']) {
+      for (const name of ['model_name', 'model_id', 'agent_name', 'display_name', 'agent_avatar_url']) {
         if (!messageColumns.has(name)) connection.exec(`ALTER TABLE messages ADD COLUMN ${name} TEXT`);
       }
       if (!messageColumns.has('status')) connection.exec("ALTER TABLE messages ADD COLUMN status TEXT NOT NULL DEFAULT 'completed'");

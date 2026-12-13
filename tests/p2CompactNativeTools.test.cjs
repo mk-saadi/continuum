@@ -280,7 +280,7 @@ test('disabled external and native Playwright schemas never reach prepared reque
 });
 test('all consolidated contracts have a direct or discoverable path; memory-off remains enforced', () => {
   const f=fixture(); const all=require('../src/main/consolidatedTools').surface([...agentTools,...builder.memoryTools.map(t=>({function:{name:t.name}})),{function:{name:'ask_user'}}]).map(t=>t.function.name);
-  assert.equal(all.length,41);
+  assert.equal(all.length,42); // Crew adds one explicitly gated coordination tool.
   for(const name of all) assert.ok(require('../src/main/compactNativeTools').DEFAULT_NAMES.includes(name)||name==='ask_user'||Object.values(activation.groups).some(group=>group.includes(name)),name);
   manage(f,{action:'activate',groups:['memory']});
   const off=builder.getToolContext([],false,f.id,f.mode,'fixture').tools.map(t=>t.function.name);
@@ -420,5 +420,25 @@ test('saved video provider needs a default and reports the exact setup blocker',
     providers.saveCloudProviderDefaults({ default_video_provider_id: '' });
     providers.deleteCloudProvider({ id, category: 'media' });
     providers.saveCloudProviderDefaults(previous);
+  }
+});
+
+test('Casual exposes commands immediately while preserving guide, web and activation tools', () => {
+  const f = fixture(null);
+  f.mode = 'ask_approval';
+  const prompt = builder.buildSessionSystemPrompt({ sessionId: f.id, modelId: 'fixture' }).content;
+  assert.match(prompt, /cannot work on a project through Workspace tools here/);
+  assert.match(prompt, /Do not try to activate or use Workspace file, folder, search, editing, Git, code-intelligence or worker tools/);
+  assert.match(prompt, /local file or folder operations \(read, write, edit, delete, list or search\)/);
+  assert.match(prompt, /already advertised execute_command directly/);
+  assert.match(prompt, /read_project_file remains available for the Continuum app guide/);
+  assert.match(prompt, /selected external MCP tools are available directly when advertised/);
+  for (const name of ['read_project_file', 'web_search', 'read_web_page']) assert.ok(names(f).includes(name));
+  for (const name of ['execute_command', 'manage_native_tools', 'mcp_tools']) assert.ok(names(f).includes(name));
+  for (const name of ['get_command_status', 'stop_background_command']) assert.ok(!names(f).includes(name));
+  manage(f, { action: 'reset' });
+  assert.ok(names(f).includes('execute_command'), 'reset preserves immediate commands');
+  for (const name of ['list_directory', 'search_project_content', 'write_project_file', 'edit_project_files', 'delete_project_file']) {
+    assert.ok(!available(f).some(t => t.function.name === name), `${name} is unavailable even for activation`);
   }
 });

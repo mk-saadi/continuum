@@ -12,7 +12,7 @@ import Tooltip from "../Tooltip.jsx";
 import ToolEventCard from "./ToolEventCard.jsx";
 import { splitStages, summarizeStage } from "../../lib/executionEvents.mjs";
 import AttachmentPreview, { isImageAttachment } from "./AttachmentPreview.jsx";
-import { assistantLabel, formatModelName } from "../../lib/messageIdentity.mjs";
+import { assistantLabel, assistantAvatarUrl, formatModelName } from "../../lib/messageIdentity.mjs";
 import { readSkillDecision } from "./PendingInteractions.jsx";
 import { LuChevronDown } from "react-icons/lu";
 
@@ -276,7 +276,7 @@ function RunHeader({
 	const terminalLabels = { interrupted: "Interrupted", partial: "Partial", failed: "Failed", cancelled: "Cancelled" };
 	const statusLabel = streaming ? "Generating" : terminalLabels[message.status] ?? "Completed";
 	const avatarModelId = fields.modelId || selectedModel;
-	const avatarUrl = sessionAgent?.avatar_url ?? null;
+	const avatarUrl = assistantAvatarUrl(message);
 	const agentName =
 		typeof fields.agentName === "string" && fields.agentName.trim() ? fields.agentName.trim() : null;
 

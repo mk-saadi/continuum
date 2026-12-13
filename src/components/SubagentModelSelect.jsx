@@ -9,9 +9,12 @@ import { SelectField } from "./FormControls";
 // provider id plus the model chosen from that provider. This is a GLOBAL app
 // setting: changing it affects every chat's future subagents, never the
 // current session alone and never a live child.
-export default function SubagentModelSelect({ disabled = false }) {
+export default function SubagentModelSelect({ disabled = false, scope = 'subagent', role = null, label = 'Sub-agent model', onSaved }) {
 	// null/undefined while loading: null = "follow the chat model".
 	const [subagentModel, setSubagentModel] = useState(undefined);
+	const [localModels,setLocalModels]=useState([]);
+  const [inherited,setInherited]=useState(false);
+  const [defaultModel,setDefaultModel]=useState(null);
 	const [cloudProviders, setCloudProviders] = useState([]);
 	// Provider chosen in the first field while its model is still being picked.
 	const [draftProvider, setDraftProvider] = useState(null);
@@ -21,10 +24,9 @@ export default function SubagentModelSelect({ disabled = false }) {
 
 	useActiveEffect(() => {
 		let active = true;
-		window.api
-			.getSubagentModel()
-			.then((value) => {
-				if (active) setSubagentModel(value);
+		Promise.all([window.api.getSubagentModel(), role ? window.api.getDelegationRoleModels() : Promise.resolve(null), window.api.getDelegationLocalModels?.() ?? Promise.resolve([])])
+			.then(([fallback,settings,loaded]) => {
+        if(active) {setDefaultModel(fallback);setLocalModels(loaded??[]);setInherited(Boolean(role&&!Object.hasOwn(settings[scope],role)));setSubagentModel(role ? settings[scope][role] ?? null : fallback);}
 			})
 			.catch((cause) => {
 				if (active) setError(cause.message);
@@ -43,7 +45,7 @@ export default function SubagentModelSelect({ disabled = false }) {
 		return () => {
 			active = false;
 		};
-	}, []);
+	}, [scope,role]);
 
 	const selectedProvider =
 		draftProvider ??
@@ -84,7 +86,7 @@ export default function SubagentModelSelect({ disabled = false }) {
 	// Same encoding the rest of the app uses for a model choice: '' = follow the
 	// chat, 'local' = the local model server, otherwise the saved provider id.
 	const encodedSubagentModel =
-		selectedProvider || (subagentModel?.type === "local" ? "local" : "");
+		role && inherited && !draftProvider ? "inherit" : selectedProvider || (subagentModel?.type === "local" ? subagentModel.modelId ? `local:${subagentModel.modelId}` : "local" : "");
 	const storedCloudMissing =
 		subagentModel?.type === "cloud" &&
 		!cloudProviders.some((row) => row.id === subagentModel.provider);
@@ -94,8 +96,10 @@ export default function SubagentModelSelect({ disabled = false }) {
 		setSaving(true);
 		setError("");
 		try {
-			setSubagentModel(await window.api.saveSubagentModel(selection));
+			if(role) { const next=await window.api.saveDelegationRoleModel({scope,role,...(selection==='inherit'?{inherit:true}:{selection})});setInherited(!Object.hasOwn(next[scope],role));setSubagentModel(next[scope][role]??null); }
+      else setSubagentModel(await window.api.saveSubagentModel(selection));
 			setDraftProvider(null);
+      onSaved?.();
 		} catch (cause) {
 			setError(cause.message);
 		} finally {
@@ -104,7 +108,9 @@ export default function SubagentModelSelect({ disabled = false }) {
 	}
 
 	function chooseProvider(encoded) {
-		if (encoded === "") {
+		if(encoded==='inherit') {setDraftProvider(null);persistSelection('inherit');}
+    else if(encoded.startsWith('local:')) {setDraftProvider(null);persistSelection({type:'local',modelId:encoded.slice(6)});}
+    else if (encoded === "") {
 			setDraftProvider(null);
 			persistSelection(null);
 		} else if (encoded === "local") {
@@ -119,13 +125,16 @@ export default function SubagentModelSelect({ disabled = false }) {
 		<>
 			<div className="space-y-3">
 				<SelectField
-					label="Sub-agent model"
+					label={label}
 					value={encodedSubagentModel}
 					disabled={disabled || saving || subagentModel === undefined}
 					onChange={(event) => chooseProvider(event.target.value)}
 				>
-					<option value="">Follow the chat model</option>
-					<option value="local">Local model server (the loaded model)</option>
+					{role && <option value="inherit">Use default subagent model</option>}
+          <option value="">Follow the chat model</option>
+					<option value="local">Local model server (active model)</option>
+          {localModels.map(model=><option key={model.modelId} value={`local:${model.modelId}`}>Local · {model.name}</option>)}
+          {subagentModel?.type==='local' && subagentModel.modelId && !localModels.some(model=>model.modelId===subagentModel.modelId) && <option value={`local:${subagentModel.modelId}`}>{subagentModel.modelId.split('/').pop()} (not loaded)</option>}
 					{cloudProviders.map((row) => (
 						<option
 							key={row.id}
@@ -142,7 +151,7 @@ export default function SubagentModelSelect({ disabled = false }) {
 				</SelectField>
 				{selectedProvider && (
 					<SelectField
-						label="Sub-agent cloud model"
+						label={`${label} · cloud model`}
 						value={savedModel}
 						disabled={
 							disabled || saving || providerModels.loading || !selectedProvider
@@ -172,7 +181,8 @@ export default function SubagentModelSelect({ disabled = false }) {
 					</SelectField>
 				)}
 			</div>
-			{!cloudProviders.length && (
+			{role && inherited && <p className="mt-2 text-xs text-[var(--text-muted)]">Uses: {defaultModel?.type==='cloud'?`${defaultModel.provider} / ${defaultModel.model}`:defaultModel?.type==='local'?defaultModel.modelId?.split('/').pop()??'Active local model':'Chat model'}</p>}
+      {!role && !cloudProviders.length && (
 				<p className="mt-2 text-xs text-[var(--text-muted)]">
 					No cloud providers configured. Add one in Settings → Models &amp; Generation to run
 					sub-agents on a cloud model.

@@ -761,3 +761,41 @@ test('cloud legacy delegation and page extraction use the cloud child provider',
     assert.equal(cloudTargets.length, 2);
   } finally { uninstallCloud(); }
 });
+
+test('role overrides, independent Crew settings, and exact loaded-local routing', () => {
+  db.prepare('DELETE FROM app_settings WHERE key=?').run('delegationRoleModels');
+  modelSelection.saveSubagentModel(null);
+  const parent={provider:'local',modelId:'/models/parent.gguf',port:8001};
+  assert.deepEqual(modelSelection.resolveChildEngine(parent),parent);
+  modelSelection.setEngineConfigProvider(id=>id==='/models/other.gguf'?{modelPath:id,port:8002,activeModelConfig:{contextLength:4096,parallel:2}}:null);
+  modelSelection.saveRoleModel({scope:'subagent',role:'reviewer',selection:{type:'local',modelId:'/models/other.gguf'}});
+  assert.equal(modelSelection.resolveChildEngine(parent,{profile:'reviewer'}).port,8002);
+  assert.equal(modelSelection.resolveChildEngine(parent,{profile:'reviewer',modelScope:'crew'}).port,8002);
+  assert.deepEqual(modelSelection.resolveChildEngine(parent,{profile:'workspace_worker'}),parent);
+  modelSelection.saveRoleModel({scope:'crew',inherit:false});
+  modelSelection.saveRoleModel({scope:'crew',role:'reviewer',selection:null});
+  assert.deepEqual(modelSelection.resolveChildEngine(parent,{profile:'reviewer',modelScope:'crew'}),parent);
+  assert.equal(modelSelection.resolveChildEngine(parent,{profile:'reviewer'}).port,8002);
+  modelSelection.saveRoleModel({scope:'crew',inherit:true});
+  assert.equal(modelSelection.resolveChildEngine(parent,{profile:'reviewer',modelScope:'crew'}).port,8002);
+  modelSelection.setEngineConfigProvider(()=>({modelPath:'/models/wrong.gguf',port:8003}));
+  assert.throws(()=>modelSelection.resolveChildEngine(parent,{profile:'reviewer'}),/not loaded/);
+  assert.throws(()=>modelSelection.saveRoleModel({scope:'crew',role:'invented',selection:null}),/valid delegation role/);
+  modelSelection.saveRoleModel({scope:'subagent',role:'reviewer',inherit:true});
+  assert.deepEqual(modelSelection.resolveChildEngine(parent,{profile:'reviewer'}),parent);
+  db.prepare('DELETE FROM app_settings WHERE key=?').run('delegationRoleModels');
+});
+
+test('Crew role selection reaches the runtime without changing ordinary subagent defaults', async () => {
+  modelSelection.saveSubagentModel(null);
+  modelSelection.saveRoleModel({scope:'crew',inherit:false});
+  modelSelection.saveRoleModel({scope:'crew',role:'research',selection:CLOUD_SELECTION});
+  const rootPath=await fs.mkdtemp(path.join(os.tmpdir(),'crew-role-routing-'));
+  const cloud=script([jsonResponse('Crew cloud role selected.')]);installCloud(cloud);
+  try {
+    const output=await runtime.runInvestigation({task:'Inspect briefly.',rootPath,engine,parentSessionId:'crew-role-routing',modelScope:'crew',profile:'research',fetchImpl:forbiddenFetch('local').fetchImpl});
+    assert.equal(output,'Crew cloud role selected.');
+    assert.equal(childOf('crew-role-routing').model,'cloud-child');
+    assert.deepEqual(modelSelection.resolveChildEngine(engine),engine);
+  }finally{db.prepare('DELETE FROM app_settings WHERE key=?').run('delegationRoleModels');await fs.rm(rootPath,{recursive:true,force:true});}
+});

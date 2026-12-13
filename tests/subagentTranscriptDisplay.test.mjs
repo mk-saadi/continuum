@@ -1,5 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+test('unavailable history never fabricates an interrupted assistant run', () => {
+  const rows = subagentMessages({ found: false }, 'Read the assigned file', 'missing');
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].role, 'user');
+});
 import { subagentMessages } from '../src/lib/subagentTranscript.mjs';
 const text = text => ({ text, truncated: false });
 test('child transcript maps to task and chronological workspace operations with one final answer', () => {
