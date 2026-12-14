@@ -252,6 +252,7 @@ function createWindow() {
 
 	configureExternalLinks(mainWindow);
 	require("./src/main/localViewer").attach(mainWindow);
+	require("./src/main/browserPane").attach(mainWindow);
 	const sendFullscreenState = () => {
 		mainWindow.webContents.send("window:fullscreen-changed", mainWindow.isFullScreen());
 	};

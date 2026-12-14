@@ -10,7 +10,7 @@ const DEFAULT_NAMES = Object.freeze([
 // Advertisement profile only: the native web tools are research primitives, so
 // every profile exposes them from the first request instead of hiding them
 // behind manage_native_tools activation. Permission policy is unchanged.
-const ALWAYS_ON_GROUPS = Object.freeze(['web']);
+const ALWAYS_ON_GROUPS = Object.freeze(['web', 'browser']);
 function configuredProfile() {
   // Shared default for normal development and packaged launches. Full remains
   // an explicit diagnostic override; specialized tools load within the run.

@@ -1,3 +1,4 @@
+import BrowserLiveCard from '../browser/BrowserLiveCard.jsx';
 import { RichResponseContext } from '../chat/RichResponseContext.jsx';
 const lastViewedWorkspaceFiles = new Map();
 import { TextAreaField } from "../FormControls.jsx";
@@ -2657,6 +2658,7 @@ export function ChatInterface({
 										)}
 									</>
 								)}
+								<BrowserLiveCard sessionId={palace.sessionId} running={streaming || loading} active={tabActive} />
 							</div>
 						</div>
 						{(showScrollToBottom || transcript.hasNewer) && (

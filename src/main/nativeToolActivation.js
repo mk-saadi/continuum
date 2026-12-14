@@ -16,6 +16,7 @@ const groups = Object.freeze({
   subagents: ['spawn_sub_agent'],
   crew: ['manage_crew'],
   web: ['web_search', 'read_web_page'],
+  browser: ['browser'],
   memory: ['read_history', 'save_memory'],
   media: ['generate_image', 'generate_video'],
   skills: ['use_skill', 'manage_skill', 'propose_skill'],
@@ -78,8 +79,9 @@ function manage({ action, groups: requested = [], tool_names: requestedTools = [
     git_read: 'git_read operations: status, diff, log, show, branches, blame', git_write: 'git_index stage/unstage; git_checkout create/switch; git_commit, git_sync and git_stash. Supply operation for merged tools; original approvals apply',
     scheduled_tasks: 'Create, inspect and manage local scheduled tasks, archive and restore',
     tasks: 'Retrieve and update session-owned task plans', subagents: 'Delegate isolated research, workspace implementation/debugging/tests, or review; workers follow main agent permissions',
+    browser: 'Operate this chat’s built-in browser: tabs, navigation, interaction, screenshots and viewport testing',
     web: 'Search and read web pages (always advertised)', memory: 'read_history operation: search, recent or source; save_memory writes permanent facts. Memory settings apply',
-    media: 'Image and video generation; browser page screenshots use bundled Playwright MCP', skills: 'Use project skills or propose a skill', mcp: 'Discover and prepare external integrations',
+    media: 'Image and video generation; built-in page screenshots use browser operation:screenshot', skills: 'Use project skills or propose a skill', mcp: 'Discover and prepare external integrations',
   };
   const { ALWAYS_ON_GROUPS } = require('./compactNativeTools');
   const isActive = group => ALWAYS_ON_GROUPS.includes(group) || snapshot(sessionId).activatedToolGroups.includes(group);

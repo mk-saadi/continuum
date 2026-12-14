@@ -29,6 +29,7 @@ const define = (name, description, properties, required = []) => ({
 });
 const { lspTools, LSP_TOOL_NAMES, executeLspTool } = require('./lspTools');
 const agentTools = [
+  require('./browserTool').definition,
   require('./crewTools').definition,
   require('../codeMode').definition,
   ...require('./scheduledTaskTools').definitions,
@@ -2771,6 +2772,7 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
             const snapshot = attachment.version_id ? await require('../attachmentStore').verified(require('../attachmentStore').version(attachment.version_id)) : null;
             return reader.read(args, sessionId, executionContext, mediaPolicy, snapshot);
         }
+        if (name === 'browser') return await require('./browserTool').execute(args, { sessionId, signal, executionContext, permissionMode, engine });
         if (require('./recoveryTools').names.includes(name)) return require('./recoveryTools').execute(name, args, { sessionId, project, signal });
         if (require('./scheduledTaskTools').names.includes(name)) return require('./scheduledTaskTools').execute(name, args, { sessionId, project, permissionMode, engine });
         const commandExecution = require('../nativeExecutionPolicy').isCommand(name);
@@ -3360,6 +3362,7 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
 		if (["STALE_FILE", "PERMISSION_DENIED", "PERMISSION_REVOKED", "APPROVAL_DENIED",
 			"INVALID_LINE_RANGE", "LINE_RANGE_OUT_OF_BOUNDS", "LINE_RANGE_UNSUPPORTED",
 			"LINE_TOO_LONG", "FILE_CHANGED_DURING_READ", "INVALID_CONTENT_HASH_MODE", "INVALID_CONTENT_HASH", "INVALID_READ_SOURCE", "SUBAGENT_TARGET_REQUIRED", "ENOENT"].includes(error?.code)) result.code = error.code;
+        if (name === 'browser' && error?.code) result.code = error.code;
 		if (name === 'read_project_file' && error?.code?.startsWith('ATTACHMENT_')) result.code = error.code;
 		if (error?.currentContentHash !== undefined) {
             if (["str_replace_editor","edit_project_files","apply_patch"].includes(name)) result.changed_since_read = true;

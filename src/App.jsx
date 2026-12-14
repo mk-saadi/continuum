@@ -1,3 +1,4 @@
+import BrowserPane from "./components/browser/BrowserPane.jsx";
 import { providerModelSelection } from "./lib/providerModelSelection.mjs";
 import HibernatingTab from "./components/main-app/HibernatingTab.jsx";
 import { usePageVisible } from "./context/ViewActivity.jsx";
@@ -634,10 +635,12 @@ export default function App() {
 		<CompressionEventsProvider>
             <NotificationSoundLifecycle />
 			<TabProvider>
+                <BrowserPane>
 				<UIStateProvider>
 					<AppContent />
 					<FloatingMascot />
 				</UIStateProvider>
+                </BrowserPane>
 			</TabProvider>
 		</CompressionEventsProvider>
 	);

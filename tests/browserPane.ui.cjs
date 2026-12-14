@@ -1,0 +1,153 @@
+// Real BrowserPane React UI + Electron bridge, with a minimal chat context fixture.
+const { app, BrowserWindow } = require('electron');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const http = require('node:http');
+const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'continuum-browser-ui-'));
+app.setPath('userData', path.join(directory, 'profile'));
+setTimeout(() => { console.error('UI fixture deadline exceeded'); app.exit(1); }, 30000).unref();
+app.whenReady().then(async () => {
+  const root = path.resolve(__dirname, '..');
+  await require('esbuild').build({ stdin: { contents: `import React from 'react'; import {createRoot} from 'react-dom/client'; import BrowserPane from './src/components/browser/BrowserPane.jsx'; import BrowserLiveCard from './src/components/browser/BrowserLiveCard.jsx'; createRoot(document.getElementById('root')).render(<BrowserPane><button id="toggle" onClick={()=>window.dispatchEvent(new Event('continuum:toggle-browser'))}>Browser</button><p>Chat fixture</p><BrowserLiveCard sessionId="chat-a" running={true} active={true}/><dialog id="modal">Activity</dialog></BrowserPane>);`, resolveDir: root, loader: 'jsx' }, bundle: true, loader: { '.png': 'dataurl' }, outfile: path.join(directory, 'fixture.js'),
+    plugins: [{ name: 'fixture-chat-context', setup(build) {
+      build.onResolve({ filter: /TabContext\.jsx$/ }, () => ({ path: 'chat-context', namespace: 'fixture' }));
+      build.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({ contents: `import {useState,useEffect} from 'react'; export function useTabs(){ const [id,setId]=useState('chat-a'); useEffect(()=>{const change=e=>setId(e.detail); window.addEventListener('fixture:chat',change); return ()=>window.removeEventListener('fixture:chat',change);},[]);return {activeTab:{view:'chat',sessionId:id}};}`, resolveDir: root }));
+    } }], logLevel: 'silent' });
+  fs.writeFileSync(path.join(directory, 'preload.cjs'), `const {contextBridge,ipcRenderer}=require('electron'); contextBridge.exposeInMainWorld('continuumBrowser',{...Object.fromEntries(['create','present','close','action','list','frame'].map(name=>[name,input=>ipcRenderer.invoke('browser-pane:'+name,input)])),subscribe:callback=>{const change=(_,data)=>callback({type:'changed',...data}), open=(_,data)=>callback({type:'open',...data});ipcRenderer.on('browser-pane:changed',change);ipcRenderer.on('browser-pane:open',open);return ()=>{ipcRenderer.removeListener('browser-pane:changed',change);ipcRenderer.removeListener('browser-pane:open',open);};}});`);
+  const server = http.createServer((req, res) => {
+    if (req.url === '/fixture.js') { res.setHeader('Content-Type', 'text/javascript'); return res.end(fs.readFileSync(path.join(directory, 'fixture.js'))); }
+    if (req.url === '/fixture.css') { res.setHeader('Content-Type', 'text/css'); return res.end(fs.readFileSync(path.join(directory, 'fixture.css'))); }
+    if (req.url === '/slowproject') return setTimeout(()=>res.end('<h1>Slow</h1>'),1500);
+    if (req.url === '/project') { res.setHeader('Content-Type', 'text/html'); return res.end('<title>Local project</title><h1>Project</h1><input aria-label="Name">'); }
+    res.setHeader('Content-Type', 'text/html'); res.end('<html><style>:root{--text-primary:#eee;--bg-primary:#19232c;--bg-secondary:#273541;--border:#586574;--accent:#d6b16b}body{margin:0;background:#19232c;color:#eee}button,input,select{color:inherit}button{cursor:pointer}</style><link rel="stylesheet" href="/fixture.css"><div id="root"></div><script src="/fixture.js"></script></html>');
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const url = `http://127.0.0.1:${server.address().port}`;
+  const win = new BrowserWindow({ width: 1300, height: 900, webPreferences: { preload: path.join(directory, 'preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false } });
+  const browser = require('../src/main/browserPane'); browser.attach(win);
+  const service = browser.getService(); let presents=0, frames=0; const nativePresent=service.present, nativeFrame=service.frame; service.present=input=>{presents++;return nativePresent(input);}; service.frame=input=>{frames++;return nativeFrame(input);};
+  win.webContents.on('console-message', event => { if (event.level === 'error') console.error('renderer:', event.message); });
+  const js = async code => { try { return await win.webContents.executeJavaScript(code); } catch (error) { console.error('Failed UI evaluation:', code); throw error; } };
+  const until = async (code, message) => { const end = Date.now() + 5000; while (Date.now() < end) { if (await js(code)) return; await new Promise(resolve => setTimeout(resolve, 40)); } throw new Error(message); };
+  try {
+    await win.loadURL(url); await until('!!document.querySelector("#toggle")', 'React did not mount');
+    await js('document.querySelector("#toggle").click()'); await until('!!document.querySelector("aside:not([hidden])")', 'Pane did not open');
+    await js(`const field=document.querySelector('[aria-label="Address or search"]'); const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set; setter.call(field,${JSON.stringify(url + '/project')});field.dispatchEvent(new Event('input',{bubbles:true}));`);
+    await new Promise(resolve => setTimeout(resolve, 50));
+    await js('document.querySelector("form").dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}))');
+    await until('document.querySelector("[role=tab]")?.textContent.includes("Local project")', 'Manual browsing did not load');
+    assert.equal(service.list({ sessionId: 'chat-a' }).length, 1);
+    const id = service.list({ sessionId: 'chat-a' })[0].id;
+    await js(`window.continuumBrowser.create({id:'selection-second',sessionId:'chat-a',url:${JSON.stringify(url+'/project')}})`);
+    await until('document.querySelectorAll("[role=tab]").length===2','Second browser tab missing');
+    await js('document.querySelectorAll("[role=tab]")[1].click()');
+    await new Promise(r=>setTimeout(r,100));
+    let selected = await service.agent({operation:'tabs'},{sessionId:'chat-a'});
+    assert.equal(selected.active_tab_id,'selection-second');
+    assert.equal(selected.tabs.find(t=>t.active).id,'selection-second');
+    assert.equal(selected.tabs[0].active,false,'First tab must not imply active');
+    await js('document.querySelectorAll("[role=tab]")[0].click()');
+    await new Promise(r=>setTimeout(r,100));
+    selected = await service.agent({operation:'tabs'},{sessionId:'chat-a'}); assert.equal(selected.active_tab_id,id);
+    await js(`window.continuumBrowser.close({id:'selection-second',sessionId:'chat-a'})`);
+
+    await js('window.dispatchEvent(new CustomEvent("fixture:chat",{detail:"chat-b"}))');
+    await until('document.querySelectorAll("[role=tab]").length===0', 'Chat A tabs leaked into Chat B');
+    await service.agent({ operation: 'open', url: url + '/project' }, { sessionId: 'chat-b' });
+    await until('document.querySelectorAll("[role=tab]").length===1', 'Agent tab did not appear in owning chat');
+    await js('window.dispatchEvent(new CustomEvent("fixture:chat",{detail:"chat-a"}))');
+    await until(`document.querySelector('[role=tab][aria-selected=true]')?.textContent.includes('Local project')`, 'Chat A selection did not restore');
+    await js('window.retainedPane=document.querySelector("aside")');
+    await js(`document.querySelector('[aria-label="Hide browser"]').click()`);
+    await service.agent({ operation: 'inspect', tab_id: id }, { sessionId: 'chat-a' });
+    assert.equal(await js('!!document.querySelector("aside:not([hidden])")'), false);
+    assert.equal((await service.agent({operation:'tabs'},{sessionId:'chat-a'})).active_tab_id,id,'Hiding pane must preserve selected tab');
+    assert.equal(await js('window.retainedPane===document.querySelector("aside")'), true);
+    await until('!!document.querySelector(".browser-live-card img")', 'Live preview did not receive a compositor frame');
+    fs.writeFileSync('/tmp/continuum-browser-live-card.png', (await win.webContents.capturePage()).toPNG());
+    const cardFrames = frames;
+    await new Promise(resolve=>setTimeout(resolve,650)); assert.ok(frames>cardFrames, 'Preview did not update live');
+    await assert.rejects(service.frame({id,sessionId:'chat-b'}), /another chat/);
+    await new Promise(resolve=>setTimeout(resolve,100)); const beforePresents=presents;
+    for(let i=0;i<12;i++) { await js('document.querySelector("#toggle").append(document.createTextNode("."))'); await new Promise(resolve=>setTimeout(resolve,30)); }
+    assert.equal(presents-beforePresents,0, 'Unrelated chat mutations still send presentation IPC');
+    console.log('PERFORMANCE: 12 unrelated DOM updates -> 0 native presentation calls (previously 12)');
+
+    await js('document.querySelector(".browser-live-card").click()');
+    await until('!!document.querySelector("aside:not([hidden])")', 'Preview click did not reopen its browser tab');
+    await until('!document.querySelector(".browser-live-card")', 'Preview did not disappear when its browser tab was shown');
+    const stoppedFrames=frames; await new Promise(resolve=>setTimeout(resolve,650)); assert.equal(frames,stoppedFrames);
+    const guests = win.contentView.children.filter(v=>v.webContents && v.webContents!==win.webContents);
+    const page = guests.find(v=>v.getVisible() && v.webContents.getURL()===url+'/project');
+    assert.ok(!guests.some(v=>v.getVisible() && v.webContents.getURL().startsWith('data:')), 'Idle tab must not show takeover shield');
+    assert.equal(await js('document.querySelector(".browser-pane-controls button").hidden'),true,'Idle toolbar must hide takeover');
+    win.setSize(1920,1080);
+    await js(`document.querySelector('[aria-label="Expand browser"]').click()`);
+    await until('document.querySelector(".browser-pane-surface").getBoundingClientRect().width>1800','Expanded browser did not resize');
+    await new Promise(r=>setTimeout(r,150));
+    await service.agent({operation:'inspect',tab_id:id},{sessionId:'chat-a'});
+    const expanded = await page.webContents.executeJavaScript('({width:innerWidth,height:innerHeight})');
+    assert.equal(expanded.width,page.getBounds().width,'Expanded native surface must not retain 1440 width');
+    assert.equal(expanded.height,page.getBounds().height,'Expanded page must fill native height');
+    // Rapid successive native presentations must apply the newest bounds.
+    service.present({id,bounds:{x:0,y:150,width:1500,height:600}});
+    service.present({id,bounds:{x:0,y:150,width:1800,height:800}});
+    await service.agent({operation:'inspect',tab_id:id},{sessionId:'chat-a'});
+    assert.deepEqual(await page.webContents.executeJavaScript('[innerWidth,innerHeight]'),[1800,800]);
+    await js(`document.querySelector('[aria-label="Restore browser split view"]').click()`);
+    await new Promise(r=>setTimeout(r,200));
+    const state = await page.webContents.executeJavaScript('({width:innerWidth,height:innerHeight})');
+    assert.ok(Math.abs(state.height * page.getBounds().width/state.width-page.getBounds().height)<3, 'Desktop page must fill native height');
+    const slow = service.agent({operation:'navigate',tab_id:id,url:url+'/slowproject'},{sessionId:'chat-a'});
+    const stopped = assert.rejects(slow,/cancelled|interrupted|ERR_ABORTED/i);
+    await new Promise(r=>setTimeout(r,80));
+    const overlay = win.contentView.children.find(v=>v.webContents && v.getVisible() && v.webContents.getURL().startsWith('data:'));
+    assert.ok(overlay, 'Only active tab must have a native input shield');
+    service.guestInput(page.webContents,'takeover'); assert.equal(service.list({sessionId:'chat-a'})[0].paused,false,'Website cannot claim overlay takeover');
+    await overlay.webContents.executeJavaScript('document.querySelector("button").click()');
+    await until(`!!document.querySelector('[aria-label="Allow agent control"]')`,'Overlay takeover failed');
+    await stopped;
+    assert.equal(overlay.getVisible(),false);
+    page.webContents.focus();
+    page.webContents.sendInputEvent({type:'keyDown',keyCode:'+',modifiers:['control']});
+    page.webContents.sendInputEvent({type:'keyUp',keyCode:'+',modifiers:['control']});
+    await until('document.querySelector(".browser-zoom-reset")?.textContent==="110%"','Ctrl plus zoom failed');
+    page.webContents.sendInputEvent({type:'mouseWheel',x:100,y:100,deltaY:120,modifiers:['control'],canScroll:true});
+    await until('document.querySelector(".browser-zoom-reset")?.textContent==="120%"','Ctrl wheel zoom failed');
+    const noOverflow=await page.webContents.executeJavaScript('document.documentElement.scrollWidth<=innerWidth+2');assert.ok(noOverflow);
+    page.webContents.sendInputEvent({type:'keyDown',keyCode:'-',modifiers:['control']});
+    page.webContents.sendInputEvent({type:'keyUp',keyCode:'-',modifiers:['control']});
+    await until('document.querySelector(".browser-zoom-reset")?.textContent==="110%"','Ctrl minus zoom failed');
+    assert.equal(await js('(()=>{const e=document.querySelector(".browser-pane-controls");return getComputedStyle(e).flexWrap})()'),'nowrap');
+    await js(`document.querySelector('[aria-label="Toggle browser controls"]').click()`);
+    await until('getComputedStyle(document.querySelector("#browser-controls")).display==="none"','Control row toggle did not hide controls');
+    await js(`document.querySelector('[aria-label="Toggle browser controls"]').click()`);
+    await until('getComputedStyle(document.querySelector("#browser-controls")).display!=="none"','Control row toggle did not restore controls');
+    await js(`const permission=document.createElement('div');permission.id='fixture-permission';permission.setAttribute('role','alertdialog');permission.textContent='Allow browser?';document.body.append(permission);`);
+    await new Promise(r=>setTimeout(r,100));
+    assert.ok(win.contentView.children.filter(v=>v.webContents && v.webContents!==win.webContents).every(v=>!v.getVisible()),'Permission alertdialog must not be covered by website');
+    await js('document.querySelector("#fixture-permission").remove()');
+    await new Promise(r=>setTimeout(r,100));
+    assert.ok(page.getVisible(),'Website must return after permission closes');
+    await js('document.querySelector("#modal").showModal()');
+    await new Promise(resolve => setTimeout(resolve, 80));
+    assert.ok(win.contentView.children.filter(view => view.webContents && view.webContents !== win.webContents).every(view => !view.getVisible()));
+    await js('document.querySelector("#modal").close()');
+    await new Promise(resolve => setTimeout(resolve, 80));
+    const screenshot = await win.webContents.capturePage();
+    fs.writeFileSync('/tmp/continuum-browser-phase2-ui.png', screenshot.toPNG());
+    const tabsBeforeReload = service.list({sessionId:'chat-a'}).map(tab=>tab.id);
+    await win.reload();
+    await until('!!document.querySelector("#toggle") && !!document.querySelector("[role=tab]")','Browser tabs did not restore after app reload');
+    assert.deepEqual(service.list({sessionId:'chat-a'}).map(tab=>tab.id),tabsBeforeReload);
+    assert.equal((await service.agent({operation:'tabs'},{sessionId:'chat-a'})).active_tab_id,id);
+    assert.equal(service.list({sessionId:'chat-b'}).length,1,'Other chat tabs must survive reload');
+    const savedTabs=JSON.parse(fs.readFileSync(path.join(app.getPath('userData'),'browser-tabs.json'),'utf8'));
+    assert.ok(savedTabs.tabs.some(tab=>tab.id===id));
+    assert.ok(!savedTabs.tabs.some(tab=>tab.id==='selection-second'),'Closed tabs must not reappear');
+    console.log('PASS: real React browser pane, manual browsing, chat-specific tabs/selection, background agent updates, hidden operation and modal layering');
+  } finally { service.dispose(); win.destroy(); server.closeAllConnections(); server.close(); }
+  app.exit(0);
+}).catch(error => { console.error(error); app.exit(1); });

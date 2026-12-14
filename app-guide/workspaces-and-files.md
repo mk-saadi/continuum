@@ -46,6 +46,31 @@ Retention uses a shared configurable storage cap (512 MB by default) and removes
 
 ## Web previews
 
+The globe button in a chat header opens the built-in browser beside the chat.
+Each chat has its own tabs and selection; website cookies and persistent site
+preferences are shared across those tabs. Hiding the pane preserves its pages.
+Tab URLs are not yet restored after restarting the app.
+
+The main agent can use this browser while the pane stays hidden. Text-only models can navigate using page text and labeled element references; screenshots are optional. Inspection searches the loaded page beyond the viewport, and ref actions scroll their targets into view automatically. Lazy-loaded content may still require scrolling to load. **Take control**
+interrupts agent actions on the selected tab; **Allow agent control** releases
+that hold. Other chats' tabs are not affected. Read Only blocks website input;
+other interactions follow the chat's existing permission mode. Crew/subagent
+browser access is not enabled yet.
+
+While the agent works, a live preview card appears in the conversation if its
+browser tab is not being displayed. Click the card to open that tab. The card
+stops capturing when it is offscreen, the app is hidden, or the tab is displayed.
+An agent cursor marks click, typing and selection targets. Preview frames are
+for the user and do not add images to the model's context. Browser actions
+return updated page text and element references directly, so a separate
+inspection is usually unnecessary before the next action.
+
+Use **Fit pane** for normal browsing, or enter a width and height and choose
+**Apply** for a fixed CSS viewport. Fixed pages scale to fit the pane while
+retaining their layout dimensions; this checks responsive layout, not full
+mobile-device emulation. Downloads and device permissions are not enabled yet.
+The existing localhost/HTML preview modal remains separate during this rollout.
+
 Use a command's **Open localhost view / Open in Browser** action for supported running workspace servers. Sandboxed localhost may differ from the host service; the owned authenticated gateway routes previews. Do not substitute raw localhost, a sandbox IP, or file URLs for a failed gateway.
 
 The viewer does not start the server. Up to 12 preview tabs preserve state; closing a tab does not stop its server. Workspace previews have separate persistent browser profiles. External login flows, popups, downloads, and device permissions may require the user's regular browser. HTML snippets use a restricted sandbox.

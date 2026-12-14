@@ -34,6 +34,7 @@ const TOOL_CAPABILITIES = Object.freeze({
 	restore_file_checkpoint: CAPABILITIES.WORKSPACE_WRITE,
 	// READ
 	execute_code: CAPABILITIES.READ,
+	browser: CAPABILITIES.READ,
 	manage_native_tools: CAPABILITIES.READ,
 	find_and_prepare_mcp_tools: CAPABILITIES.EXTERNAL_MUTATION,
 	get_recent_chat_history: CAPABILITIES.READ,
@@ -280,6 +281,14 @@ function rawDecision(input) {
     if (!workspaceRoot || mode === 'read_only') return block('Skill changes require a writable project chat.');
     if (stage === 'opaque_git') return allow();
     return tool === 'delete_skill' ? ask('Delete this shared skill and all supporting files from every project?', 'immediate') : allow('immediate');
+  }
+  if (native && tool === 'browser') {
+    if (stage === 'base' || !args.operation) return allow('immediate');
+    if (!require('./tools/browserTool').operations.includes(args.operation)) return block('Unknown browser operation.');
+    if (!require('./tools/browserTool').mutating.includes(args.operation)) return allow('immediate');
+    if (mode === 'read_only') return block('Browser interaction is unavailable in Read Only mode.');
+    if (mode === 'full_access' || (mode === 'workspace_write' && workspaceRoot)) return allow('immediate');
+    return ask('Allow this browser interaction in the logged-in website?', 'immediate');
   }
   if (native && tool === 'take_screenshot') return block('Native desktop screenshot capture has been removed. Use bundled Playwright for browser pages.');
   if (!workspaceRoot && ((native === false && input.trustedNativePlaywright === true) || (native && input.trustedMcpActivation === true))) return block('Bundled Playwright is only available in Workspace chats.');

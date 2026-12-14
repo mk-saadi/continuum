@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { FaBars, FaCog, FaEject, FaPlay, FaSlidersH } from "react-icons/fa";
-import { FiChevronDown } from "react-icons/fi";
+import { FiGlobe, FiChevronDown } from "react-icons/fi";
 import { LuFolder, LuHouse } from "react-icons/lu";
 
 import { compactTokenCount } from "../../lib/contextDisplay.mjs";
@@ -230,6 +230,7 @@ export default function Header({
 					</svg>
 				</div>
 			</Tooltip>
+			<button type="button" className={button} aria-label="Toggle browser" onClick={() => window.dispatchEvent(new Event("continuum:toggle-browser"))}><FiGlobe /></button>
 			<button
 				type="button"
 				className={button}
