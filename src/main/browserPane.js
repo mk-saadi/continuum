@@ -21,6 +21,25 @@ function browserUrl(value) {
 function createBrowserPane({ window, WebContentsView, session, openExternal, resolveNavigation = async url => ({ url }), storagePath = null }) {
   const tabs = new Map();
   const selectedByChat = new Map();
+  let browserBindings = {}, tabAliases = {next:true,previous:true};
+  function shortcuts({ bindings, aliases }) {
+    if (aliases) tabAliases = {next:aliases.next===true,previous:aliases.previous===true};
+    const allowed = ['new','new-workspace','close','close-all','previous','next','browser'];
+    browserBindings = Object.fromEntries(Object.entries(bindings || {}).filter(([id,chord]) => allowed.includes(id) && typeof chord === 'string' && chord.length < 80));
+  }
+  function routeShortcut(tab,event,input) {
+      if (input.type === 'keyDown' && (input.control || input.meta) && !input.alt && !input.isComposing) {
+        const chord = `ctrl+${input.shift ? 'shift+' : ''}${input.key.toLowerCase()}`;
+        let command = Object.keys(browserBindings).find(id => browserBindings[id].toLowerCase() === chord);
+        if (!command && input.key.toLowerCase() === 'tab') { const alias = input.shift ? 'previous' : 'next'; if (tabAliases[alias]) command = alias; }
+        if (command) {
+          event.preventDefault();
+          if (!input.isAutoRepeat && tab.presented) { window.webContents.focus(); window.webContents.send('browser-pane:shortcut', { command, sessionId: tab.sessionId }); }
+          return true;
+        }
+      }
+    return false;
+  }
   let presentationKey = null, saveTimer, restoring = false, restorePending = !!storagePath;
   function saveNow() {
     if (!storagePath || restoring || restorePending) return;
@@ -43,7 +62,9 @@ function createBrowserPane({ window, WebContentsView, session, openExternal, res
           create({ id: item.id, sessionId: item.sessionId, url: browserUrl(item.url), deferLoad: true });
           const tab = tabs.get(item.id); tab.needsRestore = true; tab.loading = false; tab.title = String(item.title || tab.title).slice(0,160);
           if (item.viewport === null || (Number.isInteger(item.viewport?.width) && Number.isInteger(item.viewport?.height) && item.viewport.width >= 240 && item.viewport.width <= 2560 && item.viewport.height >= 240 && item.viewport.height <= 2560)) tab.viewport = item.viewport;
-          tab.autoHeight = item.autoHeight !== false; tab.zoom = typeof item.zoom === 'number' && item.zoom >= .5 && item.zoom <= 2 ? item.zoom : 1;
+          tab.autoHeight = item.autoHeight !== false;
+          if (tab.autoHeight && tab.viewport?.width === 1440) tab.viewport = { ...tab.viewport, width: 1280 };
+          tab.zoom = typeof item.zoom === 'number' && item.zoom >= .5 && item.zoom <= 2 ? item.zoom : 1;
         } catch { /* Ignore invalid or obsolete saved entries. */ }
       }
       for (const pair of Array.isArray(saved.selected) ? saved.selected : []) if (Array.isArray(pair) && tabs.get(pair[1])?.sessionId === pair[0]) selectedByChat.set(pair[0],pair[1]);
@@ -53,9 +74,9 @@ function createBrowserPane({ window, WebContentsView, session, openExternal, res
   const profile = session.fromPartition(PARTITION);
   profile.setPermissionRequestHandler((_wc, _permission, done) => done(false));
   profile.setPermissionCheckHandler(() => false);
-  // Download management arrives with agent/file-transfer integration.
-  const preventDownload = event => event.preventDefault();
-  profile.on('will-download', preventDownload);
+  const onDownload = (event, item, contents) => require('./browserContextMenu').download({ event, item, contents,
+    owned: wc => [...tabs.values()].some(tab => tab.view.webContents === wc), downloadsPath: require('electron').app.getPath('downloads') });
+  profile.on('will-download', onDownload);
   const snapshot = tab => ({ id: tab.id, active: selectedByChat.get(tab.sessionId) === tab.id, visible: !!tab.presented, sessionId: tab.sessionId, paused: tab.paused, lastAgentAt: tab.lastAgentAt || 0, lastOperation: tab.lastOperation || '', agentActive: !!tab.agentActive, viewport: tab.viewport, autoHeight: tab.autoHeight, zoom: tab.zoom || 1, url: tab.url, title: tab.title, loading: tab.loading, error: tab.error,
     back: tab.view.webContents.navigationHistory.canGoBack(), forward: tab.view.webContents.navigationHistory.canGoForward() });
   const publish = tab => { saveSoon(); if (!window.isDestroyed()) window.webContents.send('browser-pane:changed', snapshot(tab)); };
@@ -75,12 +96,21 @@ function createBrowserPane({ window, WebContentsView, session, openExternal, res
     const view = new WebContentsView({ webPreferences: { partition: PARTITION, sandbox: true, contextIsolation: true,
       nodeIntegration: false, webSecurity: true, preload: path.join(__dirname, 'browserInputPreload.js'), backgroundThrottling: true } });
     view.setBackgroundColor('#303236');
-    const tab = { id, view, sessionId, paused: false, autoHeight: true, zoom: 1, epoch: 0, controlEpoch: 0, viewport: { width: 1440, height: 900 }, queue: Promise.resolve(), url: target, title: new URL(target).host, loading: true, error: '' };
+    const tab = { id, view, sessionId, paused: false, autoHeight: true, zoom: 1, epoch: 0, controlEpoch: 0, viewport: { width: 1280, height: 900 }, queue: Promise.resolve(), url: target, title: new URL(target).host, loading: true, error: '' };
     tabs.set(id, tab);
     if (!selectedByChat.has(sessionId)) selectedByChat.set(sessionId, id);
-    window.contentView.addChildView(view); view.setBounds({ x: 0, y: 0, width: 1440, height: 900 }); view.setVisible(false);
+    window.contentView.addChildView(view); view.setBounds({ x: 0, y: 0, width: 1280, height: 900 }); view.setVisible(false);
     const wc = view.webContents;
+    wc.on('context-menu', (_event, params) => {
+      if (tab.agentActive && !tab.paused) return;
+      const { Menu, clipboard } = require('electron');
+      const items = require('./browserContextMenu').template({ params, wc, clipboard,
+        openTab: url => { if (!window.isDestroyed()) window.webContents.send('browser-pane:open', { url: browserUrl(url), sessionId: tab.sessionId, foreground: true }); },
+        external: url => openExternal(browserUrl(url)) });
+      Menu.buildFromTemplate(items).popup({ window });
+    });
     wc.on('before-input-event', (event, input) => {
+      if (routeShortcut(tab,event,input)) return;
       if (tab.agentActive && !tab.paused) { event.preventDefault(); return; }
       if (input.control && ['+', '=', '-', '0'].includes(input.key)) {
         event.preventDefault(); if (input.type === 'keyDown') action({ id, action: input.key === '-' ? 'zoom-out' : input.key === '0' ? 'zoom-reset' : 'zoom-in' });
@@ -111,6 +141,7 @@ function createBrowserPane({ window, WebContentsView, session, openExternal, res
     if (locked && !tab.shield) {
       tab.shield = new WebContentsView({ webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, preload: path.join(__dirname, 'browserInputPreload.js') } });
       tab.shield.setBackgroundColor('#00000000'); window.contentView.addChildView(tab.shield);
+      tab.shield.webContents.on('before-input-event',(event,input)=>routeShortcut(tab,event,input));
       tab.shield.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
       tab.shield.webContents.loadURL('data:text/html,' + encodeURIComponent(`<style>html,body{margin:0;width:100%;height:100%;background:transparent}body{display:grid;place-items:center}button{opacity:0;border:1px solid #ffffff44;border-radius:24px;padding:12px 22px;background:#151515;color:white;font:600 14px system-ui;cursor:pointer;box-shadow:0 4px 24px #0004}body:hover button,button:focus-visible{opacity:1}</style><button>Take control</button>`)).catch(() => {});
       wcBlur(tab);
@@ -209,7 +240,7 @@ function createBrowserPane({ window, WebContentsView, session, openExternal, res
     return snapshot(tab);
   }
   function dispose() { saveNow(); restoring = true; for (const id of [...tabs.keys()]) close(id); restoring = false; restorePending = !!storagePath; presentationKey = null; clearTimeout(saveTimer); }
-  window.once('closed', () => profile.removeListener('will-download', preventDownload));
+  window.once('closed', () => profile.removeListener('will-download', onDownload));
   function list({ sessionId }) { restore(); return [...tabs.values()].filter(tab => tab.sessionId === sessionId).map(snapshot); }
   async function agent(args, { sessionId, signal, validate = () => {} }) {
     restore();
@@ -289,7 +320,7 @@ function createBrowserPane({ window, WebContentsView, session, openExternal, res
     try { return await Promise.race([tab.previewPromise, new Promise(resolve => { timeout = setTimeout(() => resolve(null), 3000); })]); }
     finally { clearTimeout(timeout); }
   }
-  return { create, present, list, agent, frame, guestInput, close: input => close(input.id), action, dispose };
+  return { create, present, list, agent, frame, guestInput, shortcuts, close: input => close(input.id), action, dispose };
 }
 function attach(window) {
   const { ipcMain, WebContentsView, session, shell, app } = require('electron');
@@ -309,7 +340,7 @@ function attach(window) {
   const input = (event, command) => { if (event.senderFrame === event.sender.mainFrame) service.guestInput(event.sender, command); };
   ipcMain.on('browser-pane:input', input);
   window.once('closed', () => ipcMain.removeListener('browser-pane:input', input));
-  for (const name of ['create', 'present', 'close', 'action', 'list', 'frame']) ipcMain.handle(`browser-pane:${name}`, (event, input) => {
+  for (const name of ['create', 'present', 'close', 'action', 'list', 'frame', 'shortcuts']) ipcMain.handle(`browser-pane:${name}`, (event, input) => {
     if (event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame) throw new Error('Unauthorized browser request.');
     const data = input || {};
     if (['action', 'close'].includes(name) && data.sessionId !== undefined && !service.list({ sessionId: data.sessionId }).some(tab => tab.id === data.id)) throw new Error('This browser tab belongs to another chat.');
@@ -317,6 +348,6 @@ function attach(window) {
   });
   window.webContents.on('did-start-navigation', (_event, _url, inPlace, main) => { if (main && !inPlace) service.dispose(); });
   window.once('close', () => service.dispose());
-  window.once('closed', () => { if (attachedService === service) attachedService = null; for (const name of ['create', 'present', 'close', 'action', 'list', 'frame']) ipcMain.removeHandler(`browser-pane:${name}`); });
+  window.once('closed', () => { if (attachedService === service) attachedService = null; for (const name of ['create', 'present', 'close', 'action', 'list', 'frame', 'shortcuts']) ipcMain.removeHandler(`browser-pane:${name}`); });
 }
 module.exports = { browserUrl, createBrowserPane, attach, getService: () => { if (!attachedService) throw new Error('Built-in browser requires the running Continuum desktop app.'); return attachedService; } };

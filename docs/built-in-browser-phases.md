@@ -112,7 +112,7 @@ post-action references, page cursor presence, and existing browser regressions.
 
 ### Full-height desktop presentation, zoom, and takeover
 
-The default desktop width stays 1440 CSS pixels, while the visible page height
+The default desktop width stays 1280 CSS pixels, while the visible page height
 is derived from the full native surface height and its presentation scale.
 Explicit custom tool viewports retain their requested width and height.
 Ctrl+wheel and Ctrl+plus/minus change layout width and reflow the site, with
@@ -130,7 +130,7 @@ hide both surfaces; closing the tab closes its shield too.
 
 ### Width fitting and desktop default
 
-New tabs use a 1440 × 900 CSS-pixel viewport, scaled into the pane; agent
+New tabs use a 1280 × 900 CSS-pixel viewport, scaled into the pane; agent
 screenshots retain the complete viewport width. Custom dimensions remain
 available. Fit pane now detects desktop minimum-width overflow and scales the full layout down
 in bounded steps, following OpenGhost's fitting behavior, without changing website styles or hiding
@@ -154,7 +154,7 @@ Add lazy tab restoration, site-data management, upload/download handling,
 and measured inactive-tab lifecycle policies. Retire duplicate default
 Playwright browsing only after the required workflows are covered.
 
-Expanded default desktop views grow their CSS width beyond 1440 as needed,
+Expanded default desktop views grow their CSS width beyond 1280 as needed,
 using scales no greater than 1. Pending presentation updates recheck the latest
 bounds after completion, including rapid resize changes. Layout caching is
 invalidated by navigation and background metric overrides.
@@ -175,3 +175,38 @@ continue using the persistent browser partition. Live DOM, scroll positions,
 and sessionStorage are not serialized; restoration reloads the saved URL.
 A real Electron reload fixture verifies tab ownership, selected-tab restoration,
 and exclusion of explicitly closed tabs.
+
+### User context menu and downloads
+
+Right-clicking a website offers context-dependent link/image/media actions,
+copy/cut/paste/select-all, history navigation, reload, and Inspect element.
+New-tab actions select the new tab in its owning chat. Media resources can be
+saved and linked files downloaded. Every download uses Electron's native Save
+As dialog with a suggested filename; no automatic save path is assigned.
+Downloads from unrelated WebContents are rejected. The menu is unavailable
+behind the active agent input shield until user takeover. These user-facing
+downloads supersede phase 1's blanket download denial; agent file-transfer tools
+remain outside the phase-2 scope. Streaming/protected media is not converted
+into standalone video files by this menu.
+
+### Chat-content browser dock
+
+The browser provider remains at app scope for persistent tab state, but its UI
+is rendered by the active chat's BrowserDock below PageChrome. Titlebar, app
+tabs, and the chat/model header retain full width. The default split remains
+60/40 and the browser stays on the right. Expansion fills only the chat content
+area. Inactive chats and utility pages hide the native surface. Electron layout
+checks cover header bounds in split and expanded modes alongside modal layering,
+reload restoration, resizing, live previews, and agent interaction.
+
+### Focus-scoped browser shortcuts
+
+Browser chrome reuses the tab shortcut matcher and configured bindings. Native
+website and takeover-shield keyboard events route through validated host-owned
+bindings to the renderer, preventing app-tab and website handling of those keys.
+Ctrl+T creates a browser tab, Ctrl+W closes the selected browser tab,
+Ctrl+Shift+W closes this chat's browser tabs, and Ctrl+PageUp/PageDown cycle them.
+Ctrl+Tab/Shift+Tab aliases follow the existing tab-binding override rules.
+Outside browser focus, app-tab shortcuts retain their normal behavior.
+Show / hide browser is configurable in Keyboard shortcuts, default Ctrl+Shift+B,
+and also works with native website focus. Shortcut recorder events are excluded.

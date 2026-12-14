@@ -1,4 +1,4 @@
-import BrowserPane from "./components/browser/BrowserPane.jsx";
+import BrowserPane, { BrowserDock } from "./components/browser/BrowserPane.jsx";
 import { providerModelSelection } from "./lib/providerModelSelection.mjs";
 import HibernatingTab from "./components/main-app/HibernatingTab.jsx";
 import { usePageVisible } from "./context/ViewActivity.jsx";
@@ -556,6 +556,7 @@ const TabPane = memo(function TabPane({
 					{palace.toast}
 				</div>
 			)}
+			<BrowserDock active={active && !utilityPage}>
 			<ChatInterface
                 onNavigateChat={openSessionTab}
 				navigationTarget={tab.navigationTarget}
@@ -623,6 +624,7 @@ const TabPane = memo(function TabPane({
 				tabSaved={tab.saved === true}
 				onTabSaved={markTabSaved}
 			/>
+            </BrowserDock>
 		</div>
 		</ChatSidebarProvider>
 	);
@@ -635,7 +637,7 @@ export default function App() {
 		<CompressionEventsProvider>
             <NotificationSoundLifecycle />
 			<TabProvider>
-                <BrowserPane>
+                <BrowserPane docked>
 				<UIStateProvider>
 					<AppContent />
 					<FloatingMascot />

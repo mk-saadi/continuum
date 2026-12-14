@@ -28,7 +28,7 @@ app.whenReady().then(async () => {
   const refFor = (snap, label) => { const line = snap.text.split('\n').find(line => line.includes(label)); assert.ok(line, `Missing ${label}: ${snap.text}`); return line.match(/^\[(\d+)\]/)[1]; };
   try {
     let snap = await run({ operation: 'open', url }); const id = snap.tab_id;
-    assert.deepEqual(snap.viewport, { width: 1440, height: 900 });
+    assert.deepEqual(snap.viewport, { width: 1280, height: 900 });
     assert.equal(routes, 1); assert.equal(views[0].getVisible(), false);
     assert.equal(pane.list({ sessionId: 'chat-a' }).length, 1); assert.equal(pane.list({ sessionId: 'chat-b' }).length, 0);
     await assert.rejects(pane.agent({ operation: 'inspect', tab_id: id }, { sessionId: 'chat-b' }), /another chat/);

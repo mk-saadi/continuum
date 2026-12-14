@@ -80,3 +80,9 @@ If a preview fails, check whether the command/server remains active, the selecte
 Sources: README.md; docs/workspace-recovery-architecture.md; docs/b2-f-authenticated-previews-report.md; src/components/GitIdentitySettings.jsx; src/main/tools/recoveryTools.js; src/main/nativeToolActivation.js; src/main/recoveryStore.js.
 
 In **Workspace Recovery**, choose **Entire checkpoint** or **Selected files only**. Selected mode adds checkboxes on captured paths, a count, Select listed files, and Clear selection. Search and filters do not discard selections, including files no longer visible. Preview selected files and Restore selected files apply exactly those paths; uncaptured paths cannot be selected. Changing scope or selection clears the prior preview and confirmation. Restore still uses existing safety checks and a pre-restore recovery point.
+
+When focus is in the browser website or its toolbar, Ctrl+T/W/Shift+W and
+Ctrl+PageUp/PageDown operate on browser tabs rather than app chat tabs.
+Ctrl+Shift+B shows or hides the browser section; change it under Settings →
+Keyboard shortcuts → Show / hide browser. Browser tab actions use the configured
+tab shortcut bindings and preserve tabs belonging to other chats.

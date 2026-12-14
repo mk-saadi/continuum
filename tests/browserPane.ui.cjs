@@ -10,15 +10,16 @@ app.setPath('userData', path.join(directory, 'profile'));
 setTimeout(() => { console.error('UI fixture deadline exceeded'); app.exit(1); }, 30000).unref();
 app.whenReady().then(async () => {
   const root = path.resolve(__dirname, '..');
-  await require('esbuild').build({ stdin: { contents: `import React from 'react'; import {createRoot} from 'react-dom/client'; import BrowserPane from './src/components/browser/BrowserPane.jsx'; import BrowserLiveCard from './src/components/browser/BrowserLiveCard.jsx'; createRoot(document.getElementById('root')).render(<BrowserPane><button id="toggle" onClick={()=>window.dispatchEvent(new Event('continuum:toggle-browser'))}>Browser</button><p>Chat fixture</p><BrowserLiveCard sessionId="chat-a" running={true} active={true}/><dialog id="modal">Activity</dialog></BrowserPane>);`, resolveDir: root, loader: 'jsx' }, bundle: true, loader: { '.png': 'dataurl' }, outfile: path.join(directory, 'fixture.js'),
+  await require('esbuild').build({ stdin: { contents: `import React from 'react'; import {createRoot} from 'react-dom/client'; import BrowserPane, {BrowserDock} from './src/components/browser/BrowserPane.jsx'; import BrowserLiveCard from './src/components/browser/BrowserLiveCard.jsx'; createRoot(document.getElementById('root')).render(<BrowserPane docked><div style={{display:"flex",flexDirection:"column",height:"100dvh"}}><header id="fixture-chrome" style={{height:100,flexShrink:0}}><button id="toggle" onClick={()=>window.dispatchEvent(new Event('continuum:toggle-browser'))}>Browser</button><p>Chat header and app tabs</p></header><BrowserDock active={true}><BrowserLiveCard sessionId="chat-a" running={true} active={true}/><dialog id="modal">Activity</dialog></BrowserDock></div></BrowserPane>);`, resolveDir: root, loader: 'jsx' }, bundle: true, loader: { '.png': 'dataurl' }, outfile: path.join(directory, 'fixture.js'),
     plugins: [{ name: 'fixture-chat-context', setup(build) {
       build.onResolve({ filter: /TabContext\.jsx$/ }, () => ({ path: 'chat-context', namespace: 'fixture' }));
       build.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({ contents: `import {useState,useEffect} from 'react'; export function useTabs(){ const [id,setId]=useState('chat-a'); useEffect(()=>{const change=e=>setId(e.detail); window.addEventListener('fixture:chat',change); return ()=>window.removeEventListener('fixture:chat',change);},[]);return {activeTab:{view:'chat',sessionId:id}};}`, resolveDir: root }));
     } }], logLevel: 'silent' });
-  fs.writeFileSync(path.join(directory, 'preload.cjs'), `const {contextBridge,ipcRenderer}=require('electron'); contextBridge.exposeInMainWorld('continuumBrowser',{...Object.fromEntries(['create','present','close','action','list','frame'].map(name=>[name,input=>ipcRenderer.invoke('browser-pane:'+name,input)])),subscribe:callback=>{const change=(_,data)=>callback({type:'changed',...data}), open=(_,data)=>callback({type:'open',...data});ipcRenderer.on('browser-pane:changed',change);ipcRenderer.on('browser-pane:open',open);return ()=>{ipcRenderer.removeListener('browser-pane:changed',change);ipcRenderer.removeListener('browser-pane:open',open);};}});`);
+  fs.writeFileSync(path.join(directory, 'preload.cjs'), `const {contextBridge,ipcRenderer}=require('electron'); contextBridge.exposeInMainWorld('continuumBrowser',{...Object.fromEntries(['create','present','close','action','list','frame','shortcuts'].map(name=>[name,input=>ipcRenderer.invoke('browser-pane:'+name,input)])),subscribe:callback=>{const change=(_,data)=>callback({type:'changed',...data}), open=(_,data)=>callback({type:'open',...data}), shortcut=(_,data)=>callback({type:'shortcut',...data});ipcRenderer.on('browser-pane:changed',change);ipcRenderer.on('browser-pane:open',open);ipcRenderer.on('browser-pane:shortcut',shortcut);return ()=>{ipcRenderer.removeListener('browser-pane:changed',change);ipcRenderer.removeListener('browser-pane:open',open);ipcRenderer.removeListener('browser-pane:shortcut',shortcut);};}});`);
   const server = http.createServer((req, res) => {
     if (req.url === '/fixture.js') { res.setHeader('Content-Type', 'text/javascript'); return res.end(fs.readFileSync(path.join(directory, 'fixture.js'))); }
     if (req.url === '/fixture.css') { res.setHeader('Content-Type', 'text/css'); return res.end(fs.readFileSync(path.join(directory, 'fixture.css'))); }
+    if (req.url === '/fixture-download') { res.setHeader('Content-Disposition','attachment; filename=fixture.txt'); return res.end('fixture download'); }
     if (req.url === '/slowproject') return setTimeout(()=>res.end('<h1>Slow</h1>'),1500);
     if (req.url === '/project') { res.setHeader('Content-Type', 'text/html'); return res.end('<title>Local project</title><h1>Project</h1><input aria-label="Name">'); }
     res.setHeader('Content-Type', 'text/html'); res.end('<html><style>:root{--text-primary:#eee;--bg-primary:#19232c;--bg-secondary:#273541;--border:#586574;--accent:#d6b16b}body{margin:0;background:#19232c;color:#eee}button,input,select{color:inherit}button{cursor:pointer}</style><link rel="stylesheet" href="/fixture.css"><div id="root"></div><script src="/fixture.js"></script></html>');
@@ -34,12 +35,38 @@ app.whenReady().then(async () => {
   try {
     await win.loadURL(url); await until('!!document.querySelector("#toggle")', 'React did not mount');
     await js('document.querySelector("#toggle").click()'); await until('!!document.querySelector("aside:not([hidden])")', 'Pane did not open');
+    assert.ok(await js('Math.abs(document.querySelector("aside").getBoundingClientRect().width-innerWidth*0.4)<2'), 'Default browser pane must occupy 40% of the app');
+    assert.ok(await js('document.querySelector("aside").getBoundingClientRect().top>=document.querySelector("#fixture-chrome").getBoundingClientRect().bottom'), 'Browser must start below app chrome');
+    assert.ok(await js('document.querySelector("#fixture-chrome").getBoundingClientRect().width===innerWidth'), 'App header must retain full width');
     await js(`const field=document.querySelector('[aria-label="Address or search"]'); const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set; setter.call(field,${JSON.stringify(url + '/project')});field.dispatchEvent(new Event('input',{bubbles:true}));`);
     await new Promise(resolve => setTimeout(resolve, 50));
     await js('document.querySelector("form").dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}))');
     await until('document.querySelector("[role=tab]")?.textContent.includes("Local project")', 'Manual browsing did not load');
+    assert.equal(await js('getComputedStyle(document.querySelector("#browser-controls")).display'), 'none', 'Browser controls must start hidden');
+    await js(`document.querySelector('[aria-label="Toggle browser controls"]').click()`);
     assert.equal(service.list({ sessionId: 'chat-a' }).length, 1);
     const id = service.list({ sessionId: 'chat-a' })[0].id;
+    const nativeCreate=service.create; service.create=input=>nativeCreate({...input,url:input.url==='https://www.google.com'?url+'/project':input.url});
+    await js('window.appTabKeyEvents=0;window.addEventListener("keydown",e=>{if(e.ctrlKey&&["t","w","PageDown","PageUp"].includes(e.key))window.appTabKeyEvents++})');
+    await js(`document.querySelector('[aria-label="Address or search"]').dispatchEvent(new KeyboardEvent('keydown',{key:'t',ctrlKey:true,bubbles:true,cancelable:true}))`);
+    await until('document.querySelectorAll("[role=tab]").length===2','Browser Ctrl T failed');
+    assert.equal(await js('window.appTabKeyEvents'),0,'Browser key must not reach app tabbar');
+    const secondId=service.list({sessionId:'chat-a'}).find(t=>t.id!==id).id;
+    await new Promise(r=>setTimeout(r,200));
+    const secondPage=win.contentView.children.find(v=>v.webContents?.getURL()===url+'/project' && v.getVisible());
+    secondPage.webContents.focus();
+    secondPage.webContents.sendInputEvent({type:'keyDown',keyCode:'PageUp',modifiers:['control']});
+    await until(`document.querySelector('[role=tab][aria-selected=true]')===document.querySelectorAll('[role=tab]')[0]`,'Website Ctrl PageUp failed');
+    await js(`document.querySelector('aside').dispatchEvent(new KeyboardEvent('keydown',{key:'PageDown',ctrlKey:true,bubbles:true,cancelable:true}))`);
+    await until(`document.querySelector('[role=tab][aria-selected=true]')===document.querySelectorAll('[role=tab]')[1]`,'Browser Ctrl PageDown failed');
+    await js(`document.querySelector('aside').dispatchEvent(new KeyboardEvent('keydown',{key:'w',ctrlKey:true,bubbles:true,cancelable:true}))`);
+    await until('document.querySelectorAll("[role=tab]").length===1','Browser Ctrl W failed');
+    assert.equal(service.list({sessionId:'chat-a'})[0].id,id);
+    await js(`window.dispatchEvent(new KeyboardEvent('keydown',{key:'b',ctrlKey:true,shiftKey:true,bubbles:true,cancelable:true}))`);
+    await until('document.querySelector("aside").hidden','Browser toggle binding did not hide');
+    await js(`window.dispatchEvent(new KeyboardEvent('keydown',{key:'b',ctrlKey:true,shiftKey:true,bubbles:true,cancelable:true}))`);
+    await until('!document.querySelector("aside").hidden','Browser toggle binding did not show');
+
     await js(`window.continuumBrowser.create({id:'selection-second',sessionId:'chat-a',url:${JSON.stringify(url+'/project')}})`);
     await until('document.querySelectorAll("[role=tab]").length===2','Second browser tab missing');
     await js('document.querySelectorAll("[role=tab]")[1].click()');
@@ -86,6 +113,7 @@ app.whenReady().then(async () => {
     win.setSize(1920,1080);
     await js(`document.querySelector('[aria-label="Expand browser"]').click()`);
     await until('document.querySelector(".browser-pane-surface").getBoundingClientRect().width>1800','Expanded browser did not resize');
+    assert.ok(await js('document.querySelector("aside").getBoundingClientRect().top>=100 && document.querySelector("#fixture-chrome").getBoundingClientRect().width===innerWidth'), 'Expanded browser must preserve app chrome');
     await new Promise(r=>setTimeout(r,150));
     await service.agent({operation:'inspect',tab_id:id},{sessionId:'chat-a'});
     const expanded = await page.webContents.executeJavaScript('({width:innerWidth,height:innerHeight})');
@@ -116,6 +144,14 @@ app.whenReady().then(async () => {
     await until('document.querySelector(".browser-zoom-reset")?.textContent==="110%"','Ctrl plus zoom failed');
     page.webContents.sendInputEvent({type:'mouseWheel',x:100,y:100,deltaY:120,modifiers:['control'],canScroll:true});
     await until('document.querySelector(".browser-zoom-reset")?.textContent==="120%"','Ctrl wheel zoom failed');
+    const downloadOptions = new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>reject(new Error('Download handler did not run')),4000);
+      page.webContents.session.once('will-download',(event,item)=>{clearTimeout(timer);const options=item.getSaveDialogOptions();event.preventDefault();resolve(options);});
+    });
+    page.webContents.downloadURL(url+'/fixture-download');
+    const chooser=await downloadOptions;
+    assert.equal(chooser.title,'Save downloaded file');
+    assert.equal(path.basename(chooser.defaultPath),'fixture.txt','Actual Electron download must ask for destination with the filename');
     const noOverflow=await page.webContents.executeJavaScript('document.documentElement.scrollWidth<=innerWidth+2');assert.ok(noOverflow);
     page.webContents.sendInputEvent({type:'keyDown',keyCode:'-',modifiers:['control']});
     page.webContents.sendInputEvent({type:'keyUp',keyCode:'-',modifiers:['control']});
@@ -147,6 +183,16 @@ app.whenReady().then(async () => {
     const savedTabs=JSON.parse(fs.readFileSync(path.join(app.getPath('userData'),'browser-tabs.json'),'utf8'));
     assert.ok(savedTabs.tabs.some(tab=>tab.id===id));
     assert.ok(!savedTabs.tabs.some(tab=>tab.id==='selection-second'),'Closed tabs must not reappear');
+    await js('document.querySelector("#toggle").click()');
+    await until('!!document.querySelector("aside:not([hidden])")','Browser did not reopen for close-all');
+    await js(`localStorage.setItem('continuum.keyboardShortcuts',JSON.stringify({browser:'Ctrl+Shift+y'}));window.dispatchEvent(new Event('continuum:shortcuts-changed'));`);
+    await js(`window.dispatchEvent(new KeyboardEvent('keydown',{key:'y',ctrlKey:true,shiftKey:true,bubbles:true,cancelable:true}))`);
+    await until('document.querySelector("aside").hidden','Custom browser toggle binding failed');
+    await js(`window.dispatchEvent(new KeyboardEvent('keydown',{key:'y',ctrlKey:true,shiftKey:true,bubbles:true,cancelable:true}))`);
+    await until('!document.querySelector("aside").hidden','Custom browser toggle binding did not restore pane');
+    await js(`document.querySelector('aside').dispatchEvent(new KeyboardEvent('keydown',{key:'w',ctrlKey:true,shiftKey:true,bubbles:true,cancelable:true}))`);
+    await until('document.querySelectorAll("[role=tab]").length===0','Browser close-all failed');
+    assert.equal(service.list({sessionId:'chat-b'}).length,1,'Browser close-all must preserve other chat tabs');
     console.log('PASS: real React browser pane, manual browsing, chat-specific tabs/selection, background agent updates, hidden operation and modal layering');
   } finally { service.dispose(); win.destroy(); server.closeAllConnections(); server.close(); }
   app.exit(0);

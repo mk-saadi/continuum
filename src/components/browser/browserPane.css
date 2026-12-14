@@ -40,3 +40,13 @@
 .browser-pane-controls[hidden] { display:none; }
 .browser-pane-controls .browser-pane-button { padding:0; border-radius:50%; }
 .browser-pane-controls .browser-zoom-reset { width:36px; height:36px; font-size:10px; }
+
+.browser-workbench-docked { flex:1; min-height:0; height:auto; }
+.browser-workbench-docked > .browser-workbench-app { display:flex; flex-direction:column; min-height:0; }
+.browser-workbench-docked > .browser-workbench-app[hidden] { display:none; }
+
+/* Shortcut routing focuses the container; only individual controls need a ring. */
+.browser-pane:focus,
+.browser-pane:focus-visible { outline: none; }
+
+.browser-pane-navigation[hidden] { display:none; }

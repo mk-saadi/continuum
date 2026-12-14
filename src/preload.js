@@ -490,6 +490,7 @@ contextBridge.exposeInMainWorld("engineAPI", {
 });
 
 contextBridge.exposeInMainWorld('continuumBrowser', {
+  shortcuts: input => ipcRenderer.invoke('browser-pane:shortcuts', input),
   frame: input => ipcRenderer.invoke('browser-pane:frame', input),
   list: input => ipcRenderer.invoke('browser-pane:list', input),
   create: input => ipcRenderer.invoke('browser-pane:create', input),
@@ -498,8 +499,9 @@ contextBridge.exposeInMainWorld('continuumBrowser', {
   action: input => ipcRenderer.invoke('browser-pane:action', input),
   subscribe: callback => {
     const changed = (_event, data) => callback({ type: 'changed', ...data });
+    const shortcut = (_event, data) => callback({ type: 'shortcut', ...data });
     const opened = (_event, data) => callback({ type: 'open', ...data });
-    ipcRenderer.on('browser-pane:changed', changed); ipcRenderer.on('browser-pane:open', opened);
-    return () => { ipcRenderer.removeListener('browser-pane:changed', changed); ipcRenderer.removeListener('browser-pane:open', opened); };
+    ipcRenderer.on('browser-pane:changed', changed); ipcRenderer.on('browser-pane:open', opened); ipcRenderer.on('browser-pane:shortcut', shortcut);
+    return () => { ipcRenderer.removeListener('browser-pane:changed', changed); ipcRenderer.removeListener('browser-pane:open', opened); ipcRenderer.removeListener('browser-pane:shortcut', shortcut); };
   },
 });
