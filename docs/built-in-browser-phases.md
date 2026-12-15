@@ -210,3 +210,128 @@ Ctrl+Tab/Shift+Tab aliases follow the existing tab-binding override rules.
 Outside browser focus, app-tab shortcuts retain their normal behavior.
 Show / hide browser is configurable in Keyboard shortcuts, default Ctrl+Shift+B,
 and also works with native website focus. Shortcut recorder events are excluded.
+
+### Unified user preview entry points
+
+Chat-link Open in browser, HTML code-block Run HTML, and the Background commands
+project action now open the owning chat's built-in browser. Link actions retain
+Copy link and remove the separate localhost-viewer action. Project cards expose
+one browser action, carrying an owned command ID when applicable. Manual browser
+navigation now uses the same owned-preview resolution and authentication hook as
+agent navigation, with command status/origin validation and failure cleanup.
+Generated HTML uses an opaque data document with the existing restrictive HTML
+preview CSP, no Node bridge, and bounded saved source for reload restoration.
+Electron fixtures verify scripts/buttons, blocked network and Node access,
+link dispatch without external-browser navigation, and command-preview dispatch.
+Legacy modal infrastructure remains for entry points not migrated here.
+
+### Work panel foundation
+
+The former browser section is now the chat-owned Work panel. Its home button and
+new-tab button open a launcher with Browser plus disabled Terminal and Side chat
+cards. Recent visited URLs remain available after closing their website tabs;
+chat attachment cards reuse the existing file opening and media gallery paths.
+Document tabs, terminal sessions, and side chats are subsequent steps.
+
+`work_panel_state` stores layout and browser records in SQLite with a cascading
+chat foreign key. Existing local layout and browser JSON records migrate on first
+use. Tabs, active website, home selection, viewport/zoom and panel visibility/size
+survive reload/restart; websites reload rather than preserving a live DOM. Explicit
+website-tab closure updates the saved record. Cookies keep their persistent browser
+profile. The tab restore no longer silently truncates saved tabs to twenty entries.
+
+Validation: focused layout tests, database reopen/deletion checks, rendered Electron
+launcher/recent-site/chat-switch/reload fixture, and production build. The fixture
+uses local pages; it does not establish acceptance on every external website.
+
+### Website storage settings
+
+Settings → Storage & Data includes Website data for the dedicated
+`persist:continuum-browser` session, available regardless of Work panel visibility.
+It reports profile bytes on disk, HTTP cache bytes, and sorted/searchable origin
+estimates. A persistent origin catalog records visited frames; cookies, saved
+browser visits, and Chromium's read-only quota catalog supplement discovery.
+Quota data measures databases and offline files; local storage is estimated from
+live frames through the same per-tab queue used by browser automation. Unknown
+measurements are labeled rather than reported as exact zero. Cache/overhead cannot
+be precisely attributed to individual origins. Warnings appear at 500 MiB per
+origin and 1 GiB for the entire browser profile.
+
+Per-origin cache and website-data actions, plus selectable global cleanup, require
+an explicit confirmation. Website data includes cookies, local databases, offline
+cache, service workers, and file-system storage. Cookie clearing can affect related
+subdomains and all chats share this profile, so confirmations explain the scope.
+Open browser pages reload after cleanup and may immediately store data again.
+Active browser agent operations block cleanup; new host/agent operations wait by
+returning a busy error during clearing. App data, saved downloads, attachments,
+chat history and tab records are outside the cleanup path. Only Electron cleanup
+APIs perform deletion; profile directories/internal databases are never deleted.
+
+References: Electron session clearData/clearStorageData/getCacheSize APIs and the
+Chromium DevTools Storage.getUsageAndQuota protocol. Focused Electron fixtures
+verify actual IndexedDB/CacheStorage/cookie cleanup, per-origin and app-profile
+isolation, cache-only login preservation, warnings/search and confirmation/cancel.
+
+### Interactive terminal tabs
+
+Work panel → Terminal creates a real node-pty shell with xterm.js in the shared
+website/terminal tab strip. Casual chats and workspaces without a folder start at
+the filesystem root; selected workspaces start at their root_path. This is a
+user-operated shell, separate from agent shell tools and their permission flow.
+New chats can create a terminal without first selecting a model or sending a
+message. Side chat is available as a separate temporary conversation.
+
+Each terminal belongs to one chat. Records, working directory, dimensions and raw
+output live in an in-memory database, never the application database. Save output
+exports the session log through a native dialog. Existing disk-backed terminal
+history from earlier versions is removed on startup. Renderer reload, hiding,
+tool switching and chat switching leave shells running. App exit stops shells
+and jobs and discards terminal tabs/output; restarting opens the panel home.
+Closing a terminal or deleting its chat removes the session log and terminates its
+shell/process tree. Linux cleanup accounts for separate foreground/background
+job groups and verifies descendant process start times before signaling.
+
+Terminal keyboard input stays out of app tab shortcuts, preserving Ctrl+C/D/W and
+interactive programs; Ctrl+Shift+C/V copy/paste. Tab-strip shortcuts still apply
+when focus is on panel chrome. Website navigation controls do not control terminal
+tabs. Mixed tab ordering and selected tool are saved with the chat's panel layout.
+Native node-pty binaries and helper executables are explicitly unpacked for builds.
+
+Validation: real PTY integration for root/workspace cwd, terminal resize, Ctrl+C,
+cwd changes, full log export, restart, ownership and process-tree cleanup; rendered
+Electron typing/mixed-tabs/hide/chat-switch/reload/close/new-chat checks. Linux is
+the verified runtime; a packaged distribution and other platforms are unverified.
+
+### Temporary side chats
+
+Side chat creates a mixed Work panel tab with a fixed, text-only snapshot of the
+main chat's saved active branch. Recent background text is capped at 12000
+characters and visibly labeled when trimmed; at most the last 20 side messages
+(up to 100000 characters, plus bounded temporary attachment input) are sent per
+request. Side chats use the main tab's model initially, with independent model,
+permission, reasoning and mid-run-question settings. No automatic memory/history
+writes are made. Native tools support read/search/web/Git inspection, foreground
+commands/tests and file edits. Subagents, Crew and background commands are not
+available. Ask for Approval prompts for side-chat edits/commands even when
+ordinary workspace policy would permit a contained write. A trusted process-only
+identity maps workspace authority to the parent without inheriting its mode or
+remembered grants. Recovery checkpoints map back to the parent chat. Each request
+is bounded to 32 model turns, 64 tool calls, and five minutes including waits.
+
+The UI reuses ChatInputBar, ComposerModelSelect, ModelSelectorModal,
+AgentSettingsPopover, ChatMessage/ProgressText and RichResponseContext. A temporary
+draft adapter bypasses localStorage. Reasoning controls call side-owned settings
+rather than parent/profile saves. Rich choices stage only into the side composer.
+Streaming uses the existing provider SSE/XML parser and useStreamBuffer renderer.
+Incomplete tool streams are rejected before execution. Interrupted visible text
+and tool activity are retained in the temporary transcript rather than
+automatically restaging an already-executed question.
+Text/PDF/spreadsheet/image attachments are read through a native picker into
+memory; they create no message attachment rows or extraction sidecars.
+Their messages and drafts live only in the main process: hiding, chat switching
+and renderer reload keep them; closing a tab, deleting its parent or exiting
+the app discards them. Browser persistence remains unchanged.
+
+Prepare handoff copies an answer and its question into an editable review area.
+Add to main draft appends it to the parent composer without sending or steering
+the main run. Only the user's subsequent submission enters main-chat context.

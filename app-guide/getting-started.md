@@ -13,6 +13,11 @@ Continuum is a desktop AI app with local and cloud chat, workspaces, native tool
 
 Use Casual Chat for general conversation. Use a Workspace when work belongs to a project folder and needs its files, project instructions, editing, commands, or Git review. Choose permissions to match the work; opening a workspace alone does not authorize every external action.
 
+The separate [Work panel](workspaces-and-files.md#work-panel) holds browser,
+terminal and temporary side-chat tabs, plus recent sites and this chat's saved
+files. Open it with the split-panel header icon or **Ctrl+Shift+B**. The right
+sidebar remains the place for chat/workspace controls.
+
 ## Navigation
 
 Settings normally opens on **General**. Feature-specific shortcuts can open their relevant Settings tab. Local engine controls are on the engine page, separate from the main Settings modal. Tasks has its own list, editor, results, and history. **Models** (the cube icon beside Tasks and Engine) opens Hugging Face discovery and downloads; **Discover models** in the model picker opens the same page. Manage transfers through **Downloads** at the top right of Models.
@@ -34,6 +39,7 @@ These are the default bindings; you can change them in **Settings → Keyboard S
 | Ctrl+Shift+M | Enable / disable the floating mascot |
 | Ctrl+[ | Toggle left sidebar |
 | Ctrl+] | Toggle right sidebar |
+| Ctrl+Shift+B | Show / hide Work panel |
 | Ctrl+W | Close the current chat tab |
 | Ctrl+Shift+W | Close all chat tabs |
 | Ctrl+PageUp | Previous chat tab |

@@ -135,6 +135,9 @@ function registerIpcHandlers({
 		(modelId) => getEngineConfig?.(modelId) ?? null,
 	);
 
+	const sideChats = require('./workPanelSideChat').createSideChatService(
+        require('./workPanelSideChatRuntime').createSideChatRuntime({getEngineConfig,beginEngineRequest})
+    );
 	const disposeModelDownloads = require('./modelDownloads').registerModelDownloads({ ipcMain, isTrustedSender });
 	const requests = new Map();
     const childOwners = new WeakMap();
@@ -1735,6 +1738,7 @@ function registerIpcHandlers({
         "session:trigger-compression": () => ({ scheduled: false, reason: 'model-request-boundary' }),
 	};
 
+    for(const method of ['list','create','read','send','cancel','close','draft','settings','capabilities','attach','removeAttachment','approve','answer']) handlers[`work-side-chat:${method}`]=input=>sideChats[method](input);
 	const registered = [];
     for(const channel of ['session:prepare-messages','engine:chat','engine:branch-and-execute','session:regenerate-last']) {
         const original=handlers[channel];
@@ -1743,6 +1747,7 @@ function registerIpcHandlers({
 
 	const unregisterChatTurnHandler = require('./agentTurnRunner').registerChatTurnHandler(handlers["engine:chat"]);
 	const dispose = () => {
+        sideChats.shutdown();
         disposeModelDownloads();
 		unregisterChatTurnHandler();
 		mcpManager.off("changed", broadcast);

@@ -1,12 +1,10 @@
-import React, { useState } from "react";
-import { FaBars, FaCog, FaEject, FaPlay, FaSlidersH } from "react-icons/fa";
-import { FiGlobe, FiChevronDown } from "react-icons/fi";
+import React from "react";
+import { FaBars, FaCog, FaSlidersH } from "react-icons/fa";
+import { FiSidebar } from "react-icons/fi";
 import { LuFolder, LuHouse } from "react-icons/lu";
 
 import { compactTokenCount } from "../../lib/contextDisplay.mjs";
 import { useLeftSidebar, useModalActions, useRightSidebar } from "../../context/UIStateContext.jsx";
-import { headerModelName } from "../../lib/headerModelName.mjs";
-import ModelLoadProgress from "../ModelLoadProgress.jsx";
 import Tooltip from "../Tooltip";
 
 export default function Header({
@@ -14,16 +12,6 @@ export default function Header({
 	onToggleSidebar: onToggleSidebarProp,
 	isRightSidebarOpen: isRightSidebarOpenProp,
 	onToggleRightSidebar: onToggleRightSidebarProp,
-	modelName,
-	modelId,
-	isCloud = false,
-	engineRunning,
-	contextStatus,
-	loadWarning = null,
-	loadProgress = 0,
-	onOpenModels: onOpenModelsProp,
-	onUnloadModel,
-	onLoadModel,
 	palace,
 	onOpenSettings: onOpenSettingsProp,
 	workspace = null,
@@ -39,7 +27,6 @@ export default function Header({
 	const onToggleSidebar = onToggleSidebarProp ?? leftSidebar?.toggle;
 	const isRightSidebarOpen = !sidebarsDisabled && (isRightSidebarOpenProp ?? rightSidebar?.open ?? false);
 	const onToggleRightSidebar = onToggleRightSidebarProp ?? rightSidebar?.toggle;
-	const onOpenModels = onOpenModelsProp ?? modals?.openModelSelector;
 	const onOpenSettings = onOpenSettingsProp ?? modals?.openSettings;
 	// Primary figure: tokenizer-measured prepared prompt when available,
 	// otherwise the legacy DB estimate. Older palace stubs (tests) only
@@ -59,29 +46,6 @@ export default function Header({
 	const button =
 		"ui-secondary-button header-icon-button material-control sk-button flex items-center justify-center size-7 cursor-pointer shrink-0";
 
-	const [ejecting, setEjecting] = useState(false);
-	const [starting, setStarting] = useState(false);
-	const loading = !isCloud && ["loading", "warming"].includes(contextStatus);
-	const canEject = !isCloud && engineRunning && !!modelId && typeof onUnloadModel === "function";
-	const canLoad = !isCloud && !engineRunning && !!modelId && typeof onLoadModel === "function";
-	const loadModel = async () => {
-		if (!canLoad || starting || loading) return;
-		setStarting(true);
-		try { await onLoadModel(modelId); }
-		finally { setStarting(false); }
-	};
-	const ejectModel = async () => {
-		if (!canEject || ejecting) return;
-		setEjecting(true);
-		try {
-			await onUnloadModel(modelId);
-		} catch {
-			// The App-level handler already reports the failure; the status
-			// event remains the source of truth for whether the model unloaded.
-		} finally {
-			setEjecting(false);
-		}
-	};
 
 	return (
 		<header className="chat-header material-header relative flex h-9 shrink-0 items-center gap-3 px-3">
@@ -130,82 +94,6 @@ export default function Header({
 				<span className="truncate text-xs font-medium text-[var(--text-primary)]">{pageTitle}</span>
 			)}
 
-			{/* Absolutely centered relative to the whole header, not the remaining flex space */}
-			<div className="pointer-events-none absolute inset-0 flex items-center justify-center gap-1.5 px-32 max-[600px]:px-20">
-				<button
-					type="button"
-					onClick={onOpenModels}
-					className="ui-secondary-button material-control sk-button pointer-events-auto group relative overflow-hidden flex min-w-0 max-w-md items-center gap-2 px-4 py-1 text-xs cursor-pointer"
-					aria-label="Select or load model"
-					aria-haspopup="dialog"
-				>
-					<span
-						className={`size-2 shrink-0 ui-radius-round ${engineRunning ? "bg-[var(--accent)]" : "bg-[var(--text-muted)]"}`}
-					/>
-					<span className="truncate">{headerModelName(modelId, modelName)}</span>
-					{!isCloud && !engineRunning && !loading && modelName && (
-						<span className="shrink-0 text-[10px] text-[var(--text-muted)]">Not loaded</span>
-					)}
-					{isCloud && (
-						<span className="shrink-0 text-[10px] text-[var(--text-secondary)]">Cloud</span>
-					)}
-					{!isCloud && (engineRunning || loading) && (
-						<span
-							role="status"
-							className="shrink-0 text-[10px] text-[var(--text-secondary)]"
-						>
-							{contextStatus === "ready"
-								? "Ready"
-								: contextStatus === "warming"
-									? "Warming up context..."
-									: contextStatus === "warmup-failed"
-										? "Warmup failed"
-										: "Loading model..."}
-						</span>
-					)}
-					{!isCloud && engineRunning && loadWarning && (
-						<Tooltip content={loadWarning}>
-							<span
-								role="status"
-								aria-label="Partial GPU offload"
-								className="shrink-0 text-[10px] font-medium text-[var(--error)]"
-							>
-								CPU offload
-							</span>
-						</Tooltip>
-					)}
-					{loading && <ModelLoadProgress progress={loadProgress} label={contextStatus === "warming" ? "Warming up model" : "Loading model"} className="absolute bottom-0 left-0 right-0" />}
-					<span
-						aria-hidden="true"
-					>
-						<FiChevronDown />
-					</span>
-				</button>
-				{canLoad && (
-					<Tooltip content={starting || loading ? "Loading model..." : "Load model"}>
-						<button type="button" onClick={loadModel} disabled={starting || loading}
-							className={`${button} pointer-events-auto disabled:cursor-not-allowed disabled:opacity-40`}
-							aria-label="Load model" aria-busy={starting || loading}>
-							<FaPlay className="size-3.5" aria-hidden="true" />
-						</button>
-					</Tooltip>
-				)}
-				{canEject && (
-					<Tooltip content={ejecting ? "Unloading model..." : "Unload model"}>
-						<button
-							type="button"
-							onClick={ejectModel}
-							disabled={ejecting}
-							className={`${button} pointer-events-auto disabled:cursor-not-allowed disabled:opacity-40`}
-							aria-label="Unload model"
-						>
-							<FaEject className="size-3.5" aria-hidden="true" />
-						</button>
-					</Tooltip>
-				)}
-			</div>
-
-			{/* Spacer to keep the right-side group pushed right, now that the center div is absolute */}
 			<div className="flex-1" />
 
 			<Tooltip content={tooltip}>
@@ -230,7 +118,7 @@ export default function Header({
 					</svg>
 				</div>
 			</Tooltip>
-			<button type="button" className={button} aria-label="Toggle browser" onClick={() => window.dispatchEvent(new Event("continuum:toggle-browser"))}><FiGlobe /></button>
+			<button type="button" className={button} aria-label="Toggle work panel" onClick={() => window.dispatchEvent(new Event("continuum:toggle-browser"))}><FiSidebar /></button>
 			<button
 				type="button"
 				className={button}

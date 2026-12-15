@@ -36,3 +36,12 @@ html .material-chat-composer.modern-composer:is(:focus, :focus-visible, :focus-w
 @media (max-width: 600px) {
  .material-chat-composer.modern-composer { padding: 7px 10px; }
 }
+
+.modern-composer .composer-model-select { flex: 0 1 auto; width: fit-content; max-width: 150px; }
+.modern-composer .modern-composer-toolbar .composer-model-select .select-field-trigger {
+ width: 100%; padding: 0 8px; gap: 5px; background: transparent; border: 0; box-shadow: none;
+}
+.modern-composer .composer-model-select .select-field-trigger > div { min-width: 0; }
+@media (max-width: 450px) {
+ .modern-composer .composer-model-select { max-width: 112px; }
+}

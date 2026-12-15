@@ -1,4 +1,4 @@
-import BrowserPane, { BrowserDock } from "./components/browser/BrowserPane.jsx";
+import BrowserPane, { BrowserDock, BrowserHeader } from "./components/browser/BrowserPane.jsx";
 import { providerModelSelection } from "./lib/providerModelSelection.mjs";
 import HibernatingTab from "./components/main-app/HibernatingTab.jsx";
 import { usePageVisible } from "./context/ViewActivity.jsx";
@@ -382,8 +382,7 @@ function AppContent() {
 			<ChatSidebarProvider sessionId={activeTab?.sessionId} tabId={activeTab?.id}>
 				<CommandSpotlight projects={projects} models={models} engines={engines} onLoadedModel={onLoadedModel} />
 			</ChatSidebarProvider>
-			<Titlebar />
-			<TabBar projects={projects} />
+			<Titlebar><TabBar projects={projects} /></Titlebar>
             <div ref={utilityHeaderHost} className="shrink-0" />
             <ModelsPage active={utilityPage === "models"} onDownloaded={handleScanClick} />
             {utilityPage === "engine" && <div className="flex min-h-0 flex-1 flex-col">
@@ -430,6 +429,8 @@ function AppContent() {
 					avatars={avatars}
 					models={chatModels}
 					localModels={models}
+                    cloudProviders={cloudProviders}
+                    onScanModels={handleScanClick} scanningModels={scanning}
 					onLoadModel={onLoadModel}
 					onCreateProject={modalActions.openProjectModal}
 					onUnloadModel={onUnloadModel}
@@ -462,6 +463,8 @@ const TabPane = memo(function TabPane({
 	avatars,
 	models,
 	localModels,
+    cloudProviders,
+    onScanModels, scanningModels,
 	onLoadModel,
 	onCreateProject,
 	onUnloadModel,
@@ -508,6 +511,14 @@ const TabPane = memo(function TabPane({
 	const onProject = (id) => update({ projectId: id, view: "project" });
 	// Chat vs Workspace Chat for the Header, keyed on tab.projectId.
 	const workspaceHeader = workspaceHeaderFor(tab, projects, update);
+    const selectComposerModel = useCallback(modelId => update({ modelId }), [update]);
+    const modelControls = useMemo(() => ({
+      modelId: tab.modelId, models: localModels, cloudProviders, engines, engineRunning: localReady,
+      contextStatus, loadProgress: tabEngine?.loadProgress ?? 0, loadWarning, serverError,
+      onSelectModel: selectComposerModel, onLoadModel, onUnloadModel, onScan:onScanModels, scanning:scanningModels,
+    }), [tab.modelId, localModels, cloudProviders, engines, localReady, contextStatus, tabEngine?.loadProgress,
+      loadWarning, serverError, selectComposerModel, onLoadModel, onUnloadModel, onScanModels, scanningModels]);
+
 	return (
 		<ChatSidebarProvider sessionId={tab.sessionId} tabId={tab.id}>
 		<div
@@ -516,28 +527,14 @@ const TabPane = memo(function TabPane({
 			className="flex min-h-0 flex-1 flex-col"
 		>
 			<PageChrome utilityPage={utilityPage} host={headerHost}>
+			<BrowserHeader active={active && !utilityPage}>
 			<Header
                 pageTitle={utilityPage === "models" ? "Models" : utilityPage === "tasks" ? "Tasks" : utilityPage === "engine" ? "Local engine" : "Chat"}
-				contextStatus={contextStatus}
-				loadProgress={tabEngine?.loadProgress ?? 0}
-				loadWarning={loadWarning}
-				isCloud={isCloud}
-				modelName={
-					isCloud
-						? models.find((model) => model.id === tab.modelId)?.name ||
-							`${parts[1]} / ${parts.slice(2).join(":")}`
-						: localReady
-							? tabEngine?.modelName || tab.modelId
-							: models.find((model) => model.id === tab.modelId)?.name || tab.modelId
-				}
-				engineRunning={localReady}
-				modelId={tab.modelId}
-				onLoadModel={onLoadModel}
-				onUnloadModel={onUnloadModel}
 				palace={palace}
 				workspace={utilityPage ? null : view === "tasks" && workspaceHeader ? { ...workspaceHeader, name: null } : workspaceHeader}
                 sidebarsDisabled={Boolean(utilityPage) || view === "projects" || view === "tasks"}
 			/>
+            </BrowserHeader>
 			<SettingsModalSlot
 				active={active || Boolean(utilityPage)}
 				palace={palace}
@@ -556,8 +553,9 @@ const TabPane = memo(function TabPane({
 					{palace.toast}
 				</div>
 			)}
-			<BrowserDock active={active && !utilityPage}>
+			<BrowserDock active={active && !utilityPage} modelControls={modelControls}>
 			<ChatInterface
+                modelControls={modelControls}
                 onNavigateChat={openSessionTab}
 				navigationTarget={tab.navigationTarget}
 				tabActive={active}

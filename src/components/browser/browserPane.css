@@ -39,7 +39,7 @@
 
 .browser-pane-controls[hidden] { display:none; }
 .browser-pane-controls .browser-pane-button { padding:0; border-radius:50%; }
-.browser-pane-controls .browser-zoom-reset { width:36px; height:36px; font-size:10px; }
+.browser-pane-controls .browser-zoom-reset { width:32px; height:32px; font-size:10px; }
 
 .browser-workbench-docked { flex:1; min-height:0; height:auto; }
 .browser-workbench-docked > .browser-workbench-app { display:flex; flex-direction:column; min-height:0; }
@@ -50,3 +50,145 @@
 .browser-pane:focus-visible { outline: none; }
 
 .browser-pane-navigation[hidden] { display:none; }
+
+.browser-chat-header { flex-shrink:0; }
+.browser-chat-header[hidden] { display:none; }
+.browser-pane-tabs { overflow:visible; }
+.browser-pane-tab-strip { display:flex; align-items:center; gap:5px; min-width:0; overflow-x:auto; flex:0 1 auto; }
+.browser-pane-actions { display:flex; align-items:center; gap:5px; flex-shrink:0; }
+.browser-pane.is-expanded .browser-pane-tab-strip { flex:1; }
+.browser-pane.is-expanded .browser-pane-actions { margin-left:auto; }
+
+.browser-pane-tab-strip { scrollbar-width: none; }
+.browser-pane-tab-strip::-webkit-scrollbar { display: none; }
+
+.browser-pane-surface:has(.work-panel-home) { overflow:auto; background:var(--bg-primary); }
+.work-panel-home { padding:28px 22px; max-width:1000px; margin:auto; }
+.work-panel-home h2 { font-size:20px; margin:0 0 6px; }
+.work-panel-home h3 { font-size:14px; margin:28px 0 14px; }
+.work-panel-home p { padding:0; }
+.work-panel-muted { color:var(--text-muted, #9299a4); font-size:12px; }
+.work-panel-tools,.work-panel-sites { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; }
+.work-panel-tools { margin-top:24px; }
+.work-panel-tools button,.work-panel-sites button { display:flex; align-items:center; gap:10px; padding:14px; border:1px solid var(--border); border-radius:10px; background:var(--bg-secondary); text-align:left; font-size:13px; min-width:0; }
+.work-panel-tools button:disabled { opacity:.5; cursor:default; }
+.work-panel-home small { display:block; font-size:10px; color:var(--text-muted); }
+.work-panel-sites span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+.browser-pane-surface:has(> .work-terminal) { display:flex; overflow:hidden; }
+.work-terminal { display:flex; flex:1; flex-direction:column; height:100%; min-height:0; min-width:0; overflow:hidden; background:var(--terminal,#111820); color:var(--terminal-text,var(--text-primary)); }
+.work-terminal-toolbar { flex-shrink:0; display:flex; align-items:center; gap:12px; padding:7px 12px; font-size:11px; border-bottom:1px solid var(--border); }
+.work-terminal-toolbar span { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.work-terminal-toolbar button,.work-terminal-status button { padding:3px 8px; border:1px solid var(--border); border-radius:6px; }
+.work-terminal-emulator { flex:1; min-height:0; min-width:0; padding:0; overflow:hidden; }
+/* FitAddon subtracts padding on the xterm element, not its parent. */
+.work-terminal-emulator .xterm { box-sizing:border-box; height:100%; padding:0 0 8px; background:var(--terminal,#111820); }
+.work-terminal-status { flex-shrink:0; padding:8px 12px; font-size:12px; color:var(--text-secondary); }
+.work-terminal .work-terminal-history { flex-shrink:0; padding:4px 12px; font-size:11px; color:var(--text-muted); margin:0; }
+
+/* Outrank xterm’s own .xterm .xterm-viewport rule regardless of CSS load order. */
+.work-terminal .xterm .xterm-viewport { background-color:var(--terminal,#111820); }
+.browser-pane-surface:has(> .work-side-chat) { display:flex; overflow:hidden; }
+.work-side-chat { display:flex; flex:1; min-height:0; min-width:0; flex-direction:column; gap:0; padding:0 16px 12px; box-sizing:border-box; color:var(--text-primary); background:var(--bg-primary); }
+.work-side-chat > p { margin:0; font-size:12px; }
+.work-side-messages { flex:1; min-height:0; overflow:auto; }
+.work-side-message { margin:0 0 20px; min-width:0; overflow-wrap:anywhere; }
+.work-side-user-message { margin-left:auto; width:fit-content; max-width:95%; padding:10px 14px; background:var(--bg-secondary); border-radius:12px; }
+.work-side-handoff,.work-side-approval { max-height:40%; overflow:auto; padding:12px; border:1px solid var(--border); border-radius:8px; }
+.work-side-handoff textarea { box-sizing:border-box; width:100%; min-height:100px; color:var(--text-primary); background:var(--bg-secondary); border:1px solid var(--border); border-radius:8px; padding:10px; }
+.work-side-approval pre { white-space:pre-wrap; overflow-wrap:anywhere; }
+.work-side-chat .modern-composer { flex-shrink:0; }
+.work-side-files { display:flex; gap:8px; flex-wrap:wrap; }
+.work-side-file { display:inline-flex; align-items:center; gap:6px; font-size:12px; }
+.work-side-file img { width:48px; height:48px; object-fit:cover; border-radius:4px; }
+
+.work-side-chat > p { overflow-wrap:anywhere; }
+.work-side-file > span { max-width:180px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+/* Shared side-chat transcript: identical in Casual and Workspace parents. */
+.work-side-chat { container-type:inline-size; }
+.work-side-messages { padding:0 4px; scrollbar-gutter:stable; }
+.work-side-message { margin-bottom:28px; }
+.work-side-message-heading { display:flex; align-items:center; gap:10px; min-height:32px; margin-bottom:10px; font-size:14px; }
+.work-side-message-heading strong { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:60%; }
+.work-side-message-heading time { flex-shrink:0; font-size:11px; color:var(--text-muted); }
+.work-side-avatar { display:grid; place-items:center; flex-shrink:0; width:32px; height:32px; border-radius:50%; background:var(--bg-secondary); border:1px solid var(--border); color:var(--text-secondary); }
+.work-side-avatar svg { width:19px; height:19px; }
+.work-side-avatar.is-agent { border-radius:10px; color:var(--accent); background:color-mix(in srgb,var(--accent) 10%,var(--bg-secondary)); }
+.work-side-message-body { margin-left:0; min-width:0; font-size:14px; line-height:1.65; }
+.work-side-user-message { width:fit-content; max-width:100%; box-sizing:border-box; margin:0; padding:10px 14px; border:1px solid var(--border); border-radius:12px; background:linear-gradient(135deg,color-mix(in srgb,var(--text-primary) 4%,var(--bg-secondary)),var(--bg-secondary)); }
+.work-side-user-message p { margin:0; }
+.work-side-handoff-trigger { display:inline-flex; align-items:center; gap:6px; margin-top:12px; padding:5px 0; border:0; background:transparent; color:var(--text-muted); font-size:12px; cursor:pointer; }
+.work-side-handoff-trigger:hover { color:var(--accent); }
+.work-side-approval { flex-shrink:0; padding:18px; border-radius:14px; border-color:color-mix(in srgb,var(--accent) 45%,var(--border)); background:linear-gradient(125deg,color-mix(in srgb,var(--accent) 5%,var(--bg-secondary)),var(--bg-primary)); }
+.work-side-approval-heading { display:flex; align-items:flex-start; gap:12px; }
+.work-side-approval-icon { display:grid; place-items:center; width:40px; height:40px; flex-shrink:0; border-radius:50%; color:var(--accent); background:color-mix(in srgb,var(--accent) 15%,transparent); font-size:23px; }
+.work-side-approval-heading strong { font-size:14px; }
+.work-side-approval-heading code { display:inline-block; margin-left:8px; padding:1px 6px; border-radius:5px; background:color-mix(in srgb,var(--accent) 10%,transparent); color:var(--accent); font-size:12px; overflow-wrap:anywhere; }
+.work-side-approval-heading p { margin:5px 0 0; color:var(--text-secondary); font-size:12px; line-height:1.5; }
+.work-side-command { display:flex; align-items:flex-start; gap:10px; margin-top:14px; border:1px solid var(--border); border-radius:9px; padding:10px 12px; background:var(--bg-secondary); }
+.work-side-command > svg { margin-top:3px; flex-shrink:0; color:var(--accent); }
+.work-side-command pre { flex:1; min-width:0; margin:0; font-size:12px; line-height:1.6; }
+.work-side-copy { border:0; background:transparent; color:var(--text-muted); padding:3px; cursor:pointer; }
+.work-side-approval-details { margin-top:10px; font-size:12px; color:var(--text-secondary); }
+.work-side-approval-details summary { cursor:pointer; }
+.work-side-approval-details pre { font-size:11px; }
+.work-side-approval-actions { display:flex; flex-wrap:wrap; gap:10px; margin-top:16px; }
+.work-side-allow { display:inline-flex; align-items:center; justify-content:center; gap:8px; padding:9px 18px; cursor:pointer; font-size:13px; border-radius:8px; }
+.work-side-chat > .pending-interactions { width:100%; max-width:none; margin:0; padding:0; max-height:40%; }
+.work-side-chat .agent-question-panel { padding:18px; border-radius:14px; border-color:color-mix(in srgb,var(--accent) 45%,var(--border)); background:linear-gradient(125deg,color-mix(in srgb,var(--accent) 5%,var(--bg-secondary)),var(--bg-primary)); }
+.work-side-chat .agent-question-panel > p:first-child { color:var(--accent); margin-bottom:10px; }
+.work-side-chat .agent-question-panel input { border-radius:8px; padding:9px 12px; }
+.work-side-handoff-trigger:focus-visible,.work-side-copy:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+@container (max-width:420px) {
+  .work-side-message-body { margin-left:0; }
+  .work-side-message-heading strong { max-width:65%; }
+  .work-side-approval { padding:12px; }
+  .work-side-approval-heading code { margin-left:0; }
+}
+/* Browser empty-state paragraph padding must not leak into chat content. */
+.work-side-chat .work-side-message p,
+.work-side-chat .work-side-approval p,
+.work-side-chat .agent-question-panel p { padding:0; font-size:inherit; }
+
+/* Use the same surface construction as right-sidebar groups. */
+.work-side-chat .is-user .work-side-message-heading { min-height:0; margin-bottom:7px; }
+.work-side-chat .is-user .work-side-message-body { margin-left:0; }
+.work-side-chat .work-side-avatar.is-agent { font-size:14px; font-weight:650; border-radius:var(--ui-radius-control); background:linear-gradient(145deg,rgb(255 255 255 / .016),transparent 55%,rgb(0 0 0 / .024)),var(--surface-raised,var(--surface)); color:var(--text-primary); border:0; box-shadow:0 2px 5px color-mix(in srgb,var(--shadow,#000) 22%,transparent); }
+.work-side-chat :is(.work-side-user-message,.work-side-approval,.work-side-handoff,.agent-question-panel) { border-radius:var(--ui-radius-surface); }
+html[data-appearance="flat"] .work-side-chat :is(.work-side-user-message,.work-side-approval,.work-side-handoff,.agent-question-panel) { background:var(--surface); border-color:transparent; box-shadow:none; }
+html[data-appearance="flat"] .work-side-chat .work-side-command { background:var(--input); box-shadow:none; border-radius:var(--ui-radius-control); }
+html[data-style="skeu"] .work-side-chat :is(.work-side-user-message,.work-side-approval,.work-side-handoff,.agent-question-panel) { background:linear-gradient(var(--sk-top),var(--sk-bottom)); border:1px solid var(--sk-edge); box-shadow:var(--sk-panel-shadow); }
+html[data-style="skeu"] .work-side-chat .work-side-command { background:var(--sk-field); border-color:var(--sk-edge); box-shadow:var(--sk-inset); border-radius:var(--ui-radius-control); }
+.work-side-chat .work-side-message-heading { gap:8px; margin-bottom:8px; }
+.work-side-chat .work-side-message-body { margin-left:0; }
+.work-side-chat .is-user .work-side-message-body { margin-left:0; }
+@container (max-width:420px) { .work-side-chat .work-side-message-body { margin-left:0; } }
+
+
+/* Replies must opt into document selection, like user ProgressText. */
+.work-side-chat .assistant-markdown {
+  -webkit-user-select:text;
+  user-select:text;
+  cursor:text;
+}
+
+.work-side-messages.is-empty { display:flex; flex-direction:column; }
+.work-side-empty { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; padding:32px 20px; text-align:center; }
+.work-side-empty > svg { width:30px; height:30px; color:var(--text-muted); stroke-width:1.6; margin-bottom:4px; }
+.work-side-empty h2 { margin:0; font-size:16px; font-weight:500; color:var(--text-primary); }
+.work-side-chat .work-side-empty p { margin:0; padding:0; max-width:360px; font-size:13px; line-height:1.65; color:var(--text-muted); }
+.work-side-transcript { min-width:0; }
+.work-side-messages.is-empty .work-side-transcript { flex:1; display:flex; flex-direction:column; }
+.work-side-messages { overscroll-behavior:contain; scroll-behavior:auto; }
+.work-side-scroll-bottom { position:relative; flex-shrink:0; height:0; z-index:2; pointer-events:none; }
+.work-side-scroll-bottom button { position:absolute; bottom:12px; right:12px; display:grid; place-items:center; width:36px; height:36px; cursor:pointer; pointer-events:auto; color:var(--text-secondary); }
+.work-side-scroll-bottom svg { width:16px; height:16px; }
+
+/* Match Casual chat's reading and composer widths in wide/expanded panels. */
+.work-side-transcript { width:100%; max-width:680px; margin-inline:auto; }
+.work-side-chat > .modern-composer,
+.work-side-chat > .work-side-approval,
+.work-side-chat > .work-side-handoff,
+.work-side-chat > .pending-interactions,
+.work-side-chat > .work-side-scroll-bottom { width:100%; max-width:720px; margin-inline:auto; box-sizing:border-box; }

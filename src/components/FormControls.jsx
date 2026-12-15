@@ -167,7 +167,7 @@ export const SelectField = forwardRef(function SelectField(
 		openTop = false,
 		menuMinWidth = 220,
 		icon,
-		items = [], // Array of { value, label, description, icon }
+		items = [], // Array of { value, label, description, icon, group }
 		dropdownFooter, // ReactNode OR Function({ close }) => ReactNode
 		tooltip,
 		triggerLabel, // Override text shown on the main button
@@ -348,7 +348,11 @@ export const SelectField = forwardRef(function SelectField(
 								}
 							}}
 						>
-							{options.map((opt) => (
+							{options.map((opt, index) => (
+                                <React.Fragment key={opt.value}>
+                                  {opt.group && opt.group !== options[index - 1]?.group && (
+                                    <div role="presentation" className={`px-2.5 pt-2 pb-1 text-[11px] font-medium text-[var(--text-muted)] ${index ? "mt-1 border-t border-[var(--border)]" : ""}`}>{opt.group}</div>
+                                  )}
 								<button
 									key={opt.value}
 									type="button"
@@ -390,6 +394,7 @@ export const SelectField = forwardRef(function SelectField(
 										)
 									)}
 								</button>
+                                </React.Fragment>
 							))}
 
 							{/* Custom Footer Form Injection */}
@@ -427,7 +432,7 @@ export const SearchableSelect = forwardRef(function SearchableSelect(
 		disabled,
 		openTop = false,
 		icon,
-		items = [], // Array of { value, label, description, icon }
+		items = [], // Array of { value, label, description, icon, group }
 		starred = [], // Values currently starred as favorites
 		onToggleStar, // (value) => void; omit to hide the star affordance
 		triggerLabel,

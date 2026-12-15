@@ -8,7 +8,7 @@ import { FaBolt, FaBrain, FaCog, FaInfinity } from "react-icons/fa";
 // One capability-driven reasoning control. The main process resolves the saved
 // intent against the actual model/provider, so this component never offers a
 // control the target cannot honor and never guesses a wire field.
-export function ReasoningSelector({ sessionId, modelId, activeChatProvider, disabled }) {
+export function ReasoningSelector({ sessionId, modelId, activeChatProvider, disabled, settingsApi = window.api }) {
 	const [capabilities, setCapabilities] = useState(null);
 	const [effective, setEffective] = useState({ mode: "auto", effort: null, budget: null });
 	const [warnings, setWarnings] = useState([]);
@@ -26,7 +26,7 @@ export function ReasoningSelector({ sessionId, modelId, activeChatProvider, disa
 			const request = ++revision.current;
 			setReady(false);
 			try {
-				if (!window.api?.getReasoningCapabilities) {
+				if (!settingsApi?.getReasoningCapabilities) {
 					if (alive && request === revision.current) {
 						setUnknown(true);
 						setCapabilities(null);
@@ -34,7 +34,7 @@ export function ReasoningSelector({ sessionId, modelId, activeChatProvider, disa
 					}
 					return;
 				}
-				const result = await window.api.getReasoningCapabilities({
+				const result = await settingsApi.getReasoningCapabilities({
 					sessionId, modelId, activeChatProvider: provider,
 				});
 				if (!alive || request !== revision.current) return;
@@ -62,7 +62,7 @@ export function ReasoningSelector({ sessionId, modelId, activeChatProvider, disa
 		};
 		// Primitive deps: the provider object is recreated by the renderer.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [sessionId, modelId, provider.type, provider.provider, provider.model]);
+	}, [sessionId, modelId, provider.type, provider.provider, provider.model, settingsApi]);
 
 	async function save({ thinkingBudget, reasoningEffort }) {
 		const request = ++revision.current;
@@ -70,11 +70,11 @@ export function ReasoningSelector({ sessionId, modelId, activeChatProvider, disa
 		setError("");
 		try {
 			if (sessionId) {
-				await window.api.saveSamplingParams(sessionId, modelId, {
+				await settingsApi.saveSamplingParams(sessionId, modelId, {
 					thinking_budget: thinkingBudget, reasoning_effort: reasoningEffort,
 				});
 			} else {
-				await window.api.saveProfileSettings(modelId, { thinkingBudget, reasoningEffort });
+				await settingsApi.saveProfileSettings(modelId, { thinkingBudget, reasoningEffort });
 			}
 			if (request === revision.current) {
 				setSaving(false);
@@ -218,6 +218,7 @@ export function ReasoningSelector({ sessionId, modelId, activeChatProvider, disa
 export const ThinkingBudgetSelector = ReasoningSelector;
 
 export function AgentSettingsPopover({
+    settingsApi,
 	compact = false,
 	sessionId,
 	modelId,
@@ -364,6 +365,7 @@ export function AgentSettingsPopover({
 								<span>Reasoning</span>
 							</div>
 							<ReasoningSelector
+                                settingsApi={settingsApi}
 								sessionId={sessionId}
 								modelId={modelId}
 								activeChatProvider={activeChatProvider}

@@ -6,7 +6,7 @@ function readDraft(sessionId) {
   catch { return ''; }
 }
 function persist(record) {
-  if (!record?.dirty) return;
+  if (!record?.dirty || record.temporary) return;
   try {
     if (record.text) localStorage.setItem(draftKey(record.sessionId), record.text);
     else localStorage.removeItem(draftKey(record.sessionId));
@@ -14,17 +14,17 @@ function persist(record) {
   } catch { /* Storage failures must not prevent composing or sending. */ }
 }
 
-export default function useSessionDraft(sessionId) {
+export default function useSessionDraft(sessionId, {temporary = false} = {}) {
   const [input, setInput] = useState('');
   const current = useRef(null);
   useLayoutEffect(() => {
-    const record = { sessionId, text: readDraft(sessionId), dirty: false };
+    const record = { sessionId, text: temporary ? '' : readDraft(sessionId), dirty: false, temporary };
     current.current = record;
     setInput(record.text);
     // Flush once when leaving a chat, so switching within the debounce window
     // cannot lose its draft or write it under the next chat's key.
     return () => persist(record);
-  }, [sessionId]);
+  }, [sessionId, temporary]);
 
   useEffect(() => {
     const record = current.current;
@@ -58,10 +58,10 @@ export default function useSessionDraft(sessionId) {
       record.dirty = true;
       setInput('');
       persist(record);
-    } else if (readDraft(sourceSessionId) === text) {
+    } else if (!temporary && readDraft(sourceSessionId) === text) {
       persist({ sessionId: sourceSessionId, text: '', dirty: true });
     }
-  }, []);
+  }, [temporary]);
 
   return { input, updateDraft, clearSubmitted };
 }

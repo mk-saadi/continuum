@@ -1,0 +1,44 @@
+const {app,BrowserWindow}=require('electron');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const os=require('node:os');
+const path=require('node:path');
+const directory=fs.mkdtempSync(path.join(os.tmpdir(),'continuum-storage-ui-'));
+app.setPath('userData',path.join(directory,'profile'));
+setTimeout(()=>{console.error('Storage UI deadline');app.exit(1);},20000).unref();
+app.whenReady().then(async()=>{
+  const root=path.resolve(__dirname,'..');
+  await require('esbuild').build({stdin:{contents:`import React from 'react';import {createRoot} from 'react-dom/client';import BrowserStorageSettings from './src/components/settings/BrowserStorageSettings.jsx';
+  window.requests=[];window.continuumBrowser={storageInspect:async()=>({profileBytes:2*1024**3,cacheBytes:1024**3,siteWarningBytes:500*1024**2,profileWarningBytes:1024**3,sites:[{origin:'https://large.example',usageBytes:600*1024**2,cookieCount:2,lastVisited:123,warning:true},{origin:'https://small.example',usageBytes:1024,cookieCount:1}]}),storageClear:async request=>{window.requests.push(request);return {reloaded:1}}};
+  createRoot(document.getElementById('root')).render(<BrowserStorageSettings/>);`,loader:'jsx',resolveDir:root},bundle:true,loader:{'.png':'dataurl'},outfile:path.join(directory,'fixture.js'),logLevel:'silent'});
+  fs.writeFileSync(path.join(directory,'index.html'),'<html><style>body{background:#18212b;color:#eee;font:14px sans-serif}button,input{color:inherit;background:#293644;margin:4px;padding:8px}section{padding:18px}p{line-height:1.6}</style><div id="root"></div><script src="fixture.js"></script></html>');
+  const win=new BrowserWindow({width:1000,height:900,webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false}});
+  const js=code=>win.webContents.executeJavaScript(code);
+  const until=async(code)=>{const end=Date.now()+3000;while(Date.now()<end){if(await js(code))return;await new Promise(resolve=>setTimeout(resolve,30));}throw new Error('UI condition failed: '+code);};
+  try {
+    await win.loadFile(path.join(directory,'index.html'));
+    await until('document.body.textContent.includes("High storage usage")');
+    assert.ok(await js('document.body.textContent.includes("500.0 MB")'));
+    assert.ok(await js('document.body.textContent.includes("over 1.0 GB")'));
+    await js(`const field=document.querySelector('[aria-label="Search website data"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(field,'large');field.dispatchEvent(new Event('input',{bubbles:true}));`);
+    await until('!document.body.textContent.includes("https://small.example")');
+    await js(`[...document.querySelectorAll('button')].find(button=>button.textContent==='Clear website data').click()`);
+    await until('!!document.querySelector("[role=alertdialog]")');
+    assert.equal(await js('window.requests.length'),0,'Clicking cleanup must first ask for confirmation');
+    assert.ok(await js('document.querySelector("[role=alertdialog]").textContent.includes("sign you out")'));
+    await js(`[...document.querySelectorAll('button')].find(button=>button.textContent==='Cancel').click()`);
+    assert.equal(await js('window.requests.length'),0);
+    await js(`[...document.querySelectorAll('button')].find(button=>button.textContent==='Clear cache').click()`);
+    await js(`[...document.querySelectorAll('button')].find(button=>button.textContent==='Confirm clear').click()`);
+    await until('window.requests.length===1');
+    assert.deepEqual(await js('window.requests[0]'),{origin:'https://large.example',categories:['cache'],confirmed:true});
+    await until('!document.querySelector("[role=alertdialog]")');
+    await js(`[...document.querySelectorAll('button')].find(button=>button.textContent.includes('Clear selected browser data')).click()`);
+    await js(`[...document.querySelectorAll('button')].find(button=>button.textContent==='Confirm clear').click()`);
+    await until('window.requests.length===2');
+    assert.deepEqual(await js('window.requests[1]'),{categories:['cache'],confirmed:true});
+    fs.writeFileSync('/tmp/continuum-website-storage-ui.png',(await win.webContents.capturePage()).toPNG());
+    console.log('Website data settings warnings, search, confirmation, cancel and cleanup selection PASS');
+  } finally {win.destroy();}
+  app.exit(0);
+}).catch(error=>{console.error(error);app.exit(1);});

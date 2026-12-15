@@ -81,8 +81,8 @@ function resolveFromSettings({ settings, target, modelId, localModel, metadata, 
  * metadata for the loaded model (template capabilities), `contextSize` its
  * runtime window.
  */
-async function resolveChatReasoning({ sessionId, modelId, target = { type: 'local' }, localModel = null, contextSize = null }) {
-  const settings = effectiveSettings(sessionId, modelId);
+async function resolveChatReasoning({ sessionId, modelId, target = { type: 'local' }, localModel = null, contextSize = null, settingsOverride = null }) {
+  const settings = {...effectiveSettings(sessionId, modelId),...settingsOverride};
   const metadata = target.type === 'cloud' ? await cloudMetadataFor(target) : null;
   return resolveFromSettings({
     settings, target, modelId: target.type === 'cloud' ? target.model : modelId,

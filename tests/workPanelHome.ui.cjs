@@ -1,0 +1,60 @@
+// Real BrowserPane React UI + Electron bridge, with a minimal chat context fixture.
+const { app, BrowserWindow } = require('electron');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const http = require('node:http');
+const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'continuum-browser-ui-'));
+app.setPath('userData', path.join(directory, 'profile'));
+setTimeout(() => { console.error('UI fixture deadline exceeded'); app.exit(1); }, 30000).unref();
+app.whenReady().then(async () => {
+  const root = path.resolve(__dirname, '..');
+  await require('esbuild').build({ stdin: { contents: `import React from 'react'; import {createRoot} from 'react-dom/client'; import BrowserPane, {BrowserDock,BrowserHeader} from './src/components/browser/BrowserPane.jsx'; import BrowserLiveCard from './src/components/browser/BrowserLiveCard.jsx'; createRoot(document.getElementById('root')).render(<BrowserPane docked><div style={{display:"flex",flexDirection:"column",height:"100dvh"}}><header id="fixture-chrome" style={{height:50,flexShrink:0}}><button id="toggle" onClick={()=>window.dispatchEvent(new Event('continuum:toggle-browser'))}>Browser</button><p>App tabs</p></header><BrowserHeader><header id="fixture-chat-header" style={{height:50,flexShrink:0}}>Chat header</header></BrowserHeader><BrowserDock active={true}><BrowserLiveCard sessionId="chat-a" running={true} active={true}/><dialog id="modal">Activity</dialog></BrowserDock></div></BrowserPane>);`, resolveDir: root, loader: 'jsx' }, bundle: true, loader: { '.png': 'dataurl' }, outfile: path.join(directory, 'fixture.js'),
+    plugins: [{ name: 'fixture-chat-context', setup(build) {
+      build.onResolve({ filter: /TabContext\.jsx$/ }, () => ({ path: 'chat-context', namespace: 'fixture' }));
+      build.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({ contents: `import {useState,useEffect} from 'react'; export function useTabs(){ const [id,setId]=useState('chat-a'); useEffect(()=>{const change=e=>setId(e.detail); window.addEventListener('fixture:chat',change); return ()=>window.removeEventListener('fixture:chat',change);},[]);return {activeTab:{view:'chat',sessionId:id}};}`, resolveDir: root }));
+    } }], logLevel: 'silent' });
+  fs.writeFileSync(path.join(directory, 'preload.cjs'), `const {contextBridge,ipcRenderer}=require('electron'); contextBridge.exposeInMainWorld('continuumBrowser',{...Object.fromEntries(['create','present','close','action','list','frame','shortcuts','layout','history'].map(name=>[name,input=>ipcRenderer.invoke('browser-pane:'+name,input)])),subscribe:callback=>{const change=(_,data)=>callback({type:'changed',...data}), open=(_,data)=>callback({type:'open',...data}), shortcut=(_,data)=>callback({type:'shortcut',...data});ipcRenderer.on('browser-pane:changed',change);ipcRenderer.on('browser-pane:open',open);ipcRenderer.on('browser-pane:shortcut',shortcut);return ()=>{ipcRenderer.removeListener('browser-pane:changed',change);ipcRenderer.removeListener('browser-pane:open',open);ipcRenderer.removeListener('browser-pane:shortcut',shortcut);};}});`);
+  const server = http.createServer((req, res) => {
+    if (req.url === '/fixture.js') { res.setHeader('Content-Type', 'text/javascript'); return res.end(fs.readFileSync(path.join(directory, 'fixture.js'))); }
+    if (req.url === '/fixture.css') { res.setHeader('Content-Type', 'text/css'); return res.end(fs.readFileSync(path.join(directory, 'fixture.css'))); }
+    if (req.url === '/fixture-download') { res.setHeader('Content-Disposition','attachment; filename=fixture.txt'); return res.end('fixture download'); }
+    if (req.url === '/slowproject') return setTimeout(()=>res.end('<h1>Slow</h1>'),1500);
+    if (req.url === '/project') { res.setHeader('Content-Type', 'text/html'); return res.end('<title>Local project</title><h1>Project</h1><input aria-label="Name">'); }
+    res.setHeader('Content-Type', 'text/html'); res.end('<html><style>:root{--text-primary:#eee;--bg-primary:#19232c;--bg-secondary:#273541;--border:#586574;--accent:#d6b16b}body{margin:0;background:#19232c;color:#eee}button,input,select{color:inherit}button{cursor:pointer}</style><link rel="stylesheet" href="/fixture.css"><div id="root"></div><script src="/fixture.js"></script></html>');
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const url = `http://127.0.0.1:${server.address().port}`;
+  const win = new BrowserWindow({ width: 1300, height: 900, webPreferences: { preload: path.join(directory, 'preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false } });
+  const database = require('../src/main/db'); database.initDatabase(path.join(directory,'database')); database.db.prepare("INSERT INTO sessions(id) VALUES ('chat-a'),('chat-b')").run();
+  const browser = require('../src/main/browserPane'); browser.attach(win);
+  const service = browser.getService(); let presents=0, frames=0; const nativePresent=service.present, nativeFrame=service.frame; service.present=input=>{presents++;return nativePresent(input);}; service.frame=input=>{frames++;return nativeFrame(input);};
+  win.webContents.on('console-message', event => { if (event.level === 'error') console.error('renderer:', event.message); });
+  const js = async code => { try { return await win.webContents.executeJavaScript(code); } catch (error) { console.error('Failed UI evaluation:', code); throw error; } };
+  const until = async (code, message) => { const end = Date.now() + 5000; while (Date.now() < end) { if (await js(code)) return; await new Promise(resolve => setTimeout(resolve, 40)); } throw new Error(message); };
+  try {
+    await win.loadURL(url); await until('!!document.querySelector("#toggle")','React did not mount');
+    await js('document.querySelector("#toggle").click()');
+    await until('!!document.querySelector(".work-panel-home")','Work panel home missing');
+    assert.equal(await js('[...document.querySelectorAll(".work-panel-tools button:disabled")].length'),0);
+    await js(`window.dispatchEvent(new CustomEvent('continuum:open-browser',{detail:{sessionId:'chat-a',url:${JSON.stringify(url+'/project')}}}))`);
+    await until('document.querySelector("[role=tab]")?.textContent.includes("Local project")','Website did not load');
+    await js(`document.querySelector('[aria-label="Work panel home"]').click()`);
+    await until('document.querySelectorAll(".work-panel-sites button").length===1','Recent site missing');
+    await until('document.querySelector(".work-panel-home") && !window.continuumBrowser.shown','Home missing');
+    assert.equal(service.list({sessionId:'chat-a'}).length,1);
+    await js(`document.querySelector('[aria-label="Hide work panel"]').click()`);
+    await js('document.querySelector("#toggle").click()');
+    await until('document.querySelector("aside:not([hidden]) .work-panel-home")','Reopening lost home');
+    await win.reload();
+    await until('document.querySelector("aside:not([hidden]) .work-panel-home")','Reload lost panel state');
+    assert.equal(service.list({sessionId:'chat-a'}).length,1);
+    await js("window.dispatchEvent(new CustomEvent('fixture:chat',{detail:'chat-b'}))");
+    await until('document.querySelector("aside[hidden]")','Another chat inherited panel visibility');
+    await js("window.dispatchEvent(new CustomEvent('fixture:chat',{detail:'chat-a'}))");
+    await until('document.querySelector("aside:not([hidden]) .work-panel-home")','Returning lost home');
+    console.log('Work panel launcher and reload UI PASS');
+  } catch(error) {console.error(error);win.destroy();server.close();app.exit(1);return;}
+  win.destroy();server.close();app.exit(0);
+}).catch(error=>{console.error(error);app.exit(1);});

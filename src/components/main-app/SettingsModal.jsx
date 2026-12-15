@@ -21,6 +21,7 @@ import AppearanceSettings from "../settings/AppearanceSettings";
 import AgentExecutionSettings from "../settings/AgentExecutionSettings";
 import ToolPermissionsSettings from "../settings/ToolPermissionsSettings";
 import DirectorySettings from "../DirectorySettings";
+import BrowserStorageSettings from "../settings/BrowserStorageSettings.jsx";
 import RecoveryStorageSettings from "../settings/RecoveryStorageSettings";
 import ModelProfileSettings from "../ModelProfileSettings";
 
@@ -517,6 +518,7 @@ function SettingsModal({
 						>
 							<DirectorySettings section="directories" />
 							<RecoveryStorageSettings />
+                            <BrowserStorageSettings />
 							<RagSettings />
 							<TokenHistory section="retention" />
 						</LazyPanel>

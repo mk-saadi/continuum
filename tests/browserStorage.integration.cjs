@@ -1,0 +1,58 @@
+const {app,session,WebContentsView}=require('electron');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const os=require('node:os');
+const http=require('node:http');
+const directory=fs.mkdtempSync(path.join(os.tmpdir(),'continuum-browser-storage-'));
+app.setPath('userData',directory);
+setTimeout(()=>{console.error('Storage fixture deadline');app.exit(1);},40000).unref();
+app.whenReady().then(async()=>{
+  const server=http.createServer((_req,res)=>{res.setHeader('Content-Type','text/html');res.end('<title>Storage fixture</title>');});
+  await new Promise(resolve=>server.listen(0,'0.0.0.0',resolve));
+  const port=server.address().port, a=`http://127.0.0.1:${port}`, b=`http://localhost:${port}`;
+  const profile=session.fromPartition('persist:continuum-storage-fixture');
+  const view=new WebContentsView({webPreferences:{session:profile,sandbox:true,contextIsolation:true,nodeIntegration:false}});
+  const other=new WebContentsView({webPreferences:{session:profile,sandbox:true,contextIsolation:true,nodeIntegration:false}});
+  const own=new WebContentsView({webPreferences:{session:session.defaultSession,sandbox:true,contextIsolation:true,nodeIntegration:false}});
+  const {createBrowserStorage,quotaOrigins}=require('../src/main/browserStorage');
+  let locked=false;
+  const storage=createBrowserStorage({profile,WebContentsView,knownSites:()=>[{url:a,lastVisited:123},{url:b}],contents:()=>[view.webContents,other.webContents],maintenance:value=>{locked=value;}});
+  try {
+    await Promise.all([view.webContents.loadURL(a),other.webContents.loadURL(b),own.webContents.loadURL(a)]);
+    await view.webContents.executeJavaScript(`(async()=>{
+      localStorage.setItem('saved','browser-a');
+      await new Promise((resolve,reject)=>{const request=indexedDB.open('large-db',1);request.onupgradeneeded=()=>request.result.createObjectStore('files');request.onsuccess=()=>{const db=request.result,tx=db.transaction('files','readwrite');tx.objectStore('files').put(new Uint8Array(2*1024*1024),'file');tx.oncomplete=()=>{db.close();resolve();};tx.onerror=()=>reject(tx.error);};request.onerror=()=>reject(request.error);});
+      const cache=await caches.open('offline');await cache.put('/offline',new Response(new Uint8Array(1024*1024)));
+    })()`);
+    await other.webContents.executeJavaScript(`localStorage.setItem('saved','browser-b')`);
+    await own.webContents.executeJavaScript(`localStorage.setItem('saved','app-data')`);
+    await profile.cookies.set({url:a,name:'login',value:'keep-me'});
+    console.log('seeded; measuring'); const measured=await storage.inspect(); console.log('measured');
+    const site=measured.sites.find(site=>site.origin===a);
+    assert.ok(site,'Origin must be listed');assert.ok(site.usageBytes>=1024*1024,JSON.stringify(site));
+    assert.equal(site.cookieCount,1);assert.equal(site.estimateIncomplete,false,'Local storage and quota data must both be measured');assert.ok(measured.profileBytes>0);assert.ok(measured.cacheBytes>=0);
+    assert.ok(quotaOrigins(profile.storagePath).includes(a),'Quota catalog should discover origins independently of browser history');
+    await assert.rejects(storage.clear({categories:['siteData']}),/Confirm/);
+    await assert.rejects(storage.clear({origin:'file:///tmp',categories:['cache'],confirmed:true}),/valid website/);
+    await assert.rejects(storage.clear({categories:['downloads'],confirmed:true}),/Choose/);
+    console.log('clearing cache'); await storage.clear({origin:a,categories:['cache'],confirmed:true}); console.log('cache cleared');
+    assert.equal(await view.webContents.executeJavaScript(`localStorage.getItem('saved')`),'browser-a');
+    assert.equal((await profile.cookies.get({url:a})).length,1,'Cache cleanup must preserve login cookies');
+    console.log('clearing site data'); await storage.clear({origin:a,categories:['siteData'],confirmed:true}); console.log('site data cleared');
+    await new Promise(resolve=>setTimeout(resolve,150));
+    assert.equal(locked,false);
+    assert.equal(await view.webContents.executeJavaScript(`localStorage.getItem('saved')`),null);
+    assert.equal((await profile.cookies.get({url:a})).length,0);
+    assert.equal(await view.webContents.executeJavaScript(`caches.keys()` ).then(keys=>keys.length),0);
+    assert.equal(await view.webContents.executeJavaScript(`indexedDB.databases()`).then(dbs=>dbs.length),0);
+    assert.equal(await other.webContents.executeJavaScript(`localStorage.getItem('saved')`),'browser-b','Other origin storage must survive');
+    assert.equal(await own.webContents.executeJavaScript(`localStorage.getItem('saved')`),'app-data','App profile must survive');
+    await storage.clear({categories:['cache','siteData'],confirmed:true});
+    await new Promise(resolve=>setTimeout(resolve,100));
+    assert.equal(await other.webContents.executeJavaScript(`localStorage.getItem('saved')`),null);
+    assert.equal(await own.webContents.executeJavaScript(`localStorage.getItem('saved')`),'app-data');
+    console.log('Browser storage measurement, per-site/global cleanup, login preservation and profile isolation PASS');
+  } finally {for(const target of [view,other,own])target.webContents.close({waitForBeforeUnload:false});server.closeAllConnections();server.close();}
+  app.exit(0);
+}).catch(error=>{console.error(error);app.exit(1);});

@@ -490,6 +490,11 @@ contextBridge.exposeInMainWorld("engineAPI", {
 });
 
 contextBridge.exposeInMainWorld('continuumBrowser', {
+  storageInspect: () => ipcRenderer.invoke('browser-pane:storageInspect'),
+  storageClear: input => ipcRenderer.invoke('browser-pane:storageClear', input),
+  layout: input => ipcRenderer.invoke('browser-pane:layout', input),
+  history: input => ipcRenderer.invoke('browser-pane:history', input),
+  theme: input => ipcRenderer.invoke('browser-pane:theme', input),
   shortcuts: input => ipcRenderer.invoke('browser-pane:shortcuts', input),
   frame: input => ipcRenderer.invoke('browser-pane:frame', input),
   list: input => ipcRenderer.invoke('browser-pane:list', input),
@@ -505,3 +510,12 @@ contextBridge.exposeInMainWorld('continuumBrowser', {
     return () => { ipcRenderer.removeListener('browser-pane:changed', changed); ipcRenderer.removeListener('browser-pane:open', opened); ipcRenderer.removeListener('browser-pane:shortcut', shortcut); };
   },
 });
+
+contextBridge.exposeInMainWorld('workTerminal', {
+  ...Object.fromEntries(['list','create','start','read','write','resize','close','export'].map(method=>[method,input=>ipcRenderer.invoke('work-terminal:'+method,input)])),
+  subscribe: callback => { const handler=(_event,data)=>callback(data);ipcRenderer.on('work-terminal:event',handler);return ()=>ipcRenderer.removeListener('work-terminal:event',handler); }
+});
+
+contextBridge.exposeInMainWorld('workSideChat', Object.fromEntries(
+  ['list','create','read','send','cancel','close','draft','settings','capabilities','attach','removeAttachment','approve','answer'].map(method=>[method,input=>ipcRenderer.invoke('work-side-chat:'+method,input)])
+));

@@ -1,4 +1,4 @@
-# Workspaces, files, previews, and recovery
+# Workspaces, Work panel, files, and recovery
 
 ## Work in a project
 
@@ -26,11 +26,19 @@ Recovery checkpoints preserve eligible file state and offer diff/restore control
 2. Choose a checkpoint from before the unwanted edit or deletion. **This chat** lists the current conversation’s checkpoints; **Other chats in this workspace** contains checkpoints from other conversations using the same folder. Check the time and origin before choosing.
 3. Use **Find a file…** to locate the path. Unchanged paths are hidden initially; turn on **Show unchanged paths** to include them. These controls only filter the displayed list, not the restore scope. A truncated list may omit paths; the restore preview checks the entire checkpoint.
 4. Read the file’s saved state and comparison. **Missing now · can recover** means a saved file is missing today. **Different now** means its contents differ. **Not in saved state · will remove** means restoring that checkpoint removes the path. A checkpoint before file creation records absence, not the newly created file’s contents. **Before a restore** checkpoints contain the state from immediately before a previous restore.
-5. Choose **Preview restore**. Review files to restore, remove, or skip. This window restores the checkpoint’s full recorded scope; for a specific file only, ask the Workspace agent to inspect and restore that path. Search does not select files for restoration.
+5. Choose **Preview restore**. Review files to restore, remove, or skip. Choose the entire checkpoint or use **Selected files only** for specific captured paths. Search alone does not select files for restoration.
 6. Leave **Overwrite later edits** off to preserve newer work. Enable it only after reviewing conflicts and deciding to replace those edits. Additional content-safety warnings may require explicit confirmation.
 7. Choose **Restore this checkpoint…**, review the confirmation, then **Confirm restore**. Check the result for skipped paths or failures; a partial restore does not mean every file was recovered. A pre-restore checkpoint is saved first so you can return to the prior state, subject to its coverage and retention.
 
 **Pin checkpoint** prevents age-based cleanup, but the storage cap can still remove pinned points. Configure history duration and capacity under **Settings → Storage & Data → Workspace recovery storage**. Recovery works without Git and covers only captured files; it does not undo remote actions or external side effects.
+
+In **Workspace Recovery**, choose **Entire checkpoint** or **Selected files only**.
+Selected mode adds checkboxes on captured paths, a count, **Select listed files**
+and **Clear selection**. Search and filters do not discard selections, including
+files no longer visible. **Preview selected files** and **Restore selected files**
+apply exactly those paths; uncaptured paths cannot be selected. Changing scope or
+selection clears the prior preview and confirmation. Restore still uses existing
+safety checks and a pre-restore recovery point.
 
 ## Agent-assisted file recovery
 
@@ -44,45 +52,237 @@ Agent restores require workspace write permission and a complete undo checkpoint
 
 Retention uses a shared configurable storage cap (512 MB by default) and removes older checkpoints first when necessary, including pinned points under storage pressure. Expired or evicted checkpoints cannot be used for recovery.
 
-## Web previews
+## Work panel
 
-The globe button in a chat header opens the built-in browser beside the chat.
-Each chat has its own tabs and selection; website cookies and persistent site
-preferences are shared across those tabs. Hiding the pane preserves its pages.
-Tab URLs are not yet restored after restarting the app.
+The **Work panel** is the area beside the main conversation for **Browser**,
+**Terminal**, **Side chat**, and the current chat's files. It is available in
+Casual and Workspace chats. Open it with the split-panel icon in the chat header
+or **Ctrl+Shift+B** (**Settings → Keyboard Shortcuts → Show / hide work panel**).
+It is separate from the right sidebar for chat/workspace controls and from the
+left sidebar's file tree.
 
-The main agent can use this browser while the pane stays hidden. Text-only models can navigate using page text and labeled element references; screenshots are optional. Inspection searches the loaded page beyond the viewport, and ref actions scroll their targets into view automatically. Lazy-loaded content may still require scrolling to load. **Take control**
-interrupts agent actions on the selected tab; **Allow agent control** releases
-that hold. Other chats' tabs are not affected. Read Only blocks website input;
-other interactions follow the chat's existing permission mode. Crew/subagent
-browser access is not enabled yet.
+The home button returns to **Work panel** home without closing tabs. Home offers
+three tool buttons, **Recent sites**, and **Chat files**. The **+** button also
+opens home so you can choose a tool. Websites, terminals, and side chats share
+one tab strip. Use a tab to select it or its close button to close it. Ordinary
+mouse-wheel scrolling over the strip moves through overflowing tabs horizontally;
+the strip has no visible horizontal scrollbar.
+
+Drag the divider to resize the panel. **Expand work panel** gives it the available
+chat area and hides the chat header; panel controls move to the right. **Restore
+work panel split view** returns to the conversation beside it. **Hide work panel**
+closes the view without closing its tabs or stopping commands.
+
+### What is kept
+
+Panel visibility and layout belong to each chat. Opening it in one conversation
+does not open it in another. Closing a chat's app tab does not delete its saved
+conversation; reopening that chat can restore its Work panel layout.
+
+| Item | Hide panel, switch tools/chats, or reload the UI | Close and restart Continuum |
+| --- | --- | --- |
+| Panel visibility, width, expanded state, navigation preference | Kept per chat | Restored from saved chat layout |
+| Browser tabs, saved URLs, selection and recent-site records | Kept per chat | Restored; pages load again |
+| Website cookies and saved site data | Kept in the shared browser profile | Kept until cleared |
+| Terminal tabs, shells and output | Kept; commands continue running | Shells stop; tabs and output are discarded |
+| Side-chat tabs, messages and drafts | Kept in memory | Discarded |
+| Saved chat attachments and generated media | Remain associated with the chat | Remain available if their underlying files are available |
+
+Restoring a browser URL does not guarantee restoration of an unsaved website
+form, its scroll position, or other live page state. If the last selected tool
+was a temporary terminal or side chat that no longer exists, the panel shows
+home. Closing an individual tab removes that tab; browser tabs persist until
+closed or their chat is deleted. Browser state and layout are saved with chat
+history; terminal and side-chat content is not stored in the chat database.
+
+## Browser
+
+Choose **Browser** on Work panel home to open a website tab. Enter an address or
+search in the address bar. **Toggle browser navigation** (the compass button)
+shows or hides the back/forward/reload and address row without closing the page.
+Chat links offer **Copy link** and **Open in browser**; the latter opens in
+Continuum's Work panel. **Open in external browser** in the navigation row opens
+the selected page in your normal browser.
+
+**Recent sites** on home lists up to 12 sites from this chat's browsing history,
+with titles and visit counts where available. Selecting a recent site activates
+an existing tab with that URL or opens a new one. Other chats have their own
+recent-site records. These are links to visit again, not saved offline pages.
+
+**Alt+Left / Alt+Right** and **Alt+< / Alt+>** go backward/forward in the selected
+website's page history, rather than switching tabs. When focus is in a website
+or panel toolbar, the configured new/close/previous/next tab shortcuts operate
+within the panel. Default bindings include **Ctrl+T**, **Ctrl+W**,
+**Ctrl+Shift+W**, and **Ctrl+PageUp/PageDown**. Shell input has its own handling;
+see [Terminal](#terminal).
+
+Use **Toggle browser controls** for agent control, zoom and viewport options.
+**Fit pane** uses the available space. A fixed width/height with **Apply viewport**
+preserves those CSS layout dimensions while scaling the page to fit; this is not
+full mobile-device emulation. Website scrollbars use Continuum's theme styling
+where supported. Pages can still implement their own custom scrolling widgets.
+Downloads can use the browser's download flow; device permission requests are
+blocked. Website compatibility and login flows can still require an external
+browser.
+
+### Agent browsing
+
+The main agent can use this browser while the panel stays hidden. Text-only
+models can navigate using page text and labeled element references; screenshots
+are optional. Inspection searches the loaded page beyond the viewport, and
+reference actions scroll their targets into view automatically. Lazy-loaded
+content may still require scrolling to load.
+
+**Take control** interrupts agent actions on the selected tab; **Allow agent
+control** releases that hold. Other chats' tabs are not affected. Read Only
+blocks website input; other interactions follow the chat's existing permission
+mode. Crew/subagent browser access is not enabled yet.
 
 While the agent works, a live preview card appears in the conversation if its
 browser tab is not being displayed. Click the card to open that tab. The card
 stops capturing when it is offscreen, the app is hidden, or the tab is displayed.
 An agent cursor marks click, typing and selection targets. Preview frames are
 for the user and do not add images to the model's context. Browser actions
-return updated page text and element references directly, so a separate
-inspection is usually unnecessary before the next action.
+return updated page text and element references directly.
 
-Use **Fit pane** for normal browsing, or enter a width and height and choose
-**Apply** for a fixed CSS viewport. Fixed pages scale to fit the pane while
-retaining their layout dimensions; this checks responsive layout, not full
-mobile-device emulation. Downloads and device permissions are not enabled yet.
-The existing localhost/HTML preview modal remains separate during this rollout.
+### Running projects and HTML
 
-Use a command's **Open localhost view / Open in Browser** action for supported running workspace servers. Sandboxed localhost may differ from the host service; the owned authenticated gateway routes previews. Do not substitute raw localhost, a sandbox IP, or file URLs for a failed gateway.
+A running-project/background-command card's browser action opens the project in
+Continuum's built-in browser. **Run HTML** on a supported HTML code block also
+opens a browser tab, rather than the old preview modal. HTML previews can run
+scripts and interactive controls. Opening a preview does not start a project
+server, and closing its browser tab does not stop that server.
 
-The viewer does not start the server. Up to 12 preview tabs preserve state; closing a tab does not stop its server. Workspace previews have separate persistent browser profiles. External login flows, popups, downloads, and device permissions may require the user's regular browser. HTML snippets use a restricted sandbox.
+Owned workspace previews keep their authenticated gateway routing. Sandboxed
+localhost may differ from a service on the host; do not substitute raw localhost,
+a sandbox IP, or a file URL for a failed gateway. If a preview fails, check the
+command/server, selected workspace and specific error before diagnosing it as
+a website blocking bots.
 
-If a preview fails, check whether the command/server remains active, the selected workspace, and the reported preview error. Do not label every failure as a website blocking bots.
+### Website storage
 
-Sources: README.md; docs/workspace-recovery-architecture.md; docs/b2-f-authenticated-previews-report.md; src/components/GitIdentitySettings.jsx; src/main/tools/recoveryTools.js; src/main/nativeToolActivation.js; src/main/recoveryStore.js.
+Website data is shared across chats even though tabs and recent sites are
+chat-specific. Review and clear it under **Settings → Storage & Data → Website
+data**. Clearing website data can sign you out and remove offline website work;
+clearing cached files alone keeps cookies and logins. See
+[Website data and cache](appearance-and-settings.md#website-data-and-cache) for
+measurements, warnings and clearing controls.
 
-In **Workspace Recovery**, choose **Entire checkpoint** or **Selected files only**. Selected mode adds checkboxes on captured paths, a count, Select listed files, and Clear selection. Search and filters do not discard selections, including files no longer visible. Preview selected files and Restore selected files apply exactly those paths; uncaptured paths cannot be selected. Changing scope or selection clears the prior preview and confirmation. Restore still uses existing safety checks and a pre-restore recovery point.
+## Terminal
 
-When focus is in the browser website or its toolbar, Ctrl+T/W/Shift+W and
-Ctrl+PageUp/PageDown operate on browser tabs rather than app chat tabs.
-Ctrl+Shift+B shows or hides the browser section; change it under Settings →
-Keyboard shortcuts → Show / hide browser. Browser tab actions use the configured
-tab shortcut bindings and preserve tabs belonging to other chats.
+Choose **Terminal** on Work panel home to create a new terminal tab. Each click
+creates a separate shell. A workspace with a chosen folder starts there; Casual
+Chat and workspaces without a folder start at the filesystem root (`/` on Linux).
+The toolbar shows its working directory. A model does not need to be selected
+before opening a terminal.
+
+This is a user-operated interactive shell. **Ctrl+C** interrupts a command;
+**Ctrl+Shift+C/V** copy and paste. Shell editing keys such as **Ctrl+W** stay
+inside the terminal instead of closing app tabs. An exited shell offers
+**Start shell** to start another shell in that terminal tab.
+
+Hiding the panel, changing tools, switching chats or reloading the UI keeps
+commands running. Closing a terminal tab stops its shell and commands. Closing
+Continuum stops its terminal shells and discards their tabs and output. Terminal
+history is session-only; use **Save output** to export the current session log
+before closing the app. Exported files remain where you saved them. This applies
+to the Work panel's output log, not the user's shell's own configuration/history
+files. A user terminal is separate from agent shell tools and their permission
+and approval controls.
+
+## Side chat
+
+Choose **Side chat** on home to create a temporary side-conversation tab. It uses
+the main chat's selected model initially; that local model must be loaded or
+its cloud provider available. The shared composer includes its own model picker,
+**All models…**, permission selector, attachment button and **Run Settings**.
+Choosing a different model changes this side chat only. Loading/unloading a local
+engine still affects that shared engine wherever it is in use. You can open more
+than one side chat.
+
+Each side chat receives a text snapshot of the main chat's saved active branch
+when it opens. Long snapshots include recent text only, with a trimmed-context
+notice. It also knows its parent chat's title/ID and workspace. It does not
+automatically receive later main-chat messages, live
+unfinished responses, attachment contents or workspace files. The inherited
+conversation is reference material, not an instruction to continue the main task.
+
+Side chats have their own messages and drafts. Their questions and answers do
+not enter the main model's context, main transcript or saved chat history.
+They can read/search files and the web, inspect Git, and use foreground commands,
+tests and file edits through native tools. They do not automatically continue
+the inherited main task and cannot spawn subagents.
+
+Each side chat starts in **Ask for Approval**, even when its parent uses Workspace
+Write. Reads can run directly; commands and mutations require approval in the
+side chat. **Allow once** or **Deny** applies to that request, without inheriting
+the main chat's remembered approvals. Changing its permission selector affects
+only that side chat. Read Only blocks writes; Workspace Write is offered only
+with a workspace folder. File changes affect the actual workspace and can be
+seen by the main task, even though the conversations stay separate. Workspace
+recovery for these changes remains associated with the parent chat.
+
+Side chat uses the main message renderer for Markdown, syntax-highlighted code,
+HTML previews, charts, rich cards/flows/timelines/callouts, media and choice
+blocks. Rich choices stage answers in this side chat's composer, not the main
+composer. Reasoning preferences and **Mid-Run Questions** in **Run Settings**
+are temporary, independent side-chat settings. When enabled, questions pause
+the side run and use the same question panel as main chat.
+
+Use its attachment button for temporary text, PDF, spreadsheet or image files.
+Documents supply bounded extracted text; images require a compatible vision
+model. Audio/video attachments and pasted/dropped file uploads are not supported
+in the side composer yet. Files selected here stay in memory and do not enter
+the main chat's attachment library or database. A native file picker is required;
+paths mentioned by the model do not grant attachment access.
+
+**Stop** cancels a pending answer, tool or approval wait. Hiding, switching chats or reloading the UI keeps them during
+the current app session; closing their tab, deleting the parent chat or closing
+Continuum discards them. Copy anything you want to keep before closing.
+
+### Send a handoff to the main chat
+
+1. Choose **Prepare handoff** below a side-chat answer.
+2. Review and edit **Handoff text**, which starts with that answer and its question.
+3. Choose **Add to main draft**. It appends to the parent conversation's existing
+   composer draft without sending, interrupting or steering its current run.
+4. Review and send the main message yourself when ready.
+
+Only that explicit submission adds the handoff to the main conversation. It
+does not merge the side chat's full history or start automatic synchronization.
+
+## Chat files, attachments and generated media
+
+**Chat files** on Work panel home collects attachments from saved messages in the
+current chat, including generated images/videos saved as chat attachments. It
+is separate from the workspace's file tree: it does not list every project file,
+all files on disk, or unsaved generation results. Repeated references to the
+same attachment are grouped. Files appear after being saved with a message;
+composer-only attachments are not a saved chat-file library yet.
+
+Select an image or video to view it in the existing gallery modal. These media
+do not need another Work panel tab. Saved generated media uses the same preview
+and availability checks as other attachments. The list only includes generated
+outputs actually attached to this chat; an external provider URL or a file merely
+mentioned in an answer is not automatically a saved attachment.
+
+**Current document behavior:** PDF, text, code and other non-media attachment
+cards open the verified file in the system's default application. They do not
+yet create document tabs in the Work panel. The left sidebar's workspace file
+viewer still provides its existing viewing/editing features separately.
+
+Referenced files rely on the original path and approved version. Moving,
+changing or deleting an original can make it unavailable; a managed copy can
+remain available independently. **Unavailable file** is not evidence that the
+chat deleted the original. Use the attachment's recovery/details controls where
+offered to locate it or choose an approved version. See
+[Attachments](chat-and-context.md#attachments) for **Keep a copy**, version checks,
+limits and document indexing. Opening a preview does not automatically add file
+contents to the main model's context or a side chat.
+
+Sources: src/components/browser/BrowserPane.jsx; src/components/browser/WorkPanelHome.jsx;
+src/components/browser/WorkTerminal.jsx; src/components/browser/WorkSideChat.jsx;
+src/components/chat/AttachmentPreview.jsx; src/main/browserPane.js;
+src/main/workPanelStore.js; src/main/workPanelTerminal.js; src/main/workPanelSideChat.js;
+src/main/ipcHandlers.js; src/components/ChatInputBar.jsx; src/main/attachmentStore.js;
+src/main/browserStorage.js; src/main/tools/recoveryTools.js; src/main/recoveryStore.js.

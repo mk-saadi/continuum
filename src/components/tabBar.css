@@ -108,3 +108,40 @@ html[data-appearance="flat"] .app-tabbar .app-page-tab[data-active="true"]::afte
 .tab-hover-row svg { flex-shrink: 0; width: 14px; height: 14px; margin-top: 1px; }
 .tab-hover-row span { min-width: 0; overflow-wrap: anywhere; }
 .tab-hover-path { font-size: 11px; }
+
+/* Tabs and native window actions share one browser-style title row. */
+.app-titlebar > .app-tabbar {
+  flex: 0 1 auto;
+  height: 100%;
+  min-width: 0;
+  -webkit-app-region: drag;
+}
+html[data-theme][data-appearance] .app-titlebar > .app-tabbar.material-tabbar.sk-toolbar {
+  border-bottom: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.app-titlebar .app-tabbar-utilities,
+.app-titlebar .app-tab-strip,
+.app-titlebar .app-page-tab,
+.app-titlebar .app-new-tab {
+  -webkit-app-region: no-drag;
+}
+.app-titlebar .app-tab-strip { flex: 0 1 auto; }
+.app-titlebar .app-window-controls > * { height: 100%; }
+@media (max-width: 450px) {
+  .app-titlebar-drag-space { min-width: 24px; }
+  .app-titlebar .app-tabbar-utilities { gap: 0; padding-inline: 2px; }
+  .app-titlebar .app-utility-tab { width: 28px; }
+  .app-titlebar .app-window-controls button { width: 28px; }
+}
+
+/* The former tab-strip divider now spans the entire merged titlebar. */
+html[data-theme][data-appearance] .app-titlebar.material-titlebar.sk-toolbar {
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 85%, transparent);
+}
+html[data-theme][data-appearance="skeu"] .app-titlebar.material-titlebar.sk-toolbar {
+  border-bottom-color: color-mix(in srgb, var(--sk-edge) 85%, transparent);
+}
+.app-tabbar .app-pages-select { width: 40px; height: 28px; }
+.app-tabbar .app-pages-select .select-field-trigger > div { display: none; }

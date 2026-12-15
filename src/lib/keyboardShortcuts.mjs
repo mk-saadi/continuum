@@ -9,7 +9,7 @@ export const SHORTCUTS = [
   ['right', 'Toggle right sidebar', 'Ctrl+]'],
   ['tasks', 'Open Tasks', 'Ctrl+Shift+s'],
   ['engine', 'Open Engine', 'Ctrl+Shift+e'],
-  ['browser', 'Show / hide browser', 'Ctrl+Shift+b'],
+  ['browser', 'Show / hide work panel', 'Ctrl+Shift+b'],
   ['file', 'Close / reopen workspace file view', 'Ctrl+Shift+f'],
   ['new', 'New casual chat', 'Ctrl+t'],
   ['new-workspace', 'New chat in current workspace', 'Ctrl+Shift+t'],

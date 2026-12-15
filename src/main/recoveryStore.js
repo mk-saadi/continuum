@@ -467,6 +467,7 @@ async function missingAncestors(root, absTarget) {
 // recursively). Blobs land on disk first; the checkpoint row + blob rows
 // commit atomically. Never returns a manifest referencing unwritten blobs.
 async function captureOperation({ root, chatSessionId = null, toolName = null, kind = 'op', op = null, paths = [], required = [], uncontained = false, explicitPaths = true }) {
+  chatSessionId=require('./sideChatToolContext').parent(chatSessionId)||chatSessionId;
   if (!root || typeof root !== 'string') throw new Error('Recovery capture requires a project root.');
   const realRoot = await fs.realpath(root).catch(() => { throw new Error('Project root is not a directory.'); });
   if (!(await fs.stat(realRoot).catch(() => null))?.isDirectory()) throw new Error('Project root is not a directory.');
@@ -679,6 +680,7 @@ async function scanWorkspaceState(root, { uncontained = false } = {}) {
 // Commit a workspace scan as a checkpoint (pre-operation state for shell/MCP
 // boundaries). Blob rows + checkpoint row land in one transaction.
 async function commitScanResult({ root, chatSessionId = null, toolName = null, kind = 'shell', op = null, scan }) {
+  chatSessionId=require('./sideChatToolContext').parent(chatSessionId)||chatSessionId;
   ensureRecoverySchema();
   const sessionId = await getOrCreateRecoverySession(scan.root);
   const coverage = scan.coverage;

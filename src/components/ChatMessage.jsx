@@ -4,7 +4,7 @@ import { recoverInterruptedStats } from "../lib/completionStats.mjs";
 import { activityForReply } from '../lib/compactionActivity.mjs';
 import { useToastMessage } from "../hooks/useAppToast.jsx";
 import { useWorkspacePreview } from "../context/WorkspacePreviewContext.jsx";
-import { openPreview } from "../lib/previewRequests.mjs";
+import { openBrowser } from "../lib/browserRequests.mjs";
 import { isHtmlLanguage } from "../lib/htmlPreview.mjs";
 import PromptProcessingGate from "./chat/PromptProcessingGate.jsx";
 import { finalAssistantResponse } from "../lib/assistantResponse.mjs";
@@ -106,7 +106,7 @@ function CodeBlock({ code, language, sessionId }) {
 			<div className="chat-code-header flex items-center justify-between border-b border-[var(--border)] px-3 py-1.5 text-[11px] text-[var(--code-muted)]">
 				<span>{language || "text"}</span>
 				<div className="flex items-center gap-1">
-				{isHtmlLanguage(language) && <Tooltip content="Run HTML"><button type="button" onClick={() => openPreview({ kind: "html", code, sessionId })} aria-label="Run HTML" className="sk-button sk-icon-button flex size-7 cursor-pointer items-center justify-center ui-radius-control text-[var(--code-text)] hover:bg-[var(--code-button-hover)]"><FiPlay aria-hidden="true" /></button></Tooltip>}
+				{isHtmlLanguage(language) && <Tooltip content="Run HTML"><button type="button" onClick={() => openBrowser({ html: code, sessionId })} aria-label="Run HTML" className="sk-button sk-icon-button flex size-7 cursor-pointer items-center justify-center ui-radius-control text-[var(--code-text)] hover:bg-[var(--code-button-hover)]"><FiPlay aria-hidden="true" /></button></Tooltip>}
 				<Tooltip content={copied ? "Copied" : "Copy code"}>
 				<button
 					type="button"
@@ -565,7 +565,7 @@ const ChatMessage = React.memo(
 				{!casualActivity && !steps && toolCalls?.length > 0 && (
 					<ToolCallBadge toolCalls={toolCalls} />
 				)}
-				{!casualActivity && !steps && thinking && (
+				{!casualActivity && thinking && (
 					<ThinkingAccordion
 						text={thinking}
 						duration={thinkingDuration}
@@ -593,7 +593,7 @@ const ChatMessage = React.memo(
 						role="status"
 						className="flex gap-1.5 items-center mt-3 text-xs text-[var(--text-muted)]"
 					>
-						<PiWarning /> Execution interrupted. Saved progress is shown above.
+						<PiWarning /> {activeVariant.interruptionReason || 'Execution interrupted. Saved progress is shown above.'}
 					</div>
 				)}
 				{/* {message.streaming && (

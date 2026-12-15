@@ -30,6 +30,8 @@ function deleteConversation(sessionId, sender, ownsController) {
       await controller.settled;
     }
     await require('./backgroundCommands').forgetSession(sessionId);
+    require('./workPanelTerminal').forgetSession(sessionId);
+    require('./workPanelSideChat').forgetSession(sessionId);
     const result = require('./sessionManager').deleteSession(sessionId);
     require('./promptMeasurement').invalidateMeasuredContext(sessionId);
     require('./mcpManager').forgetSession(sessionId);

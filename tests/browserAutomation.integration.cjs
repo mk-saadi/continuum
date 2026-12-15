@@ -29,6 +29,15 @@ app.whenReady().then(async () => {
   try {
     let snap = await run({ operation: 'open', url }); const id = snap.tab_id;
     assert.deepEqual(snap.viewport, { width: 1280, height: 900 });
+    pane.theme({thumb:'#ff0000',hover:'#00ff00',accent:'#0000ff'});
+    await new Promise(r=>setTimeout(r,80));
+    assert.equal(await views[0].webContents.executeJavaScript('getComputedStyle(document.documentElement).scrollbarWidth'),'thin');
+    assert.match(await views[0].webContents.executeJavaScript('getComputedStyle(document.documentElement).scrollbarColor'),/color\(srgb 1 0 0/);
+    await views[0].webContents.executeJavaScript(`document.documentElement.style.setProperty('scrollbar-width','auto','important')`);
+    assert.equal(await views[0].webContents.executeJavaScript('getComputedStyle(document.documentElement).scrollbarWidth'),'thin','User-origin scrollbar CSS overrides site rules');
+    pane.theme({thumb:'#00ff00'}); await new Promise(r=>setTimeout(r,80));
+    assert.match(await views[0].webContents.executeJavaScript('getComputedStyle(document.documentElement).scrollbarColor'),/color\(srgb 0 1 0/);
+
     assert.equal(routes, 1); assert.equal(views[0].getVisible(), false);
     assert.equal(pane.list({ sessionId: 'chat-a' }).length, 1); assert.equal(pane.list({ sessionId: 'chat-b' }).length, 0);
     await assert.rejects(pane.agent({ operation: 'inspect', tab_id: id }, { sessionId: 'chat-b' }), /another chat/);
@@ -57,6 +66,7 @@ app.whenReady().then(async () => {
     snap = await run({ operation: 'navigate', tab_id: id, url });
     await run({ operation: 'type', tab_id: id, ref: refFor(snap, 'Name'), snapshot_id: snap.snapshot_id, text: 'Continuum' });
     assert.equal(await views[0].webContents.executeJavaScript('document.querySelector("#name").value'), 'Continuum');
+    assert.equal(await views[0].webContents.executeJavaScript('getComputedStyle(document.documentElement).scrollbarWidth'),'thin','Scrollbar style must survive navigation');
     await run({ operation: 'press', tab_id: id, key: 'Tab' });
     assert.equal(await views[0].webContents.executeJavaScript('document.activeElement.id'), 'color', 'Agent keyboard must pass through its own input lock');
     snap = await run({ operation: 'inspect', tab_id: id });

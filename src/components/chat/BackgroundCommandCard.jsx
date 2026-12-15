@@ -1,8 +1,9 @@
+import { openBrowser } from '../../lib/browserRequests.mjs';
 import { useActiveEffect } from "../../context/ViewActivity.jsx";
-import { openPreview, isLocalPreviewUrl } from "../../lib/previewRequests.mjs";
+import { isLocalPreviewUrl } from "../../lib/previewRequests.mjs";
 import { useToastMessage } from "../../hooks/useAppToast.jsx";
 import React, { useRef, useState } from 'react';
-import { FiList, FiTerminal, FiCheck, FiX, FiClock, FiLoader, FiMinusCircle, FiChevronRight, FiMonitor, FiExternalLink } from 'react-icons/fi';
+import { FiList, FiTerminal, FiCheck, FiX, FiClock, FiLoader, FiMinusCircle, FiChevronRight, FiExternalLink } from 'react-icons/fi';
 import Tooltip from '../Tooltip';
 import { NumberField, TextField } from '../FormControls';
 import './backgroundCommands.css';
@@ -76,13 +77,11 @@ export function CommandPreview({ sessionId, record }) {
   const button = 'material-control sk-button material-fill sk-fill bc-icon-action cursor-pointer disabled:opacity-50';
   return <div className="bc-preview" aria-label="Development preview">
     <div className="bc-preview-buttons">
-      <Tooltip content="Open localhost view"><button aria-label="Open localhost view" type="button" className={button} disabled={busy || !preview || (commandPreview && preview.status !== 'ready' && (!Number.isInteger(Number(port || suggestedPort)) || Number(port || suggestedPort) < 1 || Number(port || suggestedPort) > 65535))} onClick={() => act(async () => {
+      <Tooltip content="Open in browser"><button aria-label="Open in browser" type="button" className={button} disabled={busy || !preview} onClick={() => act(async () => {
         const ready = await prepare();
-        openPreview({ kind: 'local', sessionId, ...(ready ? {commandId: record.command_id, url: ready.url} : {url: url || suggestedUrl}) });
-      })}><FiMonitor aria-hidden="true" /></button></Tooltip>
-      <Tooltip content="Open in Browser"><button aria-label="Open in Browser" type="button" className={button} disabled={busy || !preview} onClick={() => act(async () => {
-        if (commandPreview) { await prepare(); await window.memoryPalace.openCommandPreview(sessionId, record.command_id); }
-        else { const target = url || suggestedUrl; if (!isLocalPreviewUrl(target)) throw new Error('Enter a localhost HTTP or HTTPS URL.'); window.open(target, '_blank', 'noopener,noreferrer'); }
+        const target = ready?.url || url || suggestedUrl;
+        if (!isLocalPreviewUrl(target)) throw new Error('Enter a localhost HTTP or HTTPS URL.');
+        openBrowser({ url: target, sessionId, ...(ready ? { commandId: record.command_id } : {}) });
       })}><FiExternalLink aria-hidden="true" /></button></Tooltip>
     </div>
     {commandPreview ? <NumberField className="bc-preview-field" label="Project port" aria-label="Preview guest port" min="1" max="65535" value={port || suggestedPort} onChange={event => setPort(event.target.value)} />

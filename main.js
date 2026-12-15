@@ -110,6 +110,8 @@ if (!hasSingleInstanceLock) {
 // app and the next launch loads a second model beside it.
 if (process.type === "browser") {
 	const stopAllSync = () => {
+    require('./src/main/workPanelTerminal').shutdownSync();
+    require('./src/main/workPanelSideChat').shutdown();
 		for (const entry of engines.values()) {
 			if (!Number.isInteger(entry.childPid)) continue;
 			entry.lifecycle?.requestStop("app-shutdown", "electron-app");
@@ -123,7 +125,8 @@ if (process.type === "browser") {
 		terminating = true;
 		appShuttingDown = true;
 		try { scheduledTaskScheduler?.markInterruptedSync?.('app-shutdown'); } catch { /* best-effort */ }
-		for (const entry of engines.values()) entry.idleService?.dispose();
+		require("./src/main/workPanelSideChat").shutdown();
+	for (const entry of engines.values()) entry.idleService?.dispose();
 		stopAllSync();
 		process.exit(code);
 	};
@@ -1254,6 +1257,7 @@ app.on("before-quit", (event) => {
 		event.preventDefault();
 		return;
 	}
+	require("./src/main/workPanelSideChat").shutdown();
 	for (const entry of engines.values()) entry.idleService?.dispose();
     require("./src/main/promptMeasurement").clearCache();
 	if (!mcpClosed) {
@@ -1267,6 +1271,8 @@ app.on("before-quit", (event) => {
 });
 
 app.on("will-quit", () => {
+  require("./src/main/workPanelTerminal").shutdownSync();
+  require("./src/main/workPanelSideChat").shutdown();
 	try {
 		closeDatabase();
 	} catch (error) {

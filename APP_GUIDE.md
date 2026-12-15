@@ -14,7 +14,7 @@ Read only the topic needed for the user's question. Paths below are relative to 
 | Chat controls, sampling, prompts, compression, attachments | [Chat and context](app-guide/chat-and-context.md) |
 | Personalizing the assistant, personality, tone, custom instructions, saved personas, names or avatars | [Personalization and settings](app-guide/appearance-and-settings.md) |
 | Remembering preferences, saved facts, past chats | [Memory](app-guide/memory.md) |
-| Projects, files, editing, previews, Git, recovery | [Workspaces and files](app-guide/workspaces-and-files.md) |
+| Work panel, browser, terminal, side chat, chat files/generated media, projects, Git, recovery | [Workspaces and files](app-guide/workspaces-and-files.md) |
 | Approvals, permission modes, commands, failures, Workspace Code Mode | [Tools and permissions](app-guide/tools-and-permissions.md) |
 | Crew workflow, @crew activation, tasks and messages, stopping, sub-agent options, budgets, skills | [Agents and skills](app-guide/agents-and-skills.md) |
 | Creating tasks, all triggers, missed runs, background operation | [Scheduled tasks](app-guide/scheduled-tasks.md) |

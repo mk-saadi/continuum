@@ -14,12 +14,17 @@ import {
 	PERMISSION_MODE_DEFAULTS,
 } from "../lib/permissionModes.mjs";
 import Tooltip from "./Tooltip";
+import ComposerModelSelect from "./ComposerModelSelect.jsx";
 import WorkspaceGitIndicator from "./WorkspaceGitIndicator";
 
 const ChatInputBar = memo(
 	forwardRef(function ChatInputBar(
 		{
 			modernComposer = false,
+            draftState = null,
+            settingsApi,
+            messageLabel = "Message",
+            modelControls,
 			gitProjectId,
 			gitActive = true,
 			sessionId,
@@ -59,8 +64,20 @@ const ChatInputBar = memo(
 		ref,
 	) {
 		// This hook owns the local text and the cancellable 1-second storage debounce.
-		const { input: draftText, updateDraft, clearSubmitted } = useSessionDraft(sessionId);
+		const localDraft = useSessionDraft(sessionId, {temporary: !!draftState});
+        const { input: draftText, updateDraft, clearSubmitted } = draftState || localDraft;
 		const textarea = useRef(null);
+        const handoffDraft=useRef(draftText);
+        handoffDraft.current=draftText;
+        useEffect(()=>{
+            const handoff=event=>{
+                if(event.detail?.sessionId!==sessionId||typeof event.detail.text!=='string')return;
+                updateDraft([handoffDraft.current,event.detail.text].filter(Boolean).join('\n\n'));
+                textarea.current?.focus({preventScroll:true});
+            };
+            window.addEventListener('continuum:side-chat-handoff',handoff);
+            return()=>window.removeEventListener('continuum:side-chat-handoff',handoff);
+        },[sessionId,updateDraft]);
 		const [focused, setFocused] = useState(false);
 		const hasDraft = Boolean(draftText.trim());
 		useEffect(() => {
@@ -153,7 +170,7 @@ const ChatInputBar = memo(
 			<>
 				<textarea
 					ref={textarea}
-					aria-label="Message"
+					aria-label={messageLabel}
 					className="max-h-[200px] sm:max-h-[350px] min-h-[38px] w-full resize-none overflow-y-hidden ui-radius-control py-[9px] text-sm leading-normal text-[var(--text-primary)] transition-colors duration-300 placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
 					value={draftText}
 					onChange={(event) => updateDraft(event.target.value)}
@@ -208,6 +225,7 @@ const ChatInputBar = memo(
 						/>
 						{modernComposer && (
 						<AgentSettingsPopover
+                            settingsApi={settingsApi}
 							compact={modernComposer}
 							sessionId={settingsSessionId}
 							modelId={modelId}
@@ -223,13 +241,15 @@ const ChatInputBar = memo(
 							activeChatProvider={activeChatProvider}
 						/>
 						)}
-						{modernComposer && gitProjectId && <WorkspaceGitIndicator key={gitProjectId} projectId={gitProjectId} active={gitActive} />}
+						{modelControls && <ComposerModelSelect {...modelControls} disabled={streaming || loading} />}
+                        {modernComposer && gitProjectId && <WorkspaceGitIndicator key={gitProjectId} projectId={gitProjectId} active={gitActive} />}
 					</div>
 
 
 					<div className="flex items-center gap-1.5">
 						{!modernComposer && (
 						<AgentSettingsPopover
+                            settingsApi={settingsApi}
 							compact={modernComposer}
 							sessionId={settingsSessionId}
 							modelId={modelId}

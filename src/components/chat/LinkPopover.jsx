@@ -1,5 +1,4 @@
-import { resolveLocalPreviewTarget } from '../../lib/localPreviewTarget.mjs';
-import { openPreview, isLocalPreviewUrl } from "../../lib/previewRequests.mjs";
+import { openBrowser } from '../../lib/browserRequests.mjs';
 import Tooltip from "../Tooltip.jsx";
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -56,20 +55,13 @@ export default function LinkPopover({ href, children, title, sessionId, ...props
   aria-label="Link actions"
    className="fixed z-[80] flex flex-wrap items-center gap-1 ui-radius-surface border border-[var(--border)] bg-[var(--surface-raised)] p-1 shadow-[0_8px_30px_var(--window-shadow)]"
    style={{ left: position.left, top: position.top, maxWidth: "calc(100vw - 16px)" }}>
-   {isLocalPreviewUrl(href) && <button type="button" className={itemClass} onClick={() => {
-    setPosition(null); openPreview({ kind: 'local', url: href, sessionId });
-   }}><FiExternalLink aria-hidden="true" />Open Preview</button>}
    <button ref={copyButton} type="button" className={itemClass} onClick={async () => {
     try { await navigator.clipboard.writeText(href); setCopied(true); setError(""); }
     catch { setError("Could not copy link."); }
    }}>{copied ? <FiCheck aria-hidden="true" /> : <FiCopy aria-hidden="true" />}{copied ? "Copied" : "Copy link"}</button>
    <button type="button" className={itemClass} onClick={async () => {
     try {
-     if (isLocalPreviewUrl(href)) {
-      const target = await resolveLocalPreviewTarget(href, sessionId, window.memoryPalace);
-      if (target.commandId) await window.memoryPalace.openCommandPreview(sessionId, target.commandId, target.destination);
-      else window.open(href, "_blank", "noopener,noreferrer");
-     } else window.open(href, "_blank", "noopener,noreferrer");
+     openBrowser({url:href,sessionId});
      setPosition(null); anchor.current?.focus();
     } catch (failure) { setError(failure.message); }
    }}><FiExternalLink aria-hidden="true" />Open in browser</button>

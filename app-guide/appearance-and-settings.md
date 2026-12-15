@@ -105,9 +105,36 @@ Read the corresponding topic guide for detailed instructions. Current-chat memor
 - **Model Directory:** location used for local model discovery; Change Directory.
 - **App Data Directory:** SQLite, RAG vectors, attachments, embedding models, and avatars. Choose an empty destination when migrating. The app reloads after migration; allow it to finish.
 - **Workspace recovery storage:** Keep history (days) and Storage cap (MB) save when the field loses focus. **Clean up now** applies cleanup immediately. Oldest checkpoints are cleaned to enforce the cap, including pinned/recent checkpoints if necessary; pinning is not an unlimited storage guarantee. Retention affects recoverability.
+- **Website data:** built-in browser profile size, HTTP cache, per-site storage estimates and cookies; refresh, search, review high-usage warnings, or clear cache/site data. See [Website data and cache](#website-data-and-cache).
 - **Offline document chat:** informational local-indexing card; no configuration controls.
 - **Token history retention:** retain 1, 3, 6, or 12 months and save the retention setting.
 
 **Usage & Costs** is described in usage-and-costs.md. Local-engine and API-server controls live on the engine page rather than a main-modal Engine & API tab.
+
+### Website data and cache
+
+Open **Settings → Storage & Data → Website data**, then **Refresh** to measure
+current usage. **Browser profile on disk** includes cache, website databases,
+cookies and browser overhead. **HTTP cache** is the shared cache of downloaded
+page resources. Per-site figures estimate databases, offline storage and local
+storage; cookie counts are shown separately. They exclude shared HTTP cache and
+cannot be added together to reproduce the full profile size. For example, a
+1.4 GB profile with 1.2 GB HTTP cache can have only a few MB of measured site data.
+**Some storage could not be measured** means the estimate is incomplete.
+
+Warnings appear for a site using at least 500 MB and for a browser profile of at
+least 1 GB. They are informational; data is not automatically deleted. Search
+websites to find a particular origin, then choose **Clear cache** or **Clear
+website data** on its row. For all sites, select **Cached files** and/or **Cookies
+and website data**, then **Clear selected browser data…**. Review the scope and
+choose **Confirm clear**, or **Cancel**.
+
+Cache-only clearing preserves logins and saved website data. Clearing website
+data can sign you out and delete offline work, including cookies shared with
+related subdomains. The browser profile is shared, so clearing can affect tabs
+in other chats; affected pages reload and may immediately store new data.
+Downloaded files, chat attachments, chat history and saved Work panel tabs are
+kept. Disk totals can take time to shrink. These controls manage Continuum's
+built-in browser, not your external browser's profile.
 
 Sources: src/components/settings/KeyboardShortcuts.jsx; src/lib/keyboardShortcuts.mjs; src/components/main-app/SettingsModal.jsx and its referenced panels; src/components/settings/PersonalizationSettings.jsx; src/components/settings/PersonaLibrary.jsx; src/components/settings/CharacteristicsFields.jsx; src/components/ModelProfileSettings.jsx; src/components/RightSidebar.jsx; src/main/agentManager.js; src/main/profileSettings.js; src/main/settingsResolver.js; src/main/personality.js; src/components/DirectorySettings.jsx; src/components/AvatarSettings.jsx; src/components/mascot/MascotSettings.jsx.

@@ -39,6 +39,25 @@ If **Attachments needing attention** blocks sending, use the appropriate offered
 
 Offline document chat indexes supported document text locally using a downloaded embedding model. The first download needs connectivity; cached assets support later offline use. PDFs need a text layer; OCR is not included. Retrieval chooses relevant excerpts rather than sending the entire document each turn. A cloud chat still sends selected excerpts to its provider.
 
+Saved attachments and generated images/videos attached to this conversation are
+also collected under **Work panel home → Chat files**. Images/videos open in the
+gallery modal. Non-media attachments currently open in the default system app;
+Work panel document tabs are not implemented yet. See
+[Chat files and generated media](workspaces-and-files.md#chat-files-attachments-and-generated-media).
+
+## Temporary side chats
+
+Use **Work panel → Side chat** for a separate question based on a snapshot of the
+main chat's saved text. Its shared composer has independent model, reasoning and
+permission settings, defaulting to **Ask for Approval**. Tools can investigate
+and perform explicitly requested operations under that policy; subagents are
+unavailable. Markdown and rich content use the same renderer as main chat.
+Side-chat messages do not automatically enter main-chat
+context or history, and disappear when their tab or Continuum closes. To bring
+back a conclusion, use **Prepare handoff → Add to main draft**, review it and send
+it yourself. See [Side chat](workspaces-and-files.md#side-chat) for context and
+lifetime details.
+
 ## History and branching
 
 Opening a chat loads the newest 15 conversation messages from the backend. Scrolling backward requests older pages from the selected branch; it does not preload the full display history. In-chat search and message-jump navigation explicitly load full display history so older targets remain accessible. Agent context construction and export keep their separate full-history paths.

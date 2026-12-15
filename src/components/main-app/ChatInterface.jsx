@@ -166,6 +166,7 @@ export function ChatInterface({
 	onTasks = null,
 	renderWorkspace,
 	selectedModel,
+    modelControls,
 	baseUrl,
 	activeChatProvider = { type: "local" },
 	engineRunning,
@@ -2276,6 +2277,7 @@ export function ChatInterface({
 					busy: streaming || loading || agentLoading,
 					canStartChat: !!chatAvailable && !!selectedModel,
 					chatComposer: {
+                        modelControls,
 						modelId: selectedModel,
 						activeChatProvider,
 						onAttach: () => fileInputRef.current?.click(),
@@ -2953,6 +2955,7 @@ export function ChatInterface({
 							) : null}
 
 							<ChatInput
+                                modelControls={modelControls}
 								gitProjectId={isWorkspaceChat ? chatProjectId : null}
 								gitActive={presentationActive}
 								onComposingChange={handleComposingChange}

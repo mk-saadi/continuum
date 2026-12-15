@@ -188,6 +188,7 @@ export default function ModelSelectorModal({
 		setFavoritesByProvider(next);
 		try {
 			localStorage.setItem("cloud-model-favorites", JSON.stringify(next));
+            queueMicrotask(() => window.dispatchEvent(new Event("cloud-model-favorites-changed")));
 		} catch {
 			// Storage may be unavailable; favorites just don't persist.
 		}
@@ -275,6 +276,7 @@ export default function ModelSelectorModal({
 					const next = { ...previous, [row.id]: kept };
 					try {
 						localStorage.setItem("cloud-model-favorites", JSON.stringify(next));
+            queueMicrotask(() => window.dispatchEvent(new Event("cloud-model-favorites-changed")));
 					} catch {
 						// Non-fatal; the in-memory list is still pruned.
 					}
@@ -523,7 +525,7 @@ export default function ModelSelectorModal({
 						{localModels.length} local models · {providers.length} cloud providers
 					</p>
 					<div className="flex items-center gap-3">
-                        <button type="button" className={secondaryButton} onClick={onDiscover}>Discover models</button>
+                        {onDiscover && <button type="button" className={secondaryButton} onClick={onDiscover}>Discover models</button>}
 						<SelectField
 							aria-label="Sort models"
 							value={sort}

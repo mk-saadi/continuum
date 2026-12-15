@@ -88,6 +88,8 @@ function availableModes(project) {
 }
 
 function sessionProject(sessionId) {
+    const sideProject=require('./sideChatToolContext').project(sessionId);
+    if(sideProject!==undefined)return sideProject;
 	if (!sessionId || !require('./db').isInitialized()) return null;
 	return require('./db').db.prepare('SELECT p.* FROM projects p JOIN sessions s ON s.project_id = p.id WHERE s.id = ?').get(sessionId) ?? null;
 }

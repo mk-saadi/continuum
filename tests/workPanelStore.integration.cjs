@@ -1,0 +1,22 @@
+const {app} = require('electron');
+const assert = require('node:assert/strict');
+app.whenReady().then(() => {
+  const db = new (require('better-sqlite3'))(':memory:');
+  db.exec('PRAGMA foreign_keys=ON; CREATE TABLE sessions(id TEXT PRIMARY KEY); CREATE TABLE app_settings(key TEXT PRIMARY KEY,value_json TEXT); INSERT INTO sessions VALUES (\'a\'),(\'b\')');
+  const {createWorkPanelStore}=require('../src/main/workPanelStore');
+  const connection = {prepare:sql=>db.prepare(sql),transaction:callback=>db.transaction(callback)};
+  let store=createWorkPanelStore(connection);
+  store.layout({sessionId:'a',state:{open:true,home:true}});
+  store.writeBrowser({tabs:[{id:'one',sessionId:'a',url:'https://example.com'}],selected:[['a','one']],visits:[{sessionId:'a',url:'https://example.com',count:2}]});
+  store=createWorkPanelStore(connection);
+  assert.equal(store.layout({sessionId:'a'}).home,true);
+  assert.equal(store.layout({sessionId:'b'}),null);
+  assert.equal(store.readBrowser().tabs[0].id,'one');
+  store.writeBrowser({tabs:[],selected:[],visits:store.readBrowser().visits});
+  assert.equal(store.readBrowser().tabs.length,0);
+  assert.equal(store.readBrowser().visits[0].count,2);
+  db.prepare('DELETE FROM sessions WHERE id=?').run('a');
+  assert.deepEqual(store.readBrowser(),{tabs:[],selected:[],visits:[]});
+  assert.equal(store.layout({sessionId:'a'}),null);
+  db.close(); console.log('Work panel database persistence PASS'); app.exit(0);
+}).catch(error=>{console.error(error);app.exit(1);});
