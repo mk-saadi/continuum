@@ -59,6 +59,28 @@ app.whenReady().then(async()=>{
    requestedTool={name:'spawn_sub_agent',args:{task:'Do not run'}};await service.send({...owner,text:'No delegation'});assert.ok(service.read(owner).messages.at(-1).executionSteps.some(step=>step.status==='error'));
    await service.settings({...owner,permissionMode:'ask_approval'});requestedTool={name:'write_project_file',args:{relative_path:'cancelled.txt',content:'Must not write'}};
    pending=service.send({...owner,text:'Cancel while waiting'});await until(()=>service.read(owner).pendingApproval);service.cancel(owner);await assert.rejects(pending);assert.equal(fs.existsSync(path.join(root,'cancelled.txt')),false);
+   // Budget checkpoints are available independently of optional model questions.
+   await service.settings({...owner,allowMidRunQuestions:false,permissionMode:'read_only'});
+   for(const limitKind of ['turn','tool']){
+     let requests=0,summaryRequests=0;
+     providers.resolveProvider=()=>({chatCompletion:async({payload,allowTools})=>{
+       if(!allowTools){summaryRequests++;assert.equal(payload.tools,undefined);assert.ok(payload.messages.some(m=>m.role==='tool'&&m.content.includes('Reference text')));return {ok:true,result:{choices:[{message:{role:'assistant',content:'Summary of inspected evidence'}}]}};}
+       requests++;return {ok:true,result:{choices:[{message:{role:'assistant',content:null,tool_calls:Array.from({length:limitKind==='tool'?4:1},(_,index)=>({id:`budget-${requests}-${index}`,type:'function',function:{name:'read_project_file',arguments:JSON.stringify({relative_path:'source.txt'})}}))}}]}};
+     }});
+     const run=service.send({...owner,text:'Investigate until checkpoint'});
+     await until(()=>service.read(owner).pendingQuestion?.kind==='budget');
+     const checkpoint=service.read(owner).pendingQuestion;
+     assert.match(checkpoint.detail,new RegExp(limitKind==='turn'?'model-turn':'tool-call'));
+     const before=service.read(owner).activity.length;
+     service.answer({...owner,questionId:checkpoint.questionId,answer:'Stop'});
+     const finished=await run;assert.equal(summaryRequests,1);assert.equal(finished.activity.length,before);assert.equal(finished.messages.at(-1).content,'Summary of inspected evidence');
+   }
+   let rounds=0,continued=false;
+   providers.resolveProvider=()=>({chatCompletion:async()=>{rounds++;return {ok:true,result:{choices:[{message:continued?{role:'assistant',content:'Continued successfully'}:{role:'assistant',tool_calls:[{id:'continue-'+rounds,type:'function',function:{name:'read_project_file',arguments:JSON.stringify({relative_path:'source.txt'})}}]}}]}};}});
+   const continuedRun=service.send({...owner,text:'Work until continuation'});
+   await until(()=>service.read(owner).pendingQuestion?.kind==='budget');
+   continued=true;const checkpoint=service.read(owner).pendingQuestion;service.answer({...owner,questionId:checkpoint.questionId,answer:'Continue'});
+   assert.equal((await continuedRun).messages.at(-1).content,'Continued successfully');assert.ok(rounds>32);
    console.log('Side-chat real native tools, ask-by-default approval/denial, independent model/mode, read-only gate, no delegation, cancellation and no transcript persistence PASS');
  }finally{service.shutdown();providers.resolveProvider=original;}
  app.exit(0);

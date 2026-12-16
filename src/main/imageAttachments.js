@@ -3,6 +3,16 @@
 const { createHash } = require('node:crypto');
 const inspections = new Map();
 const MAX_INSPECTIONS = 128;
+// A common local delivery ceiling: Basalt refuses larger decoded images.
+// This limits only inference copies, never uploads or stored originals.
+const LOCAL_MAX_IMAGE_PIXELS = 64 * 1024 * 1024;
+function fitImageDimensions(width, height, maxPixels = LOCAL_MAX_IMAGE_PIXELS) {
+  if (width * height <= maxPixels) return { width, height };
+  const scale = Math.sqrt(maxPixels / (width * height));
+  const fittedWidth = Math.min(maxPixels, Math.max(1, Math.floor(width * scale)));
+  const fittedHeight = Math.min(Math.floor(maxPixels / fittedWidth), Math.max(1, Math.floor(height * scale)));
+  return { width: fittedWidth, height: fittedHeight };
+}
 const sharp = (...args) => require('sharp')(...args);
 const FORMATS = { 'image/png': 'png', 'image/jpeg': 'jpeg', 'image/webp': 'webp', 'image/gif': 'gif' };
 const EXTENSIONS = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp', 'image/gif': '.gif' };
@@ -68,21 +78,35 @@ async function prepareImageMessages(messages, { local = false } = {}) {
         content.push({ type: 'text', text: `[GIF delivery: ${count} of ${pages} frames in chronological order; ${starts[pages]} ms per loop. ${pages > count ? 'Frames sampled across the animation; intermediate frames omitted.' : 'All frames included.'} Original retained.]` });
         for (let i = 0; i < count; i++) {
           const page = count === 1 ? 0 : Math.round(i * (pages - 1) / (count - 1));
-          const data = await sharp(bytes, { page, pages: 1 }).png().toBuffer();
+          const width = meta.width, height = meta.pageHeight || meta.height;
+          const fitted = local ? fitImageDimensions(width, height) : { width, height };
+          let frame = sharp(bytes, { page, pages: 1 });
+          if (fitted.width !== width || fitted.height !== height) {
+            frame = frame.resize(fitted.width, fitted.height, { fit: 'fill' });
+            content.push({ type: 'text', text: `[Image delivery: resized from ${width} × ${height} to ${fitted.width} × ${fitted.height} for local decoder limits; original retained.]` });
+          }
+          const data = await frame.png().toBuffer();
           content.push({ type: 'text', text: `[GIF frame ${page + 1}/${pages}, ${starts[page]} ms]` });
           content.push({ type: 'image_url', image_url: { url: `data:image/png;base64,${data.toString('base64')}` } });
         }
         continue;
       }
       const orient = meta.orientation > 1;
+      const swapped = meta.orientation >= 5 && meta.orientation <= 8;
+      const width = swapped ? meta.height : meta.width;
+      const height = swapped ? meta.width : meta.height;
+      const fitted = local ? fitImageDimensions(width, height) : { width, height };
+      const resize = fitted.width !== width || fitted.height !== height;
       // llama.cpp uses stb_image, which does not decode WebP. PNG retains alpha
-      // and resolution. EXIF orientation is baked into pixels so decoders that
+      // and, unless over the local pixel ceiling, resolution. EXIF orientation is baked into pixels so decoders that
       // ignore EXIF see the same orientation as the browser preview.
-      if (orient || (local && match[1] === 'image/webp')) {
-        const { data, info } = await sharp(bytes).rotate().png().toBuffer({ resolveWithObject: true });
-        const reasons = [orient && 'EXIF orientation applied', local && match[1] === 'image/webp' && 'WebP converted for local decoder compatibility'].filter(Boolean).join('; ');
-        content.push({ type: 'text', text: `[Image delivery: ${reasons}; lossless PNG ${info.width} × ${info.height}; original retained.]` });
-        content.push({ type: 'image_url', image_url: { url: `data:image/png;base64,${data.toString('base64')}` } });
+      if (resize || orient || (local && match[1] === 'image/webp')) {
+        let image = sharp(bytes).rotate();
+        if (resize) image = image.resize(fitted.width, fitted.height, { fit: 'fill' });
+        const { data, info } = await image.png().toBuffer({ resolveWithObject: true });
+        const reasons = [resize && `resized from ${width} × ${height} to ${info.width} × ${info.height} for local decoder limits`, orient && 'EXIF orientation applied', local && match[1] === 'image/webp' && 'WebP converted for local decoder compatibility'].filter(Boolean).join('; ');
+        content.push({ type: 'text', text: `[Image delivery: ${reasons}; PNG ${info.width} × ${info.height}; original retained.]` });
+        content.push({ type: 'image_url', image_url: { ...part.image_url, url: `data:image/png;base64,${data.toString('base64')}` } });
       } else content.push(part); // No resizing, recompression, or alpha flattening.
     }
     result.push({ ...message, content });
@@ -95,4 +119,4 @@ async function prepareMediaMessages(messages, options) {
     content: sanitizeMediaContent(message.content, message.role) }));
   return prepareImageMessages(validated, options);
 }
-module.exports = { inspectImage, prepareImageMessages, prepareMediaMessages, EXTENSIONS };
+module.exports = { LOCAL_MAX_IMAGE_PIXELS, fitImageDimensions, inspectImage, prepareImageMessages, prepareMediaMessages, EXTENSIONS };

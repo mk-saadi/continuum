@@ -138,6 +138,15 @@ control** releases that hold. Other chats' tabs are not affected. Read Only
 blocks website input; other interactions follow the chat's existing permission
 mode. Crew/subagent browser access is not enabled yet.
 
+Browser screenshots are stored as PNG files under the configured App Data directory,
+in `screenshots/YYYY-MM-DD/saved/` or `screenshots/YYYY-MM-DD/working/`. The chat stores
+file references and renders those files. Working captures (the default screenshot
+purpose) are removed on app exit or next startup after a crash. Screenshots explicitly
+captured for user-visible progress, completion evidence, or a requested image use
+`purpose: "user"` and remain in `saved/`. You can delete saved files yourself; the chat
+then shows that the screenshot is unavailable. Older browser screenshots are moved out
+of the database into dated saved folders without guessing whether they were temporary.
+
 While the agent works, a live preview card appears in the conversation if its
 browser tab is not being displayed. Click the card to open that tab. The card
 stops capturing when it is offscreen, the app is hidden, or the tab is displayed.

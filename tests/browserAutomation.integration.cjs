@@ -11,6 +11,10 @@ setTimeout(() => { console.error('Integration deadline exceeded'); app.exit(1); 
 app.whenReady().then(async () => {
   console.log('fixture starting');
   const server = http.createServer((req, res) => {
+    if (req.url === '/trusted') {
+      res.setHeader('Content-Type', 'text/html');
+      return res.end(`<meta http-equiv="Content-Security-Policy" content="require-trusted-types-for 'script'"><button onclick="document.body.dataset.clicked=Number(document.body.dataset.clicked||0)+1">First mail</button>`);
+    }
     if (req.url === '/slow') return setTimeout(() => res.end('<h1>Slow</h1>'), 3000);
     res.setHeader('Content-Type', 'text/html');
     res.end(`<title>Browser agent fixture</title><style>body{margin:20px} @media(max-width:500px){body{background:#d0e0ff}} #space{height:1500px}</style><h1>Project form</h1><input aria-label="Name" id="name"><select aria-label="Color" id="color"><option>Red</option><option>Blue</option></select><button onclick="document.querySelector('#result').textContent=document.querySelector('#name').value+' '+document.querySelector('#color').value">Save</button><p id="result">Not saved</p><a href="/next">Next page</a><div id="space"></div>`);
@@ -150,6 +154,31 @@ app.whenReady().then(async () => {
     const hiddenFit = await run({ operation: 'screenshot', tab_id: id });
     assert.equal(nativeImage.createFromDataURL(hiddenFit.image.image_url.url).getSize().width, hiddenFit.viewport.width);
     await run({ operation: 'navigate', tab_id: id, url });
+    // Both click paths must work when markup-string assignments are forbidden.
+    const trusted = await run({ operation: 'navigate', tab_id: id, url: url + 'trusted' });
+    await run({ operation: 'click', tab_id: id, ref: refFor(trusted, 'First mail'), snapshot_id: trusted.snapshot_id });
+    assert.equal(await wc.executeJavaScript('document.body.dataset.clicked'), '1');
+    const trustedShot = await run({ operation: 'screenshot', tab_id: id });
+    const trustedPoint = await wc.executeJavaScript('(()=>{const r=document.querySelector("button").getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()');
+    await run({ operation: 'click', tab_id: id, screenshot_id: trustedShot.screenshot_id, ...trustedPoint });
+    assert.equal(await wc.executeJavaScript('document.body.dataset.clicked'), '2');
+    await assert.rejects(require('../src/main/browserPage').world(wc, '(()=>{throw new Error("Detailed page failure")})()'), /Detailed page failure/);
+    // The native shield stays above the website between agent calls, until takeover/endRun.
+    pane.present({ id, bounds: { x: 600, y: 100, width: 500, height: 600 } });
+    await pane.agent({ operation: 'inspect', tab_id: id }, { ...context, retainControl: true });
+    assert.equal(pane.list(context)[0].agentActive, true);
+    const shield = views.at(-1);
+    assert.notEqual(shield, views[0]); assert.equal(shield.getVisible(), true);
+    await new Promise(r => setTimeout(r, 150));
+    assert.match(await shield.webContents.executeJavaScript('document.body.textContent'), /Agent is using the browser.*Take control/);
+    pane.guestInput(shield.webContents, 'takeover');
+    assert.equal(shield.getVisible(), false);
+    await assert.rejects(run({ operation: 'press', tab_id: id, key: 'Enter' }), /user|control/i);
+    pane.action({ id, action: 'resume' });
+    await pane.agent({ operation: 'inspect', tab_id: id }, { ...context, retainControl: true });
+    pane.endRun(context.sessionId);
+    assert.equal(pane.list(context)[0].agentActive, false); assert.equal(shield.getVisible(), false);
+    pane.present({ hidden: true });
     const slow = run({ operation: 'navigate', tab_id: id, url: url + 'slow' });
     const rejected = assert.rejects(slow, /cancelled|interrupted|ERR_ABORTED/i);
     await new Promise(resolve => setTimeout(resolve, 80)); pane.action({ id, action: 'takeover' }); await rejected;

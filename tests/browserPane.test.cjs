@@ -45,3 +45,20 @@ test('background DOM mutations do not invalidate screenshot click coordinates', 
     assert.equal(sameClickState(before, { ...before, ...change }), false);
   }
 });
+
+test('only the owning run releases retained browser control', async () => {
+  const pane = require('../src/main/browserPane');
+  const { McpManager } = require('../src/main/mcpManager');
+  const manager = new McpManager();
+  const original = pane.endRun, released = [];
+  pane.endRun = sessionId => released.push(sessionId);
+  manager.workspaceBrowsers.closeWhere = async () => {};
+  manager.activeRuns.set('browser-chat', 'current');
+  try {
+    await manager.endRun('browser-chat', 'older');
+    assert.deepEqual(released, []);
+    await manager.endRun('browser-chat', 'current');
+    await manager.endRun('browser-chat', 'current');
+    assert.deepEqual(released, ['browser-chat']);
+  } finally { pane.endRun = original; }
+});

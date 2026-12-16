@@ -119,7 +119,7 @@ export default function BrowserPane({ children, docked = false }) {
       add(input.url || 'https://continuum.invalid/html-preview', chat, true, input.html !== undefined ? { html: input.html } : input.commandId ? { commandId: input.commandId } : {});
     };
     window.addEventListener('continuum:open-browser',requested);
-    const off = api?.subscribe(event => { if (event.type === 'shortcut') { if (event.sessionId === owner.current) commandRef.current?.(event.command); } else if (event.type === 'open') add(event.url, event.sessionId, event.foreground === true); else update(event); });
+    const off = api?.subscribe(event => { if (event.type === 'shortcut') { if (event.sessionId === owner.current) commandRef.current?.(event.command); } else if (event.type === 'open') { const chat = event.sessionId || owner.current; if (chat === owner.current) { if (event.foreground) setOpen(true); add(event.url, chat, event.foreground === true); } } else update(event); });
     return () => { window.removeEventListener('continuum:toggle-browser', toggle); window.removeEventListener('continuum:open-browser',requested); off?.(); };
   }, [api, add, update, setOpen]);
   useEffect(() => { setAddress(active?.url || ''); }, [active?.url, selected]);

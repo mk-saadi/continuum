@@ -528,6 +528,7 @@ class McpManager extends EventEmitter {
   async endRun(sessionId, runId) {
     if (this.activeRuns.get(sessionId) !== runId) return;
     this.activeRuns.delete(sessionId);
+    require('./browserPane').endRun(sessionId);
     // Chat selections persist, but browser execution resources belong to this run.
     await this.workspaceBrowsers.closeWhere(entry => entry.sessionId === sessionId);
   }

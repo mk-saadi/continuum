@@ -146,8 +146,7 @@ if (process.type === "browser") {
 // opaque page -- and because the window is created transparent/frameless, the
 // result reads as a crash or whiteout rather than a navigation.
 //
-// All real external links go to the user's default browser via shell, and the
-// app window stays exactly where it is.
+// Web links open in the Work panel browser; the app document stays in place.
 const DEV_SERVER_ORIGIN = "http://localhost:5173";
 
 // Tracks the most recent handoff to the OS, used to de-duplicate the paired
@@ -157,7 +156,7 @@ let lastExternallyOpened = { url: null, at: 0 };
 // Classify a URL into one of three states, because the navigation handlers
 // treat "unknown" and "internal" very differently.
 //
-//   "external" -> hand to the user's default browser, block in-app navigation
+//   "external" -> open in the Work panel, block app-document navigation
 //   "internal" -> our own document; let it load
 //   "unsafe"   -> malformed; BLOCK, do not hand to the OS
 //
@@ -193,10 +192,9 @@ function openExternally(rawUrl) {
 	if (lastExternallyOpened.url === rawUrl && now - lastExternallyOpened.at < 150) return;
 	lastExternallyOpened = { url: rawUrl, at: now };
 
-	// Fire and forget: openExternal rejects when no handler is registered, and
-	// that must not surface as an unhandled rejection.
-	shell.openExternal(rawUrl).catch((err) => {
-		console.error("shell.openExternal failed:", err);
+	// Keep navigation errors from becoming unhandled rejections.
+	Promise.resolve().then(() => require("./src/main/appBrowserRouting").open(rawUrl)).catch((err) => {
+		console.error("App browser navigation failed:", err);
 	});
 }
 
@@ -256,6 +254,7 @@ function createWindow() {
 	configureExternalLinks(mainWindow);
 	require("./src/main/localViewer").attach(mainWindow);
 	require("./src/main/browserPane").attach(mainWindow);
+	require("./src/main/appBrowserRouting").attach(mainWindow);
 	const sendFullscreenState = () => {
 		mainWindow.webContents.send("window:fullscreen-changed", mainWindow.isFullScreen());
 	};
@@ -1274,7 +1273,11 @@ app.on("will-quit", () => {
   require("./src/main/workPanelTerminal").shutdownSync();
   require("./src/main/workPanelSideChat").shutdown();
 	try {
-		closeDatabase();
+		const databaseModule = require("./src/main/db");
+		try {
+			if (databaseModule.isInitialized()) require("./src/main/browserScreenshotRetention").cleanup(databaseModule.db);
+			require("./src/main/browserScreenshotFiles").cleanup();
+		} finally { closeDatabase(); }
 	} catch (error) {
 		console.error("Database shutdown failed:", error);
 	}

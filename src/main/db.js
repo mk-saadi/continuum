@@ -861,6 +861,9 @@ function initDatabase(directory = require("./configStore").getConfig().appDataDi
     require('./workspaceCompactionActivity').install(connection);
     require('./attachmentStore').install(connection);
     require('./attachmentCleanup').install(connection);
+    require('./browserScreenshotFiles').migrate(connection, directory);
+    require('./browserScreenshotRetention').cleanup(connection);
+    require('./browserScreenshotFiles').cleanup(directory);
     database = connection;
     require('./backgroundCommands').restore(connection);
     return database;

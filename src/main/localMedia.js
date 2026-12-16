@@ -31,7 +31,7 @@ function publicMediaPath(filePath) {
     }
     const profile=require('electron').app.getPath('userData');
     const appData=require('./configStore').getConfig().appDataDirectory;
-    return [require('electron').app.getPath('downloads'),path.join(profile,'generated_media'),path.join(appData,'avatars'),path.join(appData,'backgrounds')].some(inside);
+    return [require('electron').app.getPath('downloads'),path.join(profile,'generated_media'),path.join(appData,'avatars'),path.join(appData,'backgrounds'),require('./browserScreenshotFiles').root(appData)].some(inside);
   } catch { return false; }
 }
 async function resolveMediaPath(rawUrl, authorize = publicMediaPath) {
@@ -78,6 +78,7 @@ async function serveMediaRequest(request, authorize = publicMediaPath) {
       'Content-Type': MIME_TYPES[path.extname(filePath).toLowerCase()],
       'Accept-Ranges': 'bytes',
       'Content-Length': String(size),
+      ...(filePath.includes(path.sep + 'screenshots' + path.sep) ? { 'Cache-Control': 'no-store' } : {}),
     });
     let start = 0, end = size - 1, status = 200;
     // Electron net.fetch(file:) ignores Range. Serve the requested bytes ourselves

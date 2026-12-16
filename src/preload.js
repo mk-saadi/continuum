@@ -22,7 +22,7 @@ async function stageAttachments(files, target = {}) {
     sources.push({name:file.name?.includes('.')?file.name:ext?'pasted-image'+ext:file.name,dataUrl});
   }
   return ipcRenderer.invoke('attachment:stage', {sessionId:target.sessionId,modelId:target.modelId,
-    activeChatProvider:target.activeChatProvider,keepCopy:target.keepCopy===true,
+    activeChatProvider:target.activeChatProvider,
     bridgeToken:await attachmentBridge,files:sources});
 }
 

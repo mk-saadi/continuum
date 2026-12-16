@@ -52,7 +52,7 @@ function createTerminalService({db,spawn,send=()=>{},ensureSession=()=>{},root=p
     if(stopped)throw new Error('The app is shutting down.');
     if(processes.has(record.id))return snapshot(record);
     if(!fs.existsSync(record.cwd)||!fs.statSync(record.cwd).isDirectory())throw new Error('The terminal directory is no longer available.');
-    const env={...process.env,TERM:'xterm-256color',COLORTERM:'truecolor'};
+    const env=require('./appBrowserRouting').environment(record.session_id,{...process.env,TERM:'xterm-256color',COLORTERM:'truecolor'});
     delete env.ELECTRON_RUN_AS_NODE;delete env.NODE_OPTIONS;delete env.NODE_CHANNEL_FD;
     const pty=spawn(record.shell,process.platform==='win32'?[]:['-i'],{name:'xterm-256color',cols:record.cols,rows:record.rows,cwd:record.cwd,env});
     const entry={pty,record,pending:[],bytes:0,timer:null};processes.set(record.id,entry);

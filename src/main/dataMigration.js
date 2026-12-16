@@ -8,7 +8,7 @@ const { getConfig, saveConfig, validatePath } = require('./configStore');
 const { exclusiveMigration } = require('./dataAccess');
 
 // Never copy/remove Electron's entire profile when upgrading a legacy installation.
-const LEGACY_ENTRIES = ['memory_palace.db', 'memory_palace.db-wal', 'memory_palace.db-shm', 'attachments', 'embedding-models', 'avatars'];
+const LEGACY_ENTRIES = ['memory_palace.db', 'memory_palace.db-wal', 'memory_palace.db-shm', 'attachments', 'embedding-models', 'avatars', 'screenshots'];
 const contains = (parent, child) => {
   const relative = path.relative(parent, child);
   return relative === '' || (!relative.startsWith('..' + path.sep) && relative !== '..' && !path.isAbsolute(relative));
@@ -40,6 +40,8 @@ function relocateReferences(connection, oldPath, newPath, configuredPath = oldPa
     return root ? path.join(newPath, path.relative(root, value)) : value;
   };
   connection.transaction(() => {
+    require('./browserScreenshotFiles').relocateReferences(connection, configuredPath, newPath);
+    if (oldPath !== configuredPath) require('./browserScreenshotFiles').relocateReferences(connection, oldPath, newPath);
     const versioned = connection.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='attachment_versions'").get();
     if(versioned) {
       const update=connection.prepare('UPDATE attachment_versions SET file_path=?,real_path=?,snapshot_path=? WHERE id=?');

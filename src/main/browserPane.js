@@ -195,7 +195,7 @@ function createBrowserPane({ window, WebContentsView, session, openExternal, res
       tab.shield.setBackgroundColor('#00000000'); window.contentView.addChildView(tab.shield);
       tab.shield.webContents.on('before-input-event',(event,input)=>routeShortcut(tab,event,input));
       tab.shield.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-      tab.shield.webContents.loadURL('data:text/html,' + encodeURIComponent(`<style>html,body{margin:0;width:100%;height:100%;background:transparent}body{display:grid;place-items:center}button{opacity:0;border:1px solid #ffffff44;border-radius:24px;padding:12px 22px;background:#151515;color:white;font:600 14px system-ui;cursor:pointer;box-shadow:0 4px 24px #0004}body:hover button,button:focus-visible{opacity:1}</style><button>Take control</button>`)).catch(() => {});
+      tab.shield.webContents.loadURL('data:text/html,' + encodeURIComponent(`<style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent}body{display:grid;place-items:center}.status{position:fixed;top:14px;left:50%;transform:translateX(-50%);padding:9px 16px;border-radius:24px;background:#151515;color:white;font:600 13px system-ui;box-shadow:0 4px 24px #0004;white-space:nowrap}button{opacity:0;border:1px solid #ffffff44;border-radius:24px;padding:12px 22px;background:#151515;color:white;font:600 14px system-ui;cursor:pointer;box-shadow:0 4px 24px #0004}body:hover button,button:focus-visible{opacity:1}</style><div class="status" role="status">Agent is using the browser</div><button>Take control</button>`)).catch(() => {});
       wcBlur(tab);
     }
     if (tab.shield) { tab.shield.setBounds(tab.view.getBounds()); tab.shield.setVisible(locked); }
@@ -300,7 +300,7 @@ function createBrowserPane({ window, WebContentsView, session, openExternal, res
   function dispose() { saveNow(); restoring = true; for (const id of [...tabs.keys()]) close(id); restoring = false; restorePending = !!(storagePath || persistence); presentationKey = null; clearTimeout(saveTimer); }
   window.once('closed', () => profile.removeListener('will-download', onDownload));
   function list({ sessionId }) { restore(); return [...tabs.values()].filter(tab => tab.sessionId === sessionId).map(snapshot); }
-  async function agent(args, { sessionId, signal, validate = () => {} }) {
+  async function agent(args, { sessionId, signal, retainControl = false, validate = () => {} }) {
     checkMaintenance();
     restore();
     require('./tools/browserTool').validate(args);
@@ -345,7 +345,7 @@ function createBrowserPane({ window, WebContentsView, session, openExternal, res
       };
       try { return await Promise.race([work(), interrupted]); } finally {
         clearTimeout(timer); signal?.removeEventListener('abort', stop); if (tab.cancel === stop) tab.cancel = null;
-        tab.agentActive = false; if (tabs.has(tab.id)) { shield(tab); if (!tab.previewCapturing) tab.view.webContents.setBackgroundThrottling(true); if (!tab.presented && !tab.previewCapturing) tab.view.setVisible(false); publish(tab); }
+        tab.agentActive = retainControl && admittedEpoch === tab.controlEpoch && !signal?.aborted && !tab.paused; if (tabs.has(tab.id)) { shield(tab); if (!tab.previewCapturing) tab.view.webContents.setBackgroundThrottling(true); if (!tab.presented && !tab.previewCapturing) tab.view.setVisible(false); publish(tab); }
       }
     });
     tab.queue = job;
@@ -394,6 +394,9 @@ function createBrowserPane({ window, WebContentsView, session, openExternal, res
       tab.queue=job.catch(()=>{}); return job;
     }, storageContents: () => [...tabs.values()].map(tab => tab.view.webContents),
     storageMaintenance: value => { if (value && [...tabs.values()].some(tab=>tab.agentActive)) throw new Error('Finish or stop browser tasks before clearing website data.'); storageMaintenance=value; },
+    endRun: sessionId => { for (const tab of tabs.values()) if (tab.sessionId === sessionId) {
+      tab.controlEpoch++; tab.cancel?.(); tab.agentActive = false; shield(tab); publish(tab);
+    } },
     history: ({sessionId}) => { restore(); return [...visits.values()].filter(site => site.sessionId === sessionId).sort((a,b) => b.lastVisited-a.lastVisited).slice(0,24); }, create, present, list, agent, frame, guestInput, shortcuts, theme, close: input => close(input.id), action, dispose };
 }
 function attach(window) {
@@ -441,4 +444,4 @@ function attach(window) {
   window.once('close', () => service.dispose());
   window.once('closed', () => { if (attachedService === service) attachedService = null; for (const name of ['create', 'present', 'close', 'action', 'list', 'frame', 'shortcuts', 'theme', 'history', 'layout', 'storageInspect', 'storageClear']) ipcMain.removeHandler(`browser-pane:${name}`); });
 }
-module.exports = { browserUrl, createBrowserPane, attach, getService: () => { if (!attachedService) throw new Error('Built-in browser requires the running Continuum desktop app.'); return attachedService; } };
+module.exports = { endRun: sessionId => attachedService?.endRun(sessionId), browserUrl, createBrowserPane, attach, getService: () => { if (!attachedService) throw new Error('Built-in browser requires the running Continuum desktop app.'); return attachedService; } };

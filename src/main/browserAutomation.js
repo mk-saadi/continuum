@@ -107,6 +107,8 @@ async function perform(tab, args, check, publish) {
     return { success: true, tab_id: tab.id, screenshot_id: tab.shot?.id ?? null, coordinate_clickable: coordinateClickable,
       ...(!coordinateClickable ? { message: 'Screenshot captured while page geometry changed. Use a fresh element inspection to interact; this image remains available for visual inspection.' } : {}),
       viewport: { width: before.width, height: before.height },
+      ...require('./browserScreenshotFiles').save(data, args.purpose),
+      screenshot_retention: args.purpose === 'user' ? 'persistent' : 'app_session',
       coordinate_system: 'CSS pixels in this viewport; use screenshot_id for coordinate clicks.',
       image: { type: 'image_url', image_url: { url: `data:image/png;base64,${data}` } } };
   }

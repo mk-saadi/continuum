@@ -31,3 +31,17 @@ export function sanitizeImagePart(part, decodeImage) {
   const url = validateImageDataUrl(part?.image_url?.url, decodeImage);
   return url ? { type: 'image_url', image_url: { url } } : { type: 'text', text: INVALID_IMAGE_NOTICE };
 }
+
+// Native browser captures use the existing protected local-media protocol.
+export function validateToolImageSource(value) {
+  if (typeof value === 'string') {
+    try {
+      const url = new URL(value);
+      const file = decodeURIComponent(url.pathname);
+      if (url.protocol === 'media:' && url.host === 'files' && !url.search && !url.hash &&
+          !url.username && !url.password && !file.split('/').includes('..') &&
+          /\/screenshots\/\d{4}-\d{2}-\d{2}\/(saved|working)\/[a-f0-9-]{36}\.png$/.test(file)) return value;
+    } catch { /* Try the inline image transport below. */ }
+  }
+  return validateImageDataUrl(value);
+}

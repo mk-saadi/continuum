@@ -44,22 +44,29 @@ function createSideChatService({snapshot,complete,describeParent=()=>({title:'Ma
       const content=input.text.trim();const text=content+(fileText.length>80000?fileText.slice(0,80000)+'\n[Combined attachment text trimmed.]':fileText);
       const images=files.filter(file=>file.dataUrl).map(file=>({type:'image_url',image_url:{url:file.dataUrl}}));
       const question={id:randomUUID(),role:'user',content,files:files.map(publicFile),modelContent:images.length?[{type:'text',text},...images]:text};chat.messages.push(question);if(chat.messages.length===1)chat.title=(content||files[0]?.name||'Side chat').slice(0,40);
-      const timeout=setTimeout(()=>controller.abort(),300000);
+      let timeout=setTimeout(()=>controller.abort(),300000);
       const requestApproval=payload=>new Promise(resolve=>{
         const id=randomUUID();chat.pendingApproval={id,name:payload.name,args:payload.args,kind:payload.kind,policy:payload.policy};
         const settle=allowed=>{controller.signal.removeEventListener('abort',abort);chat.pendingApproval=null;chat.resolveApproval=null;resolve(allowed);};
         const abort=()=>settle(false);chat.resolveApproval=settle;controller.signal.addEventListener('abort',abort,{once:true});if(controller.signal.aborted)abort();
       });
       const askQuestion=args=>new Promise(resolve=>{
-        chat.pendingQuestion={questionId:randomUUID(),question:args.question,options:args.options||[]};
+        chat.pendingQuestion={questionId:randomUUID(),question:args.question,options:args.options||[],kind:args.kind,detail:args.detail};
         const settle=answer=>{controller.signal.removeEventListener('abort',abort);chat.pendingQuestion=null;chat.resolveQuestion=null;resolve(answer);};
         const abort=()=>settle(null);chat.resolveQuestion=settle;controller.signal.addEventListener('abort',abort,{once:true});if(controller.signal.aborted)abort();
       });
+      const requestBudget=async({reason,turns,toolCalls})=>{
+        clearTimeout(timeout);
+        try {
+          const answer=await askQuestion({kind:'budget',question:'Continue working?',detail:`Reached the ${reason==='turn'?'model-turn':'tool-call'} allowance (${turns} turns, ${toolCalls} tool calls). Continue adds more working time and tool calls. Stop ends tool use and writes a response from the evidence gathered.`,options:['Continue','Stop']});
+          controller.signal.throwIfAborted();return answer==='Continue'?'continue':'stop';
+        }finally{if(!controller.signal.aborted)timeout=setTimeout(()=>controller.abort(),300000);}
+      };
       try {
         const history=chat.messages.slice(-20);let chars=0;const bounded=[];
         for(const message of [...history].reverse()){const size=typeof message.modelContent==='string'?message.modelContent.length:message.content.length;if(bounded.length&&chars+size>100000)break;bounded.unshift({role:message.role,content:message.modelContent??message.content});chars+=size;}
         const identity=JSON.stringify({title:chat.parent.title,sessionId:chat.sessionId,workspace:chat.parent.project?.root_path||null});
-        const result=await complete({chat,modelId:chat.modelId,signal:controller.signal,requestApproval,askQuestion,onProgress:progress=>{if(progress.type==='reset'){if(chat.live?.thinking)chat.activity.push({id:randomUUID(),type:'thought',content:chat.live.thinking});chat.live={...chat.live,content:'',thinking:''};return;}if(progress.type==='tool-planning')return;chat.live={id:'live-'+chat.id,role:'assistant',streaming:true,content:progress.type==='responding'?progress.text:chat.live?.content||'',thinking:progress.type==='thinking'?progress.text:chat.live?.thinking||'',model_id:chat.modelId};},onActivity:step=>{chat.activity.push(step);if(chat.activity.length>80)chat.activity.shift();},messages:[{role:'system',content:SYSTEM+require('./baseSystemPrompt').richText('full',true,!!chat.parent.project?.root_path)+'\nCharts: json:chart with type bar/line/area/pie/scatter/radar/candlestick, title, xAxisKey, series:[{key,label,color}], data:[numeric rows]. Candlestick uses open/high/low/close. Do not run shell commands to generate chart images. Do not replay completed tool operations from interrupted turns.\nParent identity: '+identity+'\nSide-chat permission mode: '+chat.permissionMode+'\nQuoted main-chat snapshot (possibly trimmed):\n'+chat.background},...bounded]});
+        const result=await complete({chat,modelId:chat.modelId,signal:controller.signal,requestApproval,askQuestion,requestBudget,onProgress:progress=>{if(progress.type==='reset'){if(chat.live?.thinking)chat.activity.push({id:randomUUID(),type:'thought',content:chat.live.thinking});chat.live={...chat.live,content:'',thinking:''};return;}if(progress.type==='tool-planning')return;chat.live={id:'live-'+chat.id,role:'assistant',streaming:true,content:progress.type==='responding'?progress.text:chat.live?.content||'',thinking:progress.type==='thinking'?progress.text:chat.live?.thinking||'',model_id:chat.modelId};},onActivity:step=>{chat.activity.push(step);if(chat.activity.length>80)chat.activity.shift();},messages:[{role:'system',content:SYSTEM+require('./baseSystemPrompt').richText('full',true,!!chat.parent.project?.root_path)+'\nCharts: json:chart with type bar/line/area/pie/scatter/radar/candlestick, title, xAxisKey, series:[{key,label,color}], data:[numeric rows]. Candlestick uses open/high/low/close. Do not run shell commands to generate chart images. Do not replay completed tool operations from interrupted turns.\nParent identity: '+identity+'\nSide-chat permission mode: '+chat.permissionMode+'\nQuoted main-chat snapshot (possibly trimmed):\n'+chat.background},...bounded]});
         if(controller.signal.aborted)throw new Error('Side-chat response stopped.');
         const answer=typeof result==='string'?{content:result}:{...result};answer.content=normalizeSideChatRichText(answer.content);
         chat.messages.push({id:randomUUID(),role:'assistant',modelId:chat.modelId,...answer,executionSteps:[...chat.activity]});chat.controller=null;return view(chat);

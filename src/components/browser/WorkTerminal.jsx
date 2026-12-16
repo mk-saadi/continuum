@@ -1,5 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {Terminal} from '@xterm/xterm';
+import { openBrowser } from '../../lib/browserRequests.mjs';
 import {FitAddon} from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
 
@@ -13,6 +14,13 @@ export default function WorkTerminal({tab,active,onError}) {
     let disposed=false,initialized=false,seq=0;const queued=[];
     const style=getComputedStyle(document.documentElement);
     const term=new Terminal({cursorBlink:true,scrollback:10000,disableStdin:tab.status!=='running',fontSize:13,fontFamily:'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',theme:{background:style.getPropertyValue('--terminal').trim()||'#111820',foreground:style.getPropertyValue('--terminal-text').trim()||'#e1e6ed'},allowProposedApi:false});
+    const activateLink=(event,url)=>{event.preventDefault();if(/^https?:\/\//i.test(url))openBrowser({url,sessionId:tab.sessionId});};
+    term.options.linkHandler={activate:activateLink};
+    term.registerLinkProvider({provideLinks(line,callback){
+      const text=term.buffer.active.getLine(line-1)?.translateToString(true)||'';
+      const links=[...text.matchAll(/https?:\/\/[^\s<>"']+/g)].map(match=>({text:match[0],range:{start:{x:match.index+1,y:line},end:{x:match.index+match[0].length,y:line}},activate:activateLink}));
+      callback(links);
+    }});
     const fit=new FitAddon();term.loadAddon(fit);term.open(container.current);terminalRef.current=term;fitRef.current=fit;
     const showError=error=>{if(!disposed)callbacks.current.onError?.(error.message||String(error));};
     const output=event=>{if(event.seq>seq){seq=event.seq;term.write(event.data);}};

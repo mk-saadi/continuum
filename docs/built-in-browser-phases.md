@@ -316,7 +316,7 @@ available. Ask for Approval prompts for side-chat edits/commands even when
 ordinary workspace policy would permit a contained write. A trusted process-only
 identity maps workspace authority to the parent without inheriting its mode or
 remembered grants. Recovery checkpoints map back to the parent chat. Each request
-is bounded to 32 model turns, 64 tool calls, and five minutes including waits.
+pauses at 32 model turns or 64 tool calls with Continue / Stop. Continue grants another allowance; Stop disables tools and requests a final evidence-based response. The five-minute timer pauses at this checkpoint and restarts after the choice. Other waits still count toward that timer.
 
 The UI reuses ChatInputBar, ComposerModelSelect, ModelSelectorModal,
 AgentSettingsPopover, ChatMessage/ProgressText and RichResponseContext. A temporary

@@ -1,6 +1,7 @@
 // Run with Electron under xvfb. Checks actual decoding and gallery opening in
 // both card renderers, from a persisted/compacted execution step.
-const { app, BrowserWindow } = require('electron');
+const { app, BrowserWindow, protocol } = require('electron');
+protocol.registerSchemesAsPrivileged([{scheme:'media',privileges:{standard:true,secure:true,stream:true,supportFetchAPI:true}}]);
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const os = require('node:os');
@@ -9,7 +10,31 @@ app.whenReady().then(async () => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'tool-image-ui-'));
   const window = new BrowserWindow({ show: true, width: 1000, height: 800, webPreferences: { sandbox: true } });
   try {
-    const imageData = (await import('./fixtures/visionImages.mjs')).largePng();
+    await window.loadURL('data:text/html,' + encodeURIComponent('<body style="margin:0;background:#162231;color:#eaf4ff;font:24px system-ui;padding:48px"><h1>Browser progress preview</h1><div style="padding:32px;background:#263c50;border-radius:20px"><strong style="color:#83e6b0">✓ Task completed</strong><p>This image is loaded from its saved PNG file.</p></div></body>'));
+    await new Promise(resolve => setTimeout(resolve, 150));
+    const imageData = (await window.webContents.capturePage()).toPNG().toString('base64');
+    const files = require('../src/main/browserScreenshotFiles');
+    const saved = files.save(imageData, 'user', directory);
+    const working = files.save(imageData, 'analysis', directory);
+    protocol.handle('media', request => require('../src/main/localMedia').serveMediaRequest(request, file => file.startsWith(directory + path.sep)));
+    const Database = require('better-sqlite3');
+    const db = new Database(':memory:');
+    db.exec("CREATE TABLE messages(id INTEGER PRIMARY KEY, created_at TEXT, execution_steps TEXT, tool_calls TEXT, variants TEXT, content TEXT DEFAULT '')");
+    const old = {type:'tool_call',toolName:'browser',args:{operation:'screenshot'},toolImages:['data:image/png;base64,'+imageData],result:{success:true,image:'[Image attached]'}};
+    const temporary = {...old,toolImages:[working.screenshot_url],result:{...old.result,...working,screenshot_retention:'app_session'}};
+    db.prepare('INSERT INTO messages(id,created_at,execution_steps,tool_calls,variants) VALUES(1,?,?,?,?)').run('2026-12-15 01:00:00',JSON.stringify([old,temporary]),JSON.stringify([old]),JSON.stringify([{executionSteps:[old]}]));
+    files.migrate(db, directory);
+    const migrated = db.prepare('SELECT * FROM messages').get();
+    if (JSON.stringify(migrated).includes('data:image/')) throw new Error('Legacy screenshot bytes still in database');
+    const restored = JSON.parse(migrated.execution_steps);
+    if(restored[0].toolImages[0] !== JSON.parse(migrated.tool_calls)[0].toolImages[0]) throw new Error('Duplicate screenshots were not deduplicated');
+    files.relocateReferences(db, directory, directory + '-moved');
+    if(!JSON.parse(db.prepare('SELECT execution_steps FROM messages').get().execution_steps)[0].result.screenshot_path.startsWith(directory + '-moved')) throw new Error('App Data move broke screenshot references');
+    files.relocateReferences(db, directory + '-moved', directory);
+    require('../src/main/browserScreenshotRetention').cleanup(db); files.cleanup(directory);
+    if (require('node:fs').existsSync(working.screenshot_path) || !require('node:fs').existsSync(saved.screenshot_path)) throw new Error('Screenshot retention removed wrong files');
+    if(JSON.parse(db.prepare('SELECT execution_steps FROM messages').get().execution_steps)[1].toolImages) throw new Error('Expired preview retained');
+    db.close();
     await require('esbuild').build({ stdin: { contents: `
       import React from 'react';
       import { createRoot } from 'react-dom/client';
@@ -19,6 +44,10 @@ app.whenReady().then(async () => {
       import { formatToolResult } from './src/lib/toolResultFormatter.mjs';
       const imageData = ${JSON.stringify(imageData)};
       window.renderNothing = () => root.render(null);
+      window.renderSavedScreenshot = () => {
+        const stored = JSON.parse(JSON.stringify({id:'saved-browser-shot',type:'tool_call',toolName:'browser',status:'complete',args:{operation:'screenshot',purpose:'user'},result:${JSON.stringify(saved)},toolImages:[${JSON.stringify(saved.screenshot_url)}]}));
+        root.render(<ToolCallBlock key="saved-browser-shot" step={stored} />);
+      };
       const root = createRoot(document.getElementById('root'));
       window.renderText = () => root.render(<ToolEventCard step={{ id: 'plain-text', type: 'tool_call', toolName: 'read_project_file', status: 'complete', args: { relative_path: 'notes.txt' }, result: 'Plain text contents' }} timeline />);
       window.renderImages = (toolName, legacy = false) => {
@@ -86,7 +115,18 @@ app.whenReady().then(async () => {
     await window.webContents.executeJavaScript("window.renderImages('read_project_file')");
     await new Promise(resolve => setTimeout(resolve, 200));
     await fs.writeFile('/tmp/read-file-image-row.png', (await window.webContents.capturePage()).toPNG());
-    console.log('Tool image preview UI checks passed');
+    await window.webContents.executeJavaScript('window.renderSavedScreenshot()');
+    await new Promise(resolve => setTimeout(resolve, 500));
+    const decoded = await window.webContents.executeJavaScript(`(()=>{const img=document.querySelector('img[alt="Image viewed by agent"]');return !!img&&img.complete&&img.naturalWidth>0})()`);
+    if(!decoded) throw new Error('File-backed saved screenshot failed to render');
+    await fs.writeFile('/tmp/continuum-saved-screenshot-preview.png', (await window.webContents.capturePage()).toPNG());
+    await fs.unlink(saved.screenshot_path);
+    await window.webContents.session.clearCache();
+    await window.loadFile(path.join(directory, 'index.html'));
+    await window.webContents.executeJavaScript('window.renderSavedScreenshot()');
+    await new Promise(resolve => setTimeout(resolve, 500));
+    if(!await window.webContents.executeJavaScript('document.body.textContent.includes("Screenshot unavailable")')) throw new Error('Deleted screenshot has no unavailable notice');
+    console.log('Tool image preview UI, file-backed reload, migration, cleanup and missing-file checks passed');
     app.exit(0);
   } catch (error) { console.error(error); app.exit(1); }
   finally { window.destroy(); await fs.rm(directory, { recursive: true, force: true }); }

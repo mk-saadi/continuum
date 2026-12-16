@@ -68,7 +68,12 @@ function install(documentId) {
     if (!pointerNode?.isConnected) {
       pointerNode = document.createElement('div'); pointerNode.setAttribute('aria-hidden', 'true'); pointerNode.setAttribute('data-continuum-pointer', '');
       pointerNode.style.cssText = 'position:fixed;left:0;top:0;width:24px;height:30px;z-index:2147483647;pointer-events:none;transition:transform 120ms ease-out;filter:drop-shadow(0 0 2px white)';
-      pointerNode.innerHTML = '<svg viewBox="0 0 24 30" width="24" height="30"><path d="M2 2L2 24L8 19L13 28L17 26L12 17L21 16Z" fill="#151515" stroke="white" stroke-width="2"/></svg>';
+      // DOM construction works on pages enforcing Trusted Types (including Gmail).
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      for (const [name, value] of Object.entries({ viewBox: '0 0 24 30', width: '24', height: '30' })) svg.setAttribute(name, value);
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      for (const [name, value] of Object.entries({ d: 'M2 2L2 24L8 19L13 28L17 26L12 17L21 16Z', fill: '#151515', stroke: 'white', 'stroke-width': '2' })) path.setAttribute(name, value);
+      svg.append(path); pointerNode.append(svg);
       document.documentElement.append(pointerNode);
     }
     pointerNode.style.display = 'block'; pointerNode.style.transform = `translate(${x}px,${y}px)`;
@@ -115,6 +120,8 @@ function install(documentId) {
 }
 const WORLD = 1081;
 async function world(contents, expression) {
-  return contents.executeJavaScriptInIsolatedWorld(WORLD, [{ code: `(${install.toString()})(${JSON.stringify(require("node:crypto").randomUUID())}); ${expression}` }]);
+  const answer = await contents.executeJavaScriptInIsolatedWorld(WORLD, [{ code: `(async () => { try { (${install.toString()})(${JSON.stringify(require("node:crypto").randomUUID())}); return { value: await (${expression}) }; } catch (error) { return { error: String(error?.message || error) }; } })()` }]);
+  if (answer?.error) throw new Error(answer.error);
+  return answer?.value;
 }
 module.exports = { world };

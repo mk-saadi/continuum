@@ -67,8 +67,9 @@ function QuestionPanel({ request, onAnswer }) {
   }
   return (
     <div aria-label="Agent question" className="agent-question-panel ui-radius-surface border border-[var(--border)] bg-[var(--surface)] p-3 text-sm text-[var(--text-primary)] min-w-0 [overflow-wrap:anywhere]">
-      <p className="mb-1 flex items-center gap-2 text-xs font-semibold text-[var(--text-secondary)]"><LuMessageCircleQuestion aria-hidden="true" />Agent needs your input</p>
+      <p className="mb-1 flex items-center gap-2 text-xs font-semibold text-[var(--text-secondary)]"><LuMessageCircleQuestion aria-hidden="true" />{request.kind==='budget'?'Work limit reached':'Agent needs your input'}</p>
       <p className="font-medium">{request.question}</p>
+      {request.detail&&<p className="mt-1 text-xs text-[var(--text-secondary)]">{request.detail}</p>}
       {options.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-2">
           {options.map((option) => (
@@ -78,7 +79,7 @@ function QuestionPanel({ request, onAnswer }) {
           ))}
         </div>
       )}
-      <form
+      {request.kind!=='budget'&&<form
         className="mt-2 flex flex-wrap gap-2"
         onSubmit={(event) => {
           event.preventDefault();
@@ -97,7 +98,7 @@ function QuestionPanel({ request, onAnswer }) {
         <button className="material-primary sk-button sk-primary px-3 py-2 text-xs cursor-pointer disabled:opacity-40" disabled={sending || !answer.trim()}>
           Send answer
         </button>
-      </form>
+      </form>}
 
     </div>
   );

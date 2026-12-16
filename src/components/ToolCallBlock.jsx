@@ -10,7 +10,7 @@ import { TOOL_DISPLAY_LIMIT } from '../lib/toolDisplay.mjs';
 import SubagentTranscriptModal from './chat/SubagentTranscriptModal.jsx';
 import SubagentLimitBadge from './chat/SubagentLimitBadge.jsx';
 import { useRowUiState } from "../hooks/useRowUiState.js";
-import { validateImageDataUrl } from "../lib/imageValidation.mjs";
+import { validateToolImageSource } from "../lib/imageValidation.mjs";
 import ToolImagePreview from './chat/ToolImagePreview.jsx';
 
 import lspLabels from '../lib/lspToolLabels.json';
@@ -57,7 +57,7 @@ const ToolCallBlock = React.memo(function ToolCallBlock({ step }) {
   const detailsId = useId();
   const previewId = useId();
   const imageRead = toolKind(step) === "read" && step.status === "complete" && !step.error &&
-    Array.isArray(step.toolImages) && step.toolImages.some(src => validateImageDataUrl(src));
+    Array.isArray(step.toolImages) && step.toolImages.some(src => validateToolImageSource(src));
   const [imageExpanded, setImageExpanded] = useRowUiState(step.id != null ? `tool:${step.id}:image-expanded` : null, true);
   const [userExpanded, setUserExpanded] = useState(null);
   const preparing = step.status === 'preparing';

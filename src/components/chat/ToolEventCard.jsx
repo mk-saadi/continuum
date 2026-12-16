@@ -4,7 +4,7 @@ import { editPreviews, searchGroups, webToolView } from "../../lib/toolPresentat
 import { ScheduledTaskConfirmation, EditPreview, SearchPreview, WrittenFilePreview, ToolOutputText, WebToolPreview } from "./ToolResultViews.jsx";
 import { readableToolResult } from "../../lib/readableToolResult.mjs";
 import Tooltip from "../Tooltip.jsx";
-import { validateImageDataUrl } from "../../lib/imageValidation.mjs";
+import { validateToolImageSource } from "../../lib/imageValidation.mjs";
 import SavedToolRule from '../SavedToolRule';
 import ToolImagePreview from './ToolImagePreview.jsx';
 import React, { useMemo, useState, useId, useEffect, useRef } from "react";
@@ -366,7 +366,7 @@ function ToolEventRow({ step, compact, defaultExpanded, timeline }) {
 	const kind = toolKind(step);
 	const verb = isCrew ? 'Manage Crew' : toolVerb(step);
   const hasReadImage = useMemo(() => kind === "read" && classification.key === "success" &&
-    Array.isArray(step.toolImages) && step.toolImages.some(src => validateImageDataUrl(src)),
+    Array.isArray(step.toolImages) && step.toolImages.some(src => validateToolImageSource(src)),
     [kind, classification.key, step.toolImages]);
 	const running = classification.key === "running";
 	const failed = classification.key === "failed";

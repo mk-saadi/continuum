@@ -945,7 +945,7 @@ function RightSidebarContent({
 					</div>
 				</header>
 
-				{cloudChat && (
+				{(cloudChat || chatSpend?.total > 0 || responseCost?.total > 0) && (
 					<div className="sidebar-cost-summary mx-4 mt-3 space-y-1 text-xs" aria-label="Response cost">
 						<div className="flex items-center justify-between gap-3" title={runtime?.streaming ? "Estimate while generating; final usage may change the charge." : "USD · Latest response, including tool follow-ups."}>
 							<span className="text-[var(--text-secondary)]">{runtime?.streaming ? "Live estimate" : "Latest response"}</span>

@@ -1311,7 +1311,7 @@ function registerIpcHandlers({
 								}
 							}
 							const failed = Boolean(failedToolReason(output, call.name));
-							const formattedTool = (await import('../lib/toolResultFormatter.mjs')).formatToolResult(result, call.name, { workspaceRoot: backgroundContext?.workspace });
+							const formattedTool = (await import('../lib/toolResultFormatter.mjs')).formatToolResult(result, call.name, { workspaceRoot: backgroundContext?.workspace, nativeTool: isAgent ? call.name : undefined });
 							result = truncateToolOutput(formattedTool.displayResult);
 							notify({
 								type: "tool",

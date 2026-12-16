@@ -27,8 +27,12 @@ export default memo(function ComposerModelSelect({ modelId, models = [], cloudPr
       window.removeEventListener("storage", refresh);
     };
   }, []);
+  const isLoaded = id => engines.some(engine => engine.modelPath === id && engine.isLoaded)
+    || (id === modelId && engineRunning);
   const items = models.filter(model => !model.id?.startsWith("cloud:")).map(model => ({
     value: model.id, label: model.name || headerModelName(model.id), group: "Local models",
+    icon: isLoaded(model.id) ? <span aria-hidden="true" title="Model loaded"
+      className="block size-2 rounded-full bg-[var(--accent)]" /> : undefined,
   }));
   for (const provider of cloudProviders) {
     if (!provider.configured) continue;
@@ -56,8 +60,7 @@ export default memo(function ComposerModelSelect({ modelId, models = [], cloudPr
     if (disabled || loading || pending.current) return;
     setError("");
     onSelectModel?.(id);
-    const loaded = engines.some(engine => engine.modelPath === id && engine.isLoaded)
-      || (id === modelId && engineRunning);
+    const loaded = isLoaded(id);
     if (id.startsWith("cloud:") || loaded || !onLoadModel) return;
     pending.current = true; setBusy(true);
     try { await onLoadModel(id); }

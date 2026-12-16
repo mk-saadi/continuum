@@ -2,7 +2,7 @@ import fileReadPage from './fileReadPage.cjs';
 import secretRedaction from './secretRedaction.cjs';
 // Runtime-only provenance; never accepted from JSON or model arguments.
 export const NATIVE_RESULT = Symbol('native-result');
-import { validateImageDataUrl, INVALID_IMAGE_NOTICE } from './imageValidation.mjs';
+import { validateImageDataUrl, validateToolImageSource, INVALID_IMAGE_NOTICE } from './imageValidation.mjs';
 // Keep image bytes in image_url parts, never in tokenizer-facing text or UI logs.
 const DATA_IMAGE = /data:(image\/[a-zA-Z0-9.+-]+);base64,([^\s"'<>]*)/g;
 const IMAGE_KEYS = /^(data|base64|blob|image|image_data|image_base64|imageBase64|screenshot|screenshot_base64|url)$/i;
@@ -107,6 +107,12 @@ function validMemoryCursor(value) {
 
 export function formatToolResult(output, toolName = '', options = {}) {
   const formatted = formatUnredactedToolResult(output, toolName);
+  // The model gets image bytes for this inference; chat history stores only
+  // the native capture's file reference, never a second base64 image copy.
+  if (toolName === 'browser' && options.nativeTool === 'browser' &&
+      formatted.displayResult?.screenshot_path && validateToolImageSource(formatted.displayResult?.screenshot_url)) {
+    formatted.toolImages = [formatted.displayResult.screenshot_url];
+  }
   // Only the native dispatcher may assert provenance. Never trust a field
   // name inside file text, an MCP payload, or a nested serialized object.
   const trusted = options.nativeTool === toolName &&

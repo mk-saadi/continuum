@@ -44,7 +44,7 @@ function AttachmentCard({ attachment }) {
         const refresh=()=>{
           if(attachment.version_id && !attachment.omitted) window.api?.previewAttachment?.({sessionId:attachment.session_id,attachment:{id:attachment.id}}).then(result=>{if(active){setSrc(result.dataUrl || '');setFailed(result.unavailable === true);}}).catch(error=>{if(active){setSrc('');setFailed(true);setProblem(error.message);}});
         };
-        setFailed(false); setSrc(''); refresh();
+        setFailed(false); setSrc(''); setProblem(''); refresh();
         window.addEventListener('focus',refresh);
         window.addEventListener('attachments-changed',refresh);
         return ()=>{active=false;window.removeEventListener('focus',refresh);window.removeEventListener('attachments-changed',refresh);};
@@ -60,9 +60,10 @@ function AttachmentCard({ attachment }) {
     };
 
     if (failed || attachment.omitted) return (
-        <div role="status" className="flex min-w-0 items-center gap-2 text-xs text-[var(--text-muted)]" title={name}>
-            <FiFileMinus aria-hidden="true" className="shrink-0"/>
-            <span className="min-w-0 [overflow-wrap:anywhere]">Unavailable file · {name}</span>
+        <div role="status" className="flex w-36 min-w-0 flex-col items-center gap-1 py-3 text-xs text-[var(--text-muted)]" title={attachment.file_path || name}>
+            <FiFileMinus aria-hidden="true" size={24} className="shrink-0"/>
+            <span className="min-w-0 [overflow-wrap:anywhere]">{name}</span>
+            <span className="text-[10px]">{attachment.omitted ? "File omitted" : problem ? "File unavailable" : "File was deleted"}</span>
         </div>
     );
 

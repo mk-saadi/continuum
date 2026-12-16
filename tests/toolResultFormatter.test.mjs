@@ -163,3 +163,13 @@ test('native Crew routing IDs survive model formatting while evidence and creden
   const invalid=JSON.parse(formatToolResult({...output,tasks:[{child_session_id:'sk-1234567890secretcredentials'}]},'manage_crew',{nativeTool:'manage_crew'}).content);
   assert.doesNotMatch(invalid.tasks[0].child_session_id,/secretcredentials/);
 });
+
+test('native browser screenshots deliver pixels to the model but persist file references in previews', () => {
+  const screenshot_url = 'media://files/tmp/screenshots/2026-12-15/saved/11111111-1111-4111-8111-111111111111.png';
+  const result = {success:true,screenshot_path:'/tmp/screenshots/2026-12-15/saved/11111111-1111-4111-8111-111111111111.png',screenshot_url,screenshot_retention:'persistent',image:{type:'image_url',image_url:{url:'data:image/png;base64,'+png}}};
+  const formatted = formatToolResult(result,'browser',{nativeTool:'browser'});
+  assert.equal(imageParts(formatted).length,1);
+  assert.deepEqual(formatted.toolImages,[screenshot_url]);
+  assert.ok(!JSON.stringify({result:formatted.displayResult,toolImages:formatted.toolImages}).includes(png));
+  assert.notDeepEqual(formatToolResult(result,'browser').toolImages,[screenshot_url], 'external results cannot assert native file provenance');
+});

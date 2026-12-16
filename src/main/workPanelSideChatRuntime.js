@@ -29,7 +29,7 @@ function createSideChatRuntime({getEngineConfig,beginEngineRequest}) {
       if(chat.attachments.reduce((sum,file)=>sum+(file.dataUrl?.length||file.text?.length||0),0)+files.reduce((sum,file)=>sum+(file.dataUrl?.length||file.text?.length||0),0)>70*1024*1024)throw new Error('Too much attachment content.');
       return files;
     },
-    async complete({chat,modelId,messages,signal,requestApproval,askQuestion,onActivity,onProgress}) {
+    async complete({chat,modelId,messages,signal,requestApproval,askQuestion,requestBudget,onActivity,onProgress}) {
       const {target,config,engine}=resolve(chat),providers=require('./subagents/providers');
       if(!providers.isEngineReady(engine))throw providers.engineNotReadyError(engine,'using side chat');
       const project=permissions.sessionProject(chat.id),root=project?.root_path;
@@ -43,9 +43,19 @@ function createSideChatRuntime({getEngineConfig,beginEngineRequest}) {
       }
       const reasoningFields=require('./reasoningRuntime').requestFieldsForEngine(engine,await reasoning(chat));
       const release=target.type==='cloud'?null:beginEngineRequest?.(modelId);
-      let toolCount=0;
+      let toolCount=0,turn=0,turnLimit=MAX_TURNS,toolLimit=MAX_TOOL_CALLS;
+      const extend=async reason=>{const decision=await requestBudget({reason,turns:turn,toolCalls:toolCount});validate();if(decision!=='continue')return false;turnLimit=turn+MAX_TURNS;toolLimit=toolCount+MAX_TOOL_CALLS;return true;};
+      const finish=async()=>{
+        validate();onProgress?.({type:'reset'});
+        const response=await providers.resolveProvider(engine).chatCompletion({engine,signal,allowTools:false,onProgress,payload:{model:engine.modelId,messages:[...messages,{role:'user',content:'Stop using tools now. Write your final response to my original request using only the evidence already gathered. State what you learned, what remains incomplete, and any uncertainty. Do not request or invoke more tools.'}],max_tokens:2048,...reasoningFields}});
+        const message=response.result?.choices?.[0]?.message;
+        if(!response.ok||!message?.content?.trim()||message.tool_calls?.length||message.streamInterrupted||message.toolMarkupIncomplete)throw new Error('Could not finish the summary. Saved tool progress is available.');
+        return {content:message.content,thinking:message.reasoning_content||message.reasoning||null};
+      };
       try {
-        for(let turn=0;turn<MAX_TURNS;turn++){
+        while(true){
+          if(turn>=turnLimit&&!await extend('turn'))return await finish();
+          turn++;
           validate();
           onProgress?.({type:'reset'});
           const response=await providers.resolveProvider(engine).chatCompletion({engine,signal,allowTools:true,onProgress,payload:{model:engine.modelId,messages,tools,max_tokens:2048,...reasoningFields}});
@@ -54,9 +64,15 @@ function createSideChatRuntime({getEngineConfig,beginEngineRequest}) {
           if(!message)throw new Error('The model returned no side-chat answer.');
           if(message.streamInterrupted||message.toolMarkupIncomplete)throw new Error('The side-chat response was incomplete. No incomplete tool request was executed.');
           if(!message.tool_calls?.length){if(typeof message.content!=='string'||!message.content.trim())throw new Error('The model returned no side-chat answer.');return {content:message.content,thinking:message.reasoning_content||message.reasoning||null};}
-          if(!Array.isArray(message.tool_calls)||toolCount+message.tool_calls.length>MAX_TOOL_CALLS)throw new Error(`Side chat stopped after reaching its ${MAX_TOOL_CALLS}-tool-call limit. Saved progress is available; you can ask to continue.`);
+          if(!Array.isArray(message.tool_calls))throw new Error('Invalid tool request.');
           messages.push({role:'assistant',content:message.content??null,tool_calls:message.tool_calls});
-          for(const call of message.tool_calls){validate();toolCount++;
+          for(const [callIndex,call] of message.tool_calls.entries()){validate();
+            if(toolCount>=toolLimit&&!await extend('tool')){
+              // Resolve every outstanding request without executing it before final synthesis.
+              for(const pending of message.tool_calls.slice(callIndex))messages.push({role:'tool',tool_call_id:pending.id,content:'Not executed: user chose Stop at the work limit. Finish from existing evidence.'});
+              return await finish();
+            }
+            toolCount++;
             const step={type:'tool_call',id:randomUUID(),toolName:call.function?.name,args:{},status:'running'};onActivity(step);let result;
             try {
               const schema=tools.find(tool=>tool.function.name===call.function?.name);
@@ -81,7 +97,7 @@ function createSideChatRuntime({getEngineConfig,beginEngineRequest}) {
             const serialized=require('../lib/secretRedaction.cjs').redactSecrets(JSON.stringify(result)??String(result));step.result=serialized.slice(0,16000);messages.push({role:'tool',tool_call_id:call.id,content:serialized.slice(0,24000)});
           }
         }
-        throw new Error(`Side chat stopped after reaching its ${MAX_TURNS}-turn limit. Saved progress is available; you can ask to continue.`);
+
       } finally{release?.();}
     }
   };

@@ -10,7 +10,7 @@ const snapshots = new AsyncLocalStorage();
 const bridges = new WeakMap();
 const LIMIT = 20 * 1024 * 1024;
 const db = () => require('./db').db;
-const error = (code, name, detail) => Object.assign(new Error(`Attachment “${name}”: ${detail} Open attachment details to locate the file, accept its new version, use a saved copy, or omit it.`), { code });
+const error = (code, name, detail) => Object.assign(new Error(`Attachment “${name}”: ${detail}`), { code });
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const digest = async bytes => Buffer.from(await webcrypto.subtle.digest('SHA-256', bytes)).toString('hex');
 const identity = stat => JSON.stringify([stat.dev, stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs]);
@@ -127,7 +127,7 @@ function authorize(file, sessionId) {
   throw error('ATTACHMENT_UNAUTHORIZED','file','Use a conversation attachment ID or an authorized draft, not a path.');
 }
 function verify(v, captured) {
-  if (v.sha256 && (v.sha256 !== captured.sha256 || (v.storage_kind === 'referenced' && (v.stat_json !== captured.stat_json || v.real_path !== captured.real_path))))
+  if (v.storage_kind !== 'referenced' && v.sha256 && v.sha256 !== captured.sha256)
     throw error('ATTACHMENT_CHANGED',v.name,'The source has changed or was replaced since it was attached. Nothing from the changed file was sent.');
   return captured;
 }
@@ -141,7 +141,8 @@ async function verified(v) {
     v = version(v.id);
     verify(v,data); // A concurrent first read must not pair another version's text with these bytes.
   }
-  return { ...data, extracted_text:v.extracted_text, version:v };
+  return { ...data, extracted_text: v.storage_kind === 'referenced' && data.sha256 !== v.sha256
+    ? await require('./attachmentDocuments').extractDocumentBytes(data.bytes,v.mime_type) : v.extracted_text, version:v };
 }
 function readSnapshot(file) {
   const v = version(file.version_id);
@@ -165,7 +166,8 @@ function readSnapshot(file) {
     const data=verify(v,{bytes,sha256:hash(bytes),size:bytes.length,stat_json:identity(after),real_path:real});
     if (!v.sha256 && !['application/pdf','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'].includes(v.mime_type))
       db().prepare('UPDATE attachment_versions SET sha256=?,size=?,stat_json=?,real_path=? WHERE id=? AND sha256 IS NULL').run(data.sha256,data.size,data.stat_json,data.real_path,v.id);
-    return {...data,extracted_text:v.extracted_text,version:v};
+    return {...data,extracted_text:v.storage_kind === 'referenced' && data.sha256 !== v.sha256
+      ? require('./attachmentDocuments').extractedDocumentText(v.file_path) : v.extracted_text,version:v};
   } catch(cause) {
     if(cause.code?.startsWith('ATTACHMENT')) throw cause;
     throw error(cause.code==='ENOENT'?'ATTACHMENT_MISSING':'ATTACHMENT_UNREADABLE',v.name,'The attachment cannot be safely read.');
@@ -197,28 +199,13 @@ async function saveVersion({assetId=randomUUID(), filePath, mime, name, kind, da
   })();
   return version(id);
 }
-async function managedBytes(name, bytes) {
-  await fsp.mkdir(directory(),{recursive:true});
-  const filePath=path.join(directory(),`${Date.now()}-${randomUUID()}-${path.basename(name)}`);
-  const handle=await fsp.open(filePath,'wx');
-  const cleanup=require('./attachmentCleanup');
-  let complete=false;
-  try {
-    cleanup.receipt(filePath,hash(Buffer.alloc(0)),await handle.stat());
-    await handle.writeFile(bytes);
-    cleanup.refreshReceipt(filePath,await handle.stat(),await digest(bytes));
-    complete=true;
-  } finally {
-    if(!complete) {
-      // A failed partial write still belongs to this creation descriptor. A
-      // replaced pathname fails the identity check and remains retained.
-      try { cleanup.refreshReceipt(filePath,await handle.stat(),''); } catch {}
-    }
-    await handle.close();
-  }
+async function temporaryBytes(name, bytes) {
+  const folder = await fsp.mkdtemp(path.join(require('node:os').tmpdir(), 'continuum-paste-'));
+  const filePath = path.join(folder,path.basename(name));
+  await fsp.writeFile(filePath,bytes,{flag:'wx',mode:0o600});
   return filePath;
 }
-async function stage(files,{sessionId,keepCopy=false}={}) {
+async function stage(files,{sessionId}={}) {
   checkSession(sessionId);
   if(!Array.isArray(files)||files.length>10) throw new Error('Choose at most 10 attachments.');
   const result=[], createdPaths=[], createdVersions=[], createdTokens=[]; let total=0;
@@ -230,7 +217,6 @@ async function stage(files,{sessionId,keepCopy=false}={}) {
       const inspected=require('./fileUploads').inspectFile(input.nativePath);
       filePath=inspected.file_path; name=path.basename(filePath); mime=inspected.mime_type;
       data=await capture(filePath,name); kind='referenced';
-      if(keepCopy) { filePath=await managedBytes(name,data.bytes); createdPaths.push(filePath); kind='managed'; data=await capture(filePath,name); }
     } else {
       const match=typeof input?.dataUrl==='string' && /^data:([^;,]+);base64,([A-Za-z0-9+/]+={0,2})$/.exec(input.dataUrl);
       if(!match || input.dataUrl.length>Math.ceil(LIMIT/3)*4+32) throw new Error('Pathless content must contain original supported file bytes.');
@@ -240,7 +226,7 @@ async function stage(files,{sessionId,keepCopy=false}={}) {
       mime=require('./fileUploads').MIME_TYPES[path.extname(name).toLowerCase()];
       if(!mime || (match[1]!==mime && match[1]!=='application/octet-stream')) throw new Error('Attachment filename/MIME mismatch.');
       if(mime.startsWith('image/')) await require('./imageAttachments').inspectImage(bytes,mime);
-      filePath=await managedBytes(name,bytes); createdPaths.push(filePath); data=await capture(filePath,name); kind='managed';
+      filePath=await temporaryBytes(name,bytes); createdPaths.push(filePath); data=await capture(filePath,name); kind='referenced';
     }
     total+=data.size; if(total>50*1024*1024) throw new Error('Attachments must total 50 MiB or less.');
     const v=await saveVersion({filePath,mime,name,kind,data}); createdVersions.push(v);
@@ -261,7 +247,9 @@ async function stage(files,{sessionId,keepCopy=false}={}) {
         db().prepare('DELETE FROM attachment_assets WHERE id=?').run(v.asset_id);
       }
     })();
-    // Creation receipts survive failures for checked, retryable cleanup.
+    for (const filePath of createdPaths) {
+      try { await fsp.unlink(filePath); await fsp.rmdir(path.dirname(filePath)); } catch {}
+    }
     throw cause;
   }
 }
@@ -299,23 +287,9 @@ async function recover(file,sessionId,action,selectedPath) {
     return inspect({id:row.id},sessionId);
   }
   let v=old;
-  if(action==='copy'||action==='use-copy') {
-    let bytes;
-    if(action==='use-copy') {
-      if(!old.snapshot_path) throw new Error('No durable copy exists for this version.');
-      checkManaged(old.snapshot_path);
-      const snapshot=await capture(old.snapshot_path,old.name);
-      if(snapshot.sha256!==old.sha256) throw error('ATTACHMENT_CHANGED',old.name,'The durable copy no longer matches this version.');
-      bytes=snapshot.bytes;
-    } else bytes=(await verified(old)).bytes;
-    const filePath=action==='use-copy'?old.snapshot_path:await managedBytes(old.name,bytes);
-    const data=await capture(filePath,old.name);
-    v=await saveVersion({assetId:old.asset_id,filePath,mime:old.mime_type,name:old.name,kind:'managed',data});
-    db().prepare('UPDATE attachment_versions SET snapshot_path=? WHERE id=?').run(filePath,old.id);
-  } else if(action==='accept'||action==='locate'||action==='replace') {
+  if(action==='locate'||action==='replace') {
     const filePath=action==='locate'||action==='replace'?selectedPath:old.file_path;
-    if(action==='accept' && old.storage_kind!=='referenced') throw new Error('Only referenced sources can accept a changed version.');
-    if(action==='locate' && !old.sha256) throw error('ATTACHMENT_CHANGED',old.name,'This legacy copy has no recorded fingerprint to verify a matching file. Use “Choose new version” to approve a replacement explicitly.');
+        if(action==='locate' && !old.sha256) throw error('ATTACHMENT_CHANGED',old.name,'This legacy copy has no recorded fingerprint to verify a matching file. Use “Choose new version” to approve a replacement explicitly.');
     const inspected=require('./fileUploads').inspectFile(filePath);
     if(inspected.mime_type!==old.mime_type) throw new Error('Locate a file with the same attachment format.');
     const data=await capture(filePath,old.name);

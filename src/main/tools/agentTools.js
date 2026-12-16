@@ -610,6 +610,7 @@ async function executeCommand(args, cwd, signal, workspaceRoot, timeoutMs = requ
   require('../sandboxFilesystem').assertShellInvocation(filesystem, { file, argv, cwd, workspace: workspaceRoot });
   env = { ...filesystem.env, ...require('../gitIdentity').identityEnvironment(workspaceRoot), GIT_OPTIONAL_LOCKS: '0', PATH: '/usr/local/bin:/usr/bin:/bin' };
  } else {
+  env = require('../appBrowserRouting').environment(networkSessionId);
   file = process.platform === 'win32' ? process.env.ComSpec || 'cmd.exe' : '/bin/sh';
   argv = process.platform === 'win32' ? ['/d', '/s', '/c', `"${args.command}"`] : ['-c', args.command];
  }
