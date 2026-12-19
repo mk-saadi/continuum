@@ -44,6 +44,73 @@ const reply = (content, calls) => Response.json({ choices: [{ finish_reason: cal
 const execute = (child, name, args, signal) => executeChildTool({ session: child, name, rawArguments: JSON.stringify(args), rootPath: root, signal, executionContext: contexts.childContext(child) });
 test.after(() => { database.closeDatabase(); Module._load = load; fs.rmSync(directory, { recursive: true, force: true }); });
 
+test('worker preserves approval expiry as a failed tool result without executing the command', async () => {
+  const { child } = liveChild('ask_approval', 'workspace_worker', async () => {
+    throw Object.assign(new Error('Approval expired without a user decision.'), {
+      code: 'APPROVAL_EXPIRED', approvalOutcome: 'expired', executionStarted: false,
+    });
+  });
+  const output = await execute(child, 'execute_command', { command: 'touch approval-must-not-run.txt' });
+  assert.ok(output.startsWith('Error: '));
+  const details = JSON.parse(output.slice('Error: '.length));
+  assert.equal(details.code, 'APPROVAL_EXPIRED');
+  assert.equal(details.approvalOutcome, 'expired');
+  assert.equal(details.executionStarted, false);
+  assert.equal(fs.existsSync(path.join(root, 'approval-must-not-run.txt')), false);
+});
+
+test('a worker waiting for approval pauses its active deadline and exposes waiting state', async () => {
+  const deadlines = require('../src/main/subagents/executionDeadline');
+  let release, entered;
+  const started = new Promise(resolve => { entered = resolve; });
+  const { child } = liveChild('ask_approval', 'workspace_worker', () => {
+    entered(); return new Promise(resolve => { release = resolve; });
+  });
+  let now = 0, serial = 0;
+  const callbacks = new Map();
+  const deadline = deadlines.armExecutionDeadline(child, { maxRuntimeMs: 100 }, { clock: () => now,
+    timers: { setTimeout: callback => { callbacks.set(++serial, callback); return serial; }, clearTimeout: id => callbacks.delete(id) } });
+  try {
+    const result = execute(child, 'execute_command', { command: 'touch waiting-must-not-run.txt' }, deadline.signal);
+    await started;
+    assert.equal(child.pendingApproval.state, 'awaiting_approval');
+    assert.equal(callbacks.size, 0, 'execution deadline is disarmed during human waiting');
+    now = 10000;
+    assert.equal(deadline.remainingMs(), 100);
+    release(false);
+    assert.match(await result, /approval denied/);
+    assert.equal(child.pendingApproval, null);
+    assert.equal(callbacks.size, 1, 'remaining active time resumes after the decision');
+    assert.equal(deadline.signal.aborted, false);
+    assert.equal(fs.existsSync(path.join(root, 'waiting-must-not-run.txt')), false);
+  } finally { deadline.clear(); deadlines.releaseExecutionDeadline(child.id); }
+});
+
+test('worker deletion requires recoverable bytes and reports failures to the owning main run', async () => {
+  const recovery = require('../src/main/recoveryStore');
+  const deferred = require('../src/main/deferredRunActions');
+  const { child, owner } = liveChild();
+  const file = path.join(root, 'worker-delete.txt');
+  fs.writeFileSync(file, 'recover this worker deletion');
+  deferred.begin(owner.sessionId, 'worker-recovery-test');
+  const capture = recovery.captureOperation;
+  recovery.captureOperation = async () => { throw Error('storage unavailable'); };
+  try {
+    const result = await execute(child, 'delete_project_file', { path: 'worker-delete.txt' });
+    assert.match(result, /RECOVERY_CAPTURE_FAILED/);
+    assert.equal(fs.existsSync(file), true);
+    assert.equal(deferred.list(owner.sessionId, 'worker-recovery-test').length, 1);
+  } finally { recovery.captureOperation = capture; }
+  try {
+    const result = JSON.parse(await execute(child, 'delete_project_file', { path: 'worker-delete.txt' }));
+    assert.equal(result.success, true);
+    assert.equal(fs.existsSync(file), false);
+    assert.equal(deferred.list(owner.sessionId, 'worker-recovery-test').length, 0, 'resolved recovery failure is not reported as unfinished');
+    await recovery.restoreCheckpoint(result.recoveryCheckpointId, { force: true, preRestore: false });
+    assert.equal(fs.readFileSync(file, 'utf8'), 'recover this worker deletion');
+  } finally { deferred.end(owner.sessionId, 'worker-recovery-test'); }
+});
+
 test('a spawned worker edits real files, runs a real failing test, and persists its profile/evidence', async () => {
   fs.writeFileSync(path.join(root, 'AGENTS.md'), 'Use focused checks and preserve fixture.txt.');
   fs.writeFileSync(path.join(root, 'fixture.txt'), 'unrelated work');
@@ -207,6 +274,11 @@ test('standalone worker approvals use the owning chat and reject another sender 
     if (channel !== 'engine:request-tool-approval' || payload.resolved) return;
     approval = payload;
     responseTask = (async () => {
+      const snapshot = await handlers.get('engine:list-tool-approvals')({ sender }, { sessionId: owner.sessionId });
+      assert.equal(snapshot.pending.length, 1);
+      assert.equal(snapshot.pending[0].worker.role, 'workspace_worker');
+      assert.equal(snapshot.pending[0].worker.id, payload.args.delegated_worker);
+      await handlers.get('engine:tool-approval-shown')({ sender }, { approvalId: payload.approvalId });
       if (autoRevoke) {
         await handlers.get('engine:set-permission-mode')({ sender }, { sessionId: owner.sessionId, permissionMode: 'read_only' });
         return;

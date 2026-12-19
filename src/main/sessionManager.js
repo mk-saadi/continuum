@@ -183,7 +183,7 @@ function getSessionSummary(sessionId) {
 function getLastTurnTelemetry(sessionId) {
   requireIdentifier(sessionId, 'sessionId');
   const row = db.prepare(`
-    SELECT id, stats FROM messages
+    SELECT id, stats, model_id FROM messages
     WHERE session_id = ? AND role = 'assistant' AND stats IS NOT NULL
     ORDER BY id DESC LIMIT 1`).get(sessionId);
   if (!row) return null;
@@ -197,7 +197,7 @@ function getLastTurnTelemetry(sessionId) {
     usageCoverage = null, inputSource = null, cacheReadSource = null, cacheWriteSource = null,
     reasoningTokens = null, visibleCompletionTokens = null, reasoningCoverage = null } = stats;
   if (lastPromptTokens === null && peakPromptTokens === null) return null;
-  return { messageId: row.id, lastPromptTokens, peakPromptTokens, peakRequestIndex,
+  return { messageId: row.id, modelId: row.model_id, sessionId, lastPromptTokens, peakPromptTokens, peakRequestIndex,
     promptRequests, promptCoverage, completionTokens, totalTokens, scope,
     cachedTokens, cacheCreationTokens, lastCachedTokens, lastCacheCreationTokens,
     uncachedInputTokens, cacheReadCoverage, cacheWriteCoverage, usageCoverage,
@@ -768,7 +768,7 @@ function setActiveVariant(sessionId, messageId, index) {
           totalTokens: variant.stats.total_tokens, time: variant.stats.duration }) : null,
         variant.thinking ?? null, variant.thinking_duration ?? null, JSON.stringify(variant.tool_calls ?? []),
         variant.model_name ?? null, variant.model_id ?? null, variant.agent_name ?? null, messageId);
-    db.prepare('UPDATE messages SET execution_steps = ?, display_name = ?, status = ?, agent_avatar_url = ? WHERE id = ?').run(steps === null ? null : JSON.stringify(steps), variant.displayName ?? null, variant.status ?? 'completed', variant.agent_avatar_url ?? null, messageId);
+    db.prepare('UPDATE messages SET execution_steps = ?, display_name = ?, status = ?, agent_avatar_url = ?, stop_reason = ? WHERE id = ?').run(steps === null ? null : JSON.stringify(steps), variant.displayName ?? null, variant.status ?? 'completed', variant.agent_avatar_url ?? null, variant.stopReason ?? null, messageId);
     // A summary may contain the previously selected reply. Rebuild context from original turns.
     db.prepare('DELETE FROM session_summaries WHERE session_id = ?').run(sessionId);
     db.prepare('UPDATE sessions SET last_active_at = CURRENT_TIMESTAMP WHERE id = ?').run(sessionId);

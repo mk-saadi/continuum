@@ -12,6 +12,8 @@ const assert = require('node:assert/strict');
   await esbuild.build({ stdin: { contents: `
    import React from 'react'; import {createRoot} from 'react-dom/client';
    import TabBar from './src/components/TabBar.jsx';
+   import {setTabHibernated} from './src/lib/tabHibernationState.mjs';
+   window.hibernateTab=setTabHibernated;
    import {Titlebar} from './src/components/main-app/Titlebar.jsx';
    import Header from './src/components/main-app/Header.jsx';
    import {UIStateProvider} from './src/context/UIStateContext.jsx';
@@ -39,6 +41,19 @@ const assert = require('node:assert/strict');
    await page.evaluate(()=>window.tabs.activateTab('t1'));
    await page.waitForFunction(()=>!document.querySelector('[data-tab-id="t1"] [aria-label="Unread response"]'));
    await page.evaluate(()=>window.tabs.activateTab('t0'));
+   const iconBefore=await page.locator('[data-tab-id="t1"] .material-tab-label svg').evaluate(e=>e.outerHTML);
+   await page.evaluate(()=>window.hibernateTab('t1',true));
+   await page.waitForSelector('[data-tab-id="t1"][data-hibernated="true"]');
+   assert.match(await page.locator('[data-tab-id="t1"] .material-tab-label').getAttribute('aria-label'),/Hibernating/);
+   assert.equal(await page.locator('[data-tab-id="t1"] .material-tab-label svg').evaluate(e=>e.outerHTML),iconBefore,'hibernation keeps the existing icon');
+   assert.equal(await page.locator('[data-tab-id="t1"] .material-tab-label').evaluate(e=>{const probe=document.createElement('span');probe.style.color='var(--text-muted)';document.body.append(probe);const expected=getComputedStyle(probe).color;probe.remove();return getComputedStyle(e).color===expected;}),true,'hibernated label uses the theme muted color');
+   await page.locator('[data-tab-id="t1"] .material-tab-label').hover();
+   await page.waitForFunction(()=>document.querySelector('[role="tooltip"]')?.textContent.includes('Hibernating'));
+   if(width===1280&&theme==='dark'&&style==='flat')await page.screenshot({path:'/tmp/continuum-hibernating-tabs.png'});
+   await page.locator('[data-tab-id="t1"] .material-tab-label').click();
+   await page.waitForSelector('[data-tab-id="t1"][data-hibernated="false"]');
+   await page.evaluate(()=>{window.hibernateTab('t1',false);window.tabs.activateTab('t0');});
+
 
    await page.locator('[data-tab-id="t0"] .material-tab-label').hover();
    await page.waitForSelector('[role="tooltip"] .tab-hover-card');

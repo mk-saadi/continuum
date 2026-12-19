@@ -18,8 +18,37 @@ function browserUrl(value) {
   return url.href;
 }
 
-function createBrowserPane({ window, WebContentsView, session, openExternal, resolveNavigation = async url => ({ url }), storagePath = null, persistence = null, onSiteVisited = () => {} }) {
+function createBrowserPane({ window, WebContentsView, session, openExternal, resolveNavigation = async url => ({ url }), storagePath = null, persistence = null, onSiteVisited = () => {}, isSessionBusy = () => false, hibernationDelay = 300000 }) {
   const tabs = new Map();
+  let sleepDelay = hibernationDelay;
+  const sessionBusy = id => isSessionBusy(id);
+  const record = tab => ({ id:tab.id, sessionId:tab.sessionId, url:tab.url, title:tab.title, ...(tab.html !== undefined ? {html:tab.html} : {}), ...(tab.commandId !== undefined ? {commandId:tab.commandId} : {}), viewport:tab.viewport, autoHeight:tab.autoHeight, zoom:tab.zoom });
+  function scheduleSleep(tab) {
+    if (tab.sleepTimer || !sleepDelay || !tab.view || tab.presented) return;
+    tab.sleepTimer = setTimeout(() => {
+      tab.sleepTimer = null;
+      if (!hibernate(tab)) scheduleSleep(tab);
+    }, sleepDelay);
+    tab.sleepTimer.unref?.();
+  }
+  function hibernate(tab) {
+    if (!tab.view || tab.presented || tab.agentActive || tab.pendingJobs || tab.previewCapturing || sessionBusy(tab.sessionId)) return false;
+    const saved = record(tab);
+    clearTimeout(tab.sleepTimer); clearTimeout(tab.fitTimer);
+    tabs.delete(tab.id);
+    if (tab.shield) { window.contentView.removeChildView(tab.shield); tab.shield.webContents.close(); }
+    window.contentView.removeChildView(tab.view); tab.view.webContents.close({waitForBeforeUnload:false});
+    const sleeping = {...saved, view:null, needsRestore:true, loading:false, error:"", paused:false};
+    tabs.set(tab.id, sleeping); publish(sleeping); return true;
+  }
+  function wake(id) {
+    const saved = tabs.get(id);
+    if (!saved) throw new Error("Browser tab is closed.");
+    if (saved.view) return saved;
+    tabs.delete(id);
+    try { create({...saved, deferLoad:true}); } catch(error) { tabs.set(id,saved); throw error; }
+    const tab=tabs.get(id); Object.assign(tab,{...record(saved),needsRestore:true}); return tab;
+  }
   let storageMaintenance = false;
   const checkMaintenance = () => { if (storageMaintenance) throw new Error('Website data cleanup is running. Please wait.'); };
   const selectedByChat = new Map();
@@ -51,7 +80,7 @@ function createBrowserPane({ window, WebContentsView, session, openExternal, res
   let scrollbarTheme = { thumb: '#505b69', hover: '#a0a8b2', accent: '#a0a8b2' };
   function theme(colors = {}) {
     for (const key of ['thumb','hover','accent']) if (typeof colors[key] === 'string' && colors[key].length <= 128 && /^[#a-zA-Z0-9\s.,()%/+-]+$/.test(colors[key])) scrollbarTheme[key] = colors[key];
-    for (const tab of tabs.values()) applyScrollbars(tab);
+    for (const tab of tabs.values()) if (tab.view) applyScrollbars(tab);
   }
   function applyScrollbars(tab) {
     tab.scrollbarQueue = (tab.scrollbarQueue || Promise.resolve()).catch(() => {}).then(async () => {
@@ -75,7 +104,7 @@ function createBrowserPane({ window, WebContentsView, session, openExternal, res
     if ((!storagePath && !persistence) || restoring || restorePending) return;
     clearTimeout(saveTimer);
     try {
-      const data = { tabs: [...tabs.values()].map(tab => ({ id: tab.id, sessionId: tab.sessionId, url: tab.url, title: tab.title, ...(tab.html !== undefined ? {html:tab.html} : {}), viewport: tab.viewport, autoHeight: tab.autoHeight, zoom: tab.zoom })), selected: [...selectedByChat], visits: [...visits.values()] };
+      const data = { tabs: [...tabs.values()].map(record), selected: [...selectedByChat], visits: [...visits.values()] };
       if (persistence) { persistence.writeBrowser(data); return; }
       fs.mkdirSync(path.dirname(storagePath), { recursive: true });
       fs.writeFileSync(storagePath + '.tmp', JSON.stringify(data), { mode: 0o600 }); fs.renameSync(storagePath + '.tmp', storagePath);
@@ -92,7 +121,7 @@ function createBrowserPane({ window, WebContentsView, session, openExternal, res
       for (const item of (Array.isArray(saved.tabs) ? saved.tabs : [])) {
         if (persistence && !persistence.hasSession(item.sessionId)) continue;
         try {
-          create({ id: item.id, sessionId: item.sessionId, url: browserUrl(item.url), ...(typeof item.html === 'string' ? {html:item.html} : {}), deferLoad: true });
+          create({ id: item.id, sessionId: item.sessionId, url: browserUrl(item.url), ...(typeof item.html === 'string' ? {html:item.html} : {}), ...(typeof item.commandId === 'string' ? {commandId:item.commandId} : {}), deferLoad: true, dormant: true });
           const tab = tabs.get(item.id); tab.needsRestore = true; tab.loading = false; tab.title = String(item.title || tab.title).slice(0,160);
           if (item.viewport === null || (Number.isInteger(item.viewport?.width) && Number.isInteger(item.viewport?.height) && item.viewport.width >= 240 && item.viewport.width <= 2560 && item.viewport.height >= 240 && item.viewport.height <= 2560)) tab.viewport = item.viewport;
           tab.autoHeight = item.autoHeight !== false;
@@ -108,18 +137,18 @@ function createBrowserPane({ window, WebContentsView, session, openExternal, res
   profile.setPermissionRequestHandler((_wc, _permission, done) => done(false));
   profile.setPermissionCheckHandler(() => false);
   const onDownload = (event, item, contents) => require('./browserContextMenu').download({ event, item, contents,
-    owned: wc => [...tabs.values()].some(tab => tab.view.webContents === wc), downloadsPath: require('electron').app.getPath('downloads') });
+    owned: wc => [...tabs.values()].some(tab => tab.view?.webContents === wc), downloadsPath: require('electron').app.getPath('downloads') });
   profile.on('will-download', onDownload);
   const snapshot = tab => ({ id: tab.id, active: selectedByChat.get(tab.sessionId) === tab.id, visible: !!tab.presented, sessionId: tab.sessionId, paused: tab.paused, lastAgentAt: tab.lastAgentAt || 0, lastOperation: tab.lastOperation || '', agentActive: !!tab.agentActive, viewport: tab.viewport, autoHeight: tab.autoHeight, zoom: tab.zoom || 1, url: tab.url, title: tab.title, loading: tab.loading, error: tab.error,
-    back: tab.view.webContents.navigationHistory.canGoBack(), forward: tab.view.webContents.navigationHistory.canGoForward() });
-  const publish = tab => { saveSoon(); if (!window.isDestroyed()) window.webContents.send('browser-pane:changed', snapshot(tab)); };
-  const owned = id => { const tab = tabs.get(id); if (!tab) throw new Error('Browser tab is closed.'); return tab; };
+    hibernated: !tab.view, back: tab.view?.webContents.navigationHistory.canGoBack() || false, forward: tab.view?.webContents.navigationHistory.canGoForward() || false });
+  const publish = tab => { if (tabs.get(tab.id) !== tab) return; saveSoon(); if (!window.isDestroyed()) window.webContents.send('browser-pane:changed', snapshot(tab)); };
+  const owned = id => wake(id);
   async function navigate(tab, value) {
     const request = Symbol(); tab.navigationRequest = request;
     const url = browserUrl(value);
     tab.url = url; tab.error = ''; tab.loading = true; publish(tab);
     try {
-      const check = () => { if (!tabs.has(tab.id) || tab.navigationRequest !== request) throw Object.assign(new Error('Navigation superseded or tab closed.'), {code:'ERR_ABORTED'}); };
+      const check = () => { if (tabs.get(tab.id) !== tab || tab.navigationRequest !== request) throw Object.assign(new Error('Navigation superseded or tab closed.'), {code:'ERR_ABORTED'}); };
       if (tab.html !== undefined) {
         const { htmlPreviewDocument } = await import('../lib/htmlPreview.mjs'); check();
         const source = htmlPreviewDocument(tab.html, randomUUID());
@@ -132,14 +161,18 @@ function createBrowserPane({ window, WebContentsView, session, openExternal, res
       if (tabs.has(tab.id) && error.code !== 'ERR_ABORTED' && error.errno !== -3) { tab.error = error.message || 'Could not load this page.'; tab.loading = false; publish(tab); }
     }
   }
-  function create({ id, url, sessionId = null, deferLoad = false, html, commandId }) {
+  function create({ id, url, sessionId = null, deferLoad = false, html, commandId, dormant = false }) {
     checkMaintenance();
     restore();
-    if (typeof id !== 'string' || !/^[\w-]{1,80}$/.test(id) || tabs.has(id) || tabs.size >= 20) throw new Error('Invalid tab or tab limit reached (20).');
+    if (typeof id !== 'string' || !/^[\w-]{1,80}$/.test(id) || tabs.has(id)) throw new Error('Invalid or duplicate browser tab.');
     if (sessionId !== null && (typeof sessionId !== 'string' || !sessionId || sessionId.length > 160)) throw new Error('Invalid browser owner.');
     if (html !== undefined && (typeof html !== 'string' || Buffer.byteLength(html) > 1024 * 1024)) throw new Error('HTML preview must be at most 1 MiB.');
     if (commandId !== undefined && (typeof commandId !== 'string' || commandId.length > 160)) throw new Error('Invalid project command.');
     const target = browserUrl(url);
+    if (dormant) {
+      const tab={id,sessionId,url:target,title:new URL(target).host,html,commandId,view:null,needsRestore:true,loading:false,error:'',viewport:{width:1280,height:900},autoHeight:true,zoom:1};
+      tabs.set(id,tab); if (!selectedByChat.has(sessionId)) selectedByChat.set(sessionId,id); return snapshot(tab);
+    }
     const view = new WebContentsView({ webPreferences: { partition: PARTITION, sandbox: true, contextIsolation: true,
       nodeIntegration: false, webSecurity: true, preload: path.join(__dirname, 'browserInputPreload.js'), backgroundThrottling: true } });
     view.setBackgroundColor('#303236');
@@ -185,6 +218,7 @@ function createBrowserPane({ window, WebContentsView, session, openExternal, res
     wc.on('did-fail-load', (_event, code, _description, _url, main) => { if (main && code !== -3) { tab.error = 'Could not load this page. Check the address and connection.'; tab.loading = false; publish(tab); } });
     wc.on('render-process-gone', () => { tab.error = 'This tab stopped. Reload to try again.'; tab.loading = false; view.setVisible(false); publish(tab); });
     if (!deferLoad) navigate(tab, target);
+    scheduleSleep(tab);
     saveSoon();
     return snapshot(tab);
   }
@@ -204,17 +238,19 @@ function createBrowserPane({ window, WebContentsView, session, openExternal, res
   function guestInput(sender, command) {
     for (const tab of tabs.values()) {
       if (sender === tab.shield?.webContents && command === 'takeover' && tab.agentActive && !tab.paused && tab.presented) { action({ id: tab.id, action: 'takeover' }); publish(tab); return; }
-      if (sender === tab.view.webContents && (!tab.agentActive || tab.paused) && ['zoom-in', 'zoom-out'].includes(command)) { action({ id: tab.id, action: command }); publish(tab); return; }
+      if (sender === tab.view?.webContents && (!tab.agentActive || tab.paused) && ['zoom-in', 'zoom-out'].includes(command)) { action({ id: tab.id, action: command }); publish(tab); return; }
     }
   }
   function scheduleFit(tab) {
     clearTimeout(tab.fitTimer);
     tab.fitTimer = setTimeout(() => {
-      if (tabs.has(tab.id) && !tab.viewport) require('./browserAutomation').fitPage(tab).catch(() => {});
+      if (tabs.get(tab.id) === tab && !tab.viewport) require('./browserAutomation').fitPage(tab).catch(() => {});
     }, 100);
   }
   function background(tab) {
+    if (!tab.view) return;
     tab.presented = false; tab.shield?.setVisible(false);
+    scheduleSleep(tab);
     if (tab.agentActive || tab.previewCapturing) {
       // Keep an active background page renderable outside the clipped window.
       // It never opens the pane or overlays user content.
@@ -228,7 +264,8 @@ function createBrowserPane({ window, WebContentsView, session, openExternal, res
     restore();
     const selection = selectedId || (!hidden ? id : null);
     if (selection) {
-      const target = owned(selection);
+      const target = tabs.get(selection);
+      if (!target) { presentationKey=null; for(const tab of tabs.values()) background(tab); return; }
       if (sessionId !== undefined && target.sessionId !== sessionId) throw new Error('This browser tab belongs to another chat.');
       selectedByChat.set(target.sessionId, selection); saveSoon();
     }
@@ -253,6 +290,7 @@ function createBrowserPane({ window, WebContentsView, session, openExternal, res
     const previous = tab.view.getBounds();
     if (previous.width !== width || previous.height !== height) { tab.epoch++; tab.shot = null; }
     if (JSON.stringify(previous) !== JSON.stringify({ x, y, width, height })) tab.view.setBounds({ x, y, width, height });
+    clearTimeout(tab.sleepTimer); tab.sleepTimer=null;
     tab.presented = true; tab.view.setVisible(true);
     if (tab.viewport) require('./browserAutomation').presentation(tab).catch(() => {});
     shield(tab);
@@ -260,7 +298,8 @@ function createBrowserPane({ window, WebContentsView, session, openExternal, res
   }
   function close(id) {
     const tab = tabs.get(id); if (!tab) return;
-    clearTimeout(tab.fitTimer);
+    clearTimeout(tab.fitTimer); clearTimeout(tab.sleepTimer);
+    if (!tab.view) { tabs.delete(id); if (selectedByChat.get(tab.sessionId) === id) { const next=[...tabs.values()].find(other=>other.sessionId===tab.sessionId); if(next)selectedByChat.set(tab.sessionId,next.id);else selectedByChat.delete(tab.sessionId); } saveSoon(); if(!window.isDestroyed())window.webContents.send("browser-pane:changed",{id,sessionId:tab.sessionId,closed:true}); return; }
     if (tab.shield) { window.contentView.removeChildView(tab.shield); tab.shield.webContents.close(); }
     tab.epoch++; tab.paused = true; tab.cancel?.();
     tabs.delete(id);
@@ -310,8 +349,9 @@ function createBrowserPane({ window, WebContentsView, session, openExternal, res
     let tab;
     if (args.operation === 'open') {
       const result = create({ id: randomUUID(), url: args.url, sessionId, deferLoad: true }); tab = owned(result.id);
-    } else { tab = owned(args.tab_id); if (tab.sessionId !== sessionId) throw new Error('This browser tab belongs to another chat.'); }
+    } else { const existing=tabs.get(args.tab_id); if (existing && existing.sessionId !== sessionId) throw new Error('This browser tab belongs to another chat.'); tab = owned(args.tab_id); }
     const admittedEpoch = tab.controlEpoch;
+    tab.pendingJobs=(tab.pendingJobs||0)+1;
     const job = tab.queue.catch(() => {}).then(async () => {
       let cancelled = false, timer, interrupt;
       const interrupted = new Promise((_resolve, reject) => { interrupt = reject; });
@@ -330,7 +370,7 @@ function createBrowserPane({ window, WebContentsView, session, openExternal, res
       const work = async () => {
         check();
         if (!['open', 'navigate'].includes(args.operation) && !tab.presented && tab.viewport) { await require('./browserAutomation').viewport(tab, tab.viewport.width, tab.viewport.height, 1); check(); }
-        if (tab.needsRestore && !['open','navigate','close'].includes(args.operation)) { tab.needsRestore = false; await tab.view.webContents.loadURL(tab.url); check(); }
+        if (tab.needsRestore && !['open','navigate','close'].includes(args.operation)) { tab.needsRestore = false; await navigate(tab, tab.url); check(); }
         if (args.operation === 'close') { tab.cancel = null; close(tab.id); return { success: true, closed: tab.id }; }
         if (['open', 'navigate'].includes(args.operation)) {
           const target = await resolveNavigation(browserUrl(args.url), sessionId, tab.view.webContents, check); check();
@@ -349,12 +389,13 @@ function createBrowserPane({ window, WebContentsView, session, openExternal, res
       }
     });
     tab.queue = job;
-    return job;
+    try { return await job; } finally { tab.pendingJobs--; }
   }
   async function frame({ id, sessionId, force = false }) {
-    const tab = owned(id);
+    const tab = tabs.get(id);
+    if (!tab) return null;
     if (tab.sessionId !== sessionId) throw new Error('This browser tab belongs to another chat.');
-    if (tab.presented || !tab.lastAgentAt) return null;
+    if (!tab.view || tab.presented || !tab.lastAgentAt) return null;
     if (!tab.previewPromise) {
       tab.previewPromise = (async () => {
         const wc = tab.view.webContents;
@@ -380,7 +421,7 @@ function createBrowserPane({ window, WebContentsView, session, openExternal, res
     finally { clearTimeout(timeout); }
   }
   return { storageReadLocal: (wc,origin) => {
-      const tab=[...tabs.values()].find(item=>item.view.webContents===wc);
+      const tab=[...tabs.values()].find(item=>item.view?.webContents===wc);
       if(!tab) return Promise.reject(new Error('Website closed.'));
       const job=tab.queue.catch(()=>{}).then(async()=>{
         if(wc.isDestroyed()) throw new Error('Website closed.');
@@ -392,11 +433,14 @@ function createBrowserPane({ window, WebContentsView, session, openExternal, res
         } finally {clearTimeout(timer);if(attached&&!wc.isDestroyed()&&wc.debugger.isAttached())wc.debugger.detach();}
       });
       tab.queue=job.catch(()=>{}); return job;
-    }, storageContents: () => [...tabs.values()].map(tab => tab.view.webContents),
+    }, storageContents: () => [...tabs.values()].filter(tab=>tab.view).map(tab => tab.view.webContents),
     storageMaintenance: value => { if (value && [...tabs.values()].some(tab=>tab.agentActive)) throw new Error('Finish or stop browser tasks before clearing website data.'); storageMaintenance=value; },
-    endRun: sessionId => { for (const tab of tabs.values()) if (tab.sessionId === sessionId) {
-      tab.controlEpoch++; tab.cancel?.(); tab.agentActive = false; shield(tab); publish(tab);
+    endRun: sessionId => { for (const tab of tabs.values()) if (tab.view && tab.sessionId === sessionId) {
+      tab.controlEpoch++; tab.cancel?.(); tab.agentActive = false; shield(tab); clearTimeout(tab.sleepTimer); tab.sleepTimer=null; scheduleSleep(tab); publish(tab);
     } },
+    hasTab: id => tabs.has(id),
+    canHibernate: ({sessionId}) => !sessionBusy(sessionId) && ![...tabs.values()].some(tab=>tab.sessionId===sessionId && (tab.agentActive || tab.pendingJobs || tab.previewCapturing)),
+    lifecycle: ({delayMs}) => { if (![0,60000,300000,900000,1800000].includes(delayMs)) throw new Error('Invalid hibernation delay.'); sleepDelay=delayMs; for(const tab of tabs.values()){clearTimeout(tab.sleepTimer);tab.sleepTimer=null;scheduleSleep(tab);} },
     history: ({sessionId}) => { restore(); return [...visits.values()].filter(site => site.sessionId === sessionId).sort((a,b) => b.lastVisited-a.lastVisited).slice(0,24); }, create, present, list, agent, frame, guestInput, shortcuts, theme, close: input => close(input.id), action, dispose };
 }
 function attach(window) {
@@ -406,7 +450,7 @@ function attach(window) {
   const db = require('./db').db;
   db.prepare('CREATE TABLE IF NOT EXISTS browser_storage_origins (origin TEXT PRIMARY KEY, last_visited INTEGER NOT NULL)').run();
   const recordOrigin = value => { const origin = require('./browserStorage').originOf(value); if(origin) db.prepare('INSERT INTO browser_storage_origins(origin,last_visited) VALUES (?,?) ON CONFLICT(origin) DO UPDATE SET last_visited=excluded.last_visited').run(origin,Date.now()); };
-  const service = createBrowserPane({ onSiteVisited: recordOrigin, persistence, window, WebContentsView, session, storagePath: path.join(app.getPath('userData'), 'browser-tabs.json'), openExternal: url => shell.openExternal(url), resolveNavigation: async (url, sessionId, wc, check, commandId) => {
+  const service = createBrowserPane({ isSessionBusy: sessionId => require('./engineManager').activeStreams.has(sessionId) || require('./mcpManager').activeRuns.has(sessionId) || require('./workPanelSideChat').isSessionBusy(sessionId), onSiteVisited: recordOrigin, persistence, window, WebContentsView, session, storagePath: path.join(app.getPath('userData'), 'browser-tabs.json'), openExternal: url => shell.openExternal(url), resolveNavigation: async (url, sessionId, wc, check, commandId) => {
     check();
     const { isLocalPreviewUrl } = await import('../lib/previewRequests.mjs');
     if (!isLocalPreviewUrl(url) || !require('./toolPermissions').sessionProject(sessionId)?.root_path) return { url };
@@ -434,14 +478,14 @@ function attach(window) {
   const input = (event, command) => { if (event.senderFrame === event.sender.mainFrame) service.guestInput(event.sender, command); };
   ipcMain.on('browser-pane:input', input);
   window.once('closed', () => ipcMain.removeListener('browser-pane:input', input));
-  for (const name of ['create', 'present', 'close', 'action', 'list', 'frame', 'shortcuts', 'theme', 'history', 'layout', 'storageInspect', 'storageClear']) ipcMain.handle(`browser-pane:${name}`, (event, input) => {
+  for (const name of ['create', 'present', 'close', 'action', 'list', 'frame', 'shortcuts', 'theme', 'history', 'layout', 'storageInspect', 'storageClear', 'canHibernate', 'lifecycle']) ipcMain.handle(`browser-pane:${name}`, (event, input) => {
     if (event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame) throw new Error('Unauthorized browser request.');
     const data = input || {};
-    if (['action', 'close'].includes(name) && data.sessionId !== undefined && !service.list({ sessionId: data.sessionId }).some(tab => tab.id === data.id)) throw new Error('This browser tab belongs to another chat.');
+    if (['action', 'close'].includes(name) && data.sessionId !== undefined && !service.list({ sessionId: data.sessionId }).some(tab => tab.id === data.id)) { if (name === 'close' && !service.hasTab(data.id)) return; throw new Error('This browser tab is no longer available in this chat.'); }
     return service[name](data);
   });
   window.webContents.on('did-start-navigation', (_event, _url, inPlace, main) => { if (main && !inPlace) service.dispose(); });
   window.once('close', () => service.dispose());
-  window.once('closed', () => { if (attachedService === service) attachedService = null; for (const name of ['create', 'present', 'close', 'action', 'list', 'frame', 'shortcuts', 'theme', 'history', 'layout', 'storageInspect', 'storageClear']) ipcMain.removeHandler(`browser-pane:${name}`); });
+  window.once('closed', () => { if (attachedService === service) attachedService = null; for (const name of ['create', 'present', 'close', 'action', 'list', 'frame', 'shortcuts', 'theme', 'history', 'layout', 'storageInspect', 'storageClear', 'canHibernate', 'lifecycle']) ipcMain.removeHandler(`browser-pane:${name}`); });
 }
 module.exports = { endRun: sessionId => attachedService?.endRun(sessionId), browserUrl, createBrowserPane, attach, getService: () => { if (!attachedService) throw new Error('Built-in browser requires the running Continuum desktop app.'); return attachedService; } };

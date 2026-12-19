@@ -174,6 +174,9 @@ function roleSelection(profile='research',scope='subagent') {
 }
 function resolveChildEngine(parentEngine = null, {profile='research',modelScope='subagent'} = {}) {
   const selection = roleSelection(profile,modelScope);
+  return resolveEngineSelection(parentEngine, selection);
+}
+function resolveEngineSelection(parentEngine, selection) {
   if (!selection) return parentEngine ?? null;
   if (selection.type === 'local') {
     if (!selection.modelId && parentEngine && providerIdOf(parentEngine) === 'local') return parentEngine;
@@ -198,5 +201,17 @@ function resolveChildEngine(parentEngine = null, {profile='research',modelScope=
   return { provider: 'cloud', modelId: target.model, chatTarget: target };
 }
 
+function getApprovalReviewerModel() {
+  const row = require('../db').db.prepare('SELECT value_json FROM app_settings WHERE key=?').get('approvalReviewerModel');
+  return normalizeSubagentModel(row ? JSON.parse(row.value_json) : null);
+}
+function saveApprovalReviewerModel(value) {
+  const selection = normalizeSubagentModel(value);
+  require('../db').db.prepare('INSERT INTO app_settings(key,value_json) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json')
+    .run('approvalReviewerModel', JSON.stringify(selection));
+  return selection;
+}
+
 module.exports = { getRoleModels, saveRoleModel, roleSelection, getSubagentModel, saveSubagentModel, normalizeSubagentModel,
-  resolveChildEngine, setEngineConfigProvider, providerIdOf, buildChatEngine, currentLocalEngineConfig, effectiveContextLength };
+  resolveChildEngine, resolveEngineSelection, getApprovalReviewerModel, saveApprovalReviewerModel,
+  setEngineConfigProvider, providerIdOf, buildChatEngine, currentLocalEngineConfig, effectiveContextLength };

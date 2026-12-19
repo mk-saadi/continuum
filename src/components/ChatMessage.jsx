@@ -1,3 +1,4 @@
+import { interruptedReplyDisplay } from "../lib/runStopDisplay.mjs";
 import { useActiveSubscription } from "../context/ViewActivity.jsx";
 import InteractionRecord from "./chat/InteractionRecord.jsx";
 import { recoverInterruptedStats } from "../lib/completionStats.mjs";
@@ -477,8 +478,9 @@ const ChatMessage = React.memo(
 		const toolCalls = activeVariant.tool_calls ?? activeVariant.toolCalls;
 		const steps = hideSteps ? [] : activeVariant.executionSteps;
 		const textOffset = progressTextOffset(activeVariant.executionSteps);
-		const remainingText = (activeVariant.content || "").slice(textOffset);
-		const responseText = mode === "casual" ? finalAssistantResponse(message) : remainingText;
+		const interruption = activeVariant.status === "interrupted" ? interruptedReplyDisplay(activeVariant) : null;
+		const remainingText = (interruption?.content ?? activeVariant.content ?? "").slice(textOffset);
+		const responseText = mode === "casual" && !interruption ? finalAssistantResponse(message) : remainingText;
 		const chatSessionId = sessionId ?? message.session_id ?? null;
 		const renderStep = (step, idx) => {
 			if (step.type === "text")
@@ -585,15 +587,15 @@ const ChatMessage = React.memo(
 							<ProgressText text={remainingText} sessionId={chatSessionId} />
 						)
 					) : (
-						<MarkdownContent text={responseText || (steps?.length || toolCalls?.length || thinking ? "" : "...")} sessionId={chatSessionId} />
+						<MarkdownContent text={responseText || (interruption || steps?.length || toolCalls?.length || thinking ? "" : "...")} sessionId={chatSessionId} />
 					)}
 				</div>}
-				{activeVariant.status === "interrupted" && (
+				{interruption && (
 					<div
 						role="status"
 						className="flex gap-1.5 items-center mt-3 text-xs text-[var(--text-muted)]"
 					>
-						<PiWarning /> {activeVariant.interruptionReason || 'Execution interrupted. Saved progress is shown above.'}
+						<PiWarning aria-hidden="true" /> {interruption.message}
 					</div>
 				)}
 				{/* {message.streaming && (

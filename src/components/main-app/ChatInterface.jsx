@@ -1,3 +1,7 @@
+import { restartRecoveryState } from '../../lib/restartRecovery.mjs';
+import { prepareRecoveryModel } from '../../lib/prepareRecoveryModel.mjs';
+import RecoveryModelSwitch from '../chat/RecoveryModelSwitch.jsx';
+import {useHibernationCache, useHibernationState} from "./HibernatingTab.jsx";
 import BrowserLiveCard from '../browser/BrowserLiveCard.jsx';
 import { RichResponseContext } from '../chat/RichResponseContext.jsx';
 const lastViewedWorkspaceFiles = new Map();
@@ -49,7 +53,8 @@ import { findMessageMatches, resolveActiveMatchIndex } from "../../lib/chatSearc
 import { indexDesktopDocuments, runDesktopChat } from "../../lib/desktopChat.mjs";
 import { LuX } from "react-icons/lu";
 import { IoIosHourglass } from "react-icons/io";
-import ToolApprovalToast from "./ToolApprovalToast.jsx";
+import ToolApprovalQueue from "./ToolApprovalQueue.jsx";
+import { applyApprovalEvent } from '../../lib/approvalQueueState.mjs';
 import ToolLimitToast from "./ToolLimitToast.jsx";
 import { WorkspaceMessage } from "../chat/WorkspaceTimeline.jsx";
 import TextSelectionMenu from "../chat/TextSelectionMenu.jsx";
@@ -186,19 +191,28 @@ export function ChatInterface({
 	navigationTarget,
 }) {
 	const [permissionBySession, setPermissionBySession] = useState({});
-	const [toolApprovals, setToolApprovals] = useState([]);
-	useEffect(
-		() =>
-			window.chatAPI?.onToolApproval?.((state) => {
-				if (state.sessionId !== palace.sessionId) return;
-				setToolApprovals((current) =>
-					state.resolved
-						? current.filter((item) => item.approvalId !== state.approvalId)
-						: [...current.filter((item) => item.approvalId !== state.approvalId), state],
-				);
-			}),
-		[palace.sessionId],
-	);
+    const [approvalQueue, setApprovalQueue] = useState({ pending: [], deferred: [] });
+    const toolApprovals = approvalQueue.pending;
+    useEffect(() => {
+        let active = true, ready = false;
+        const buffered = [];
+        setApprovalQueue({ pending: [], deferred: [] });
+        const dispose = window.chatAPI?.onToolApproval?.(event => {
+            if (!active || event.sessionId !== palace.sessionId) return;
+            if (!ready) buffered.push(event);
+            else setApprovalQueue(current => applyApprovalEvent(current, event));
+        });
+        Promise.resolve(window.chatAPI?.listToolApprovals?.(palace.sessionId)).then(snapshot => {
+            if (!active) return;
+            ready = true;
+            setApprovalQueue(buffered.reduce(applyApprovalEvent, snapshot ?? { pending: [], deferred: [] }));
+        }).catch(() => {
+            if (!active) return;
+            ready = true;
+            setApprovalQueue(buffered.reduce(applyApprovalEvent, { pending: [], deferred: [] }));
+        });
+        return () => { active = false; dispose?.(); };
+    }, [palace.sessionId]);
 	const pageVisible = usePageVisible();
 	const presentationActive = tabActive && view === "chat" && pageVisible;
 	const chatAvailable = activeChatProvider.type === "cloud" || !!baseUrl;
@@ -243,6 +257,7 @@ export function ChatInterface({
 	const currentModel = models.find((model) => model.id === selectedModel);
 	const currentModelPath = currentModel?.modelPath || currentModel?.path || selectedModel;
 	const activeModelName = formatModelName(currentModel?.name || selectedModel);
+	const hibernation = useHibernationCache();
 	const [messages, setMessages] = useState([]);
 	// The session the currently-loaded `messages` belong to. During a
 	// conversation switch the session id changes a commit before the new
@@ -278,7 +293,7 @@ export function ChatInterface({
 	const closeFindRef = useRef(null);
 	const streamBuffer = useStreamBuffer();
 	const activeStreamMessageIdRef = useRef(null);
-	const historyCursor = useRef({ sessionId: null, next: null });
+	const historyCursor = useRef(hibernation?.values.get("historyCursor") || { sessionId: null, next: null });
 	const historyBusy = useRef(false);
 	const [hasBackendOlder, setHasBackendOlder] = useState(false);
 	const loadDisplaySession = async (sessionId) => {
@@ -292,6 +307,7 @@ export function ChatInterface({
 		}
 		if (sessionId === sessionIdRef.current) {
 			historyCursor.current = { sessionId, next: session?.nextBeforeId ?? null, pages };
+			hibernation?.values.set("historyCursor", historyCursor.current);
 			setHasBackendOlder(!!session?.hasOlder);
 		}
 		return session;
@@ -306,6 +322,7 @@ export function ChatInterface({
 			virtual.beginHold();
 			setMessages(previous => [...(page?.messages ?? []).filter(row => !previous.some(existing => existing.id === row.id)), ...previous]);
 			historyCursor.current = { sessionId: cursor.sessionId, next: page?.nextBeforeId ?? null, pages: (cursor.pages ?? 1) + 1 };
+			hibernation?.values.set("historyCursor", historyCursor.current);
 			setHasBackendOlder(!!page?.hasOlder);
 			transcript.loadOlder(true);
 		} catch (error) { console.error('Could not load older messages', error); }
@@ -314,11 +331,11 @@ export function ChatInterface({
 
 	const displayMessages = (session) =>
 		palace.api.loadDisplaySession ? session.messages : session.messages.map(compactMessageForDisplay);
-	const [promptQueue, setPromptQueue] = useState([]);
+	const [promptQueue, setPromptQueue] = useHibernationState("promptQueue", []);
 	const queuePrompt = useCallback((text) => {
 		setPromptQueue((previous) => [...previous, { id: Date.now(), text }]);
 	}, []);
-	const isUserScrolledUp = useRef(false);
+	const isUserScrolledUp = useRef(!!hibernation?.values.get("scrollAnchor"));
 	const [showScrollToBottom, setShowScrollToBottom] = useState(false);
 	const composerRef = useRef(null);
 	// Keep the composer ready to type: when this tab becomes active, when a
@@ -337,7 +354,7 @@ export function ChatInterface({
 		});
 		return () => cancelAnimationFrame(frame);
 	}, [tabActive, view, palace.sessionId]);
-	const [selectedFiles, setSelectedFiles] = useState([]);
+	const [selectedFiles, setSelectedFiles] = useHibernationState("attachments", []);
 	const previousSelections = useRef([]);
 	useEffect(() => {
 		for (const file of previousSelections.current) {
@@ -350,7 +367,7 @@ export function ChatInterface({
 	}, [selectedFiles]);
 	useEffect(
 		() => () => {
-			for (const file of previousSelections.current)
+			for (const file of hibernation?.sleeping ? [] : previousSelections.current)
 				if (file.draft_token)
 					window.api
 						.recoverAttachment({ sessionId: file.session_id, attachment: file, action: "omit" })
@@ -363,18 +380,23 @@ export function ChatInterface({
 	const [choiceSelections, setChoiceSelections] = useState({});
 	useEffect(() => setChoiceSelections({}), [palace.sessionId]);
 	const choiceText = Object.values(choiceSelections).filter(item => item.labels.length).map(item => `${item.question}\nSelected: ${item.labels.join('; ')}`).join('\n\n');
-	const [quotedSelection, setQuotedSelection] = useState("");
+	const [quotedSelection, setQuotedSelection] = useHibernationState("quote", "");
 	// A quoted selection belongs to the visible draft; drop it on chat switch
 	// so it can never leak into another conversation.
 	useEffect(() => {
-		setQuotedSelection("");
+		if (hibernation?.values.get("quoteSession") !== palace.sessionId) setQuotedSelection("");
+		hibernation?.values.set("quoteSession",palace.sessionId);
 	}, [palace.sessionId]);
 	const [indexing, setIndexing] = useState(null);
+    const [providerRecovery, setProviderRecovery] = useState(null);
+
+
 	const fileInputRef = useRef(null);
 	const clearFiles = useCallback(() => {
 		setSelectedFiles([]);
 	}, []);
 	const [streaming, setStreaming] = useState(false);
+
 	const [liveResponseCost, setLiveResponseCost] = useState(null);
 	useEffect(() => {
 		setLiveResponseCost(null);
@@ -809,8 +831,8 @@ export function ChatInterface({
 	useToastMessage(midRunQuestionsError);
 	useToastMessage(summarizeNotice, "warning", !isWorkspaceChat);
 	const [loading, setLoading] = useState(false);
-	const [editing, setEditing] = useState(null);
-	const [editText, setEditText] = useState("");
+	const [editing, setEditing] = useHibernationState("editing", null);
+	const [editText, setEditText] = useHibernationState("editText", "");
 	const busyRef = useRef(false);
 
 	const refreshHistory = useCallback(async () => {
@@ -1222,6 +1244,20 @@ export function ChatInterface({
 		scrollRef: messagesRef,
 		pinnedIds,
 	});
+    const restoreScroll = useRef(hibernation?.values.get('scrollAnchor'));
+    useLayoutEffect(()=>{
+      const anchor=restoreScroll.current;
+      if (!anchor || !messages.length || resolvedHistorySessionId !== palace.sessionId) return;
+      const target=messages.find(message=>String(message.id)===String(anchor.id))?.id;
+      if(target==null){restoreScroll.current=null;return;}
+      isUserScrolledUp.current=true;
+      if (!transcript.containsMessage(target)) { if (!transcript.showTarget(target)) restoreScroll.current=null; return; }
+      if (virtual.scrollToKey(anchor.id,{align:'start'})) {
+        const node=messagesRef.current;
+        const row=node?.querySelector(`[data-message-id="${CSS.escape(String(anchor.id))}"]`);
+        if(row){node.scrollTop+=row.getBoundingClientRect().top-node.getBoundingClientRect().top-anchor.offset;restoreScroll.current=null;}
+      }
+    },[messages,resolvedHistorySessionId,transcript.visibleMessages,virtual.first,virtual.last]);
 	// Open the find bar on Ctrl/Cmd+F, pre-filling the transcript selection.
 	// Capture phase on window: fires before any in-page bubble handler, so the
 	// shortcut works no matter which element has focus (chat text, whitespace
@@ -1446,6 +1482,7 @@ export function ChatInterface({
 	const jumpToLatest = useCallback(() => {
 		pendingJumpBottomRef.current = true;
 		isUserScrolledUp.current = false;
+		hibernation?.values.set("scrollAnchor",null);
 		setShowScrollToBottom(false);
 		messagesRef.current?.scrollTo({ top: messagesRef.current.scrollHeight, behavior: "auto" });
 		transcript.followLatest();
@@ -1458,7 +1495,7 @@ export function ChatInterface({
 			messagesRef.current.scrollTo({ top: messagesRef.current.scrollHeight, behavior: "auto" });
 	}, []);
 	const abortRef = useRef(null);
-	useEffect(() => () => abortRef.current?.abort(), []);
+	useEffect(() => () => abortRef.current?.abort({ code: "chat-closed" }), []);
 	const sessionIdRef = useRef(palace.sessionId);
 	useEffect(() => {
 		sessionIdRef.current = palace.sessionId;
@@ -1473,6 +1510,11 @@ export function ChatInterface({
 		const node = event.currentTarget;
 		const { scrollTop, scrollHeight, clientHeight } = node;
 		const distanceToBottom = scrollHeight - (scrollTop + clientHeight);
+        if (hibernation) {
+          const top = node.getBoundingClientRect().top;
+          const row = [...node.querySelectorAll('[data-message-id]')].find(row=>row.getBoundingClientRect().bottom > top);
+          hibernation.values.set('scrollAnchor',distanceToBottom > 50 && row ? {id:row.dataset.messageId,offset:row.getBoundingClientRect().top-top} : null);
+        }
 		isUserScrolledUp.current = distanceToBottom > 50;
 		setShowScrollToBottom(distanceToBottom > 300);
 		// Approaching the top reveals the next page of older messages. Capture the
@@ -1494,7 +1536,7 @@ export function ChatInterface({
 		virtual.onScroll(node);
 	};
 	useLayoutEffect(() => {
-		isUserScrolledUp.current = false;
+		isUserScrolledUp.current = !!hibernation?.values.get("scrollAnchor");
 		setShowScrollToBottom(false);
 		// Row UI state (expanded blocks) is session-scoped; never carry one
 		// conversation's toggles into another (Phase 8).
@@ -1607,6 +1649,8 @@ export function ChatInterface({
 			submittedText = "",
 			draftSessionId = palace.sessionId,
 			queued = false,
+            recoveryContinuation = false,
+            resumeMessageId = null,
 		) => {
 			// A quoted transcript selection travels as context above fresh prompts
 			// (never on edits, retries, or queued sends, which bake it in at
@@ -1634,6 +1678,7 @@ export function ChatInterface({
 			if (pendingAgent.current) return; // A failed pending apply must be retried before generation.
 
 			busyRef.current = true;
+            try {
 			setIndexing(null);
 			setHistoryError("");
 			setSummarizeNotice("");
@@ -1648,10 +1693,14 @@ export function ChatInterface({
 				agentName: sessionAgent?.name || null,
 				agentAvatarUrl: sessionAgent?.avatar_url ?? null,
 			});
+			const resumedMessage = resumeMessageId == null ? null : messages.find(message => message.id === resumeMessageId);
 			const assistantMsg = {
-				id: crypto.randomUUID(),
+                ...(resumedMessage ?? {}),
+                status: "in_progress", stopReason: null, stop_reason: null, interruptionReason: null,
+                variants: undefined, active_variant_index: 0,
+				id: resumeMessageId ?? crypto.randomUUID(),
 				role: "assistant",
-				content: "",
+				content: resumedMessage?.content ?? "",
 				streaming: true,
 				...identity,
 			};
@@ -1666,9 +1715,10 @@ export function ChatInterface({
 			setStreaming(true);
 			const controller = new AbortController();
 			abortRef.current = controller;
-			let persistedMessageId = null;
+			let persistedMessageId = resumeMessageId;
 			let assistantText = "";
 			let completedText = null;
+            let terminalReply = null;
 			activeStreamMessageIdRef.current = assistantMsg.id;
 			let lastDraftTokenUpdate = 0;
 			streamBuffer.start((text) => {
@@ -1679,7 +1729,7 @@ export function ChatInterface({
 				}
 			});
 			let assistantStats = null;
-			let executionSteps = [];
+			let executionSteps = resumedMessage?.executionSteps ?? [];
 			let prepared = false;
 			let failed = false;
 			try {
@@ -1711,7 +1761,7 @@ export function ChatInterface({
 				controller.signal.throwIfAborted();
 				const requestMessages = edit
 					? undefined
-					: await palace.prepareMessages(text, retry, attachments);
+					: recoveryContinuation ? [] : await palace.prepareMessages(text, retry, attachments);
 
 				prepared = true;
 				if (!queued && !edit && !retry) {
@@ -1724,13 +1774,13 @@ export function ChatInterface({
 				if (!edit && !retry && saved?.messages?.length === 1 && saved.title && sessionIdRef.current === palace.sessionId)
 					onTabUpdate?.({ title: saved.title });
 				if (!edit) setMessages((previous) => [
-					...reconcileMessageSnapshot(previous, saved ? displayMessages(saved) : []),
+					...reconcileMessageSnapshot(previous, saved ? displayMessages(saved) : []).filter(message => message.id !== resumeMessageId),
 					assistantMsg,
 				]);
 				await refreshHistory();
 				// The backend checks the persisted opening message and claims naming once.
 				// Await naming before starting the main response on the same engine.
-				if (!edit && !retry) {
+				if (!edit && !retry && !recoveryContinuation) {
 					try {
 						const result = await window.memoryPalace?.generateSessionTitle?.({
 							sessionId: palace.sessionId, prompt: text.trim(),
@@ -1743,8 +1793,10 @@ export function ChatInterface({
 					}
 				}
 				controller.signal.throwIfAborted();
+				setProviderRecovery(null);
 				const result = await runDesktopChat({
 					activeChatProvider,
+                    recoveryContinuation, resumeMessageId,
 					permissionMode,
 					sessionId: palace.sessionId,
 					onIndexing: setIndexing,
@@ -1790,6 +1842,7 @@ export function ChatInterface({
 							),
 						);
 					},
+					onRecovery: setProviderRecovery,
 					onPhase: (event) => {
 						if (!controller.signal.aborted && event.runId === activeRunIdRef.current)
 							palace.noteLivePhase?.(event);
@@ -1800,7 +1853,8 @@ export function ChatInterface({
 				});
 				// The completed backend response is authoritative, even when empty
 				// or when the final streamed events did not reach this renderer.
-				completedText = typeof result?.text === "string" ? result.text : null;
+				terminalReply = result?.message ?? null;
+                completedText = typeof result?.text === "string" ? result.text : null;
 				if (result?.runId) {
 					setMessages((prev) =>
 						prev.map((message) =>
@@ -1810,13 +1864,13 @@ export function ChatInterface({
 				}
 			} catch (err) {
 				failed = true;
-				if (err.name !== "AbortError") {
-					setHistoryError(err.message);
+				if (err.name !== "AbortError" && !controller.signal.aborted) {
+					if (!persistedMessageId) setHistoryError(err.message);
 					mascotRequestFailure(palace.sessionId, assistantMsg.id, err.message);
 				}
 			} finally {
 				const streamedText = streamBuffer.flush();
-				assistantText = completedText ?? streamedText;
+				assistantText = completedText ?? (streamedText || resumedMessage?.content || "");
 				palace.setDraftTokens(Math.ceil(assistantText.length / 4));
 				if (prepared && (persistedMessageId || !failed || assistantText || executionSteps.length)) {
 					executionSteps = executionSteps.map((step) =>
@@ -1840,6 +1894,8 @@ export function ChatInterface({
 										content: assistantText,
 										displayName: identity.displayName,
 										stats: assistantStats,
+                                        status: terminalReply?.status ?? (failed || controller.signal.aborted ? "interrupted" : "completed"),
+                                        stopReason: terminalReply?.stopReason ?? (controller.signal.aborted ? controller.signal.reason?.code ?? null : null),
 										executionSteps: compactStepsForDisplay(executionSteps),
 										streaming: false,
 									}
@@ -1881,6 +1937,7 @@ export function ChatInterface({
 				// Turn over: persisted telemetry (via finishMessage's refresh)
 				// supersedes live per-request updates from this point on.
 				palace.clearLiveTelemetry?.();
+                setProviderRecovery(null);
 				await refreshHistory().catch((err) => setHistoryError(err.message));
 				if (edit) {
 					try {
@@ -1902,6 +1959,14 @@ export function ChatInterface({
 
 				abortRef.current = null;
 			}
+            } catch (error) {
+                setHistoryError(error.message);
+            } finally {
+                busyRef.current = false;
+                setStreaming(false);
+                setIndexing(null);
+                abortRef.current = null;
+            }
 		},
 		[
 			editText,
@@ -1916,6 +1981,7 @@ export function ChatInterface({
 			activeModelName,
 			currentModelPath,
 			avatarSettings,
+            messages,
 			sessionAgent,
 			agentLoading,
 			chatAvailable,
@@ -1932,6 +1998,31 @@ export function ChatInterface({
 		pendingSend.current = null;
 		void sendMessage(edit, retry, submittedText, draftSessionId, queued);
 	}, [agentLoading, loading, palace.sessionId, sendMessage]);
+    const [restartErrorId, setRestartErrorId] = useState(null);
+    const recoveredRuns = useRef(new Set());
+    useEffect(() => {
+      const row = messages.at(-1);
+      if (!tabActive || streaming || loading || agentLoading || busyRef.current ||
+          !restartRecoveryState(row).automatic ||
+          row.status !== 'interrupted' || recoveredRuns.current.has(row.id)) return;
+      recoveredRuns.current.add(row.id);
+      const controller = new AbortController();
+      void (async () => {
+        try {
+          if (activeChatProvider.type === 'local') await prepareRecoveryModel(selectedModel, {
+            api: window.terminalAPI, load: id => modelControls.onLoadModel(id, { throwOnError: true }),
+            signal: controller.signal,
+          });
+          controller.signal.throwIfAborted();
+          setPromptQueue(previous => [{ id: Date.now(), text: 'Continue', recoveryContinuation: true,
+            resumeMessageId: row.id }, ...previous]);
+        } catch (error) {
+          if (controller.signal.aborted) recoveredRuns.current.delete(row.id);
+          else { setRestartErrorId(row.id); setHistoryError(error.message); }
+        }
+      })();
+      return () => controller.abort();
+    }, [tabActive, palace.sessionId, selectedModel, messages.at(-1)?.id, loading, agentLoading]);
 	const isGenerating = streaming || loading || agentLoading;
 	useEffect(() => {
 		if (
@@ -1947,7 +2038,7 @@ export function ChatInterface({
 			return;
 		const nextPrompt = promptQueue[0];
 		// sendMessage acquires the busy ref synchronously, including during effect replay.
-		void sendMessage(null, false, nextPrompt.text, palace.sessionId, true);
+		void sendMessage(null, false, nextPrompt.text, palace.sessionId, true, nextPrompt.recoveryContinuation === true, nextPrompt.resumeMessageId ?? null);
 		setPromptQueue((previous) => previous.slice(1));
 	}, [isGenerating, promptQueue, chatAvailable, selectedModel, palace.api, palace.sessionId, sendMessage]);
 
@@ -2020,7 +2111,8 @@ export function ChatInterface({
 				activeChatProvider,
 				permissionMode,
 				regenerate: true,
-				onRunStarted: (runId) => updateDraft({ run_id: runId }),
+				onRunStarted: (runId) => { setProviderRecovery(null); updateDraft({ run_id: runId }); },
+                onRecovery: setProviderRecovery,
 				sessionId: palace.sessionId,
 				modelId: selectedModel,
 				modelName: draft.model_name,
@@ -2125,7 +2217,7 @@ export function ChatInterface({
 	}, [generateReply, view]);
 	const handleStop = () => {
 		if (abortRef.current) {
-			abortRef.current.abort();
+			abortRef.current.abort({ code: "user-cancelled" });
 		}
 	};
 	// Stage a transcript excerpt as a quoted block above the composer (the
@@ -2142,6 +2234,7 @@ export function ChatInterface({
 			/* Focusing the composer is optional. */
 		}
 	}, []);
+	if (hibernation) hibernation.isBusy = () => busyRef.current || streaming || agentLoading || loading;
 	return (
 		<WorkspacePreviewContext.Provider value={isWorkspaceChat ? openWorkspacePreview : null}>
 			<div
@@ -2149,12 +2242,8 @@ export function ChatInterface({
 				data-file-preview={Boolean(tabActive && view === "chat" && isWorkspaceChat && selectedWorkspaceFile)}
 				className="relative flex h-full min-h-0 flex-1 overflow-hidden"
 			>
-				{toolApprovals[0] && (
-					<ToolApprovalToast
-						key={toolApprovals[0].approvalId}
-						approval={toolApprovals[0]}
-					/>
-				)}
+                {presentationActive && <ToolApprovalQueue approvals={toolApprovals} deferred={approvalQueue.deferred} reviews={approvalQueue.reviews} sessionId={palace.sessionId}
+                    onDismiss={id => setApprovalQueue(current => ({ ...current, deferred: current.deferred.filter(item => item.approvalId !== id) }))} />}
 				{toolLimit && (
 					<ToolLimitToast
 						key={toolLimit.requestId + ":" + toolLimit.currentCount}
@@ -2688,6 +2777,61 @@ export function ChatInterface({
 							scopeRef={messagesRef}
 							onAskQuestion={askAboutSelection}
 						/>
+                        {!streaming && restartRecoveryState(messages.at(-1)).automatic &&
+                          restartErrorId !== messages.at(-1)?.id &&
+                          <p role="status" className="px-4 py-2 text-sm text-[var(--text-muted)]">Restoring saved run…</p>}
+                        {!streaming && messages.at(-1)?.status === 'interrupted' &&
+                          restartRecoveryState(messages.at(-1)).available &&
+                          (!restartRecoveryState(messages.at(-1)).automatic || restartErrorId === messages.at(-1).id) &&
+                          <div className="my-3 border-y border-[var(--subtle-border)] py-3">
+                            <p>This run stopped before it finished. Saved work is available. Verify any tool action interrupted by shutdown before repeating it.</p>
+                            <button className="mt-2 rounded border px-3 py-1" onClick={async () => {
+                              try {
+                                if (activeChatProvider.type === 'local') await prepareRecoveryModel(selectedModel, {
+                                  api: window.terminalAPI, load: id => modelControls.onLoadModel(id, { throwOnError: true }),
+                                });
+                                setPromptQueue(previous => previous.some(item => item.resumeMessageId === messages.at(-1).id) ? previous : [{ id: Date.now(), text: 'Continue', recoveryContinuation: true,
+                                  resumeMessageId: messages.at(-1).id }, ...previous]);
+                              } catch (error) { setHistoryError(error.message); }
+                            }}>Resume saved run</button>
+                          </div>}
+                        {!streaming && messages.at(-1)?.status === 'interrupted' &&
+                          /\[System: Task incomplete: (output-truncated|context-overflow|incomplete-tool-call|provider-error)\.\]/.test(messages.at(-1)?.content ?? '') &&
+                          <button type="button" className="mt-2 rounded border px-3 py-1"
+                            onClick={async () => {
+                              try {
+                                if (activeChatProvider.type === 'local') await prepareRecoveryModel(selectedModel, {
+                                  api: window.terminalAPI, load: id => modelControls.onLoadModel(id, { throwOnError: true }),
+                                });
+                                setPromptQueue(previous => previous.some(item => item.resumeMessageId === messages.at(-1).id) ? previous : [{ id: Date.now(), text: 'Continue', recoveryContinuation: true,
+                                  resumeMessageId: messages.at(-1).id }, ...previous]);
+                              } catch (error) { setHistoryError(error.message); }
+                            }}>
+                            Continue
+                          </button>}
+                        {streaming && providerRecovery?.state === 'decision' && (
+                          <div className="px-4 py-2 text-sm text-[var(--text-muted)]">
+                            <p role="status">{providerRecovery.canRetry ? 'The provider is still unavailable. Your run is paused.' :
+                              providerRecovery.reason === 'content-policy' ? 'The provider blocked this response under its content policy.' :
+                              providerRecovery.reason === 'context-or-size' ? 'The provider could not fit this request.' :
+                              `The provider rejected this request (HTTP ${providerRecovery.status}).`}</p>
+                            {['retry', 'stop'].filter(action => action === 'stop' || providerRecovery.canRetry).map(action => (
+                              <button key={action} type="button" className="mr-2 mt-2 rounded border px-3 py-1"
+                                onClick={() => window.chatAPI.respondToRecovery(providerRecovery.requestId, providerRecovery.decisionId, action)
+                                  .catch(error => setHistoryError(error.message))}>
+                                {action === 'retry' ? 'Keep trying' : 'Stop'}
+                              </button>
+                            ))}
+                            <RecoveryModelSwitch controls={modelControls} currentModel={selectedModel}
+                              onSwitch={async modelId => {
+                                await window.chatAPI.respondToRecovery(providerRecovery.requestId, providerRecovery.decisionId, 'switch', modelId);
+                                (modelControls?.onSelectModel || onSelectModel)(modelId);
+                              }} />
+                          </div>
+                        )}
+                        {streaming && providerRecovery?.state === 'waiting'  && <div role="status" className="px-4 py-2 text-sm text-[var(--text-muted)]">
+                          Connection unavailable · retry {providerRecovery.attempt} of {providerRecovery.maxRetries} in about {Math.ceil(providerRecovery.delayMs / 1000)}s. Your run is preserved. Use Stop to cancel.
+                        </div>}
 						<PendingInteractions
 							pendingQuestions={pendingQuestions}
 							skillProposals={skillProposals}

@@ -129,6 +129,13 @@ module.exports = {
 };
 
 function normalizeAppSettings(input = {}) {
+    const automaticToolReview = input.automaticToolReview === undefined ? false : input.automaticToolReview;
+    if (typeof automaticToolReview !== 'boolean') throw new Error('Automatic tool review must be a boolean.');
+    const approvalReviewTimeoutSeconds = input.approvalReviewTimeoutSeconds === undefined ? 30 : input.approvalReviewTimeoutSeconds;
+    if (!Number.isSafeInteger(approvalReviewTimeoutSeconds) || approvalReviewTimeoutSeconds < 5 || approvalReviewTimeoutSeconds > 120)
+        throw new Error('Approval review timeout must be from 5 to 120 seconds.');
+	const allowAgentGitPush = input.allowAgentGitPush === undefined ? true : input.allowAgentGitPush;
+	if (typeof allowAgentGitPush !== 'boolean') throw new Error('Allow agent Git pushes must be a boolean.');
 	const apiServerPort = input.apiServerPort === undefined ? 8080 : input.apiServerPort;
 	if (
 		apiServerPort !== null &&
@@ -197,6 +204,8 @@ function normalizeAppSettings(input = {}) {
 		throw new Error("Recovery storage cap must be an integer from 64 to 8192 MB.");
 	return {
 		mascot: normalizeMascotSettings(input.mascot),
+        automaticToolReview, approvalReviewTimeoutSeconds,
+        allowAgentGitPush,
 		apiServerPort,
 		mcpMode,
 		webSearchProvider,
@@ -215,7 +224,7 @@ function getAppSettings() {
 	const { db } = require("./db");
 	const rows = db
 		.prepare(
-			"SELECT key, value_json FROM app_settings WHERE key IN ('mascot', 'apiServerPort', 'mcpMode', 'webSearchProvider', 'maxConsecutiveToolFailures', 'maxTotalToolFailures', 'notificationsEnabled', 'notifyOnlyWhenBackgrounded', 'notificationEvents', 'notificationSounds', 'disabledSkills', 'recoveryRetentionDays', 'recoveryStorageCapMB')",
+			"SELECT key, value_json FROM app_settings WHERE key IN ('mascot', 'automaticToolReview', 'approvalReviewTimeoutSeconds', 'allowAgentGitPush', 'apiServerPort', 'mcpMode', 'webSearchProvider', 'maxConsecutiveToolFailures', 'maxTotalToolFailures', 'notificationsEnabled', 'notifyOnlyWhenBackgrounded', 'notificationEvents', 'notificationSounds', 'disabledSkills', 'recoveryRetentionDays', 'recoveryStorageCapMB')",
 		)
 		.all();
 	return normalizeAppSettings(Object.fromEntries(rows.map((row) => [row.key, JSON.parse(row.value_json)])));
@@ -228,6 +237,9 @@ function saveAppSettings(input) {
 		"INSERT INTO app_settings(key, value_json) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json",
 	);
 	db.transaction(() => {
+        save.run('automaticToolReview', JSON.stringify(settings.automaticToolReview));
+        save.run('approvalReviewTimeoutSeconds', JSON.stringify(settings.approvalReviewTimeoutSeconds));
+        save.run('allowAgentGitPush', JSON.stringify(settings.allowAgentGitPush));
 		save.run("mascot", JSON.stringify(settings.mascot));
 		save.run("apiServerPort", JSON.stringify(settings.apiServerPort));
 		save.run("mcpMode", JSON.stringify(settings.mcpMode));

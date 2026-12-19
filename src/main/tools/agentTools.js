@@ -259,7 +259,7 @@ const agentTools = [
 	),
 	define(
 		"delete_project_file",
-		"Permanently delete one project file (never a directory, never a symlink). The content is captured for recovery before deletion, so it can be restored. Workspace Write runs without confirmation when this exact file has a complete checkpoint; otherwise it asks before an unprotected deletion. Ask for Approval always confirms and requires capture. Fails in Read Only mode and casual chats without a workspace.",
+		"Delete one project file (never a directory or symlink). Every deletion requires a complete, verified recovery copy of this exact file. Workspace Write runs without confirmation after capture; failed or incomplete recovery defers deletion and keeps the file. Ask for Approval also requires confirmation. Fails in Read Only mode and casual chats without a workspace.",
 		{
 			path: string("Project-relative file path to delete"),
 			expected_hash: {
@@ -407,6 +407,12 @@ define("list_directory", "List up to 200 entries; {} lists workspace root. Unkno
 	),
 ];
 
+// Add before merged schemas are built so both public and legacy Git tools
+// accept the same explicit workspace-contained repository selection.
+for (const tool of agentTools.filter(tool => tool.function.name.startsWith('git_'))) {
+    tool.function.parameters.properties.repo_path = string('Workspace-relative repository directory; default ".". Select explicitly; all Git file paths are relative to this directory.');
+    tool.function.description += ' Optional repo_path selects a repository inside the workspace; file paths are repository-relative. Never move/delete .git to change selection.';
+}
 const consolidated = require('../consolidatedTools');
 const memorySearchDefinition = require('./searchMemory').searchMemoryTool;
 const searchMemorySchema = { type: 'function', function: { name: memorySearchDefinition.name, description: memorySearchDefinition.description, parameters: memorySearchDefinition.input_schema } };
@@ -1332,7 +1338,7 @@ async function executeGitTool(root, name, args, signal, uncontained = false, app
             try { await recoveryStore.recordOpPostState(approval.gitRecovery.checkpointId,
                 await recoveryStore.snapshotCurrentState(root, approval.gitRecovery.paths, false)); } catch { /* Conservative restore if post-scan fails. */ }
         }
-        return result;
+        return { ...result, repository_root: root };
     } catch (error) {
         if (approval?.gitRecovery?.checkpointId) error.gitDetails = { ...error.gitDetails, recoveryCheckpointId: approval.gitRecovery.checkpointId };
         throw error;
@@ -2290,8 +2296,8 @@ async function prepareFileDelete(root, value, { signal } = {}) {
  *   1. Re-validate the target and re-hash it (never trust the approval view).
  *   2. Honor the optional expected_hash precondition.
  *   3. Reject any change since approval (fingerprint mismatch).
- *   4. Workspace Write consumes the guard's capture or explicit uncovered
- *      deletion consent. Other modes retain their execution-time capture gate.
+ *   4. Workspace Write consumes the guard's verified capture. Every mode
+ *      rechecks durable metadata and blob bytes before deleting.
  *   5. Honor cancellation before the irreversible step, then re-hash once more
  *      and unlink only if the bytes are still exactly what was approved.
  *   6. Record the post-state (best-effort) so a later restore can tell this
@@ -2322,7 +2328,7 @@ async function executeDeleteProjectFile(root, args, { signal, recoveryCtx = {}, 
 			name: 'delete_project_file', args, sessionId: recoveryCtx.chatSessionId, project: { root_path: root },
 			mode: approval.mode, policyRevision: require('../lspExecutionContext').revision(recoveryCtx.chatSessionId),
 		});
-		if (!capture.covered && !capture.fallbackApproved) throw new Error('Execution blocked: Unprotected deletion requires explicit approval.');
+		if (!capture.covered) throw require('../fileDeletionRecovery').failure(recoveryCtx.chatSessionId, snapshot.rel);
 		checkpoint = capture.checkpoint;
 	} else try {
 		checkpoint = await recoveryStore.captureOperation({
@@ -2337,9 +2343,9 @@ async function executeDeleteProjectFile(root, args, { signal, recoveryCtx = {}, 
 			uncontained: false,
 		});
 	} catch (error) {
-		throw deleteFail(DELETE_OUTCOMES.RECOVERY_FAILED,
-			`Recovery capture failed; refusing to delete ${snapshot.rel} to protect its content: ${error.message}`);
+		throw require('../fileDeletionRecovery').failure(recoveryCtx.chatSessionId, snapshot.rel);
 	}
+    checkpoint = await require('../fileDeletionRecovery').verify(checkpoint, root, snapshot, recoveryCtx.chatSessionId);
 
 	// Cancellation is honored only before the irreversible step; after the
 	// unlink the truthful outcome is `deleted`.
@@ -2726,6 +2732,7 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
         const { guardTool, effectiveMode, sessionProject } = require('../toolPermissions');
         const project = sessionProject(sessionId);
         permissionMode = require('../lspExecutionContext').currentMode(sessionId, effectiveMode(permissionMode, project));
+        if (name === 'git_sync' && args.action === 'push' && permissionMode !== 'read_only') require('../gitPushPolicy').assertAllowed(sessionId);
         const availability = require('../toolPermissions').toolAvailability(name, {permissionMode, project, args});
         if (availability.state === 'unavailable') return require('../executionCapabilities').commandBackend(permissionMode, project?.root_path);
         if (availability.decision === 'block') throw Object.assign(new Error(availability.reason), {code: 'PERMISSION_DENIED'});
@@ -2781,7 +2788,7 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
             name, args, sessionId, project, mode: permissionMode,
             policyRevision: require('../lspExecutionContext').revision(sessionId),
             savedRule: guardDecision?.savedRule, imageProviderKey: guardDecision?.imageProviderKey,
-            executionProfile: guardDecision?.executionProfile, commandUncontained: guardDecision?.commandUncontained, approved: guardDecision?.approved, gitRecovery: guardDecision?.gitRecovery,
+            executionProfile: guardDecision?.executionProfile, commandUncontained: guardDecision?.commandUncontained, approved: guardDecision?.approved, gitRecovery: guardDecision?.gitRecovery, gitRepositoryRoot: guardDecision?.gitRepositoryRoot,
         });
         if (name === 'manage_native_tools') {
             const effective = require('../profileSettings').getSessionSettings(sessionId, null).effective;
@@ -2990,7 +2997,15 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
 			// never be exposed to the model as a git repository.
 			if (!project?.root_path && !rootPath) throw new Error("Git tools require a project workspace.");
 			if (!(await fs.stat(root)).isDirectory()) throw new Error("Project root is not a directory.");
-			return await executeGitTool(root, name, args, signal, false, guardDecision, permissionMode === 'full_access', validateAuthorization);
+			const gitRoot = require('../workspaceGit').resolveRoot(project?.root_path ?? root, args.repo_path);
+            require('../workspaceGit').assertRepository(gitRoot, name, { workspaceRoot: project?.root_path ?? root });
+			return await executeGitTool(gitRoot, name, args, signal, false, guardDecision, permissionMode === 'full_access', () => {
+                validateAuthorization();
+                if ((guardDecision?.gitRepositoryRoot && guardDecision.gitRepositoryRoot !== gitRoot) ||
+                    require('../workspaceGit').resolveRoot(project?.root_path ?? root, args.repo_path) !== gitRoot)
+                    throw require('../workspaceGit').failure('GIT_REPOSITORY_CHANGED', name, 'Repository selection changed after authorization.', 'Inspect repo_path again and request fresh authorization.');
+                if (name === 'git_sync' && args.action === 'push') require('../gitPushPolicy').assertAllowed(sessionId);
+            });
 		}
 		if (name === "delete_project_file") {
 			// Deletion never uses the full-access / process.cwd fallback root:
@@ -3326,6 +3341,9 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
 		throw new Error('Unknown agent tool.');
 	} catch (error) {
 		const result = { success: false, error: error.message, ...(commandTiming ? { lifecycle_timing: commandTiming.snapshot() } : {}) };
+        if (error.approvalOutcome) Object.assign(result, { code: error.code, approvalOutcome: error.approvalOutcome, executionStarted: false });
+        if (error.deferred) Object.assign(result, { code: error.code, status: 'deferred', deferred: true,
+            executionStarted: false, suggested_action: error.suggested_action });
         if (name === 'spawn_sub_agent' && editArgs?.crew_task_id && error.code?.startsWith('CREW_')) {
             result.code = error.code;
             result.next_action = 'Inspect this assignment first. Claim a ready task if unclaimed; inspect an existing child instead of spawning again. Release only settled/interrupted work before retrying. Crew derives the registered member profile and defaults to general investigation; omit profile and source-routing fields unless selecting a specific source.';
@@ -3387,8 +3405,11 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
 module.exports = {
 	prepareGitCommit,
 	gitWorktreeDirty,
-	prepareGitPullReview,
-	prepareGitPush,
+	// Sync preparation must see the same repository/remotes as execution.
+    // git_sync already uses the host transport scope; applying a narrower
+    // filesystem here makes sibling local bare remotes disappear at review.
+	prepareGitPullReview: (...args) => gitExecutionScope.run({ host: true }, () => prepareGitPullReview(...args)),
+	prepareGitPush: (...args) => gitExecutionScope.run({ host: true }, () => prepareGitPush(...args)),
 	// Deletion permission gate + execution share this exact validation, so the
 	// approved snapshot and the executed snapshot can never diverge silently.
 	prepareFileDelete,

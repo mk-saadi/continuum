@@ -27,6 +27,26 @@ const {
 	validateChatProvider,
 } = require("../src/main/cloudProviders");
 
+test('agent retry resends only the same cloud inference request and retains its signal', async () => {
+  saveCloudProvider({ id: 'retry-fixture', name: 'Retry fixture', baseUrl: 'https://fixture.example/v1', apiKey: 'fixture-key', modelId: 'fixture' });
+  const bodies = [], recovery = [];
+  const adapter = createCloudFetch({ type: 'cloud', provider: 'retry-fixture', model: 'fixture' }, {
+    retry: true, retryOptions: { sleep: async () => {}, random: () => 0.5 }, onRetry: event => recovery.push(event),
+    fetchImpl: async (_url, options) => {
+      bodies.push(options.body);
+      assert.ok(options.signal);
+      return bodies.length === 1 ? new Response('', { status: 503 }) : Response.json({ choices: [] });
+    },
+  });
+  const messages = [{ role: 'user', content: 'Continue' }, { role: 'assistant', content: null,
+    tool_calls: [{ id: 'done', type: 'function', function: { name: 'execute_command', arguments: '{"command":"fixture"}' } }] },
+    { role: 'tool', tool_call_id: 'done', content: 'SAVED_RESULT' }];
+  assert.equal((await adapter('cloud:chat', { body: JSON.stringify({ messages }) })).status, 200);
+  assert.equal(bodies.length, 2); assert.equal(bodies[0], bodies[1]);
+  assert.match(bodies[1], /SAVED_RESULT/);
+  assert.deepEqual(recovery.map(e => e.state), ['waiting', 'connected']);
+});
+
 for (const provider of ["kimi", "groq", "local-server"])
 	test(`${provider} routes to a custom endpoint with credentials and portable parameters`, async () => {
 		const baseUrl =
@@ -545,3 +565,43 @@ for (const stream of [true, false]) {
     });
   }
 }
+
+test('cutoff follow-up checks cloud context before dispatch and does not retry a failed request', async () => {
+  const provider = 'cutoff-fixture';
+  const model = 'fixture';
+  saveCloudProvider({ id: provider, name: 'Cutoff fixture', baseUrl: 'https://fixture.example/v1',
+    apiKey: 'fixture-key', modelId: model });
+  const bodies = [];
+  const adapter = createCloudFetch({ type: 'cloud', provider, model }, {
+    retry: true, retryOptions: { sleep: async () => {} },
+    getMetadata: async () => [{ providerId: provider, modelId: model, contextLength: 4096, maxOutputTokens: 2048 }],
+    fetchImpl: async (_url, options) => {
+      bodies.push(JSON.parse(options.body));
+      return new Response('', { status: 503 });
+    },
+  });
+  const body = JSON.stringify({ messages: [{ role: 'user', content: 'Answer now.' }], max_tokens: 4096 });
+  await assert.rejects(adapter('cloud:chat', { body, cutoffRecovery: { promptFloor: 4000 } }), /insufficient/);
+  assert.equal(bodies.length, 0);
+  await assert.rejects(adapter('cloud:chat', { body, cutoffRecovery: { promptFloor: 3000 } }), /503/);
+  assert.equal(bodies.length, 1);
+  assert.equal(bodies[0].max_tokens, 968);
+});
+
+test('direct Claude preserves thinking and reports cutoff before tool-use precedence', async () => {
+  const provider = 'claude-cutoff-fixture';
+  const model = 'claude-fixture';
+  saveCloudProvider({ id: provider, name: 'Claude fixture', baseUrl: 'https://api.anthropic.com/v1',
+    apiType: 'anthropic', apiKey: 'fixture-key', modelId: model });
+  const adapter = createCloudFetch({ type: 'cloud', provider, model }, {
+    fetchImpl: async () => Response.json({ stop_reason: 'max_tokens', content: [
+      { type: 'thinking', thinking: 'A visible reasoning summary.' },
+      { type: 'tool_use', id: 'truncated', name: 'inspect', input: {} },
+    ] }),
+  });
+  const response = await adapter('cloud:chat', { body: JSON.stringify({ messages: [{ role: 'user', content: 'Check.' }] }) });
+  const [choice] = (await response.json()).choices;
+  assert.equal(choice.finish_reason, 'length');
+  assert.equal(choice.message.reasoning_content, 'A visible reasoning summary.');
+  assert.equal(choice.message.tool_calls[0].id, 'truncated');
+});

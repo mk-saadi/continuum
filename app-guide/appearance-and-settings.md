@@ -6,12 +6,24 @@ Open Settings normally to start on **General**. The sidebar is grouped into Pref
 
 | Tab | Sections and purpose |
 | --- | --- |
-| General | Startup & background: keep running in tray; start at login. Git identity: commit name/email and Save identity. About Continuum: package author name and GitHub profile. The author link is not the user's Git login. |
+| General | Tab hibernation: timeout for inactive chats and hidden browser pages. Startup & background: keep running in tray; start at login. Git identity: commit name/email and Save identity. About Continuum: package author name and GitHub profile. The author link is not the user's Git login. |
 | Keyboard Shortcuts | Customize navigation and chat bindings; clear shortcuts, reset individual actions, or restore all defaults. |
 | Appearance | Visual effects (Flat/Skeu), Color theme, Background image, Surface opacity. |
 | Personalization | Global assistant identity and response preferences; saved personas; optional model identity/prompt/style overrides; collapsed advanced generation controls. |
 | Notifications | Desktop notifications and event switches; notification sounds, volume, and previews. |
 | Mascot | Enable mascot, size, shape, particle style/count, eye size, shade, particle colors, animation, sleep, position, and previews. |
+
+### Tab hibernation
+
+Open **Settings → General → Tab hibernation** and choose **1 minute**, **5 minutes** (default), **15 minutes**, **30 minutes**, or **Never**. The selection saves immediately. Never disables timed hibernation.
+
+After the selected delay, an inactive idle chat unloads its conversation interface and sidebars to release memory and stop their background effects. Its tab stays in the tab bar, and its saved conversation is kept. Ongoing responses, agent work, and pending approvals or questions prevent the chat from sleeping; switching tabs does not cancel that work.
+
+Hibernating chat tabs use muted text and icon color without changing their icon. Hover for **Hibernating · Click to wake**, or click the chat's tab to wake it. Its unsent composer draft and previous left/right sidebar and Work panel visibility are restored. Panels that were closed stay closed until you open them; waking a chat does not open every panel or website.
+
+Saved browser tabs restore as tab records without loading their websites. Only a displayed page or one needed by an agent wakes. Idle hidden website pages also hibernate after the configured delay, releasing their browser views. There is **no fixed website-tab limit**.
+
+A sleeping website reloads when used again. Cookies and persistent site data remain, but unsent website forms, page scroll position, and other live page state may be lost. Hibernation does not clear browser storage, delete chat history, or unload a local model. Running terminal processes continue when their interface is hidden or unloaded; closing Continuum still stops them.
 
 ### Keyboard shortcuts
 
@@ -92,7 +104,7 @@ The cursor-following particle mascot stays inside Continuum and remains visible 
 | --- | --- |
 | Cloud Providers | Text/media connections, API credentials, tests, default tool image/video providers. |
 | Agents & Skills | Sub-agent model/budgets and global skill imports/activation. |
-| Tools & Permissions | Stop-after-failure thresholds and extra read-only runtime directories. Saved terminal approvals are in the Casual Chat right sidebar’s Permissions tab. |
+| Tools & Permissions | Automatic approval review and its model/timeout, agent Git push setting, stop-after-failure thresholds, and extra read-only runtime directories. Saved terminal approvals are in the Casual Chat right sidebar’s Permissions tab. |
 | MCP Integrations | Management mode, default web search, servers, tool switches, configuration editor. |
 | Memory | Global memory default, saved memories, add/delete memory. No model overrides or current-chat toggle. |
 
@@ -137,4 +149,4 @@ Downloaded files, chat attachments, chat history and saved Work panel tabs are
 kept. Disk totals can take time to shrink. These controls manage Continuum's
 built-in browser, not your external browser's profile.
 
-Sources: src/components/settings/KeyboardShortcuts.jsx; src/lib/keyboardShortcuts.mjs; src/components/main-app/SettingsModal.jsx and its referenced panels; src/components/settings/PersonalizationSettings.jsx; src/components/settings/PersonaLibrary.jsx; src/components/settings/CharacteristicsFields.jsx; src/components/ModelProfileSettings.jsx; src/components/RightSidebar.jsx; src/main/agentManager.js; src/main/profileSettings.js; src/main/settingsResolver.js; src/main/personality.js; src/components/DirectorySettings.jsx; src/components/AvatarSettings.jsx; src/components/mascot/MascotSettings.jsx.
+Sources: src/components/main-app/HibernatingTab.jsx; src/lib/hibernation.mjs; src/main/browserPane.js; src/components/settings/GeneralSettingsTab.jsx; src/components/settings/KeyboardShortcuts.jsx; src/lib/keyboardShortcuts.mjs; src/components/main-app/SettingsModal.jsx and its referenced panels; src/components/settings/PersonalizationSettings.jsx; src/components/settings/PersonaLibrary.jsx; src/components/settings/CharacteristicsFields.jsx; src/components/ModelProfileSettings.jsx; src/components/RightSidebar.jsx; src/main/agentManager.js; src/main/profileSettings.js; src/main/settingsResolver.js; src/main/personality.js; src/components/DirectorySettings.jsx; src/components/AvatarSettings.jsx; src/components/mascot/MascotSettings.jsx.

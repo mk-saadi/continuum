@@ -84,6 +84,140 @@ test('a headless turn uses the agent pipeline and holds the lease during the req
   assert.equal(events.some(event => event.channel === 'notify' && event.payload.type === 'message-created'), true);
 });
 
+test('a headless approval defers the command, continues independent reads, and saves an incomplete report', async () => {
+  const workspace = path.join(directory, 'deferred-workspace');
+  fs.mkdirSync(workspace, { recursive: true });
+  fs.writeFileSync(path.join(workspace, 'evidence.txt'), 'INDEPENDENT_EVIDENCE');
+  const project = require('../src/main/projectManager').createProject({ name: 'Approval test', root_path: workspace });
+  sessions.getOrCreateSession('deferred-headless', 'model', project.id);
+  let turn = 0;
+  const events = [];
+  const toolReply = (id, name, args) => Response.json({ choices: [{ finish_reason: 'tool_calls', message: {
+    role: 'assistant', content: '', tool_calls: [{ id, type: 'function', function: { name, arguments: JSON.stringify(args) } }],
+  } }] });
+  fetchMock = async (_url, options) => {
+    if (String(_url).endsWith('/props')) return Response.json({});
+    if (String(_url).endsWith('/apply-template')) return Response.json({ prompt: 'fixture' });
+    if (String(_url).endsWith('/tokenize')) return Response.json({ tokens: [1, 2, 3] });
+    const payload = JSON.parse(options.body);
+    if (turn++ === 0) return toolReply('deferred-command', 'execute_command', { command: 'touch must-not-exist.txt' });
+    if (turn === 2) {
+      assert.match(JSON.stringify(payload.messages), /APPROVAL_DEFERRED/);
+      return toolReply('independent-read', 'read_project_file', { relative_path: 'evidence.txt' });
+    }
+    assert.match(JSON.stringify(payload.messages), /INDEPENDENT_EVIDENCE/);
+    return response('Finished the independent analysis.');
+  };
+  const result = await runAgentTurn({ ...request('deferred-run'), sessionId: 'deferred-headless', permissionMode: 'ask_approval' },
+    { onEvent: event => events.push(event) });
+  assert.equal(turn, 3);
+  assert.equal(fs.existsSync(path.join(workspace, 'must-not-exist.txt')), false);
+  assert.match(result.text, /Finished the independent analysis/);
+  assert.match(result.text, /Needs your decision/);
+  assert.equal(result.incompleteTask.reason, 'approval_deferred');
+  assert.equal(result.message.status, 'interrupted');
+  const row = require('../src/main/db').db.prepare('SELECT content,status FROM messages WHERE id=?').get(result.message.id);
+  assert.match(row.content, /Needs your decision/);
+  assert.equal(row.status, 'interrupted');
+  assert.equal(events.some(event => event.channel === 'engine:request-tool-approval' && !event.payload.resolved), false);
+  assert.equal(lifecycle.hasActiveTurnLease, false);
+});
+
+for (const kind of ['push', 'delete']) test(`a deferred ${kind} remains visible without interrupting a normally completed run`, async () => {
+  const config = require('../src/main/configManager');
+  const recovery = require('../src/main/recoveryStore');
+  const originalCapture = recovery.captureOperation;
+  const workspace = path.join(directory, `deferred-${kind}-workspace`);
+  fs.mkdirSync(workspace, { recursive: true });
+  fs.writeFileSync(path.join(workspace, 'keep.txt'), 'KEEP_THE_ORIGINAL');
+  const project = require('../src/main/projectManager').createProject({ name: `Deferred ${kind}`, root_path: workspace });
+  const sessionId = `deferred-${kind}-chat`;
+  sessions.getOrCreateSession(sessionId, 'model', project.id);
+  const name = kind === 'push' ? 'git_sync' : 'delete_project_file';
+  const args = kind === 'push' ? { action: 'push' } : { path: 'keep.txt' };
+  const expectedCode = kind === 'push' ? /GIT_PUSH_DISABLED/ : /RECOVERY_CAPTURE_FAILED/;
+  config.saveAppSettings({ allowAgentGitPush: kind !== 'push' });
+  if (kind === 'delete') recovery.captureOperation = async options => {
+    if (options.toolName === 'delete_project_file') throw Error('storage unavailable');
+    return originalCapture(options);
+  };
+  const replyTool = (toolName, toolArgs) => Response.json({ choices: [{ finish_reason: 'tool_calls', message: { role: 'assistant', content: '',
+    tool_calls: [{ id: `tool-${turn}`, type: 'function', function: { name: toolName, arguments: JSON.stringify(toolArgs) } }],
+  } }] });
+  let turn = 0;
+  fetchMock = async (url, options) => {
+    if (String(url).endsWith('/props')) return Response.json({});
+    if (String(url).endsWith('/apply-template')) return Response.json({ prompt: 'fixture' });
+    if (String(url).endsWith('/tokenize')) return Response.json({ tokens: [1] });
+    const payload = JSON.parse(options.body);
+    turn++;
+    if (turn === 1) return replyTool('manage_native_tools', { action: 'activate', tool_names: [name] });
+    if (turn === 2) return replyTool(name, args);
+    if (turn === 3) {
+      assert.match(JSON.stringify(payload.messages), expectedCode);
+      return replyTool('read_project_file', { relative_path: 'keep.txt' });
+    }
+    assert.match(JSON.stringify(payload.messages), /KEEP_THE_ORIGINAL/);
+    return response('Completed independent analysis.');
+  };
+  try {
+    const result = await runAgentTurn({ ...request(`deferred-${kind}`), sessionId, permissionMode: 'workspace_write' });
+    assert.equal(turn, 4);
+    assert.match(result.text, /Deferred actions/);
+    assert.ok(!result.incompleteTask);
+    assert.equal(result.message.status, 'completed');
+    assert.equal(result.message.stopReason, null);
+    const row = require('../src/main/db').db.prepare('SELECT content,status,stop_reason FROM messages WHERE id=?').get(result.message.id);
+    assert.match(row.content, /Deferred actions/);
+    assert.equal(row.status, 'completed');
+    assert.equal(row.stop_reason, null);
+    assert.equal(fs.readFileSync(path.join(workspace, 'keep.txt'), 'utf8'), 'KEEP_THE_ORIGINAL');
+    assert.equal(require('../src/main/deferredRunActions').list(sessionId, result.runId).length, 0);
+  } finally { recovery.captureOperation = originalCapture; config.saveAppSettings({ allowAgentGitPush: true }); }
+});
+
+test('Git selection diagnostics survive IPC and block unchanged retries while independent work continues', async () => {
+  const workspace=path.join(directory,'nested-git-diagnostics');
+  fs.mkdirSync(path.join(workspace,'app','.git'),{recursive:true});
+  fs.writeFileSync(path.join(workspace,'app','.git','HEAD'),'ref: refs/heads/main\n');
+  fs.writeFileSync(path.join(workspace,'evidence.txt'),'INDEPENDENT_EVIDENCE');
+  const project=require('../src/main/projectManager').createProject({name:'Nested diagnostics',root_path:workspace});
+  const sessionId='nested-git-diagnostics';
+  sessions.getOrCreateSession(sessionId,'model',project.id);
+  let turn=0;
+  const tool=(name,args)=>Response.json({choices:[{finish_reason:'tool_calls',message:{role:'assistant',content:'',tool_calls:[{
+    id:`nested-${turn}`,type:'function',function:{name,arguments:JSON.stringify(args)},
+  }]}}]});
+  fetchMock=async(url,options)=>{
+    if(String(url).endsWith('/props'))return Response.json({});
+    if(String(url).endsWith('/apply-template'))return Response.json({prompt:'fixture'});
+    if(String(url).endsWith('/tokenize'))return Response.json({tokens:[1]});
+    const payload=JSON.parse(options.body);turn++;
+    if(turn===1)return tool('manage_native_tools',{action:'activate',groups:['git_read','git_write']});
+    if(turn===2)return tool('git_read',{operation:'status'});
+    if(turn===3){
+      const diagnostic=JSON.parse(payload.messages.filter(m=>m.role==='tool').at(-1).content);
+      assert.equal(diagnostic.code,'NOT_A_GIT_REPOSITORY');
+      assert.deepEqual(diagnostic.repository_candidates,['app']);
+      assert.equal(diagnostic.recovery_call.arguments.repo_path,'app');
+      assert.match(diagnostic.suggested_action,/Do not retry/);
+      return tool('git_index',{operation:'stage',paths:['app/evidence.txt']});
+    }
+    if(turn===4){
+      assert.match(payload.messages.filter(m=>m.role==='tool').at(-1).content,/VALIDATION RETRY BLOCKED/);
+      return tool('read_project_file',{relative_path:'evidence.txt'});
+    }
+    assert.match(JSON.stringify(payload.messages),/INDEPENDENT_EVIDENCE/);
+    return response('Repository selection needs correction; independent inspection completed.');
+  };
+  const result=await runAgentTurn({...request('nested-diagnostics'),sessionId,permissionMode:'workspace_write'});
+  assert.equal(turn,5);
+  assert.equal(result.message.status,'completed');
+  const failure=result.executionSteps.find(s=>s.toolName==='git_read');
+  assert.equal(failure.result.code,'NOT_A_GIT_REPOSITORY');
+  assert.deepEqual(failure.result.repository_candidates,['app']);
+});
+
 test('cancelling a headless turn releases its lease and does not strand the model', async () => {
   let fetchStarted;
   const fetchStartedPromise = new Promise(resolve => { fetchStarted = resolve; });
@@ -110,4 +244,36 @@ test('a failed headless turn releases its lease', async () => {
   fetchMock = async () => { throw new Error('scheduled model exploded'); };
   await assert.rejects(runAgentTurn(request('scheduled-failure')), /scheduled model exploded/);
   assert.equal(lifecycle.hasActiveTurnLease, false);
+});
+
+test('restart recovery enters the real IPC pipeline and preserves the saved run and tool evidence', async () => {
+  const id = 'restart-ipc-session';
+  sessions.getOrCreateSession(id, 'model');
+  sessions.saveMessage(id, 'user', 'Continue inspection');
+  const storage = require('../src/main/db');
+  const engine = require('../src/main/engineManager');
+  const saved = engine.createMessagePersistence({ sessionId: id, modelId: 'model', runId: 'restart-ipc-run' });
+  const steps = [
+    { id: 'saved-thought', type: 'thought', content: 'Saved thought', durationMs: 10 },
+    { id: 'saved-read', type: 'tool_call', toolName: 'read_project_file', args: { relative_path: 'fixture.js' },
+      status: 'complete', result: 'SAVED_FILE_EVIDENCE' },
+  ];
+  saved.update({ content: 'Saved progress. ', executionSteps: steps, status: 'interrupted', stopReason: 'application-closed' });
+  let requests = 0;
+  fetchMock = async (_url, options) => {
+    if (!String(_url).endsWith('/v1/chat/completions')) return Response.json({});
+    requests++;
+    assert.match(options.body, /SAVED_FILE_EVIDENCE/);
+    return response('Finished after reopening.');
+  };
+  const result = await runAgentTurn({ ...request('restart-ipc'), sessionId: id, resumeMessageId: saved.messageId });
+  assert.equal(result.runId, 'restart-ipc-run');
+  assert.equal(result.message.id, saved.messageId);
+  assert.equal(result.text, 'Saved progress. Finished after reopening.');
+  assert.equal(requests, 1);
+  const row = storage.db.prepare('SELECT * FROM messages WHERE id=?').get(saved.messageId);
+  assert.equal(row.status, 'completed');
+  assert.match(row.execution_steps, /Saved thought/);
+  assert.match(row.execution_steps, /SAVED_FILE_EVIDENCE/);
+  assert.equal(storage.db.prepare("SELECT count(*) n FROM messages WHERE session_id=? AND role='assistant'").get(id).n, 1);
 });

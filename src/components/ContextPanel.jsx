@@ -1,6 +1,6 @@
 import { useViewActive, useActiveEffect } from "../context/ViewActivity.jsx";
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { buildContextTooltip } from '../lib/contextDisplay.mjs';
+import { buildContextTooltip, selectContextOccupancy } from '../lib/contextDisplay.mjs';
 import { useCompressionEvents } from '../context/CompressionEventsContext.jsx';
 
 const cardClass = 'sidebar-section ui-card material-panel sk-panel min-w-0 p-3';
@@ -36,14 +36,19 @@ export default function ContextPanel({ sessionId, modelId = null, active = false
   const live = liveTelemetry && (!liveTelemetry.sessionId || liveTelemetry.sessionId === sessionId) &&
     (!liveTelemetry.modelId || liveTelemetry.modelId === modelId) ? liveTelemetry : null;
   const contract = live?.budgetContract ?? current?.budgetContract;
-  const input = live?.promptTokens ?? current?.tokens ?? runTelemetry?.lastPromptTokens ?? usage?.telemetry?.lastPromptTokens;
-  const estimated = live ? live.isEstimate : current ? current.method !== 'server-template-tokenizer' : null;
-  const contextLabel = live ? 'Current context:' : current ? 'Prepared context:' : 'Last request context:';
+  const selection = selectContextOccupancy({ prepared: current?.tokens ?? null, live,
+    preparedMethod: current?.method,
+    persisted: runTelemetry ?? usage?.telemetry, sessionId, modelId,
+    limit: contract?.usableInputTokens ?? null });
+  const input = selection.tokens;
+  const estimated = !selection.measured;
+  const contextLabel = selection.mode === 'Prepared measured' ? 'Prepared input:' : selection.measured ? 'Last measured input:' : 'Estimated input:';
+  const nextEstimate = live?.isEstimate ? live.promptTokens : null;
   const details = buildContextTooltip({
     total: input ?? null,
     limit: contract?.capacityTokens ?? null,
-    method: live?.method ?? current?.method,
-    confidence: live ? (live.isEstimate ? 'estimated' : 'measured') : current?.confidence,
+    method: selection.method ?? live?.method ?? current?.method,
+    confidence: estimated ? 'estimated' : 'measured',
     live,
     persisted: runTelemetry ?? usage?.telemetry,
     budgetContract: contract,
@@ -55,6 +60,9 @@ export default function ContextPanel({ sessionId, modelId = null, active = false
       <h3 className={headingClass}>Request context budget</h3>
       <div className={bodyClass}>
         <p>{contextLabel} {number(input)} / {number(contract?.capacityTokens)} tokens{input != null && ` · ${estimated ? 'estimated' : 'measured'}`}</p>
+        {nextEstimate != null && <p>In-flight request estimate: {number(nextEstimate)} tokens</p>}
+        {current?.tokens != null && <p>Prepared next request {current.confidence === 'measured' ? '(measured)' : '(estimated)'}: {number(current.tokens)} tokens</p>}
+        <p>The last measured input stays visible until another request reports a measured count.</p>
         <p>Input budget: {number(contract?.usableInputTokens)} · generation headroom: {number(contract?.reservedOutputTokens)}</p>
         <p>Thinking limits cap generation; each request is limited to the remaining context space.</p>
         {contract ? <p>Compaction trigger: {number(contract.autoCompactionTriggerTokens)} tokens</p> : <p>Current request budget pending.</p>}

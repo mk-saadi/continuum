@@ -11,7 +11,7 @@ const { requestTimeoutError, defaultTimers } = require('../executionDeadline');
 // that returns a single JSON body is unaffected (the whole-request timeout in
 // the inference scheduler covers that case). The timers are injectable so tests
 // can drive expiry deterministically.
-async function readCompletion(response, onProgress, { inactivityMs = null, timers = defaultTimers } = {}) {
+async function readCompletion(response, onProgress, { inactivityMs = null, timers = defaultTimers, signal, recoverInterruptions = false } = {}) {
   // Share the parent parser: local Qwen can emit XML in content even when
   // tools are disabled. Such requests are never a visible final answer.
   const { createXmlToolCallInterceptor } = await import('../../../lib/memoryChat.mjs');
@@ -88,7 +88,13 @@ async function readCompletion(response, onProgress, { inactivityMs = null, timer
     while (true) {
       arm();
       let chunk;
-      try { chunk = await reader.read(); } finally { disarm(); }
+      try { chunk = recoverInterruptions
+        ? await require('../../providerRetry').readStreamChunk(reader, signal, null)
+        : await reader.read(); }
+      catch (error) {
+        if (recoverInterruptions && finishReason && !signal?.aborted && require('../../providerRetry').isStreamFailure(error)) break;
+        throw error;
+      } finally { disarm(); }
       const { done, value } = chunk;
       buffer += decoder.decode(value, { stream: !done });
       // Keep CRLF boundaries intact even when network chunks split a CR/LF.
@@ -99,7 +105,10 @@ async function readCompletion(response, onProgress, { inactivityMs = null, timer
       }
       if (done) break;
     }
-    if (stalled) throw stalled;
+    if (stalled && !(recoverInterruptions && finishReason)) {
+      if (recoverInterruptions) stalled.code = 'STREAM_INTERRUPTED';
+      throw stalled;
+    }
     if (buffer.trim()) consume(buffer.replace(/\r\n/g, '\n'));
   } finally {
     await reader.cancel().catch(() => {});
@@ -113,7 +122,7 @@ async function readCompletion(response, onProgress, { inactivityMs = null, timer
   // terminal state (`[DONE]` or a finish reason). An empty stream stays a plain
   // empty completion rather than being mislabelled as interrupted.
   if (!sawDone && finishReason === null
-      && (rawContent || message.reasoning_content || toolCalls.length || message.toolMarkupIncomplete)) {
+      && (recoverInterruptions || rawContent || message.reasoning_content || toolCalls.length || message.toolMarkupIncomplete)) {
     message.streamInterrupted = true;
   }
   return { choices: [{ message, finish_reason: finishReason }], ...(usage ? { usage } : {}) };

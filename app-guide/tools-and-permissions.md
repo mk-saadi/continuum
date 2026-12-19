@@ -6,10 +6,24 @@
 | --- | --- |
 | Read Only | Classified reads, read-only delegation, and plan inspection; no edits or arbitrary shell commands. |
 | Ask for Approval | Reads and ordinary contained edits; review for opaque commands, external mutations, and other gated actions. |
-| Workspace Write | Contained edits and sandboxed commands; additional review for installations, publication, and consequential actions. Connected MCP actions may run without individual prompts. |
+| Workspace Write | Contained edits and sandboxed commands, including installations subject to network access; native local commits and remote Git operations follow Git settings. Selected consequential actions still require review. Enabled external MCP tools may run without individual prompts. |
 | Full Access | Ordinary tools and host commands without usual approval gates; tool-specific path and workspace restrictions still apply. |
 
 A how-to request does not authorize a mutation. A denied operation should be explained, not bypassed by another route. Containment uses Linux bubblewrap where supported; unavailable containment does not silently become unrestricted host execution.
+
+## Approval queue and unattended runs
+
+Main-chat, subagent, and Crew requests share the owning chat’s approval queue, with member/task labels for delegated work. A manual request’s two-minute decision timer starts when its prompt is shown, not while it waits in the queue. While an action awaits approval it has not executed; its child execution deadline pauses, but independent jobs can continue. Scheduled-task wall-clock limits still apply.
+
+**Defer** leaves an action unfinished. **Continue unattended** defers pending and subsequent requests needing a human for the current run; scheduled/headless runs do this automatically. Eligible requests can first use automatic review when enabled. The agent should continue independent permitted work and report unresolved actions and dependent work under **Needs your decision**. User questions and other execution limits can still pause or stop progress.
+
+Expiration means no decision arrived; it is distinct from denial, cancellation, or reviewer failure. None authorizes execution or an automatic retry through another tool. Deferred/expired requests remain visible for follow-up. After restart, saved requests are reminders, not permission to replay old tool calls; active runs do not automatically resume.
+
+## Automatic review, Git pushes, and deletion
+
+[Automatic approval review](workspaces-and-files.md#automatic-approval-review) is optional and off by default under **Settings → Tools & Permissions**. A separate tool-free model reviews eligible exact tool calls for the main agent, subagents, and Crew. It cannot override policy blocks; shared-skill deletion and explicit MCP mutation confirmation remain human-only. Side chat has independent approvals. The linked guide covers reviewer models, history, costs, timeouts, and per-run limits.
+
+**Git publication → Allow agent Git pushes** defaults to enabled and controls native pushes in every permission mode. Disabling it leaves local commits and permitted fetch/pull available. It is not a universal restriction on arbitrary shell programs or external MCP servers. **Native file deletion** requires a complete, verified recovery capture; capture failure leaves the file in place. See [Git and recovery](workspaces-and-files.md#git-and-recovery) for scope and retention limits.
 
 ## Code Mode (experimental)
 
@@ -35,4 +49,4 @@ Scripts run in an isolated QuickJS worker with no direct filesystem, network, No
 
 Tool cards show actions, output, approval/input needs, and failures. Background commands have their own activity and lifecycle; a running server can remain alive after its preview closes. A partial streamed UI message is not proof that backend work failed or succeeded. Inspect completed tool/run results where available.
 
-Sources: README.md; docs/permissions.md; src/components/settings/ToolPermissionsSettings.jsx; src/components/settings/RememberedToolApprovals.jsx; src/components/DirectorySettings.jsx.
+Sources: README.md; docs/permissions.md; src/main/toolPermissions.js; src/main/toolApprovalQueue.js; src/main/approvalReviewer.js; src/components/settings/ToolPermissionsSettings.jsx; src/components/settings/RememberedToolApprovals.jsx; src/components/DirectorySettings.jsx.

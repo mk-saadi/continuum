@@ -10,6 +10,7 @@ function createSideChatService({snapshot,complete,describeParent=()=>({title:'Ma
   const view=chat=>({id:chat.id,sessionId:chat.sessionId,kind:'sidechat',title:chat.title,modelId:chat.modelId,permissionMode:chat.permissionMode,parent:chat.parent,reasoning:chat.reasoning,allowMidRunQuestions:chat.allowMidRunQuestions,pendingQuestion:chat.pendingQuestion||null,messages:chat.messages.map(({modelContent,...message})=>({...message})),draft:chat.draft,attachments:chat.attachments.map(publicFile),busy:!!chat.controller,pendingApproval:chat.pendingApproval||null,activity:chat.activity,contextTrimmed:chat.contextTrimmed,live:chat.live?{...chat.live,executionSteps:[...chat.activity],content:normalizeSideChatRichText(chat.live.content)}:null});
   function discard(chat){chat.controller?.abort();chat.resolveApproval?.(false);chat.resolveQuestion?.(null);closed(chat);chats.delete(chat.id);}
   const service={
+    isSessionBusy: sessionId => [...chats.values()].some(chat=>chat.sessionId===sessionId && chat.controller),
     list:({sessionId})=>[...chats.values()].filter(chat=>chat.sessionId===sessionId).map(view),
     create({sessionId,modelId}) {
       if(typeof sessionId!=='string'||!sessionId||typeof modelId!=='string'||!modelId||modelId.length>8192)throw new Error('Select a model before opening side chat.');
@@ -80,4 +81,4 @@ function createSideChatService({snapshot,complete,describeParent=()=>({title:'Ma
   };
   activeService=service;return service;
 }
-module.exports={createSideChatService,shutdown:()=>activeService?.shutdown(),forgetSession:sessionId=>activeService?.forgetSession(sessionId)};
+module.exports={isSessionBusy: sessionId => !!activeService?.isSessionBusy(sessionId),createSideChatService,shutdown:()=>activeService?.shutdown(),forgetSession:sessionId=>activeService?.forgetSession(sessionId)};

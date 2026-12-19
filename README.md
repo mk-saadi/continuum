@@ -59,11 +59,12 @@ Switch between **Chats** and **Files** in the left sidebar. Open files beside ch
 - **Find and quote:** use **Ctrl/Cmd+F** to navigate up to 500 matches. Select text and choose **Add to chat** to quote its path and lines.
 - **Search:** find filenames or literal text across the workspace. Text search skips generated folders, symlinks, binary files, and files over 8 MB; results are capped at 500 matches.
 - **Git review:** inspect uncommitted changes in unified or synchronized side-by-side diffs. Recovery controls preview and restore files covered by a checkpoint.
-- **Web previews:** run HTML snippets or open a running project's localhost view. Up to 12 preview tabs preserve their page state; closing a preview does not stop its server.
+- **Shared built-in browser:** you and the main agent use the same website tabs and persistent logins. The agent can click, type, scroll, take screenshots, and resize the viewport. Text-only models navigate through page text and labeled element references; vision-capable models can also inspect screenshots. Take control of a tab whenever needed.
+- **Web previews:** run interactive HTML snippets or open a running project in that browser. Tabs restore on demand without a fixed website-tab limit; closing a tab does not stop its server.
 
 Use a command's **Open localhost view / Open in Browser** action for sandboxed servers: their printed localhost address may differ from the host service. Supported previews use the authenticated gateway. The viewer does not start servers.
 
-Project previews have a separate persistent browser profile per workspace. HTML snippets use a restricted sandbox. External login redirects, popups, downloads, and device permissions require your browser. See [authenticated previews](docs/b2-f-authenticated-previews-report.md).
+Website cookies and data use Continuum’s persistent browser profile, shared across chats and separate from your external browser. Clear cache or cookies and website data per site or for all sites in **Settings → Storage & Data → Website data**. Downloads use a native Save As dialog; device permissions are blocked, and some website/login flows may require an external browser. See the [built-in browser guide](app-guide/workspaces-and-files.md#browser) and [authenticated preview routing](docs/b2-f-authenticated-previews-report.md).
 
 ![Workspace file explorer with a syntax-highlighted preview beside chat](docs/images/workspace-explorer.png)
 
@@ -92,7 +93,7 @@ Agents can also create, edit, and manage local-model tasks through native tools,
 
 **Continuum must be running and the PC awake.** Tray operation and start-at-login are opt-in under General Settings; login startup requires an installed build. Quitting stops scheduling. Missed runs are evaluated on startup or wake using the saved policy.
 
-Task definitions and run history stay in local SQLite storage. Cloud models still require provider access. Approval/input requests block unattended runs for review; interrupted runs are recorded without guaranteed automatic continuation.
+Task definitions and run history stay in local SQLite storage. Cloud models still require provider access. Eligible approvals can use optional automatic model review. Unattended runs defer actions still needing a human and continue independent permitted work; input questions and execution limits can still stop a run. Interrupted runs are recorded without guaranteed automatic continuation. See [approval behavior](app-guide/tools-and-permissions.md#approval-queue-and-unattended-runs).
 
 ### Memory & Context
 
@@ -112,7 +113,7 @@ Delegate scoped work to children with their own conversation, model selection, b
 | **Workspace Worker** | Implement changes, edit files, debug, build, and run tests in the owning workspace. |
 | **Reviewer** | Inspect changes and run verification; native file-editing tools are disabled. |
 
-Workspace Workers and Reviewers follow the **main agent's live permission mode** and reuse its existing command executor and sandbox policy. They have no additional child sandbox. Required approvals appear in the owning chat, and commands run to completion with child cancellation. Reviewer commands retain the same execution permissions and can produce build/test outputs; the profile is not a separate no-write sandbox.
+Workspace Workers and Reviewers follow the **main agent's live permission mode** and reuse its existing command executor and sandbox policy. They have no additional child sandbox. Eligible approvals can use automatic review; requests needing a human join the owning chat’s shared queue with delegated-worker labels. Child execution deadlines pause during approval waits. Commands run to completion with child cancellation. Reviewer commands retain the same execution permissions and can produce build/test outputs; the profile is not a separate no-write sandbox.
 
 Workers and Reviewers receive project instructions and repository guidelines and can load active project skills. Children cannot spawn more agents or use tools to mutate shared plans/memory, schedule tasks, or send messages outside Crew. Long chat previews may be shortened; the parent receives the full returned summary. Active jobs do not resume automatically after restart; eligible saved children support explicit recovery and continuation.
 
@@ -120,7 +121,7 @@ See [Workspace Worker capabilities and verification](docs/workspace-workers.md) 
 
 ### Crew
 
-Start a writable Workspace request with **`@crew`** to coordinate named members with shared assignments, dependencies, direct messaging, and retained session context for follow-ups. Crew uses the existing subagent models, permissions, automatic compaction, and budgets; it supports one local inference slot. Choose local or cloud models per Research, Workspace Worker, and Reviewer role; Crew can inherit subagent choices or use separate settings. Open **Crew activity** from a Manage Crew tool call to follow tasks, members, messages, and saved history, or stop active work. Ordinary subagents remain available.
+Start a writable Workspace request with **`@crew`** to coordinate named members with shared assignments, dependencies, direct messaging, and retained session context for follow-ups. Crew uses the existing subagent models, permissions, automatic compaction, and budgets; one local inference slot is sufficient, while additional configured engine slots permit concurrent generation when resources allow. Choose local or cloud models per Research, Workspace Worker, and Reviewer role; Crew can inherit subagent choices or use separate settings. Open **Crew activity** from a Manage Crew tool call to follow tasks, members, messages, and saved history, or stop active work. Ordinary subagents remain available.
 
 See [how Crew works and how to use it](app-guide/agents-and-skills.md#crew).
 
@@ -132,7 +133,7 @@ Optional in **Workspace composer → Run Settings**, off by default and remember
 ### Integrations
 
 - Connect MCP servers over **stdio, SSE, or Streamable HTTP**, with configuration hot reload and tool discovery. See [MCP configuration](MCP.md).
-- Use native Playwright browser tools with a compatible browser installation.
+- Use the shared built-in browser without an external browser MCP server. Optional bundled Playwright tools provide separate, isolated browser automation and require compatible browser assets.
 - Web search defaults to DuckDuckGo. Choose an MCP search provider under **Settings → MCP Integrations → Default web search**; it must remain enabled and available.
 - Generate images and videos through configured media providers, with results saved locally and displayed in chat.
 
@@ -175,10 +176,10 @@ The spotlight searches commands, chats, saved messages, workspaces, themes, mode
 | --- | --- |
 | **Read Only** | Classified reads, read-only delegation, and plan inspection; no edits or arbitrary shell commands. |
 | **Ask for Approval** | Reads and ordinary contained edits; review for opaque commands, external mutations, and other gated actions. |
-| **Workspace Write** | Contained edits and sandboxed commands; additional review for installations, publication, and consequential actions. Connected MCP actions may run without individual prompts. |
+| **Workspace Write** | Contained edits and sandboxed commands, including installations subject to network access; native local commits and remote Git operations follow Git settings. Selected consequential actions still require review. Enabled external MCP tools may run without individual prompts. |
 | **Full Access** | Ordinary tools and host commands without usual approval gates; tool-specific path and workspace restrictions still apply. |
 
-Contained shell execution uses **Linux bubblewrap**. Missing containment fails closed or requires review where allowed; there is no silent host fallback. Git inspection remains read-only and sandboxed in every mode.
+Contained shell execution uses **Linux bubblewrap**. Missing containment fails closed or requires review where allowed; there is no silent host fallback. Git inspection is read-only; Full Access permits host execution. **Allow agent Git pushes** controls native pushes in every mode, and native file deletion requires verified recovery capture. Optional automatic review handles eligible approval requests; see [tools and permissions](app-guide/tools-and-permissions.md).
 
 These modes also govern Workspace Workers and Reviewers: Read Only blocks their edits and commands, Ask for Approval uses the normal review flow, Workspace Write uses the existing workspace sandbox, and Full Access permits the same host execution as the main agent. Changing the main agent's mode updates worker authorization; saved child state cannot restore a previous Full Access grant.
 
@@ -207,7 +208,7 @@ npm run dev
 
 Keep the installation order above. Development starts Vite and Electron using your existing **Continuum** profile. Configure model directories or a cloud provider in the app before inference.
 
-Native tools default to full advertisement. Use `npm run dev:compact` or `npm run start:compact` to try discovery-based advertisement; permissions stay unchanged. Run `npm run bench:compact` for fixture prompt-size measurements. See [compact validation](docs/compact-native-validation.md) for acceptance limits and packaged-launch instructions.
+Native tools default to compact, discovery-based advertisement. Use `npm run dev:full` or `npm run start:full` for full advertisement; permissions stay unchanged. Run `npm run bench:compact` for fixture prompt-size measurements. See [compact validation](docs/compact-native-validation.md) for acceptance limits and packaged-launch instructions.
 
 Source development starts with **Isolated** networking. Enable **Trusted Development** in Settings → Engine & API and accept the native warning for supported internet-enabled sandbox commands and previews.
 

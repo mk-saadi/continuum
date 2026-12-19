@@ -264,9 +264,8 @@ export function useMemoryPalace(modelId, activeModelConfig, initialSessionId, on
   const fallbackTokens = usage
     ? Math.max(0, usage.totalTokens - (enabled ? 0 : coreTokens)) + draftTokens + Math.max(0, toolTokens - pluginTokens)
     : null;
-  // Primary context figure: measured prepared prompt when fresh for this
-  // session/model, otherwise the labeled estimate. Draft text is counted via
-  // the cheap estimate in both cases and disclosed in the tooltip.
+  // Keep measured request input separate from prepared estimates. Draft text
+  // belongs to the prepared projection, never the last measured request.
   const measuredFresh = measured && measured.sessionId === sessionId && measured.modelId === modelId;
   // contextTokens is all-inclusive in both branches: the measured payload
   // already contains every tool schema, while the legacy fallback adds the
@@ -279,17 +278,19 @@ export function useMemoryPalace(modelId, activeModelConfig, initialSessionId, on
   const preparedContextTokens = measuredFresh
     ? measured.tokens + draftTokens
     : fallbackTokens === null ? null : fallbackTokens + (pluginTokens || 0);
+  const lastRun = lastRunTelemetry?.sessionId === sessionId && lastRunTelemetry?.modelId === modelId ? lastRunTelemetry : null;
+  const turnTelemetry = lastRun ? { ...usage?.telemetry, ...lastRun.telemetry, lastPromptTokens: lastRun.promptTokens,
+    lastMeasured: lastRun.lastMeasured, modelId, sessionId,
+    method: lastRun.method, isEstimate: lastRun.isEstimate, timestamp: lastRun.timestamp, runId: lastRun.runId } : usage?.telemetry ?? null;
   const occupancy = selectContextOccupancy({ prepared: preparedContextTokens, live: liveTelemetry,
-    sessionId, modelId, limit });
+    preparedMethod: measuredFresh && !draftTokens ? measured.method : null,
+    persisted: turnTelemetry, sessionId, modelId, limit });
   const contextTokens = occupancy.tokens;
-  const contextMethod = occupancy.live ? liveTelemetry.method : measuredFresh ? measured.method : 'legacy-estimate';
-  const contextConfidence = occupancy.live ? (liveTelemetry.isEstimate ? 'estimated' : 'measured') : measuredFresh && !draftTokens ? measured.confidence : 'estimated';
+  const contextMethod = occupancy.method ?? (occupancy.live ? liveTelemetry.method : measuredFresh ? measured.method : 'legacy-estimate');
+  const contextConfidence = occupancy.measured ? 'measured' : 'estimated';
   // Normalized values fed to the memo below, so the dependency list can use
   // plain references rather than recomputing the ternary inline.
   const measuredValue = measuredFresh ? measured : null;
-  const lastRun = lastRunTelemetry?.sessionId === sessionId && lastRunTelemetry?.modelId === modelId ? lastRunTelemetry : null;
-  const turnTelemetry = lastRun ? { ...usage?.telemetry, ...lastRun.telemetry, lastPromptTokens: lastRun.promptTokens,
-    method: lastRun.method, isEstimate: lastRun.isEstimate, timestamp: lastRun.timestamp, runId: lastRun.runId } : usage?.telemetry ?? null;
 
   // One referentially stable result object: every value above is a dependency,
   // so consumers see a new identity only when a meaningful value (data,
@@ -303,13 +304,13 @@ export function useMemoryPalace(modelId, activeModelConfig, initialSessionId, on
     noteLivePhase, clearLiveTelemetry, liveTelemetry,
     // Persisted per-turn server telemetry for this session (latest completed turn).
     turnTelemetry,
-    preparedContextTokens, contextMode: occupancy.live ? (liveTelemetry.isEstimate ? 'Live estimate' : 'Live') : 'Prepared',
+    preparedContextTokens, contextMode: occupancy.mode,
     contextTokens, contextMethod, contextConfidence, fallbackTokens,
     totalTokens: fallbackTokens,
     toggle,
   }), [
     api, sessionId, setSessionId, enabled, limit, usage, error, toast, refresh, prepareMessages, finishMessage,
     toolTokens, pluginTokens, mcpStatus, setDraftTokens, measure, measuredValue, budgetContract, measureError, noteLivePhase,
-    clearLiveTelemetry, liveTelemetry, turnTelemetry, preparedContextTokens, occupancy.live, contextTokens, contextMethod, contextConfidence, fallbackTokens, toggle,
+    clearLiveTelemetry, liveTelemetry, turnTelemetry, preparedContextTokens, occupancy.mode, contextTokens, contextMethod, contextConfidence, fallbackTokens, toggle,
   ]);
 }

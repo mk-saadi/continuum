@@ -1,5 +1,11 @@
 # Cloud providers
 
+Agent inference requests retry temporary connection failures and transient HTTP 408/429/500/502/503/504/529 responses up to ten times. Delays are 2, 4, 8, 16 seconds, then six 30-second waits, with ±25% jitter; provider Retry-After instructions can extend the wait. Each attempt waits at most 60 seconds for response headers. The main chat shows reconnect status, and Stop cancels both the request and the wait. Completed tool actions are not repeated. Subagents and Crew share this transport and keep their existing model selections and execution limits.
+
+Response streams also recover from dropped connections, unexpected closure without a completion marker, or 60 seconds without data. Header and stream failures share the ten-retry budget for that model response. The main chat retains partial text with an interruption notice and regenerates the interrupted response from the last complete conversation boundary. Incomplete tool arguments are never executed; tools completed before the interruption are not repeated. Subagents and Crew retry their interrupted generation using the same assignment and member model, subject to their existing execution limits.
+
+Switching providers/models and restoring runs after an app restart remain separate recovery stages. Exhausted retries and permanent errors still report the failure through the existing interrupted-run handling. A regenerated answer can repeat some partial text, and an interrupted request may still incur provider charges.
+
 ## How do I add a cloud provider?
 
 **Settings → Cloud Providers → Text Models (LLMs) → + Add Text Provider.** Enter **Name**, **API Type**, **Base URL**, and **API Key**, then use **Test connection** and **Save**. Choose a model from that provider in the chat model selector afterward.

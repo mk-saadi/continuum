@@ -1,4 +1,6 @@
 import React from "react";
+import useHibernationDelay from "../../hooks/useHibernationDelay.js";
+import {setHibernationMinutes} from "../../lib/hibernation.mjs";
 import packageInfo from "../../../package.json";
 import LocalTaskBackgroundSettings from "./LocalTaskBackgroundSettings.jsx";
 import EnginePathSettings from "../EnginePathSettings";
@@ -9,7 +11,12 @@ import { SettingsCard } from "./SettingsSection";
 const repositoryUrl = packageInfo.repository.url.replace(/\.git$/, "");
 const authorUrl = new URL(repositoryUrl).origin + "/" + new URL(repositoryUrl).pathname.split("/").filter(Boolean)[0];
 export default function GeneralSettingsTab() {
+  const delay = useHibernationDelay();
   return <>
+    <SettingsCard title="Tab hibernation">
+      <label>Put inactive chats to sleep after <select aria-label="Tab hibernation delay" value={delay / 60000} onChange={event => setHibernationMinutes(Number(event.target.value))}>{[1,5,15,30,0].map(value => <option key={value} value={value}>{value ? `${value} minutes` : "Never"}</option>)}</select></label>
+      <p className="text-xs text-[var(--text-secondary)]">Releases idle chats and browser pages from memory. Ongoing work stays awake. Sleeping websites reload when opened; unsent website forms may be lost.</p>
+    </SettingsCard>
     <LocalTaskBackgroundSettings />
     <EnginePathSettings />
     <GitIdentitySettings />

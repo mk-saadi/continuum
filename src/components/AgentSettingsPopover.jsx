@@ -5,6 +5,8 @@ import { LuSlidersHorizontal, LuBrain } from "react-icons/lu";
 import { CheckboxField, SelectField, NumberField } from "./FormControls";
 import { FaBolt, FaBrain, FaCog, FaInfinity } from "react-icons/fa";
 
+const effortLabel = effort => effort === 'xhigh' ? 'Extra High' : effort[0].toUpperCase() + effort.slice(1);
+
 // One capability-driven reasoning control. The main process resolves the saved
 // intent against the actual model/provider, so this component never offers a
 // control the target cannot honor and never guesses a wire field.
@@ -113,7 +115,7 @@ export function ReasoningSelector({ sessionId, modelId, activeChatProvider, disa
 	const items = [{ value: "auto", label: "Automatic", description: "Model default", icon: <FaInfinity /> }];
 	if (canDisable) items.push({ value: "off", label: "Off", description: "No hidden reasoning", icon: <FaBolt /> });
 	for (const effort of efforts) {
-		items.push({ value: `effort:${effort}`, label: effort[0].toUpperCase() + effort.slice(1),
+		items.push({ value: `effort:${effort}`, label: effortLabel(effort),
 			description: "effort", icon: <FaBrain /> });
 	}
 	if (budgetSupported) {
@@ -125,7 +127,7 @@ export function ReasoningSelector({ sessionId, modelId, activeChatProvider, disa
 			: effective.mode === "budget" ? "budget" : "auto";
 	const badge = effective.mode === "auto" ? "Automatic"
 		: effective.mode === "off" ? "Off"
-			: effective.mode === "effort" ? effective.effort
+			: effective.mode === "effort" ? (effective.effort === "xhigh" ? effortLabel(effective.effort) : effective.effort)
 				: `${effective.budget.toLocaleString("en-US")} tokens`;
 
 	const customNumber = Number(customValue);

@@ -484,6 +484,7 @@ function getChildTranscript(childSessionId, { summaryOnly = false } = {}) {
     liveProgress: session.liveProgress ? { ...session.liveProgress } : null,
     elapsedMs: session.createdAt ? Date.now() - Date.parse(session.createdAt) : null,
     activity: Array.isArray(session.activity) ? session.activity.slice(-40) : [],
+    pendingApproval: session.pendingApproval ?? null,
   };
 }
 

@@ -96,7 +96,7 @@ Crew inherits these role choices by default. Disable **Use subagent model settin
 | Shared tool calls (all sub-agents) | Aggregate child tool calls in the parent run. A child can stop because siblings used the shared allowance. |
 | Max input tokens | Cumulative input, including history sent again on subsequent requests. It is not simply the model's context window. |
 | Max output tokens | Cumulative generated output, including reasoning where counted. |
-| Execution deadline (ms) | Time allowed for the whole child run. |
+| Execution deadline (ms) | Time allowed for the child run, excluding approval waits; model-request timeouts and scheduled-task wall-clock limits still apply. |
 | Model request timeout (ms) | Time allowed for one model request. |
 | Stream inactivity timeout (ms) | Allowed inactivity before a stream is treated as stalled. |
 
@@ -110,9 +110,9 @@ Start with Automatic. Use Custom only for an identified constraint: for example,
 
 ## What can delegated workers do?
 
-`spawn_sub_agent` accepts a profile. **Research** (the default) investigates project files and public web sources without edits or commands. **Workspace Worker** can make focused file changes, debug, build, and test. **Reviewer** can inspect changes and run verification, with native edit tools disabled. Reviewer commands can still create build/test outputs and use the main agent's command permissions; the reviewer role is not a separate filesystem sandbox.
+`spawn_sub_agent` accepts a profile. **Research** (the default) investigates project files and public web sources without edits or commands. **Workspace Worker** can make focused file changes, debug, build, and test. **Reviewer** can inspect changes and run verification, with native edit tools disabled. Reviewer commands can still create build/test outputs and use the main agent's command permissions; the reviewer role is not a separate filesystem sandbox. This delegated Reviewer profile is separate from the tool-free automatic approval reviewer configured in Tools & Permissions.
 
-Workspace Workers and Reviewers require an owning workspace and follow the main agent's live permission mode. Read Only blocks commands and edits; Ask for Approval uses the normal approval flow; Workspace Write uses the existing workspace command sandbox; Full Access has the same host execution authority as the main agent. No extra child sandbox is created. Required approvals appear in the owning chat and identify the delegated worker. Commands run to completion and are cancelled with their child; detached child services are unavailable.
+Workspace Workers and Reviewers require an owning workspace and follow the main agent's live permission mode. Read Only blocks commands and edits; Ask for Approval uses the normal approval flow; Workspace Write uses the existing workspace command sandbox; Full Access has the same host execution authority as the main agent. No extra child sandbox is created. Eligible requests can use optional automatic approval review. Requests needing a human enter the owning chat’s shared queue and identify the delegated worker; approval waits pause the child execution deadline. Unattended runs defer unresolved actions and continue independent permitted work. See [approval behavior](tools-and-permissions.md#approval-queue-and-unattended-runs). Commands run to completion and are cancelled with their child; detached child services are unavailable.
 
 Children keep their own history, compaction, model and budgets. Worker/reviewer profiles survive explicit recovery, but serialized state never restores a permission or approval grant. Project instructions and repository guidelines are included for workers/reviewers, and applicable active project skills can be loaded with `use_skill`. Children cannot spawn other agents, mutate shared plans/memory, schedule jobs, or send messages outside Crew. Crew members additionally have the restricted coordination tools described above. Give parallel workers separate areas to change, and have the parent review their combined diff and verification results.
 

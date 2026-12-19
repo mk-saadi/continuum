@@ -1,4 +1,7 @@
 'use strict';
+function parseAccountingClass(value) {
+  try { return JSON.parse(value ?? 'null')?.completionClass; } catch { return null; }
+}
 
 // Crew owns coordination records only. Inference, permissions, tools, child
 // histories and cancellation remain owned by the existing subagent runtime.
@@ -124,8 +127,12 @@ function inspectRecord(crew, { offset = 0, task_id, display = false } = {}) {
   for (const task of tasks) {
     task.ready = task.status === 'pending' && task.dependencies.every(id => tasks.some(t => t.id === id && t.status === 'completed'));
     const child=task.child_session_id&&require('./subagents/sessionManager').getSession(task.child_session_id);
-    const saved=!child&&task.child_session_id?db.prepare('SELECT status FROM subagent_runs WHERE child_session_id=?').get(task.child_session_id):null;
+    const saved=!child&&task.child_session_id?db.prepare('SELECT status, stop_reason, accounting_json FROM subagent_runs WHERE child_session_id=?').get(task.child_session_id):null;
     task.worker_status=child?.status??saved?.status??'unavailable';
+    if (display) {
+      task.worker_stop_reason = child?.stopReason ?? saved?.stop_reason ?? null;
+      task.worker_completion_class = child?.accounting?.completionClass ?? parseAccountingClass(saved?.accounting_json) ?? null;
+    }
     const dispatch=db.prepare('SELECT d.status,o.outcome FROM crew_dispatches d LEFT JOIN crew_assignment_outcomes o ON o.task_id=d.task_id WHERE d.task_id=?').get(task.id);
     task.assignment_status=dispatch?.status??null;
     if(dispatch?.status==='sleeping') task.worker_status='waiting_for_message';

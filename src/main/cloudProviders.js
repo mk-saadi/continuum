@@ -444,6 +444,7 @@ function anthropicPayload(payload, model) {
 // OpenAI-shaped JSON response below.
 function prepareCloudPayload(original, target, provider, stream = true) {
 		const anthropic = provider.apiType === "anthropic";
+        const outputField = new URL(provider.baseUrl).hostname === 'api.openai.com' ? 'max_completion_tokens' : 'max_tokens';
 		// Provider-aware prompt caching. Resolved from the *actual* target so a
 		// child agent never inherits another provider's cache parameters.
 		//
@@ -466,13 +467,13 @@ function prepareCloudPayload(original, target, provider, stream = true) {
 					messages: original.messages.map(message => ({ ...message, content: Array.isArray(message.content) ? message.content.map(part => part.type === 'input_video' ? { type: 'video_url', video_url: { url: `data:${part.input_video.format === 'video/quicktime' ? 'video/mov' : part.input_video.format};base64,${part.input_video.data}` } } : part) : message.content })),
 					...(stream ? { stream: true, stream_options: { include_usage: true } } : { stream: false }),
 					...(original.tools?.length ? { tools: original.tools, tool_choice: original.tool_choice ?? "auto" } : {}),
-					...(mapped.maxTokens > 0 ? { max_tokens: mapped.maxTokens } : {}),
+					...(mapped.maxTokens > 0 ? { [outputField]: mapped.maxTokens } : {}),
 					...mapped.fields,
 					...cacheFields,
 				};
   return body;
 }
-function createCloudFetch(target, { fetchImpl = nodeHttpFetch, stream = true, getMetadata = getCloudModelMetadata, onErrorResponse = null } = {}) {
+function createCloudFetch(target, { fetchImpl = nodeHttpFetch, stream = true, getMetadata = getCloudModelMetadata, onErrorResponse = null, retry = false, onRetry = null, retryOptions = {} } = {}) {
 	target = validateChatProvider(target);
 	if (target.type !== "cloud") throw new Error("Cloud provider required.");
 	const provider = readSettings().find((row) => row.id === target.provider);
@@ -493,14 +494,31 @@ function createCloudFetch(target, { fetchImpl = nodeHttpFetch, stream = true, ge
 		original.messages = await require('./imageAttachments').prepareMediaMessages(original.messages);
 		const anthropic = provider.apiType === "anthropic";
 		const body = prepareCloudPayload(original, target, provider, stream);
+        const contextBudget = require('./contextBudget');
+        const estimatedInput = contextBudget.approximateTokens(body);
+        const outputField = !anthropic && new URL(provider.baseUrl).hostname === 'api.openai.com'
+            ? 'max_completion_tokens' : 'max_tokens';
+        let recoveryCapacity = null;
+        if (options.cutoffRecovery) {
+            const metadata = (await getMetadata()).find(row => row.providerId === target.provider && row.modelId === target.model);
+            recoveryCapacity = metadata?.contextLength ?? options.contextWindowLimit;
+            const input = Math.max(estimatedInput, options.cutoffRecovery.promptFloor ?? 0);
+            const available = Math.floor(recoveryCapacity - input - 128);
+            if (!Number.isSafeInteger(available) || available < 128)
+                throw new contextBudget.ContextBudgetError('insufficient verified capacity for output recovery');
+            body[outputField] = Math.min(body[outputField] > 0 ? body[outputField] : available,
+                metadata?.maxOutputTokens > 0 ? metadata.maxOutputTokens : available, available);
+        }
         options.signal?.throwIfAborted();
-        options.onRequestMeasurement?.({ tokens: require('./contextBudget').approximateTokens(body),
+        options.onRequestMeasurement?.({ tokens: estimatedInput, limit: recoveryCapacity,
+            budgetContract: recoveryCapacity || body[outputField] > 0
+                ? { capacityTokens: recoveryCapacity, reservedOutputTokens: body[outputField] } : undefined,
             method: 'approximate-full-request', timestamp: new Date().toISOString() });
-		const response = await fetchImpl(
+		const send = attemptSignal => fetchImpl(
 			`${normalizeBaseUrl(provider.baseUrl)}/${anthropic ? "messages" : "chat/completions"}`,
 			{
 				method: "POST",
-				signal: options.signal,
+				signal: attemptSignal,
 				redirect: "error",
 				headers: {
 					"Content-Type": "application/json",
@@ -511,6 +529,15 @@ function createCloudFetch(target, { fetchImpl = nodeHttpFetch, stream = true, ge
 				body: JSON.stringify(body),
 			},
 		);
+        const response = retry && !options.cutoffRecovery
+          ? await require('./providerRetry').retryRequest(send, { ...retryOptions, state: options.retryState, signal: options.signal, onRetry: options.onRetry ?? onRetry ?? undefined })
+          : await send(options.signal);
+        if (!response.ok && options.cutoffRecovery && contextBudget.isContextOverflow({
+            status: response.status, responseBody: await response.clone().text(),
+        })) {
+            await response.body?.cancel();
+            throw new contextBudget.ContextBudgetError('the recovery request exceeded the provider context');
+        }
         if (!response.ok && typeof options.contextRecovery === 'function' &&
             require('./contextBudget').isContextOverflow({ status: response.status, responseBody: await response.clone().text() })) {
             const metadata = (await getMetadata()).find(row => row.providerId === target.provider && row.modelId === target.model);
@@ -538,17 +565,14 @@ function createCloudFetch(target, { fetchImpl = nodeHttpFetch, stream = true, ge
 			}
 			// Do not echo remote bodies, credentials or conversation text into logs.
 			await response.body?.cancel();
-			throw new Error(
+			throw Object.assign(new Error(
 				`${provider.name} request failed (HTTP ${response.status}). ${response.status === 401 || response.status === 403 ? "Check your API key and model access." : response.status === 429 ? "Check your quota or retry later." : required.length && [400, 413, 415, 422].includes(response.status) ? "The provider rejected the structured attachment request. Check this model's media formats, image dimensions, file size/duration and mixed-media support; use a compatible model or a separately exported file. Stored originals are unchanged." : "Check the model ID and provider availability."}`,
-			);
+			), { status: response.status });
 		}
 		// OpenAI-compatible SSE (including Gemini/DeepSeek) is accumulated and
 		// validated by readCompletion in ../lib/memoryChat.mjs.
 		if (!anthropic) return response;
 		const data = await response.json();
-		if (data.stop_reason === "max_tokens" && data.content?.some((block) => block.type === "tool_use")) {
-			throw new Error("Anthropic returned an incomplete tool call. Increase the output token limit.");
-		}
 		const tool_calls = (data.content || [])
 			.filter((block) => block.type === "tool_use")
 			.map((block) => ({
@@ -564,17 +588,18 @@ function createCloudFetch(target, { fetchImpl = nodeHttpFetch, stream = true, ge
 					{
 						message: {
 							role: "assistant",
+                            reasoning_content: (data.content || []).filter(block => block.type === "thinking")
+                                .map(block => block.thinking ?? "").join(""),
 							content: (data.content || [])
 								.filter((block) => block.type === "text")
 								.map((block) => block.text)
 								.join(""),
 							...(tool_calls.length ? { tool_calls } : {}),
 						},
-						finish_reason: tool_calls.length
-							? "tool_calls"
-							: data.stop_reason === "max_tokens"
-								? "length"
-								: "stop",
+                        finish_reason: data.stop_reason === "max_tokens" ? "length"
+                            : data.stop_reason === "model_context_window_exceeded" ? "model_length"
+                            : data.stop_reason === "refusal" ? "refusal"
+                            : tool_calls.length ? "tool_calls" : "stop",
 					},
 				],
 				usage: {

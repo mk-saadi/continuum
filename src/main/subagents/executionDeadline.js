@@ -114,7 +114,10 @@ function createDeadline({ ms = null, parentDeadline = null, clock = monotonicNow
   if (own === null && parentRemaining === Infinity) return null;
 
   const effective = Math.max(1, Math.min(own ?? Infinity, parentRemaining));
-  const expiresAt = clock() + effective;
+  let expiresAt = clock() + effective;
+  let remaining = effective;
+  let pauses = 0;
+  let cleared = false;
   const controller = new AbortController();
   let expired = false;
   let timer = null;
@@ -130,8 +133,23 @@ function createDeadline({ ms = null, parentDeadline = null, clock = monotonicNow
     ms: effective,
     signal: controller.signal,
     get expired() { return expired; },
-    remainingMs: (now = clock) => Math.max(0, expiresAt - now()),
-    clear() { if (timer !== null) { timers.clearTimeout(timer); timer = null; } },
+    remainingMs: (now = clock) => pauses ? remaining : Math.max(0, expiresAt - now()),
+    pause() {
+      if (expired || cleared) return;
+      if (pauses++ === 0) {
+        remaining = Math.max(0, expiresAt - clock());
+        if (timer !== null) timers.clearTimeout(timer);
+        timer = null;
+      }
+    },
+    resume() {
+      if (!pauses || expired || cleared) return;
+      if (--pauses === 0) {
+        expiresAt = clock() + remaining;
+        timer = timers.setTimeout(fire, Math.max(1, remaining));
+      }
+    },
+    clear() { cleared = true; if (timer !== null) { timers.clearTimeout(timer); timer = null; } },
     fire, // deterministic expiry for tests; harmless in production
   };
 }

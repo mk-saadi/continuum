@@ -11,6 +11,7 @@ function variantFromRow(row) {
   return {
     content: row.content,
     status: row.status ?? 'completed',
+    ...(row.stop_reason ? { stopReason: row.stop_reason } : {}),
     displayName: row.display_name ?? null,
     executionSteps: readExecutionSteps(row),
     ...(row.execution_steps == null ? { thinking: row.thinking_text ?? null, thinking_duration: row.thinking_duration ?? null, tool_calls: parseJson(row.tool_calls, []) } : {}),

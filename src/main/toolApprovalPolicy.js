@@ -390,10 +390,12 @@ function rawDecision(input) {
   if (tool === 'git_commit' && mode !== 'read_only') return ask('Review the staged changes before committing.', 'git_commit');
   const result = decideToolApproval({ ...input, stage: 'base', capability, native });
   if (result.decision !== 'block' && capability === CAPABILITIES.FILE_DELETE) {
-    if (mode === 'workspace_write' && workspaceRoot) return allow('delete');
     const coverage = input.checkpointCoverage;
-    if (mode === 'workspace_write' && coverage?.complete === true && coverage.path === args.path && coverage.captured === true &&
-        !coverage.skipped?.length && !coverage.excluded?.length) return allow('delete');
+    if (mode === 'workspace_write' && workspaceRoot) {
+      if (!coverage) return allow('delete'); // The live guard must capture first.
+      return coverage.complete === true && coverage.path === args.path && coverage.captured === true &&
+        !coverage.skipped?.length && !coverage.excluded?.length ? allow('delete') : block('Deletion requires complete, verified recovery coverage.');
+    }
     return ask('Deletion has no complete checkpoint for this file.', 'delete');
   }
   if (result.decision === 'allow' && native && isOpaqueGit(tool) && mode === 'workspace_write' && workspaceRoot) {

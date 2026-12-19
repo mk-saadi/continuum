@@ -1,3 +1,4 @@
+import {useHibernationState} from "./HibernatingTab.jsx";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
 	INITIAL_VISIBLE_MESSAGES,
@@ -84,7 +85,7 @@ function resolveState(state, sessionId) {
 // the newest messages; search navigation can transiently move a bounded window
 // to an older region without ever mounting the intervening history.
 export function useTranscriptWindow({ messages, sessionId, scrollRef, anchoring = true }) {
-	const [windowState, setWindowState] = useState(() => suffixState(sessionId));
+	const [windowState, setWindowState] = useHibernationState("transcriptWindow", () => suffixState(sessionId));
 	const messagesRef = useRef(messages);
 	messagesRef.current = messages;
 	const sessionIdRef = useRef(sessionId);

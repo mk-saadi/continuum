@@ -47,7 +47,8 @@ function definitions(catalog) {
     const properties = { operation: { type: 'string', enum: Object.keys(operations) } };
     for (const target of Object.values(operations)) Object.assign(properties, structuredClone(byName.get(target).parameters.properties));
     delete properties.action;
-    return { type: 'function', function: { name, description: descriptions[name], parameters: {
+    const description = descriptions[name] + (name.startsWith('git_') ? ' Optional repo_path selects an existing workspace-relative repository directory (default "."); file paths are relative to that repository. On repository-selection errors use the returned candidates; never remove/move .git or retry unchanged.' : '');
+    return { type: 'function', function: { name, description, parameters: {
       type: 'object', properties, required: ['operation'], additionalProperties: false,
     } } };
   });

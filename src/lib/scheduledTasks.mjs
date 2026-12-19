@@ -31,6 +31,7 @@ export const RUN_STATUS_LABELS = Object.freeze({
 	skipped: 'Skipped',
 	missed: 'Missed',
 	interrupted: 'Interrupted',
+	incomplete: 'Incomplete',
 	expired: 'Expired',
 	blocked: 'Needs attention',
 	cancelled: 'Cancelled',
@@ -49,6 +50,7 @@ export const RUN_STATUS_TONES = Object.freeze({
 	skipped: 'muted',
 	missed: 'muted',
 	interrupted: 'muted',
+	incomplete: 'warning',
 	expired: 'muted',
 	blocked: 'attention',
 	cancelled: 'muted',
@@ -586,6 +588,8 @@ export function runExplanation(run, models = []) {
 			return `Not executed.${reason || ' The configured model was unavailable.'}`;
 		case 'failed':
 			return `The run failed.${reason}`;
+		case 'incomplete':
+			return `The run ended with unfinished work.${reason}`;
 		case 'interrupted':
 			return `The run was interrupted before it finished.${reason}`;
 		case 'expired':

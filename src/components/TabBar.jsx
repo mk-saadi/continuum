@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from "react";
+import {getHibernatedTabs, subscribeHibernatedTabs} from "../lib/tabHibernationState.mjs";
+import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTabs } from "../context/TabContext.jsx";
 import { getTabShortcut, getNumberedTabIndex } from "../lib/tabShortcuts.mjs";
 import { PiWarning } from "react-icons/pi";
@@ -10,12 +11,12 @@ import "../styles/agent-activity.css";
 import "./tabBar.css";
 import { getTabTitle } from "../lib/tabTitle.mjs";
 
-function TabTooltip({ tab, projects, taskName }) {
+function TabTooltip({ tab, projects, taskName, hibernated }) {
 	const project = projects.find((item) => item.id === tab.projectId);
 	const isChat = !tab.view || tab.view === "chat";
 	const kind = tab.view === "tasks" ? "Tasks" : tab.view === "projects" ? "All projects"
 		: tab.view === "project" ? "Workspace overview" : tab.projectId ? "Workspace chat" : "Casual chat";
-	const status = {
+	const status = hibernated ? "Hibernating · Click to wake" : {
 		awaiting_approval: "Needs attention",
 		waiting_commands: "Waiting for command; resumes automatically",
 		generating: "Working",
@@ -34,6 +35,8 @@ function TabTooltip({ tab, projects, taskName }) {
 }
 
 export default function TabBar({ projects = [] }) {
+  const hibernatedTabs = useSyncExternalStore(subscribeHibernatedTabs, getHibernatedTabs);
+  const isHibernated = tab => hibernatedTabs.has(tab.id) && ["idle", "error"].includes(tab.status) && tab.id !== activeTabId;
 	const { tabs, activeTabId, activateTab, closeTab, closeAllTabs, cycleTab, openTab, activeTab, moveTab, utilityPage, openUtility } =
 		useTabs();
 	const [taskNames, setTaskNames] = useState({});
@@ -191,6 +194,7 @@ export default function TabBar({ projects = [] }) {
 					data-tab-id={tab.id}
 					data-tab-index={index}
 					data-active={tab.id === activeTabId && !utilityPage}
+					data-hibernated={isHibernated(tab)}
 					data-dragging={dragId === tab.id}
 					draggable
                     onClick={() => activateTab(tab.id)}
@@ -214,7 +218,7 @@ export default function TabBar({ projects = [] }) {
 				>
 					<Tooltip
 						delay={0}
-						content={<TabTooltip tab={tab} projects={projects} taskName={taskNames[tab.sessionId]} />}
+						content={<TabTooltip hibernated={isHibernated(tab)} tab={tab} projects={projects} taskName={taskNames[tab.sessionId]} />}
 						placement="bottom"
 					>
 						<button
@@ -223,6 +227,7 @@ export default function TabBar({ projects = [] }) {
 								if (element) tabButtons.current.set(tab.id, element);
 								else tabButtons.current.delete(tab.id);
 							}}
+							aria-label={isHibernated(tab) ? `${title} · Hibernating · Click to wake` : undefined}
 							aria-current={tab.id === activeTabId && !utilityPage ? "page" : undefined}
 							className="material-tab-label flex min-w-0 flex-1 items-center gap-2 text-left cursor-pointer"
 						>

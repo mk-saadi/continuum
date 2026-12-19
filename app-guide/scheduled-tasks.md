@@ -42,7 +42,7 @@ The editor offers four policies:
 
 Grace period and maximum-overdue controls appear where applicable. Latest-run retry follows the displayed policy until the next scheduled occurrence. Retrying can repeat earlier actions, so avoid assuming interrupted side effects are automatically rolled back.
 
-**Maximum run time (minutes)**: 0 means no time ceiling; a positive number stops the run when reached. This does not disable permissions, provider limits, or other execution safeguards. Approval/input needs can block unattended work for review.
+**Maximum run time (minutes)**: 0 means no time ceiling; a positive number stops the run when reached. This does not disable permissions, provider limits, or other execution safeguards. Eligible approvals can use optional automatic review; actions still needing a human are deferred while independent permitted work continues. Unresolved actions belong in the run’s final report. User-input questions and other execution limits can still stop a run. The positive wall-clock limit includes approval waiting. See [approval behavior](tools-and-permissions.md#approval-queue-and-unattended-runs).
 
 ## Keep the app available
 

@@ -29,13 +29,16 @@ const DEFAULT_MAX_CONCURRENCY = 4;
 // URL). It only has to be a well-formed absolute URL.
 const REQUEST_URL = 'https://cloud.invalid/v1/chat/completions';
 
-async function chatCompletion({ engine, payload, signal, allowTools = false, onProgress, budgetState }) {
+async function chatCompletion({ engine, payload, signal, allowTools = false, onProgress, budgetState, retryOptions = {} }) {
+  const retryState = { retries: 0 };
+  const onRetry = recovery => onProgress?.({ type: 'recovery', recovery });
   // Fail closed: an allowTools caller without tool schemas gets a tool-free
   // request, mirroring the local provider's invariant.
   const toolsAllowed = allowTools === true && Array.isArray(payload.tools) && payload.tools.length > 0;
   // createCloudFetch validates the target (saved provider, stored model) and
   // throws a clean, credential-safe error when it is gone or has no API key.
-  let fetchImpl = cloudProviders.createCloudFetch(engine.chatTarget, { stream: typeof onProgress === 'function',
+  let fetchImpl = cloudProviders.createCloudFetch(engine.chatTarget, { retry: true, retryOptions, stream: typeof onProgress === 'function',
+    onRetry,
     onErrorResponse: async response => {
       if (response.status !== 400) return;
       const body = await response.clone().text();
@@ -49,10 +52,12 @@ async function chatCompletion({ engine, payload, signal, allowTools = false, onP
       }
     } });
   if (budgetState) fetchImpl = require('../executionBudget').budgetedFetch(fetchImpl, budgetState);
+  while (true) {
   const response = await fetchImpl(REQUEST_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     signal,
+    retryState,
     body: JSON.stringify({
       ...payload,
       messages: payload.messages.map(({ compactionContinuation, compactionHistory, executionOnly, ...message }) => message),
@@ -66,9 +71,17 @@ async function chatCompletion({ engine, payload, signal, allowTools = false, onP
     await response.body?.cancel();
     return { ok: false, status: response.status };
   }
-  const result = await readCompletion(response, onProgress, { inactivityMs: budgetState?.runtime?.requestInactivityMs ?? null });
-  if (budgetState) require('../executionBudget').settleResponse(response, result?.usage);
-  return { ok: true, result };
+  try {
+    const result = await readCompletion(response, onProgress, { signal, recoverInterruptions: true,
+      inactivityMs: budgetState?.runtime?.requestInactivityMs ?? 60000 });
+    if (budgetState) require('../executionBudget').settleResponse(response, result?.usage);
+    if (result?.choices?.[0]?.message?.streamInterrupted)
+      throw Object.assign(new Error('Provider stream ended unexpectedly'), { code: 'STREAM_INTERRUPTED' });
+    return { ok: true, result };
+  } catch (error) {
+    await require('../../providerRetry').recoverStream(error, { ...retryOptions, state: retryState, signal, onRetry });
+  }
+  }
 }
 
 // The capability the scheduler gates on: which provider, which model, and how

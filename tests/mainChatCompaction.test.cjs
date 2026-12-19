@@ -196,6 +196,38 @@ test('a new raw user turn during generation rejects stale main context and keeps
   assert.equal(sessions.getActiveMessages(f.id).at(-1).content, 'NEW_CORRECTION_DURING_GENERATION');
   assert.equal(storage.db.prepare('SELECT count(*) n FROM compaction_generations WHERE session_id=?').get(f.id).n, 1);
 });
+test('ordinary follow-up retains saved text, tool arguments and results after database reopen', async () => {
+  const id = `tool-history-${++serial}`;
+  sessions.getOrCreateSession(id, 'model', project.id);
+  sessions.saveMessage(id, 'user', 'Inspect and test');
+  const persistence = require('../src/main/engineManager').createMessagePersistence({ sessionId: id, modelId: 'model', runId: id });
+  persistence.update({ content: 'Inspecting.Done.', status: 'completed', executionSteps: [
+    { type: 'text', content: 'Inspecting.', startOffset: 0, endOffset: 11 },
+    { type: 'tool_call', id: 'saved-read', toolName: 'read_project_file', args: { relative_path: 'example.js' }, status: 'complete', result: 'SAVED_FILE_BODY' },
+    { type: 'tool_call', id: 'saved-command', toolName: 'execute_command', args: { command: 'npm test' }, status: 'complete', result: { stdout: 'SAVED_TEST_RESULT', exitCode: 0 } },
+  ] });
+  storage.closeDatabase(); storage.initDatabase(directory);
+  const rebuilt = builder.prepareChatMessages({ sessionId: id, modelId: 'model', userText: 'Continue from those results' });
+  const read = rebuilt.find(m => m.tool_calls?.some(c => c.id === 'saved-read'));
+  assert.deepEqual(JSON.parse(read.tool_calls[0].function.arguments), { relative_path: 'example.js' });
+  assert.equal(rebuilt.find(m => m.tool_call_id === 'saved-read').content, 'SAVED_FILE_BODY');
+  assert.match(rebuilt.find(m => m.tool_call_id === 'saved-command').content, /SAVED_TEST_RESULT/);
+  assert.equal(rebuilt.filter(m => m.role === 'assistant' && !m.tool_calls).map(m => m.content).join(''), 'Inspecting.Done.');
+  const { sanitizeChatMessages, runMemoryChat } = await import('../src/lib/memoryChat.mjs');
+  assert.doesNotThrow(() => sanitizeChatMessages(rebuilt));
+  assert.equal(rebuilt.at(-1).content, 'Continue from those results');
+  await runMemoryChat({ baseUrl: 'http://fixture', modelId: 'model', messages: rebuilt,
+    chatTools: [], cloud: true, samplingParams: { max_tokens: 256 },
+    executeTool: () => { throw new Error('Historical calls must not execute'); },
+    fetchImpl: async (_url, options) => {
+      const sent = JSON.parse(options.body).messages;
+      assert.equal(sent.find(m => m.tool_call_id === 'saved-read').content, 'SAVED_FILE_BODY');
+      assert.match(sent.find(m => m.tool_call_id === 'saved-command').content, /SAVED_TEST_RESULT/);
+      return Response.json(reply('Continuing from the saved observations.'));
+    },
+  });
+});
+
 test('post-compaction background result updates survive restart without duplicating a tool call', async () => {
   const f = fixture(true), engine = require('../src/main/engineManager');
   const persistence = engine.createMessagePersistence({ sessionId:f.id, modelId:'model', runId:'background-update' });
@@ -240,4 +272,24 @@ test('thinking progress and attempt diagnostics survive durable activity polling
   assert.equal(event.metadata.requestCount, event.metadata.compactionUsage.requests.length);
   assert.ok(event.metadata.compactionUsage.requests[0].firstTextMs != null);
   assert.ok(!JSON.stringify(event).includes('PRIVATE_REASONING_NOT_FOR_ACTIVITY'));
+});
+
+test('restart recovery persistence reuses the original run and message identity', () => {
+  const id = 'restart-identity-fixture';
+  sessions.getOrCreateSession(id, 'model', project.id);
+  sessions.saveMessage(id, 'user', 'Inspect');
+  const engine = require('../src/main/engineManager');
+  const first = engine.createMessagePersistence({ sessionId: id, modelId: 'model', runId: 'durable-run' });
+  first.update({ content: 'Saved', executionSteps: [], status: 'in_progress' });
+  storage.closeDatabase();
+  storage.initDatabase(directory);
+  const row = storage.db.prepare('SELECT * FROM messages WHERE id = ?').get(first.messageId);
+  assert.equal(row.status, 'interrupted');
+  assert.equal(row.stop_reason, 'application-restarted');
+  assert.equal(JSON.parse(row.variants)[0].stopReason, 'application-restarted');
+  const resumed = engine.createMessagePersistence({ sessionId: id, modelId: 'model', runId: 'durable-run', resumeMessageId: first.messageId });
+  resumed.update({ content: 'Saved and continued', executionSteps: [], status: 'completed' });
+  assert.equal(resumed.messageId, first.messageId);
+  const rows = storage.db.prepare("SELECT id, run_id, stop_reason FROM messages WHERE session_id = ? AND role = 'assistant'").all(id);
+  assert.deepEqual(rows, [{ id: first.messageId, run_id: 'durable-run', stop_reason: null }]);
 });

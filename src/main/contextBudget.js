@@ -261,7 +261,7 @@ function createContextGuardedFetch(fetchImpl) {
     if (!Array.isArray(payload.messages)) return fetchImpl(url, options);
     const normalize = value => ({ ...value, messages: mergeSystemMessages(value.messages) });
     payload = normalize(payload);
-    const { contextWindowLimit, contextRecovery, modelRequestBudget, onRequestMeasurement, ...wireOptions } = options;
+    const { contextWindowLimit, contextRecovery, modelRequestBudget, onRequestMeasurement, localEngine, cutoffRecovery, ...wireOptions } = options;
     let recovered = false, knownLimit;
     const recover = async (reason) => {
       options.signal?.throwIfAborted();
@@ -284,19 +284,34 @@ function createContextGuardedFetch(fetchImpl) {
       if (modelRequestBudget) payload = normalize(modelRequestBudget.prepare(payload));
       let usage = await measure(url, payload, options, knownLimit);
       knownLimit = usage.limit;
-      if (usage.tokens > usage.budget) {
-        await recover(`${usage.tokens} ${usage.method} input tokens; budget ${usage.budget}`);
+      const safety = Math.min(128, Math.ceil(usage.limit / 100));
+      const promptFloor = usage.measurementStatus === 'verified' ? 0 : cutoffRecovery?.promptFloor ?? 0;
+      if (usage.tokens > usage.budget || (cutoffRecovery && Math.max(usage.tokens, promptFloor) + safety + 128 > usage.limit)) {
+        await recover(`${Math.max(usage.tokens, promptFloor)} ${usage.method} input tokens; budget ${usage.budget}`);
         usage = await measure(url, payload, options, knownLimit);
         if (usage.tokens > usage.budget) throw new ContextBudgetError(`${usage.tokens} ${usage.method} input tokens; budget ${usage.budget}`);
       }
       return usage;
     };
     const send = async (measured) => {
+      const promptFloor = !recovered && measured.measurementStatus !== 'verified' ? cutoffRecovery?.promptFloor ?? 0 : 0;
+      const safety = Math.min(128, Math.ceil(measured.limit / 100));
+      const available = measured.limit - Math.max(measured.tokens, promptFloor) - safety;
+      if (cutoffRecovery && available < 128) throw new ContextBudgetError('insufficient context for output recovery');
       const reservation = modelRequestBudget?.beforeRequest(payload, measured);
       if (reservation) payload = normalize(reservation.payload);
       const wirePayload = fitGenerationToContext(payload, measured);
+      if (cutoffRecovery) wirePayload.max_tokens = Math.min(wirePayload.max_tokens, available);
+      if (localEngine?.engine === 'llama.cpp' && (localEngine.modelMetadata?.supportsReasoningBudget || localEngine.capabilities?.reasoning?.supportsBudget) &&
+          wirePayload.reasoning_effort !== 'none' && wirePayload.reasoning_effort !== 'off' &&
+          wirePayload.reasoning_budget_tokens !== 0) {
+        const reserve = Math.min(Math.max(512, Math.floor(wirePayload.max_tokens / 4)), Math.floor(wirePayload.max_tokens / 2));
+        const budget = Math.max(0, wirePayload.max_tokens - reserve - 32);
+        wirePayload.reasoning_budget_tokens = wirePayload.reasoning_budget_tokens > 0
+          ? Math.min(wirePayload.reasoning_budget_tokens, budget) : budget;
+        if (wirePayload.max_tokens >= 128) wirePayload.reasoning_budget_message = 'Wrap up your reasoning now and provide the answer or next tool call.';
+      }
       options.signal?.throwIfAborted();
-      const safety = Math.min(128, Math.ceil(measured.limit / 100));
       const usableInputTokens = measured.limit - wirePayload.max_tokens - safety;
       onRequestMeasurement?.({ ...measured, ...(measured.budgetContract ? { budgetContract: {
         ...measured.budgetContract, currentInputTokens: measured.tokens,
@@ -316,6 +331,11 @@ function createContextGuardedFetch(fetchImpl) {
     if (!isContextOverflow({ status: 400, responseBody: body })) return response;
     await response.body?.cancel();
     let detail; try { detail = JSON.parse(body).error ?? JSON.parse(body); } catch { /* classification already checked */ }
+    if (cutoffRecovery) {
+      const error = new ContextBudgetError('the recovery request exceeded the backend context');
+      error.confirmedOverflow = true;
+      throw error;
+    }
     const actual = backendContextUsage(detail);
     if (actual) {
       const limit = Math.min(knownLimit, actual.limit);

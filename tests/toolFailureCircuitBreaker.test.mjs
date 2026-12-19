@@ -18,6 +18,36 @@ test('failure classifier catches structured, shell, and text errors', () => {
   assert.equal(failedToolReason({ success: false, code: 'FILE_NOT_FOUND' }, 'read_file'), 'File not found.');
 });
 
+test('delegation findings can quote failed probes without failing the delegation', async () => {
+  const findings = '## Git presence\nNo .git/config: probes returned FILE_NOT_FOUND.\n' +
+    'Error: permission denied was observed in a separate probe.\n' +
+    'The earlier SUBAGENT_FETCH_ERROR was investigated.\nConclusion: inspection completed.';
+  for (const name of ['spawn_sub_agent', 'delegate_task', 'extract_web_page_data']) {
+    assert.equal(failedToolReason(findings, name), null);
+    assert.ok(failedToolReason('SUBAGENT_FETCH_ERROR: timed out', name));
+    assert.ok(failedToolReason({ isError: true, error: 'FILE_NOT_FOUND' }, name));
+    assert.ok(failedToolReason(JSON.stringify({ success: false, error: 'runtime failed' }), name));
+  }
+  const steps = [];
+  const breaker = createToolFailureCircuitBreaker({ maxConsecutiveToolFailures: 1 });
+  let requests = 0;
+  await runMemoryChat({
+    baseUrl: 'http://local', modelId: 'model', messages: [{ role: 'system', content: 'Inspect Git presence.' }],
+    chatTools: [{ type: 'function', function: { name: 'spawn_sub_agent' } }],
+    failedToolReason, toolFailureCircuitBreaker: breaker,
+    onExecutionSteps: current => { steps.splice(0, steps.length, ...current); },
+    executeTool: async () => findings,
+    fetchImpl: async () => ++requests === 1
+      ? reply([{ id: 'research', type: 'function', function: { name: 'spawn_sub_agent', arguments: '{"investigate":true,"task":"Inspect Git presence"}' } }])
+      : Response.json({ choices: [{ message: { content: 'Inspection complete.' }, finish_reason: 'stop' }] }),
+  });
+  assert.equal(requests, 2);
+  const step = steps.find(step => step.toolName === 'spawn_sub_agent');
+  assert.equal(step.status, 'complete');
+  assert.equal(step.error, undefined);
+  assert.equal(breaker.abortReason, null);
+});
+
 test('consecutive failures abort before another completion and publish a visible notice', async () => {
   const requests = [], notices = [], streamed = [];
   const result = await runMemoryChat({

@@ -278,38 +278,99 @@ function isSystemAffecting(command) {
 // Approval
 // ---------------------------------------------------------------------------
 
-function requestToolApproval({ controller, sender, requestId, sessionId, name, args, policy }) {
-  return new Promise(resolve => {
+function approvalError(code, outcome, message) {
+  return Object.assign(new Error(message), { code, approvalOutcome: outcome, executionStarted: false });
+}
+
+function requestToolApproval({ controller, sender, requestId, sessionId, name, args, policy, worker, reviewContext, reviewArgs }) {
+  return new Promise((resolve, reject) => {
     const rules = require('./rememberedToolRules');
     const contexts = require('./lspExecutionContext');
     const revision = contexts.revision(sessionId);
     const projectId = require('./db').isInitialized?.() ? sessionProject(sessionId)?.id : null;
     const rememberable = Boolean(policy?.rememberable && (projectId || policy.casualTerminal || policy.chatTool) && sessionId);
     const approvalId = require('node:crypto').randomUUID();
+    const queue = require('./toolApprovalQueue');
+    const reviewer = require('./approvalReviewer');
+    const automatic = reviewer.eligible({ name, reviewContext, policy });
+    const reviewController = new AbortController();
+    const payload = { requestId, sessionId, approvalId, name, args, worker,
+      waitingSince: new Date().toISOString(), state: automatic ? 'reviewing' : 'awaiting_approval',
+      reason: policy?.reason,
+      casualTerminal: Boolean(policy?.casualTerminal), chatOnly: Boolean(policy?.chatOnly), rememberable,
+      ...(rememberable ? { rememberLabel: policy.rememberLabel } : {}) };
+    let timer = null;
     let untrack = () => {};
-    const finish = choice => {
+    const finish = (choice, outcome = choice === true || choice === 'allow' || ['chat', 'project'].includes(choice)
+      ? 'approved_by_user' : 'denied_by_user') => {
       if (!controller.toolApprovals?.has(approvalId)) return;
+      if (choice === 'defer') outcome = 'deferred';
       let result = choice === true || choice === 'allow';
       if (['chat', 'project'].includes(choice)) {
         if (!rememberable || (choice === 'project' && policy?.chatOnly) || contexts.revision(sessionId) !== revision) throw new Error('This approval cannot be remembered.');
         result = rules.save({ projectId, sessionId, tool: name, policy, choice, pendingEntry: entry });
       }
       controller.toolApprovals.delete(approvalId);
+      reviewController.abort();
       untrack(); clearTimeout(timer);
       controller.signal.removeEventListener('abort', stop);
-      if (!sender.isDestroyed()) sender.send('engine:request-tool-approval', { requestId, sessionId, approvalId, resolved: true });
-      resolve(result);
+      try { queue.settle(approvalId, outcome, payload.review); }
+      catch {
+        if (!sender.isDestroyed()) sender.send('engine:request-tool-approval', { requestId, sessionId, approvalId, resolved: true, outcome: 'handler_failed' });
+        reject(approvalError('APPROVAL_FAILED', 'handler_failed', 'Execution not started: Could not save the approval outcome.'));
+        return;
+      }
+      if (!sender.isDestroyed()) sender.send('engine:request-tool-approval', { requestId, sessionId, approvalId, name, worker, resolved: true, outcome,
+        ...(['deferred', 'expired', 'denied_by_reviewer', 'reviewer_failed'].includes(outcome) ? { name, args, worker } : {}),
+        ...(payload.review ? { review: payload.review } : {}) });
+      if (outcome === 'expired') reject(approvalError('APPROVAL_EXPIRED', outcome,
+        'Execution not started: Approval request expired without a user decision. Continue permitted work or report this pending action; do not automatically request the same approval again.'));
+      else if (outcome === 'deferred') reject(approvalError('APPROVAL_DEFERRED', outcome,
+        'Execution not started: This action needs a user decision and was deferred. Continue independent permitted work. Do not retry this action or bypass the approval with another tool. Include it and any dependent unfinished work under "Needs your decision" in the final report.'));
+      else if (outcome === 'denied_by_reviewer') reject(approvalError('APPROVAL_REVIEW_DENIED', outcome,
+        'Execution not started: Automatic review declined this action. ' + payload.review.reason + ' Do not repeat or bypass it; continue independent permitted work and report this blocker.'));
+      else if (outcome === 'reviewer_failed') reject(approvalError('APPROVAL_REVIEW_FAILED', outcome,
+        `Execution not started: ${payload.review.reason} This is not a user denial. Continue independent permitted work and report the deferred action.`));
+      else resolve(result);
     };
-    const stop = () => finish(false);
+    const stop = () => finish(false, controller.signal.aborted ? 'cancelled' : 'policy_changed');
     const entry = { sessionId, stop };
-    const timer = setTimeout(stop, 120000);
+    const shown = () => {
+      if (payload.state === 'awaiting_approval' && timer === null && controller.toolApprovals?.has(approvalId))
+        timer = setTimeout(() => finish(false, 'expired'), 120000);
+    };
     controller.toolApprovals ??= new Map();
     controller.toolApprovals.set(approvalId, finish);
+    try { queue.add(sender, payload, finish, shown); }
+    catch {
+      controller.toolApprovals.delete(approvalId);
+      reject(approvalError('APPROVAL_FAILED', 'handler_failed', 'Execution not started: Could not save the approval request.'));
+      return;
+    }
     untrack = rules.track(entry);
     controller.signal.addEventListener('abort', stop, { once: true });
     if (controller.signal.aborted || sender.isDestroyed()) return stop();
-    sender.send('engine:request-tool-approval', { requestId, sessionId, approvalId, name, args,
-      casualTerminal: Boolean(policy?.casualTerminal), chatOnly: Boolean(policy?.chatOnly), rememberable, ...(rememberable ? { rememberLabel: policy.rememberLabel } : {}) });
+    const manual = () => {
+      if (!controller.toolApprovals?.has(approvalId)) return;
+      payload.state = 'awaiting_approval';
+      if (payload.review) queue.update(approvalId);
+      if (queue.isUnattended(sender, sessionId)) return finish('defer');
+      sender.send('engine:request-tool-approval', payload);
+    };
+    if (!automatic) return manual();
+    if (!queue.isUnattended(sender, sessionId)) sender.send('engine:request-tool-approval', payload);
+    reviewer.review({ name, reviewContext, reviewArgs, policy, sessionId, approvalId,
+      signal: AbortSignal.any([controller.signal, reviewController.signal]) }).then(result => {
+      if (!controller.toolApprovals?.has(approvalId)) return;
+      payload.review = result;
+      if (result.decision === 'approve') finish('allow', 'approved_by_reviewer');
+      else if (result.decision === 'deny') finish(false, 'denied_by_reviewer');
+      else manual();
+    }).catch(error => {
+      if (!controller.toolApprovals?.has(approvalId)) return;
+      payload.review = reviewer.describeFailure(error);
+      finish(false, 'reviewer_failed');
+    });
   });
 }
 
@@ -338,17 +399,22 @@ function sanitizeParams(params) {
 }
 
 async function requestApproval(kind, name, args, requestApprovalHandler, signal, policy) {
+	signal?.throwIfAborted();
+	if (!requestApprovalHandler) throw approvalError('APPROVAL_UNAVAILABLE', 'unavailable',
+		'Execution not started: No approval handler is available. Continue permitted work or report this blocker.');
 	let approved = false;
 	try {
 		approved = Boolean(requestApprovalHandler) &&
-			Boolean(await requestApprovalHandler({ name, args: sanitizeParams(args), policy }));
-	} catch {
-		approved = false;
+			Boolean(await requestApprovalHandler({ name, args: sanitizeParams(args), policy, reviewArgs: structuredClone(args) }));
+	} catch (error) {
+		signal?.throwIfAborted();
+		if (error?.approvalOutcome) throw error;
+		throw approvalError('APPROVAL_FAILED', 'handler_failed',
+			'Execution not started: Approval handler failed. No approval or user denial was received. Continue permitted work or report this blocker.');
 	}
+	signal?.throwIfAborted();
 	if (!approved) {
-		const error = new Error(approvalDeniedMessage(kind));
-		error.code = 'APPROVAL_DENIED';
-		throw error;
+		throw approvalError('APPROVAL_DENIED', 'denied_by_user', approvalDeniedMessage(kind));
 	}
 	signal?.throwIfAborted();
 
@@ -364,8 +430,12 @@ async function requestApproval(kind, name, args, requestApprovalHandler, signal,
 // ---------------------------------------------------------------------------
 
 async function evaluateTool({ name, args = {}, permissionMode, project, requestApproval: approvalHandlerFn, signal, native = true, serverName, annotations, serverTrusted = false, trustedNativePlaywright = false, sessionId }) {
-	const root = projectRoot(project);
-	const mode = normalizeMode(resolveMode(permissionMode, project), root);
+	const workspaceRoot = projectRoot(project);
+	const mode = normalizeMode(resolveMode(permissionMode, project), workspaceRoot);
+    const root = native && name.startsWith('git_') && workspaceRoot
+        ? require('./workspaceGit').resolveRoot(workspaceRoot, args.repo_path) : workspaceRoot;
+    if (native && name === 'git_sync' && args.action === 'push' && mode !== 'read_only')
+        require('./gitPushPolicy').assertAllowed(sessionId);
 	signal?.throwIfAborted();
 	const policyInput = { tool: name, args, mode, workspaceRoot: root, native, serverName, annotations, serverTrusted, trustedNativePlaywright, remembered: require('./rememberedToolRules').list(project?.id, sessionId) };
 	if (native) Object.assign(policyInput, nativeActivationFacts(name, args));
@@ -377,7 +447,7 @@ async function evaluateTool({ name, args = {}, permissionMode, project, requestA
 	if (policy.decision === 'block') throw Object.assign(new Error(policy.reason), { code: 'PERMISSION_DENIED' });
   const backend = native && ['execute_command', 'run_tests'].includes(name) && require('./executionCapabilities').commandBackend(mode, root);
   if (backend) throw Object.assign(new Error(backend.reason), backend);
-	if (native && name.startsWith('git_') && root && mode !== 'full_access') require('./workspaceGit').assertRepository(root, name);
+	if (native && name.startsWith('git_') && root) require('./workspaceGit').assertRepository(root, name, { workspaceRoot });
 	if (native && name === 'git_switch' && mode === 'workspace_write' && root)
 		policyInput.gitWorktreeDirty = await require('./tools/agentTools').gitWorktreeDirty(root, signal);
 	policy = decideToolApproval(policyInput);
@@ -409,6 +479,8 @@ async function evaluateTool({ name, args = {}, permissionMode, project, requestA
 		}
 		const sandbox = await require('./workspaceSandboxProfile').getWorkspaceSandboxProfile({ workspaceRoot: root, uncontained });
 		policy = decideToolApproval({ ...policyInput, ...commandFacts, sandbox, uncontained });
+        policy = { ...policy, reviewSandboxVerified: !uncontained && Boolean(root) && sandbox?.bwrapAvailable === true &&
+            sandbox?.netUnshared === true && sandbox?.profile === 'bwrap_workspace' && sandbox?.filesystemProfile === 'sandboxFilesystem' };
         if (policy.decision === 'block') throw Object.assign(new Error(policy.reason), { code: 'SANDBOX_UNAVAILABLE' });
 		if (policy.decision === 'ask') await requestApproval('tool', name, { ...args, execution_scope: uncontained
 			? 'Uncontained opaque process: host filesystem, inherited environment and network access; may perform external actions.'
@@ -480,14 +552,14 @@ async function evaluateTool({ name, args = {}, permissionMode, project, requestA
 				const record = checkpoint.manifest?.paths?.[snapshot.rel];
 				checkpointCoverage = { ...checkpoint.coverage, path: snapshot.rel,
 					captured: Boolean(checkpoint.checkpointId && record?.kind === 'file' && record.hash === snapshot.hash && record.size === snapshot.size) };
-			} catch { /* Keep recovery coverage truthful; workspace authority is independent. */ }
-			policy = decideToolApproval({ ...policyInput, checkpointCoverage });
-			const approved = policy.decision === 'ask' ? await requestApproval('tool', name,
-				{ operation: 'delete', path: snapshot.rel, size: snapshot.size, recovery: 'No complete checkpoint; deletion may be irreversible.' }, approvalHandlerFn, signal) : false;
+			} catch { throw require('./fileDeletionRecovery').failure(sessionId, snapshot.rel); }
+            if (checkpointCoverage.complete !== true || !checkpointCoverage.captured || checkpointCoverage.skipped?.length || checkpointCoverage.excluded?.length)
+                throw require('./fileDeletionRecovery').failure(sessionId, snapshot.rel);
+            checkpoint = await require('./fileDeletionRecovery').verify(checkpoint, root, snapshot, sessionId);
 			// captureOperation creates unpinned checkpoints. Denial/abort leaves
 			// them eligible for normal retention cleanup, never a pinned orphan.
-			return { mode, approved, deleteFingerprint: snapshot.fingerprint,
-				deleteCapture: { checkpoint, covered: checkpointCoverage.complete === true && checkpointCoverage.captured === true && !checkpointCoverage.skipped?.length && !checkpointCoverage.excluded?.length, workspaceAuthorized: true, fallbackApproved: approved } };
+			return { mode, approved: false, deleteFingerprint: snapshot.fingerprint,
+				deleteCapture: { checkpoint, covered: true } };
 		}
 		const approved = await requestApproval('tool', name,
 			{ operation: 'delete', path: snapshot.rel, size: snapshot.size }, approvalHandlerFn, signal);
@@ -547,6 +619,8 @@ async function guardTool(options) {
  }
  const contexts = require('./lspExecutionContext');
  const { sessionId } = options;
+ const gitRepositoryRoot = options.native !== false && options.name.startsWith('git_') && projectRoot(options.project)
+   ? require('./workspaceGit').resolveRoot(projectRoot(options.project), options.args.repo_path) : null;
  const workspaceAtStart = module.exports.sessionProject(sessionId);
  if (sessionId && require('./db').isInitialized() && projectRoot(workspaceAtStart) !== projectRoot(options.project))
    throw Object.assign(new Error('Execution blocked: Workspace changed before authorization.'), {code: 'PERMISSION_REVOKED'});
@@ -557,7 +631,9 @@ async function guardTool(options) {
   const identity = require('./toolApprovalPolicy').chatApprovalDetails({tool:options.name, native:options.native, serverName:options.serverName});
   const rows = require('./rememberedToolRules').list(options.project?.id, sessionId);
   if (options.name !== 'delete_skill' && rows.some(rule => rule.scope === 'chat' && rule.rule_key === identity.chatRememberKey)) return true;
-  const allowed = await handler({...payload, policy: {...identity, rememberable:true, chatOnly:true,
+  const reviewContext = require('./approvalReviewer').facts({ arguments: options.args, native: options.native !== false,
+    serverName: options.serverName ?? null, permissionMode, workspaceRoot: projectRoot(options.project), policyRevision: revision });
+  const allowed = await handler({...payload, reviewContext, policy: {...identity, rememberable:true, chatOnly:true,
     rememberLabel:identity.chatRememberLabel, ...payload.policy}});
   options.signal?.throwIfAborted();
   if (require('./rememberedToolRules').consumeReceipt(allowed)) {
@@ -592,6 +668,11 @@ async function guardTool(options) {
   error.code = 'PERMISSION_REVOKED'; throw error;
  }
  require('./rememberedToolRules').used(result.savedRule, sessionId);
+ if (gitRepositoryRoot) {
+   if (require('./workspaceGit').resolveRoot(projectRoot(options.project), options.args.repo_path) !== gitRepositoryRoot)
+     throw require('./workspaceGit').failure('GIT_REPOSITORY_CHANGED', options.name, 'Repository selection changed during authorization.', 'Inspect repo_path again and request fresh authorization.');
+   result.gitRepositoryRoot = gitRepositoryRoot;
+ }
  const { deleteCapture, ...publicResult } = result;
  const decision = { ...publicResult, ...(sessionId ? { policyRevision: revision } : {}) };
  if (deleteCapture) require('./nativeExecutionPolicy').issueDelete(decision, deleteCapture, options);

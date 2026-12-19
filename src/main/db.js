@@ -10,6 +10,11 @@ const { searchMemoryDatabase } = require('./memorySearchCore');
 let database = null;
 
 const SCHEMA = `
+  CREATE TABLE IF NOT EXISTS tool_approval_requests (
+    id TEXT PRIMARY KEY, session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    payload TEXT NOT NULL, status TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+  CREATE INDEX IF NOT EXISTS tool_approval_session ON tool_approval_requests(session_id, status);
   CREATE TABLE IF NOT EXISTS crews (
     id TEXT PRIMARY KEY, session_id TEXT NOT NULL UNIQUE REFERENCES sessions(id) ON DELETE CASCADE,
     objective TEXT NOT NULL
@@ -284,6 +289,7 @@ const SCHEMA = `
     role TEXT NOT NULL CHECK (role IN ('user', 'assistant', 'system')),
     content TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'completed',
+    stop_reason TEXT,
     estimated_tokens INTEGER NOT NULL DEFAULT 0,
     stats TEXT,
     tool_calls TEXT,
@@ -779,8 +785,9 @@ function initDatabase(directory = require("./configStore").getConfig().appDataDi
         if (!messageColumns.has(name)) connection.exec(`ALTER TABLE messages ADD COLUMN ${name} TEXT`);
       }
       if (!messageColumns.has('status')) connection.exec("ALTER TABLE messages ADD COLUMN status TEXT NOT NULL DEFAULT 'completed'");
+      if (!messageColumns.has('stop_reason')) connection.exec('ALTER TABLE messages ADD COLUMN stop_reason TEXT');
       const interruptedIds = connection.prepare("SELECT id FROM messages WHERE status = 'in_progress'").all().map(row => row.id);
-      connection.exec(`UPDATE messages SET status = 'interrupted',
+      connection.exec(`UPDATE messages SET status = 'interrupted', stop_reason = 'application-restarted',
         content = content || '\n\n*[Response interrupted by application restart]*'
         WHERE status = 'in_progress'`);
       const { parseVariants, variantFromRow } = require('./messageVariants');

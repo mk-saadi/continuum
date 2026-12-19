@@ -10,6 +10,10 @@ The right sidebar changes the current chat. Casual Chat exposes Persona, Generat
 
 In the Workspace composer, **Run Settings → Code Mode · Experimental** optionally combines native reads with JavaScript. It is off by default and saved per chat. See [Code Mode](tools-and-permissions.md#code-mode-experimental) for supported operations and limits.
 
+## Inactive chats and hibernation
+
+Chats can stay in the tab bar while their idle interfaces sleep. The default delay is five minutes; configure it under **Settings → General → Tab hibernation**. Ongoing agent work and pending interactions keep the chat awake. Click its tab to return; its draft and previous sidebar and Work panel open/closed state are restored. Closed panels remain closed. See [Tab hibernation](appearance-and-settings.md#tab-hibernation) for timeout choices and website reload behavior.
+
 ## Sampling options
 
 | Option | Meaning |
@@ -28,6 +32,10 @@ Model/provider support varies. Do not prescribe one supposedly optimal sampling 
 Use the chat right sidebar's **Auto-Compress Long Chats** control. This checkbox is intentionally absent from the Settings modal. Compression summarizes older conversation state to fit the model's context; it is distinct from permanent memory and from deleting chat history. Turning it off does not erase existing summaries. Original history remains stored until deleted. Finite context still applies when compression is off.
 
 Workspace context and Casual Chat use different summary/recovery paths. Failed compression should not be described as successful recall. Context/activity views provide more evidence than a guess based on a partial streamed reply.
+
+Follow-up turns include saved assistant text and tool exchanges from the selected conversation branch: tool names, arguments, and saved results. These are historical observations, not instructions to execute the tools again. Older exchanges may be summarized by compression. A tool interrupted without a saved result has an unknown outcome and must be checked before repeating it. Previously truncated or unavailable output cannot be reconstructed from history.
+
+The context counter keeps the **last measured input** visible while the next model request is estimated or running, and after the run ends. The Context panel shows in-flight estimates and the prepared next request separately. Until a measured count is available, the main counter is labeled **Estimated**. Measured input can genuinely decrease after compression or another request change; it is not cumulative token usage.
 
 ## Attachments
 

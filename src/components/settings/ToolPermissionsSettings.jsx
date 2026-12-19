@@ -2,8 +2,9 @@ import { useActiveEffect } from "../../context/ViewActivity.jsx";
 import React, { useState } from "react";
 import { NumberField } from "../FormControls";
 
-import { SettingsCard, SettingsMessage } from "./SettingsSection";
+import { SettingsCard, SettingsCheckRow, SettingsMessage } from "./SettingsSection";
 import { LuShieldCheck } from "react-icons/lu";
+import SubagentModelSelect from '../SubagentModelSelect.jsx';
 
 
 
@@ -55,6 +56,28 @@ export default function ToolPermissionsSettings() {
 
 	return (
 		<>
+            <SettingsCard icon={LuShieldCheck} title="Automatic tool review"
+                description="Let a separate model review eligible requests from main chat, subagents, and Crew. It receives your task and complete tool arguments, has no tools, and cannot override permission blocks.">
+                <SettingsCheckRow role="switch" label="Review eligible requests automatically"
+                    hint="Off by default. Reviews use the selected model and may incur provider charges. Human-only requests still need you; failed reviews defer the action."
+                    checked={settings?.automaticToolReview ?? false} disabled={!settings || saving}
+                    onChange={event => update('automaticToolReview', event.target.checked)} />
+                {settings?.automaticToolReview && <div className="mt-3 space-y-3">
+                    <SubagentModelSelect purpose="approval" label="Approval reviewer model" disabled={saving} />
+                    <NumberField label="Review timeout (seconds)" min={5} max={120} step={1}
+                        value={settings.approvalReviewTimeoutSeconds ?? 30} disabled={saving}
+                        onChange={event => setSettings(previous => ({ ...previous, approvalReviewTimeoutSeconds: event.target.value }))}
+                        onBlur={event => update('approvalReviewTimeoutSeconds', Number(event.target.value))} />
+                    <p className="text-xs text-[var(--text-muted)]">Following the chat model uses a separate review request. Local reviews share model capacity. Up to 32 reviews per run; three consecutive non-approvals pause automatic review for that run.</p>
+                </div>}
+            </SettingsCard>
+            <SettingsCard icon={LuShieldCheck} title="Git publication"
+                description="Choose whether agents may publish local commits using Continuum’s Git tools. Local commits remain available.">
+                <SettingsCheckRow role="switch" label="Allow agent Git pushes"
+                    hint="Applies to native Git pushes in every permission mode. Arbitrary shell programs and external MCP servers have their own access."
+                    checked={settings?.allowAgentGitPush ?? true} disabled={!settings || saving}
+                    onChange={event => update('allowAgentGitPush', event.target.checked)} />
+            </SettingsCard>
 			<SettingsCard
 				icon={LuShieldCheck}
 				title="Stop after tool failures"

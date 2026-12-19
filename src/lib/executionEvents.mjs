@@ -627,6 +627,11 @@ export function splitStages(steps) {
       stages.push(current);
       continue;
     }
+    if (step.type === 'model_switch') {
+      stages.push({ key: step.id, modelSwitch: step, thought: null, events: [] });
+      current = null;
+      continue;
+    }
     if (step.type === 'text') {
       stages.push({ key: `text:${step.id ?? stages.length}`, text: step, thought: null, events: [] });
       current = null;
@@ -635,7 +640,7 @@ export function splitStages(steps) {
     if (step.type !== 'tool_call') continue;
     ensure().events.push(step);
   }
-  return stages.filter((stage) => stage.text || stage.thought || stage.events.length > 0);
+  return stages.filter((stage) => stage.modelSwitch || stage.text || stage.thought || stage.events.length > 0);
 }
 
 function distinctStagePaths(events) {

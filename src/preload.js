@@ -171,6 +171,8 @@ contextBridge.exposeInMainWorld('api', {
   saveDelegationRoleModel: args => ipcRenderer.invoke('subagent:save-role-model', args),
   getDelegationLocalModels: () => ipcRenderer.invoke('subagent:local-models'),
   getSubagentModel: () => ipcRenderer.invoke('subagent:get-model'),
+  getApprovalReviewerModel: () => ipcRenderer.invoke('approval-reviewer:get-model'),
+  saveApprovalReviewerModel: selection => ipcRenderer.invoke('approval-reviewer:save-model', selection),
   messageCrew: (crewId, recipient, message) => ipcRenderer.invoke('crew:message', { crewId, recipient, message }),
   cancelCrew: (crewId, taskId) => ipcRenderer.invoke('crew:cancel', { crewId, taskId }),
   getCrewSnapshot: crewId => ipcRenderer.invoke('crew:inspect', { crewId }),
@@ -393,6 +395,10 @@ contextBridge.exposeInMainWorld('chatAPI', {
   deleteToolRule: (projectId, id, sessionId) => ipcRenderer.invoke('tool-rules:delete', { projectId, id, sessionId }),
   deleteAllToolRules: projectId => ipcRenderer.invoke('tool-rules:delete-all', { projectId }),
   respondToToolApproval: (requestId, approvalId, action) => ipcRenderer.invoke('engine:tool-approval-response', { requestId, approvalId, choice: action }),
+  listToolApprovals: sessionId => ipcRenderer.invoke('engine:list-tool-approvals', { sessionId }),
+  markToolApprovalShown: approvalId => ipcRenderer.invoke('engine:tool-approval-shown', { approvalId }),
+  deferToolApprovals: sessionId => ipcRenderer.invoke('engine:defer-tool-approvals', { sessionId }),
+  dismissDeferredApproval: (sessionId, approvalId) => ipcRenderer.invoke('engine:dismiss-deferred-approval', { sessionId, approvalId }),
   onToolApproval: callback => {
     const listener = (_event, value) => callback(value);
     ipcRenderer.on('engine:request-tool-approval', listener);
@@ -405,6 +411,7 @@ contextBridge.exposeInMainWorld('chatAPI', {
     return () => ipcRenderer.removeListener('engine:ask-user', listener);
   },
   respondToLoop: (requestId, action) => ipcRenderer.invoke('loop:respond', { requestId, action }),
+  respondToRecovery: (requestId, decisionId, action, modelId) => ipcRenderer.invoke('engine:recovery-response', { requestId, decisionId, action, modelId }),
   respondToToolLimit: (requestId, action) => ipcRenderer.invoke('engine:tool-limit-response', { requestId, action }),
   onToolLimitReached: callback => {
     const listener = (_event, value) => callback(value);
@@ -424,7 +431,7 @@ contextBridge.exposeInMainWorld('chatAPI', {
   run: payload => ipcRenderer.invoke('engine:chat', payload),
   setPermissionMode: (sessionId, permissionMode) => ipcRenderer.invoke('engine:set-permission-mode', { sessionId, permissionMode }),
   branchAndExecute: payload => ipcRenderer.invoke('engine:branch-and-execute', payload),
-  cancel: requestId => ipcRenderer.invoke('engine:cancel-chat', { requestId }),
+  cancel: (requestId, reason) => ipcRenderer.invoke('engine:cancel-chat', { requestId, reason }),
   cancelSession: sessionId => ipcRenderer.invoke('engine:cancel-session', { sessionId }),
   // Phase 2.1 live steering. `runId` always comes from the main-process
   // generating status event; it is never invented by the renderer.
@@ -490,6 +497,8 @@ contextBridge.exposeInMainWorld("engineAPI", {
 });
 
 contextBridge.exposeInMainWorld('continuumBrowser', {
+  canHibernate: input => ipcRenderer.invoke('browser-pane:canHibernate', input),
+  lifecycle: input => ipcRenderer.invoke('browser-pane:lifecycle', input),
   storageInspect: () => ipcRenderer.invoke('browser-pane:storageInspect'),
   storageClear: input => ipcRenderer.invoke('browser-pane:storageClear', input),
   layout: input => ipcRenderer.invoke('browser-pane:layout', input),

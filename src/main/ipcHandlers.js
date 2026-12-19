@@ -134,6 +134,7 @@ function registerIpcHandlers({
 	require("./subagents/modelSelection").setEngineConfigProvider(
 		(modelId) => getEngineConfig?.(modelId) ?? null,
 	);
+    require('./approvalReviewer').configure({ beginEngineRequest });
 
 	const sideChats = require('./workPanelSideChat').createSideChatService(
         require('./workPanelSideChatRuntime').createSideChatRuntime({getEngineConfig,beginEngineRequest})
@@ -147,7 +148,7 @@ function registerIpcHandlers({
     };
     // A child approval is addressed through the existing chat approval UI,
     // but owns its cancellation and pending request independently of siblings.
-    const childApprovalRouter = (sender, parentSessionId) => async ({ childSessionId, signal, name, args, policy }) => {
+    const childApprovalRouter = (sender, parentSessionId) => async ({ childSessionId, signal, name, args, policy, reviewContext, reviewArgs }) => {
         const child = require('./subagents/sessionManager').getSession(childSessionId);
         if (!sender || sender.isDestroyed() || !child || child.parentSessionId !== parentSessionId || child.status !== 'running') return false;
         claimChild(child, sender);
@@ -163,7 +164,10 @@ function registerIpcHandlers({
         if (signal?.aborted) abort();
         try {
             return await requestToolApproval({ controller, sender, requestId, sessionId: parentSessionId, name,
-                args: { ...args, delegated_worker: childSessionId }, policy });
+                args: { ...args, delegated_worker: childSessionId }, policy, reviewContext, reviewArgs,
+                worker: { id: childSessionId, role: require('./subagents/workerContext').profileOf(child),
+                    name: require('./crewCollaboration').memberIdentity(child)?.name ?? 'Subagent',
+                    task: String(child.inputSummary?.task?.text ?? child.inputSummary?.task ?? '').slice(0, 300) } });
         } finally {
             controller.abort();
             signal?.removeEventListener('abort', abort); sender.removeListener('destroyed', abort);
@@ -489,6 +493,8 @@ function registerIpcHandlers({
         'crew:cancel': ({ crewId, taskId } = {}) => require('./crew').cancelDisplay(crewId, taskId),
         'crew:inspect': ({ crewId } = {}) => require('./crew').display(crewId),
 		"subagent:save-model": (selection) => require("./subagents/modelSelection").saveSubagentModel(selection),
+        'approval-reviewer:get-model': () => require('./subagents/modelSelection').getApprovalReviewerModel(),
+        'approval-reviewer:save-model': selection => require('./subagents/modelSelection').saveApprovalReviewerModel(selection),
 		// Cumulative task token budgets (Automatic default, optional Custom
 		// hard limits). Same standalone settings pattern as the model above.
 		"subagent:get-budgets": () => {
@@ -629,9 +635,13 @@ function registerIpcHandlers({
         "tool-rules:list": ({ projectId, sessionId }) => require('./rememberedToolRules').list(projectId, sessionId),
         "tool-rules:delete": ({ projectId, id, sessionId }) => require('./rememberedToolRules').remove(projectId, id, sessionId),
         "tool-rules:delete-all": ({ projectId }) => require('./rememberedToolRules').removeAll(projectId),
+        "engine:list-tool-approvals": ({ sessionId }, _notify, sender) => require('./toolApprovalQueue').list(sender, sessionId),
+        "engine:tool-approval-shown": ({ approvalId }, _notify, sender) => require('./toolApprovalQueue').markShown(sender, approvalId),
+        "engine:defer-tool-approvals": ({ sessionId }, _notify, sender) => require('./toolApprovalQueue').deferRun(sender, sessionId),
+        "engine:dismiss-deferred-approval": ({ sessionId, approvalId }) => require('./toolApprovalQueue').dismiss(sessionId, approvalId),
         "engine:tool-approval-response": ({ requestId, approvalId, action, choice }, _notify, sender) => {
             action = choice ?? action;
-            if (!['allow', 'deny', 'chat', 'project'].includes(action)) throw new Error('Invalid tool approval action.');
+            if (!['allow', 'deny', 'chat', 'project', 'defer'].includes(action)) throw new Error('Invalid tool approval action.');
             const finish = requests.get(sender)?.get(requestId)?.toolApprovals?.get(approvalId);
             if (!finish) throw new Error('Tool approval is no longer pending.');
             finish(action);
@@ -645,12 +655,21 @@ function registerIpcHandlers({
             finish(answer.trim());
             return { accepted: true };
         },
+        "engine:recovery-response": async ({ requestId, decisionId, action, modelId: switchModelId }, _notify, sender) => {
+            const pending = requests.get(sender)?.get(requestId)?.providerDecision;
+            if (!pending || pending.id !== decisionId || !['retry', 'stop', 'switch'].includes(action) ||
+                (action === 'retry' && !pending.canRetry)) throw new Error('Recovery choice is no longer available.');
+            if (action === 'switch') {
+                const selection = await pending.switchModel(switchModelId);
+                pending.finish(selection);
+            } else pending.finish(action);
+        },
         "engine:tool-limit-response": ({ requestId, action }, _notify, sender) => {
             if (!['allow', 'deny'].includes(action)) throw new Error('Invalid tool limit action.');
             requests.get(sender)?.get(requestId)?.resolveToolLimit?.(action === 'allow');
         },
-		"engine:cancel-chat": ({ requestId }, _notify, sender) => {
-			requests.get(sender)?.get(requestId)?.abort(cancellationReason('user-cancelled'));
+		"engine:cancel-chat": ({ requestId, reason }, _notify, sender) => {
+			requests.get(sender)?.get(requestId)?.abort(cancellationReason(reason === 'chat-closed' ? 'chat-closed' : 'user-cancelled'));
 		},
 		"engine:cancel-session": async ({ sessionId }, _notify, sender) => {
 			const controller = activeStreams.get(sessionId);
@@ -707,24 +726,47 @@ function registerIpcHandlers({
 			emitSteeringUpdates(sender, [record]);
 			return record;
 		},
-		"engine:chat": async ({ requestId, modelId, messages, sessionId, displayName, modelName, activeChatProvider, permissionMode, messageId = requestId }, notify, sender, emitActivity = () => {}) => {
+		"engine:chat": async ({ requestId, modelId, messages, sessionId, displayName, modelName, activeChatProvider, permissionMode, recoveryContinuation = false, resumeMessageId = null, messageId = requestId }, notify, sender, emitActivity = () => {}) => {
+            const { db } = require('./db');
             if (sessionId) require('./sessionDeletion').assertAvailable(sessionId);
+            const resumeRow = resumeMessageId == null ? null : db.prepare("SELECT * FROM messages WHERE id = ? AND session_id = ?").get(resumeMessageId, sessionId);
+            if (resumeMessageId != null && (!resumeRow || resumeRow.status !== 'interrupted' || !resumeRow.run_id ||
+                db.prepare('SELECT active_leaf_id FROM sessions WHERE id = ?').get(sessionId)?.active_leaf_id !== resumeRow.id))
+                throw new Error('This response cannot be resumed.');
+            if (resumeRow) {
+                recoveryContinuation = true;
+                messageId = resumeRow.id;
+            }
             if (sessionId && !sender.prepareScheduledMessages) {
                 const stored = require('./sessionManager').getActiveMessages(sessionId);
                 if (stored.length) messages = rebuildChatMessages({ sessionId, modelId,
-                    excludeMessageIds: stored.some(message => message.id === messageId && message.role === 'assistant') ? [messageId] : [],
+                    excludeMessageIds: !resumeRow && stored.some(message => message.id === messageId && message.role === 'assistant') ? [messageId] : [],
                     userText: stored.filter(message => message.role === 'user').at(-1)?.content ?? '' });
+            }
+            const cutoffNotice = /\n*\[System: Task incomplete: (output-truncated|context-overflow|incomplete-tool-call|provider-error)\.\]\s*$/;
+            const resumedCutoff = cutoffNotice.test(resumeRow?.content ?? '');
+            if (resumedCutoff) {
+                messages = messages.map(message => message.role === 'assistant' && typeof message.content === 'string'
+                    ? { ...message, content: message.content.replace(cutoffNotice, '') } : message);
+                messages.push({ role: 'system', content: 'Continue from the saved response and committed tool results. Continue any partial visible answer without repeating it. Do not repeat completed tool operations, and verify actual effects before retrying any operation with an unknown outcome.' });
+            } else if (recoveryContinuation) {
+                messages.push({ role: 'system', content: 'Continue the interrupted task using the saved conversation and tool observations. Some operations may have been interrupted by process shutdown. Inspect their actual effects before proceeding. Never automatically repeat a tool operation whose outcome is unknown. Ask the user when its effects cannot be verified. Complete the original user request.' });
+            }
+            if (resumeRow) {
+                const intent = require('./restartIntent').restartIntent(require('./executionSteps').readExecutionSteps(resumeRow));
+                if (intent) messages.push(intent);
             }
             const project = sessionProject(sessionId);
             permissionMode = effectiveMode(permissionMode, project);
-            const target = validateChatProvider(activeChatProvider);
-            const cloud = target.type === "cloud";
-            const fetchImpl = cloud ? createCloudFetch(target) : localEngineFetch;
-			let executionSteps = [];
+            let target = validateChatProvider(activeChatProvider);
+            let cloud = target.type === "cloud";
+            let fetchImpl = cloud ? createCloudFetch(target, { retry: true, onRetry: recovery => notify({ type: 'recovery', sessionId, recovery }) }) : localEngineFetch;
+			let executionSteps = resumeRow ? require("./executionSteps").readExecutionSteps(resumeRow) : [];
             const childSessionsByToolCall = new Map();
             const gitCommitReviewsByToolCall = new Map();
             const savedRulesByToolCall = new Map();
-            let content = "";
+            const savedResponse = resumedCutoff ? resumeRow.content.replace(cutoffNotice, '') : resumeRow?.content ?? '';
+            let content = savedResponse;
             const contentChunks = [];
             const materializeContent = () => {
                 if (contentChunks.length) {
@@ -739,6 +781,8 @@ function registerIpcHandlers({
             let soundLimitTimedOut = false;
 			let stoppedByCircuitBreak = false;
             let incompleteTask = null;
+            let stopReason = null;
+            let turnLifecycle = null;
 			if (
 				typeof requestId !== "string" ||
 				!requestId ||
@@ -753,11 +797,14 @@ function registerIpcHandlers({
 			if (standaloneDelegation || activeStreams.has(streamKey) || requests.get(sender)?.has(requestId))
 				throw Object.assign(new Error('This session is already running.'), { code: 'SESSION_BUSY' });
 			const controller = new AbortController();
+            require('./toolApprovalQueue').beginRun(sender, sessionId);
 			// The run id is minted in the main process. It is the only handle a
 			// steering submission may target; the renderer learns it from the
 			// generating status event.
-			const runId = require('node:crypto').randomUUID();
+			const runId = resumeRow?.run_id ?? require('node:crypto').randomUUID();
 			controller.runId = runId;
+            let closeApprovalReview = () => {};
+            require('./deferredRunActions').begin(sessionId, runId);
             notify({ type: 'run-started', runId });
             let settleRun;
             controller.settled = new Promise(resolve => { settleRun = resolve; });
@@ -780,15 +827,16 @@ function registerIpcHandlers({
 			}
 			const abort = () => controller.abort(cancellationReason('renderer-destroyed'));
 			sender.once("destroyed", abort);
-            if (sessionId) require('./mainChatCompaction').bindSource(controller, sessionId);
+            if (sessionId) require('./mainChatCompaction').bindSource(controller, sessionId, resumeRow?.id ?? null);
             let persistence;
 			let persistTimer = null;
+            let persistedToolBoundary = "";
 			const persist = (status = "in_progress", immediate = false) => {
                 // An overflow before any generated data must not leave a blank
                 // assistant row on every attempt. Existing real output persists.
-                if (!persistence && sessionId && (materializeContent() || executionSteps.length || currentStats)) {
+                if (!persistence && sessionId && (materializeContent() || executionSteps.length || currentStats || stopReason)) {
                     persistence = require('./engineManager').createMessagePersistence({ sessionId, modelId, modelName,
-                        displayName: capturedDisplayName, agentName: capturedAgent?.name, agentAvatarUrl: capturedAgent?.avatar_url ?? null, runId });
+                        displayName: capturedDisplayName, agentName: capturedAgent?.name, agentAvatarUrl: capturedAgent?.avatar_url ?? null, runId, resumeMessageId: resumeRow?.id ?? null });
                     notify({ type: 'message-created', messageId: persistence.messageId });
                 }
 
@@ -796,12 +844,12 @@ function registerIpcHandlers({
 					if (persistTimer === null) persistTimer = setTimeout(() => {
 						persistTimer = null;
 						persistence?.update({ content: materializeContent(), executionSteps, stats: currentStats, status: "in_progress" });
-					}, 250);
+					}, 1000);
 					return;
 				}
 				if (persistTimer !== null) clearTimeout(persistTimer);
 				persistTimer = null;
-				persistence?.update({ content: materializeContent(), executionSteps, stats: currentStats, status });
+				persistence?.update({ content: materializeContent(), executionSteps, stats: currentStats, status, stopReason });
 			};
             const finishEngineRequest = cloud ? undefined : beginEngineRequest?.(modelId);
 			let turnLease = null;
@@ -810,7 +858,10 @@ function registerIpcHandlers({
                 // A local turn holds the model for its whole duration — every
                 // generation and every tool call. Cloud turns never touch the
                 // local engine, so they do not take a lease.
-                if (!cloud) turnLease = getEngineLifecycle?.(modelId)?.acquireTurnLease?.() ?? null;
+                if (!cloud) {
+                    turnLifecycle = getEngineLifecycle?.(modelId) ?? null;
+                    turnLease = turnLifecycle?.acquireTurnLease?.() ?? null;
+                }
                 require('./nativeToolActivation').begin(sessionId, runId);
                 mcpManager.beginRun?.(sessionId, runId);
                 notify({ type: "indexing", progress: null });
@@ -821,7 +872,7 @@ function registerIpcHandlers({
                     console.warn('[web-search] Selected MCP search could not be prepared:', error.message);
                 }
 				controller.signal.throwIfAborted();
-				const config = getEngineConfig?.(modelId);
+				let config = getEngineConfig?.(modelId);
 				if (!cloud && !config) throw new Error("Start the local model server first.");
                 if (!cloud && config.modelPath && config.modelPath !== modelId) throw new Error("The selected local model is no longer loaded.");
 				// What a delegated child inherits as its model: this chat's own
@@ -829,11 +880,13 @@ function registerIpcHandlers({
 				// spawn_sub_agent stays usable for it; the sub-agent model setting may
 				// override either shape at the runtime boundary (see
 				// ./subagents/modelSelection.js) without changing anything here.
-				const chatEngine = require("./subagents/modelSelection")
+				let chatEngine = require("./subagents/modelSelection")
 					.buildChatEngine({ cloud, target, config, modelId });
+                closeApprovalReview = require('./approvalReviewer').openContext(sessionId, { getEngine: () => chatEngine,
+                    userMessages: messages.filter(message => message.role === 'user').map(message => ({ role: 'user', content: message.content })) });
 				// Reasoning is resolved against the actual target/model before any
 				// request is built. The renderer cannot inject wire parameters.
-				const localModel = cloud ? null : getLocalModelMetadata(modelId);
+				let localModel = cloud ? null : getLocalModelMetadata(modelId);
 				const resolveReasoningForRequest = ({ contextSize } = {}) =>
 					reasoningRuntime.resolveChatReasoning({
 						sessionId, modelId, target, localModel,
@@ -891,7 +944,48 @@ function registerIpcHandlers({
                             [name, server.definition, server.enabled, [...(server.disabledTools ?? [])]])) }), resolve: resolveAdvertisedIdentity });
                 const taskPermissionRevision = require('./lspExecutionContext').revision(sessionId);
                 const initialPlanRevision = usageProjectId ? getWorkspacePlan(sessionId)?.revision : null;
-				const text = await runMemoryChat({
+				let text = await runMemoryChat({
+                    initialState: resumeRow ? { text: savedResponse, executionSteps } : null,
+                    onRecovery: recovery => notify({ type: 'recovery', sessionId, recovery }),
+                    onRecoveryDecision: sender.scheduledBudget ? null : decision => new Promise(resolve => {
+                        if (controller.signal.aborted) { resolve(false); return; }
+                        const id = require('node:crypto').randomUUID();
+                        const abortDecision = () => finish('cancel');
+                        const finish = action => {
+                            delete controller.providerDecision;
+                            controller.signal.removeEventListener('abort', abortDecision);
+                            if (action === 'stop') controller.abort(cancellationReason('user-cancelled'));
+                            notify({ type: 'recovery', sessionId, recovery: { state: 'resolved' } });
+                            resolve(typeof action === 'object' ? action : action === 'retry');
+                        };
+                        controller.providerDecision = { id, canRetry: decision.canRetry, finish,
+                            switchModel: async nextId => {
+                                if (typeof nextId !== 'string' || !nextId.trim()) throw new Error('Choose a model.');
+                                const parts = nextId.split(':');
+                                const nextTarget = validateChatProvider(nextId.startsWith('cloud:')
+                                    ? { type: 'cloud', provider: parts[1], model: parts.slice(2).join(':') } : { type: 'local' });
+                                const nextCloud = nextTarget.type === 'cloud';
+                                const nextConfig = nextCloud ? null : getEngineConfig?.(nextId);
+                                if (!nextCloud && (!nextConfig || nextConfig.modelPath !== nextId)) throw new Error('Load the selected local model first.');
+                                const nextFetch = nextCloud ? createCloudFetch(nextTarget, { retry: true }) : localEngineFetch;
+                                controller.signal.throwIfAborted();
+                                if (controller.providerDecision?.id !== id) throw new Error('Recovery choice is no longer available.');
+                                const nextLifecycle = nextCloud ? null : getEngineLifecycle?.(nextId);
+                                const nextLease = nextLifecycle?.acquireTurnLease?.();
+                                turnLease?.release();
+                                turnLease = nextLease;
+                                turnLifecycle = nextLifecycle;
+                                target = nextTarget; cloud = nextCloud; config = nextConfig; modelId = nextId;
+                                localModel = nextCloud ? null : getLocalModelMetadata(nextId);
+                                fetchImpl = nextFetch;
+                                chatEngine = require('./subagents/modelSelection').buildChatEngine({ cloud, target, config, modelId });
+                                return { modelId, cloud, localModel,
+                                    baseUrl: cloud ? 'https://cloud.invalid' : 'http://127.0.0.1:' + config.port,
+                                    contextLength: cloud ? undefined : config.activeModelConfig?.contextLength ?? 32768 };
+                            } };
+                        controller.signal.addEventListener('abort', abortDecision, { once: true });
+                        notify({ type: 'recovery', sessionId, recovery: { ...decision, state: 'decision', decisionId: id } });
+                    }),
                     executionLimits: sender.scheduledBudget ?? null,
                     refreshMemoryContext: history => buildSessionSystemPrompt({ sessionId, modelId,
                         // Compact activation can expose delegation mid-run. Keep
@@ -951,7 +1045,7 @@ function registerIpcHandlers({
                         toolFailureCircuitBreaker: createToolFailureCircuitBreaker({ maxConsecutiveToolFailures, maxTotalToolFailures }),
                         onCircuitBreak: abortReason => {
                             stoppedByCircuitBreak = true;
-                            require('./services/notificationService').sendDesktopNotification({
+                            if (!sender.scheduledBudget) require('./services/notificationService').sendDesktopNotification({
                                 title: 'Agent Loop Interrupted', body: abortReason, type: 'error',
                             });
                         },
@@ -980,7 +1074,7 @@ function registerIpcHandlers({
                             if (controller.signal.aborted) { stop(); return; }
                             sender.send('loop:paused', { requestId, sessionId, ...state, pauseId });
                         }),
-                        fetchImpl,
+                        fetchImpl: (...args) => fetchImpl(...args),
                         decodeImage: bytes => !nativeImage.createFromBuffer(Buffer.from(bytes)).isEmpty(),
                         loadedContextSize: cloud ? undefined : config.activeModelConfig?.contextLength ?? 32768,
                         getExecutionEnvironment: () => require("./promptBuilder").buildExecutionEnvironmentSection(sessionId),
@@ -1053,7 +1147,7 @@ function registerIpcHandlers({
                             try {
                                 approval = await guardTool({ name: 'find_and_prepare_mcp_tools', args: { query: serverName },
                                     permissionMode: mode, sessionId, project, signal: controller.signal,
-                                    requestApproval: ({ name, args, policy }) => requestToolApproval({ controller, sender, requestId, sessionId, name, args, policy }) });
+                                    requestApproval: payload => requestToolApproval({ controller, sender, requestId, sessionId, ...payload }) });
                             } catch (error) {
                                 if (['APPROVAL_DENIED', 'PERMISSION_DENIED'].includes(error.code)) return null;
                                 throw error;
@@ -1094,7 +1188,14 @@ function registerIpcHandlers({
                             const review = gitCommitReviewsByToolCall.get(step.id);
                             return review ? { ...linked, args: { ...linked.args, ...review } } : linked;
                         });
-                        persist();
+                        // Streaming thoughts/arguments share the one-second checkpoint.
+                        // Persist tool transitions before dispatch/after settlement.
+                        const boundary = JSON.stringify(executionSteps.filter(step =>
+                            step.type === 'tool_call' || step.type === 'model_switch').map(step =>
+                            [step.id, step.status, step.result?.status, step.result?.exitCode]));
+                        const boundaryChanged = boundary !== persistedToolBoundary;
+                        persistedToolBoundary = boundary;
+                        persist('in_progress', boundaryChanged);
                         notify({ type: "step-update", messageId, executionSteps: displaySteps(executionSteps) });
                     },
 					onStats: (stats) => {
@@ -1159,9 +1260,9 @@ function registerIpcHandlers({
                             providerId: target.provider, modelId }));
                         currentStats = require('./runUsageSnapshot').runUsageSnapshot({
                             phases, current, estimates, previous: currentStats });
-                        // Commit before publishing: any cost visible in the sidebar
-                        // already belongs to the durable message and its variant.
-                        persist('in_progress', true);
+                        // Live estimates share the streaming checkpoint timer.
+                        // Final measured stats and run completion flush immediately.
+                        persist();
                         notify({ type: 'stats', stats: currentStats });
                         notify({ type: 'live-cost', cost: { total: currentStats.cost.total,
                             partial: currentStats.cost.completeness === 'partial', estimated: true } });
@@ -1208,7 +1309,7 @@ function registerIpcHandlers({
 							if (!isAskUser) approval = await guardTool({ name: target.toolName, args, permissionMode: lspExecutionContext?.permissionMode ?? permissionMode, sessionId, project,
                                 native: isAgent || isMemory, serverName: target.serverName,
                                 ...(!isAgent && !isMemory ? mcpManager.getApprovalFacts(target.serverName, target.toolName) : {}), signal: toolSignal,
-                                requestApproval: ({ name, args, policy }) => requestToolApproval({ controller, sender, requestId, sessionId, name, args, policy }) });
+                                requestApproval: payload => requestToolApproval({ controller, sender, requestId, sessionId, ...payload }) });
                             acceptedManifest = advertisedTools.afterAuthorization(acceptedManifest, approval?.policyRevision);
                             if (approval?.savedRule) {
                                 savedRulesByToolCall.set(call.id, { ...approval.savedRule, projectId: project?.id ?? null, sessionId });
@@ -1323,6 +1424,8 @@ function registerIpcHandlers({
 							});
 							return output;
 						} catch (error) {
+                            const gitFailure = target?.serverName === 'native' && call.name.startsWith('git_') && error.gitDetails
+                                ? { code: error.code, ...error.gitDetails } : null;
                             const planFailure = call.name === 'update_plan' && !toolSignal.aborted &&
                                 (error instanceof SyntaxError || /^TOOL_/.test(error.message ?? ''))
                                 ? require('./planToolRecovery').planToolFailure(error, getWorkspacePlan(sessionId)) : null;
@@ -1335,32 +1438,73 @@ function registerIpcHandlers({
 								...target,
 								status: toolSignal.aborted ? "cancelled" : "error",
 								error: error.message,
+                                ...(error.approvalOutcome ? { code: error.code, approvalOutcome: error.approvalOutcome, executionStarted: false } : {}),
+                                ...(error.deferred ? { code: error.code, status: 'deferred', deferred: true, executionStarted: false, suggested_action: error.suggested_action } : {}),
+                                ...(gitFailure ? { result: { success: false, error: error.message, ...gitFailure } } : {}),
                                 ...(editFailure ? { result: { success: false, ...editFailure } } : {}),
                                 ...(planFailure ? { result: planFailure } : {}),
 							});
 							toolSignal.throwIfAborted();
-							return { isError: true, error: error.message, ...(editFailure || {}), ...(planFailure || {}) };
+							return { isError: true, error: error.message,
+                                ...(error.approvalOutcome ? { code: error.code, approvalOutcome: error.approvalOutcome, executionStarted: false } : {}),
+                                ...(error.deferred ? { code: error.code, status: 'deferred', deferred: true, executionStarted: false, suggested_action: error.suggested_action } : {}),
+                                ...(gitFailure || {}), ...(editFailure || {}), ...(planFailure || {}) };
 						}
 					},
 				});
-				persist(controller.signal.aborted || stoppedByCircuitBreak || incompleteTask ? "interrupted" : "completed");
+                const deferredApprovals = require('./toolApprovalQueue').deferredForRun(sender, sessionId);
+                if (deferredApprovals.length && !controller.signal.aborted) {
+                    const summary = '\n\n**Needs your decision**\n' + deferredApprovals.slice(0, 20).map(item =>
+                        `- ${item.name}${item.worker ? ` (${item.worker.name})` : ''}: ${item.outcome === 'reviewer_failed' ? 'automatic review unavailable'
+                            : item.outcome === 'denied_by_reviewer' ? 'declined by automatic review' : `approval ${item.outcome}`}; operation was not started.`).join('\n') +
+                        (deferredApprovals.length > 20 ? `\n- ${deferredApprovals.length - 20} more deferred actions are available in the approval queue.` : '');
+                    text += summary; contentChunks.push(summary); notify({ type: 'text', delta: summary });
+                    incompleteTask ??= { reason: 'approval_deferred', stopReason: 'approval-deferred' };
+                }
+                const deferredActions = require('./deferredRunActions').list(sessionId, runId);
+                if (deferredActions.length && !controller.signal.aborted) {
+                    const summary = '\n\n**Deferred actions**\n' + deferredActions.slice(0, 20).map(item =>
+                        `- ${item.name}${item.path ? ` (${JSON.stringify(item.path)})` : ''}: ${item.code === 'GIT_PUSH_DISABLED'
+                            ? 'Push disabled in Settings; changes remain local.' : 'Recovery capture could not be verified; the file was kept.'}`).join('\n') +
+                        (deferredActions.length > 20 ? `\n- ${deferredActions.length - 20} more actions were deferred.` : '');
+                    text += summary; contentChunks.push(summary); notify({ type: 'text', delta: summary });
+                    // A refused operation is an action outcome, not a run
+                    // interruption. The agent may have verified an expected
+                    // refusal and finished its task. Keep the evidence visible;
+                    // preserve any independently established interruption.
+                }
+                stopReason = controller.signal.aborted ? controller.signal.reason?.code ?? 'unknown'
+                    : stoppedByCircuitBreak ? 'tool-failure-limit'
+                    : soundLimitTimedOut ? 'generation-inactivity-timeout'
+                    : stoppedByLimit ? 'user-cancelled' : incompleteTask?.stopReason ?? incompleteTask?.reason ?? null;
+                const status = stopReason ? 'interrupted' : 'completed';
+                persist(status);
                 // Live top-level terminal transition, independent of messages and OS notifications.
                 notify({ type: 'task-outcome', sessionId, runId, outcome: controller.signal.aborted || (stoppedByLimit && !soundLimitTimedOut)
                     ? 'cancelled' : soundLimitTimedOut || stoppedByCircuitBreak || /\[System: Reasoning loop detected and terminated\./.test(text)
                     || incompleteTask ? 'interrupted' : 'completed', incompleteTask });
 
-				if (!stoppedByCircuitBreak) require('./engineManager').notifyChatOutcome({ text,
+				if (!sender.scheduledBudget && !stoppedByCircuitBreak) require('./engineManager').notifyChatOutcome({ text,
 					interrupted: stoppedByLimit || !!incompleteTask, aborted: controller.signal.aborted });
 				backgroundNormalCompletion = !controller.signal.aborted && !stoppedByLimit && !stoppedByCircuitBreak && !incompleteTask;
-				return { text, stats: currentStats, executionSteps, runId, incompleteTask, message: { id: persistence?.messageId ?? messageId, role: "assistant", displayName: capturedDisplayName, content: text, executionSteps, status: controller.signal.aborted || stoppedByCircuitBreak || incompleteTask ? "interrupted" : "completed" } };
+				return { text, stats: currentStats, executionSteps, runId, incompleteTask, message: { id: persistence?.messageId ?? messageId, role: "assistant", displayName: capturedDisplayName, content: text, executionSteps, status, stopReason } };
 			} catch (error) {
+                stopReason = controller.signal.aborted ? controller.signal.reason?.code ?? 'unknown'
+                    : turnLifecycle?.exitReason ? turnLifecycle.exitReason
+                    : require('./engineManager').isContextLimitError(error) ? 'context-overflow'
+                    : error.finishReason === 'content_filter' || error.finishReason === 'refusal' ? 'provider-safety-stop'
+                    : error.code === 'INCOMPLETE_TOOL_RESPONSE' ? 'incomplete-tool-call'
+                    : ['generation-inactivity-timeout', 'STREAM_INTERRUPTED'].includes(error.code) ? error.code
+                    : Number.isInteger(error.status) ? 'provider-error' : 'unknown';
                 persist("interrupted");
                 notify({ type: 'task-outcome', sessionId, runId, outcome: controller.signal.aborted ? 'cancelled' : 'interrupted' });
 
-				require('./engineManager').notifyChatOutcome({ error, aborted: controller.signal.aborted });
+				if (!sender.scheduledBudget) require('./engineManager').notifyChatOutcome({ error, aborted: controller.signal.aborted });
                 throw error;
 			} finally {
                 try {
+                require('./deferredRunActions').end(sessionId, runId);
+                closeApprovalReview();
                 require('./crew').end(sessionId, runId);
                 // Release the model lease on every exit path — success, error,
                 // abort, or an exception during teardown below.
@@ -1628,15 +1772,20 @@ function registerIpcHandlers({
             const controller = new AbortController();
             const abort = () => controller.abort(cancellationReason('renderer-destroyed'));
             let finish;
+            let closeStandaloneReview = () => {};
             try {
                 sender.once('destroyed', abort);
                 finish = beginEngineRequest?.();
                 const config = getEngineConfig?.();
+                const engine = { provider: 'local', port: config?.port, modelId: config?.modelPath, contextLength: config?.activeModelConfig?.contextLength };
+                closeStandaloneReview = require('./approvalReviewer').openContext(sessionId, { getEngine: () => engine,
+                    userMessages: require('./sessionManager').getActiveMessages(sessionId).filter(message => message.role === 'user') });
                 return await executeAgentTool({ name, arguments: args, sessionId, permissionMode, signal: controller.signal,
                     requestChildApproval: childApprovalRouter(sender, sessionId),
                     onChildSession: childId => claimChild(require('./subagents/sessionManager').getSession(childId), sender),
-                    engine: { port: config?.port, modelId: config?.modelPath, contextLength: config?.activeModelConfig?.contextLength } });
+                    engine });
             } finally {
+                closeStandaloneReview();
                 finish?.(); sender.removeListener('destroyed', abort); standaloneDelegation = false;
             }
         },
@@ -1779,8 +1928,12 @@ function registerIpcHandlers({
 					channel === "engine:cancel-chat" ||
 					channel === "engine:cancel-session" ||
                     channel === "loop:respond" ||
+                    channel === "engine:recovery-response" ||
                     channel === "engine:tool-limit-response" ||
                     channel === "engine:tool-approval-response" ||
+                    channel === 'engine:list-tool-approvals' ||
+                    channel === 'engine:tool-approval-shown' ||
+                    channel === 'engine:defer-tool-approvals' ||
                     channel === "engine:ask-user-response" ||
 					channel === "rag:index"
 				) {

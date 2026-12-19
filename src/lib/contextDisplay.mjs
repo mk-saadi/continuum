@@ -90,18 +90,31 @@ export function updateRequestTelemetry(previous, event) {
   if (previous?.runId && event.runId === previous.runId && (event.requestSequence ?? event.round) < (previous.requestSequence ?? previous.round)) return previous;
   const sameRequest = previous?.runId === event.runId && (previous?.requestSequence ?? previous?.round) === (event.requestSequence ?? event.round);
   const promptTokens = event.promptTokens ?? (sameRequest ? previous?.promptTokens : null);
+  const isEstimate = event.dispatched ? event.isEstimate : event.promptTokens == null ? previous?.isEstimate : false;
+  const lastMeasured = !isEstimate && Number.isSafeInteger(event.promptTokens)
+    ? { promptTokens: event.promptTokens, method: event.method ?? 'provider-usage' }
+    : previous?.runId === event.runId ? previous?.lastMeasured : null;
   const peak = Math.max(previous?.runId === event.runId ? previous?.telemetry?.peakPromptTokens ?? 0 : 0,
-    event.telemetry?.peakPromptTokens ?? 0, promptTokens ?? 0);
+    event.telemetry?.peakPromptTokens ?? 0, isEstimate ? 0 : promptTokens ?? 0);
   return { ...(sameRequest ? previous : {}), ...event, promptTokens,
     budgetContract: event.budgetContract ?? (sameRequest ? previous?.budgetContract : null),
     timestamp: event.timestamp ?? new Date().toISOString(),
     method: event.method ?? (event.promptTokens != null ? 'provider-usage' : sameRequest ? previous?.method : null) ?? 'unavailable',
-    isEstimate: event.dispatched ? event.isEstimate : event.promptTokens == null ? previous?.isEstimate : false,
+    isEstimate, lastMeasured,
     telemetry: { ...event.telemetry, peakPromptTokens: peak || null } };
 }
-export function selectContextOccupancy({ prepared, live, sessionId, modelId, limit }) {
+export function selectContextOccupancy({ prepared, preparedMethod, live, persisted, sessionId, modelId, limit }) {
   const valid = live && live.sessionId === sessionId && (!live.modelId || live.modelId === modelId)
     && Number.isSafeInteger(live.promptTokens)
     && (!live.budgetContract || live.budgetContract.usableInputTokens === limit);
-  return { tokens: valid ? live.promptTokens : prepared, live: !!valid };
+  const measured = valid ? live.lastMeasured ?? (!live.isEstimate ? live : null) : null;
+  const saved = persisted && (!persisted.modelId || persisted.modelId === modelId)
+    && (!persisted.sessionId || persisted.sessionId === sessionId)
+    ? persisted.lastMeasured ?? (!persisted.isEstimate && Number.isSafeInteger(persisted.lastPromptTokens)
+      ? { promptTokens: persisted.lastPromptTokens, method: persisted.method ?? 'provider-usage' } : null) : null;
+  const selected = measured ?? saved;
+  const preparedMeasured = !selected && !valid && preparedMethod === 'server-template-tokenizer' && Number.isSafeInteger(prepared);
+  return { tokens: selected?.promptTokens ?? (valid ? live.promptTokens : prepared),
+    live: !!valid, measured: !!selected || preparedMeasured, method: selected?.method ?? (preparedMeasured ? preparedMethod : null),
+    mode: selected ? 'Last measured' : preparedMeasured ? 'Prepared measured' : 'Estimated' };
 }

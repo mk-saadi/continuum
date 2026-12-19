@@ -48,19 +48,62 @@ function failure(code, operation, reason, next, extra = {}) {
     code, gitDetails: { operation, operation_executed: false, side_effects: false, recoveryCheckpointId: null, suggested_action: next, ...extra },
   });
 }
-function assertRepository(root, operation) {
+// Explicit selection only. Never follow a symlink or ../ outside the workspace,
+// including in Full Access: repo_path is a workspace selector, not an escape.
+function resolveRoot(workspaceRoot, repoPath = '.') {
+  const next = 'Use repo_path:"." for the workspace root or an existing workspace-relative repository directory. Do not move or delete .git.';
+  const details = { workspace_root: workspaceRoot, requested_repo_path: repoPath };
+  if (typeof repoPath !== 'string' || !repoPath || repoPath.includes('\0') || path.isAbsolute(repoPath) || repoPath.split(/[\\/]/).includes('..'))
+    throw failure('INVALID_REPO_PATH', 'repository selection', 'repo_path must stay inside the workspace.', next, details);
+  try {
+    const workspace = fs.realpathSync(workspaceRoot);
+    const selected = fs.realpathSync(path.resolve(workspace, repoPath));
+    if (!inside(workspace, selected) || !fs.statSync(selected).isDirectory()) throw new Error('outside or not a directory');
+    return selected;
+  } catch {
+    throw failure('INVALID_REPO_PATH', 'repository selection', `Repository directory ${JSON.stringify(repoPath)} is missing, inaccessible, or outside the workspace.`, next, details);
+  }
+}
+function discover(root) {
+  const candidates = [], pending = [{ dir: root, depth: 0 }];
+  let visited = 0, depthLimited = false;
+  while (pending.length && visited++ < 300 && candidates.length < 20) {
+    const { dir, depth } = pending.shift();
+    if (dir !== root && repository(dir).state === 'detected') {
+      candidates.push(path.relative(root, dir).split(path.sep).join('/'));
+      continue;
+    }
+    if (depth >= 3) { depthLimited = true; continue; }
+    try {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true }).sort((a,b) => a.name.localeCompare(b.name))) {
+        if (entry.isDirectory() && !entry.name.startsWith('.') && !['node_modules', 'vendor', 'dist', 'build'].includes(entry.name))
+          pending.push({ dir: path.join(dir, entry.name), depth: depth + 1 });
+      }
+    } catch { /* Discovery is best effort, never authority to execute. */ }
+  }
+  return { repository_candidates: candidates, discovery_truncated: depthLimited || pending.length > 0 };
+}
+function assertRepository(root, operation, { workspaceRoot = root } = {}) {
   const repo = repository(root);
   if (repo.state === 'detected') return repo;
-  if (repo.state === 'absent' || repo.state === 'invalid') throw failure('NOT_A_GIT_REPOSITORY', operation,
-    'Not a git repository: this workspace is not a Git repository. File editing, testing and Continuum recovery remain available.',
-    'Continue with file tools. Git initialization is optional; initialize only when requested or clearly authorized.');
+  if (repo.state === 'absent' || repo.state === 'invalid') {
+    const discovery = discover(root);
+    discovery.repository_candidates = discovery.repository_candidates.map(candidate => path.relative(workspaceRoot, path.join(root, candidate)).split(path.sep).join('/'));
+    const next = discovery.repository_candidates.length
+      ? `Select the intended repository explicitly with repo_path; workspace-relative candidates: ${JSON.stringify(discovery.repository_candidates)}. File paths are relative to that repository. Do not retry the same selection or remove/move .git.`
+      : 'Inspect the intended repository location and select it using repo_path, or initialize Git there only when authorized. Do not retry unchanged or remove/move .git. File tools, tests and recovery remain available.';
+    throw failure('NOT_A_GIT_REPOSITORY', operation,
+      `Not a git repository at selected directory ${JSON.stringify(root)}${repo.reason ? ` (${repo.reason})` : ''}.`, next,
+      { repository_root: root, repository_state: repo.state, ...discovery,
+        recovery_call: discovery.repository_candidates.length === 1 ? { tool: 'git_read', arguments: { operation: 'status', repo_path: discovery.repository_candidates[0] } } : null });
+  }
   throw failure('GIT_REPOSITORY_OUTSIDE_WORKSPACE', operation, repo.reason, 'Select the actual authorized repository root; do not retry against a parent repository.');
 }
 function section(mode, root) {
   if (mode !== 'workspace_write' || !root) return '';
   const repo = repository(root);
-  if (repo.state !== 'detected') return ` Git: ${repo.state === 'absent' ? 'not detected' : repo.state}; unavailable. Files/tests/recovery available; no automatic init.`;
-  return ' Git: project root; Workspace Git tools (git_status, git_diff, git_log, git_show, git_branch, git_blame, git_stage, git_unstage, git_commit, git_create_branch, git_switch, git_sync, git_stash); hooks disabled; stash needs coverage; remote fetch policy, pull/push review; destructive history approval.';
+  if (repo.state !== 'detected') return ` Git: ${repo.state === 'absent' ? 'not detected' : repo.state} at workspace root. Git tools can select an existing nested repository using repo_path; a missing selection returns candidates and recovery guidance. Files/tests/recovery available; no automatic init or .git relocation.`;
+  return ' Git: project root by default; repo_path explicitly selects a nested repository and makes Git paths repository-relative. Workspace Git tools (git_status, git_diff, git_log, git_show, git_branch, git_blame, git_stage, git_unstage, git_commit, git_create_branch, git_switch, git_sync, git_stash); hooks disabled; stash needs coverage; remote fetch policy, pull/push review; destructive history approval.';
 }
 const writes = new Map();
 function enter(root, operation, git) {
@@ -72,4 +115,4 @@ function enter(root, operation, git) {
   writes.set(root, state);
   return () => { if (git) state.git = false; else state.files--; if (!state.git && !state.files) writes.delete(root); };
 }
-module.exports = { enter, repository, assertRepository, failure, section };
+module.exports = { enter, repository, assertRepository, resolveRoot, discover, failure, section };

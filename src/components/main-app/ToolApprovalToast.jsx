@@ -36,11 +36,26 @@ function ApprovalNotification({ approval }) {
 	return null;
 }
 
-function ApprovalCard({ approval, onResolved }) {
+export function ApprovalCard({ approval, onResolved, allowDefer = false }) {
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState("");
 	const cardRef = useRef(null);
 	const responding = useRef(false);
+	useEffect(() => {
+        const element = cardRef.current;
+        let shown = false;
+        const mark = () => {
+            if (shown || document.visibilityState === 'hidden') return;
+            shown = true;
+            window.chatAPI?.markToolApprovalShown?.(approval.approvalId)?.catch?.(() => { shown = false; });
+        };
+        if (!element) return;
+        const observer = new IntersectionObserver(entries => { if (entries.some(entry => entry.isIntersecting)) mark(); });
+        observer.observe(element);
+        const visible = () => { observer.unobserve(element); observer.observe(element); };
+        document.addEventListener('visibilitychange', visible);
+        return () => { observer.disconnect(); document.removeEventListener('visibilitychange', visible); };
+    }, [approval.approvalId, approval.state]);
 	useEffect(() => {
 		// customStay normally dismisses on Escape. An approval must stay visible
 		// until an explicit decision; never leave the agent waiting invisibly.
@@ -72,11 +87,15 @@ function ApprovalCard({ approval, onResolved }) {
 		<div
 			ref={cardRef}
 			role="alertdialog"
-			aria-busy={busy}
-			aria-labelledby="tool-approval-title"
+			aria-busy={busy || approval.state === 'reviewing'}
+			aria-labelledby={`tool-approval-title-${approval.approvalId}`}
 			className="app-approval-toast sk-surface-floating material-toast-surface ui-radius-surface"
 		>
-			<p id="tool-approval-title" className="font-semibold text-sm">Allow {approval.casualTerminal ? "terminal tool" : approval.name}?</p>
+			<p id={`tool-approval-title-${approval.approvalId}`} className="font-semibold text-sm">Allow {approval.casualTerminal ? "terminal tool" : approval.name}?</p>
+            <p className="mt-1 text-xs text-[var(--text-secondary)]">{approval.worker ? `${approval.worker.name} · ${approval.worker.role}` : 'Main agent'} · {approval.state === 'reviewing' ? 'Automatic review in progress' : 'Waiting for your decision'}</p>
+            {approval.review?.reason && <p className="mt-1 text-xs">Automatic review: {approval.review.reason}</p>}
+            {approval.worker?.task && <p className="mt-1 text-xs">{approval.worker.task}</p>}
+            {approval.reason && <p className="mt-1 text-xs">{approval.reason}</p>}
 			<pre className="sk-surface-output my-3 max-h-52 overflow-auto whitespace-pre-wrap break-all ui-radius-control bg-[var(--input)] p-3 text-xs text-[var(--text-secondary)]">
 				{JSON.stringify(approval.args, null, 2)}
 			</pre>
@@ -94,6 +113,7 @@ function ApprovalCard({ approval, onResolved }) {
                     {!approval.chatOnly && <button type="button" disabled={busy} onClick={() => respond("project")} className="ui-secondary-button material-control sk-button ui-radius-control px-3 py-1.5 text-xs disabled:opacity-50">{approval.casualTerminal ? "Always allow" : "Always allow in this project"}</button>}
                 </>}
                 <button type="button" disabled={busy} onClick={() => respond("deny")} className="app-approval-deny">Deny</button>
+                {allowDefer && <button type="button" disabled={busy} onClick={() => respond('defer')} className="app-approval-deny">Defer</button>}
             </div>
         </div>
     );

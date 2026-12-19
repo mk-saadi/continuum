@@ -159,7 +159,7 @@ test('Ask for Approval deletion prompts and denial blocks it', async () => {
     // An ungranted dispatch surfaces the denial as a typed outcome, file intact.
     const r = await unapproved(root, { path: 'a.txt' }, mode);
     assert.equal(r.success, false);
-    assert.equal(r.outcome, 'approval_denied');
+    assert.equal(r.code, 'APPROVAL_UNAVAILABLE', 'no approval channel is not a user denial');
   }
   assert.equal(fs.readFileSync(path.join(root, 'a.txt'), 'utf8'), 'hello\n');
 });
@@ -318,6 +318,47 @@ test('Ask for Approval still blocks a file beyond the recovery limit', async () 
   assert.equal(r.outcome, 'recovery_failed');
   assert.match(r.error, /Recovery capture failed/);
   assert.equal(fs.statSync(big).size, 3 * 1024 * 1024, 'oversized original untouched');
+});
+
+test('Workspace Write defers an oversized deletion without asking for an unprotected fallback', async () => {
+  const root = makeWorkspace({ 'large.bin': Buffer.alloc(recovery.RECOVERY_MAX_FILE_BYTES + 1, 7) });
+  let prompts = 0;
+  await assert.rejects(guardTool({ name: 'delete_project_file', args: { path: 'large.bin' },
+    sessionId: sessionFor(root), project: { root_path: root }, permissionMode: 'workspace_write',
+    requestApproval: async () => { prompts++; return true; } }), { code: 'RECOVERY_CAPTURE_FAILED', deferred: true, executionStarted: false });
+  assert.equal(prompts, 0);
+  assert.equal(fs.statSync(path.join(root, 'large.bin')).size, recovery.RECOVERY_MAX_FILE_BYTES + 1);
+});
+
+test('capture failure or a misleading incomplete checkpoint never deletes the file', async () => {
+  const root = makeWorkspace({ 'keep.txt': 'must remain intact' });
+  const capture = recovery.captureOperation;
+  try {
+    for (const stub of [async () => { throw Error('disk full'); },
+      async () => ({ checkpointId: 999999, coverage: { complete: false, skipped: [] }, manifest: { paths: {} } })]) {
+      recovery.captureOperation = stub;
+      const result = await unapproved(root, { path: 'keep.txt' });
+      assert.equal(result.code, 'RECOVERY_CAPTURE_FAILED');
+      assert.equal(result.outcome, 'recovery_failed');
+      assert.equal(result.deferred, true);
+      assert.equal(fs.readFileSync(path.join(root, 'keep.txt'), 'utf8'), 'must remain intact');
+    }
+  } finally { recovery.captureOperation = capture; }
+});
+
+test('a missing or corrupted recovery blob after authorization prevents deletion at dispatch', async () => {
+  const root = makeWorkspace({ 'keep.txt': 'durable original' });
+  const args = { path: 'keep.txt' };
+  const approval = await approve(root, args);
+  const read = recovery.readBlob;
+  recovery.readBlob = async () => { throw Error('Recovery blob corrupted'); };
+  try {
+    const result = await executeAgentTool({ name: 'delete_project_file', arguments: args,
+      sessionId: sessionFor(root), permissionMode: 'workspace_write', permissionGranted: true, approval });
+    assert.equal(result.outcome, 'recovery_failed');
+    assert.equal(result.executionStarted, false);
+    assert.equal(fs.readFileSync(path.join(root, 'keep.txt'), 'utf8'), 'durable original');
+  } finally { recovery.readBlob = read; }
 });
 
 test('read_only children still cannot reach deletion through the executor', async () => {

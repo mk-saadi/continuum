@@ -1,3 +1,4 @@
+import useHibernationDelay from "../../hooks/useHibernationDelay.js";
 import {LuMessageCirclePlus} from 'react-icons/lu';
 import React, { useCallback, useEffect, useRef, useState, useContext, useSyncExternalStore } from 'react';
 import { FiArrowLeft, FiArrowRight, FiRefreshCw, FiX, FiPlus, FiExternalLink, FiMaximize2, FiMinimize2, FiSliders, FiCheck, FiUnlock, FiLock, FiCompass, FiHome, FiTerminal } from 'react-icons/fi';
@@ -34,8 +35,14 @@ export default function BrowserPane({ children, docked = false }) {
   const setShowControls = useCallback(value => layoutEntry.set('showControls', value), [layoutEntry]);
   const setShowNavigation = useCallback(value => layoutEntry.set('showNavigation', value), [layoutEntry]);
   const [allTabs, setTabs] = useState([]), [selectedByChat, selectByChat] = useState({});
-  const [address, setAddress] = useState(''), [notice, setNotice] = useState('');
-  const [presentationNotice, setPresentationNotice] = useState('');
+  const [address, setAddress] = useState(''), [notices, setNotices] = useState({});
+  const notice = notices[sessionId] || '';
+  const setNotice = useCallback(value => setNotices(previous=>({...previous,[sessionId]:String(value).replace(/^Error invoking remote method '[^']+': (?:Error: )?/, "")})),[sessionId]);
+  const sleepDelay = useHibernationDelay();
+  useEffect(()=>{api?.lifecycle?.({delayMs:sleepDelay}).catch(()=>{});},[sleepDelay]);
+  const [presentationNotices, setPresentationNotices] = useState({});
+  const presentationNotice = presentationNotices[sessionId] || '';
+  const setPresentationNotice = useCallback(value=>setPresentationNotices(previous=>({...previous,[sessionId]:String(value).replace(/^Error invoking remote method '[^']+': (?:Error: )?/, "")})),[sessionId]);
   const [viewportWidth, setViewportWidth] = useState(1280), [viewportHeight, setViewportHeight] = useState(900);
   const visible = open && (!docked || dockActive);
   const commandRef = useRef(null), paneRef = useRef(null), addressRef = useRef(null);
@@ -83,25 +90,26 @@ export default function BrowserPane({ children, docked = false }) {
   const selectTerminal = id => {setTool('terminal');setTerminalId(id);rememberTab(id);setHome(false);};
   const selectSideChat=id=>{setTool('sidechat');layoutEntry.set('activeSideChatId',id);rememberTab(id);setHome(false);};
   const newSideChat=async()=>{try{const tab=await window.workSideChat.create({sessionId,modelId:activeTab?.modelId});updateSideChat(tab);selectSideChat(tab.id);setNotice('');}catch(error){setNotice(error.message);}};
-  useEffect(()=>{if(!sessionId||!window.workSideChat)return;let live=true;window.workSideChat.list({sessionId}).then(items=>{if(live)setSideChats(previous=>[...previous.filter(tab=>tab.sessionId!==sessionId),...items]);}).catch(error=>setNotice(error.message));return()=>{live=false;};},[sessionId]);
+  useEffect(()=>{if(!sessionId||!visible||!window.workSideChat){setSideChats([]);return;}let live=true;window.workSideChat.list({sessionId}).then(items=>{if(live)setSideChats(previous=>[...previous.filter(tab=>tab.sessionId!==sessionId),...items]);}).catch(error=>setNotice(error.message));return()=>{live=false;};},[sessionId,visible]);
   const selectPanelTab=tab=>{if(tab.kind==='terminal')selectTerminal(tab.id);else if(tab.kind==='sidechat')selectSideChat(tab.id);else select(tab.id);};
   const newTerminal = async () => {try {setNotice('');const tab=await window.workTerminal.create({sessionId,projectId:activeTab?.projectId||null,modelId:activeTab?.modelId||null});if(activeTab?.id)updateTab?.(activeTab.id,{saved:true});setTerminals(items=>items.some(item=>item.id===tab.id)?items.map(item=>item.id===tab.id?tab:item):[...items,tab]);selectTerminal(tab.id);}catch(error){setNotice(error.message);}};
   useEffect(()=>{
-    if(!sessionId||!window.workTerminal)return;let live=true;
+    if(!sessionId||!visible||!window.workTerminal)return;let live=true;
     window.workTerminal.list({sessionId}).then(items=>{if(live)setTerminals(previous=>[...previous.filter(tab=>tab.sessionId!==sessionId),...items]);}).catch(error=>setNotice(error.message));
     const off=window.workTerminal.subscribe(event=>{if(event.type==='data')return;if(event.type==='closed')setTerminals(items=>items.filter(item=>item.id!==event.id));else if(event.type==='changed')setTerminals(items=>items.some(item=>item.id===event.id)?items.map(item=>item.id===event.id?event:item):[...items,event]);});
     return()=>{live=false;off();};
-  },[sessionId]);
+  },[sessionId,visible]);
   const update = useCallback(tab => setTabs(items => tab.closed ? items.filter(item => item.id !== tab.id) : items.some(item => item.id === tab.id) ? items.map(item => item.id === tab.id ? { ...item, ...tab } : item) : [...items, tab]), []);
   const add = useCallback(async (url = 'https://www.google.com', chat = owner.current, foreground = true, options = {}) => {
     if (!api) { setNotice('Browsing requires the Continuum desktop app.'); return; }
     if (!chat) { setNotice('Open a chat to browse.'); return; }
+    setNotice('');
     const id = crypto.randomUUID(); pending.current.add(id);
-    update({ id, sessionId: chat, url, title: 'New tab', loading: true });
+    update({ id, sessionId: chat, url, title: 'New tab', loading: true, creating: true });
     if (foreground) { setTool('browser'); rememberTab(id); setHome(false); selectByChat(previous => ({ ...previous, [chat]: id })); }
-    try { const tab = await api.create({ id, url, sessionId: chat, ...options }); if (pending.current.has(id)) update(tab); else await api.close({ id, sessionId: chat }); }
-    catch (error) { update({ id, sessionId: chat, loading: false, error: error.message }); }
-  }, [api, update, setHome, setTool, rememberTab]);
+    try { const tab = await api.create({ id, url, sessionId: chat, ...options }); if (pending.current.has(id)) { pending.current.delete(id); update({...tab,creating:false}); } else await api.close({ id, sessionId: chat }); }
+    catch (error) { pending.current.delete(id); setTabs(items=>items.filter(tab=>tab.id!==id)); setNotice(error.message); if (owner.current === chat) setHome(true); }
+  }, [api, update, setHome, setTool, rememberTab, setNotice]);
   useEffect(() => {
     if (!sessionId) return;
     let live = true;
@@ -133,8 +141,8 @@ export default function BrowserPane({ children, docked = false }) {
       frame = requestAnimationFrame(() => {
         const rect = surface.current?.getBoundingClientRect();
         const measured = rect && ['x','y','width','height'].every(key => Number.isFinite(rect[key])) && rect.width > 0 && rect.height > 0;
-        const hidden = !visible || home || activeTool!=='browser' || !active || !measured || !!document.querySelector('dialog[open], [role="dialog"][aria-modal="true"], [role="alertdialog"], .app-approval-toast');
-        const input = { selectedId: selection.current, id: hidden ? null : selection.current, hidden, sessionId: owner.current, bounds: !hidden && rect ? { x: rect.x, y: rect.y, width: rect.width, height: rect.height } : null };
+        const hidden = !visible || home || activeTool!=='browser' || !active || active.creating || !measured || !!document.querySelector('dialog[open], [role="dialog"][aria-modal="true"], [role="alertdialog"], .app-approval-toast');
+        const input = { selectedId: active?.creating ? null : selection.current, id: hidden ? null : selection.current, hidden, sessionId: owner.current, bounds: !hidden && rect ? { x: rect.x, y: rect.y, width: rect.width, height: rect.height } : null };
         const key = JSON.stringify([input, active?.viewport, active?.error]);
         if (key === lastPresentation.current) return;
         lastPresentation.current = key;
@@ -148,7 +156,7 @@ export default function BrowserPane({ children, docked = false }) {
     }); dialogs.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['open', 'aria-modal'] });
     window.addEventListener('resize', report); report();
     return () => { live = false; cancelAnimationFrame(frame); resize.disconnect(); dialogs.disconnect(); window.removeEventListener('resize', report); };
-  }, [api, visible, selected, sessionId, active?.error, active?.viewport?.width, active?.viewport?.height, width, expanded, showControls, showNavigation, home, terminal?.id, sideChat?.id, activeTool]);
+  }, [api, visible, selected, sessionId, active?.error, active?.creating, active?.viewport?.width, active?.viewport?.height, width, expanded, showControls, showNavigation, home, terminal?.id, sideChat?.id, activeTool]);
   const action = async (name, options = {}) => {
     setNotice('');
     if (!active) { if (name === 'navigate') await add(options.url); return; }
@@ -237,9 +245,9 @@ export default function BrowserPane({ children, docked = false }) {
       </div>}
       {(notice || presentationNotice) && <p role="alert" className="browser-pane-notice">{notice || presentationNotice}</p>}
       <div ref={surface} className="browser-pane-surface">
-        {!home && sideChat && <WorkSideChat key={sideChat.id} tab={sideChat} modelControls={panelModelControls} onUpdate={updateSideChat}/>}
-        {!home && terminal && <WorkTerminal key={terminal.id} tab={terminal} active={visible} onError={error=>setNotice(error?.message||String(error))}/>}
-        {(home || (!active && !terminal && !sideChat)) && <WorkPanelHome onSideChat={newSideChat} onTerminal={newTerminal} sessionId={sessionId} tabs={tabs} onBrowse={url => { if (url) { const existing = tabs.find(tab => tab.url === url); if (existing) select(existing.id); else add(url); } else add().then(() => addressRef.current?.focus()); }} />}
+        {visible && !home && sideChat && <WorkSideChat key={sideChat.id} tab={sideChat} modelControls={panelModelControls} onUpdate={updateSideChat}/>}
+        {visible && !home && terminal && <WorkTerminal key={terminal.id} tab={terminal} active={visible} onError={error=>setNotice(error?.message||String(error))}/>}
+        {visible && (home || (!active && !terminal && !sideChat)) && <WorkPanelHome onSideChat={newSideChat} onTerminal={newTerminal} sessionId={sessionId} tabs={tabs} onBrowse={url => { if (url) { const existing = tabs.find(tab => tab.url === url); if (existing) select(existing.id); else add(url); } else add().then(() => addressRef.current?.focus()); }} />}
         {active?.error && <p role="alert">{active.error}</p>}
       </div>
     </aside>;

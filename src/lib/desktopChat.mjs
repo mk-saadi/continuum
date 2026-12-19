@@ -3,7 +3,7 @@ import { mascotEvent } from './mascotActivity.mjs';
 // Reasoning is not a renderer-supplied wire parameter. The selected intent is
 // persisted through the settings APIs, and the main process resolves it against
 // the actual model/provider when it builds each request.
-export async function runDesktopChat({ activeChatProvider, modelId, modelName, displayName, messages, permissionMode, signal, onText, onStats, onLiveCost, onTool, onThinking, onIndexing, onExecutionSteps, onPhase, onMessageCreated, onRunStarted, messageId, sessionId, regenerate = false, branchMessageId, newContent, memoryEnabled = true }) {
+export async function runDesktopChat({ activeChatProvider, modelId, modelName, displayName, messages, permissionMode, signal, onText, onStats, onLiveCost, onTool, onThinking, onIndexing, onExecutionSteps, onPhase, onRecovery, onMessageCreated, onRunStarted, messageId, sessionId, recoveryContinuation = false, resumeMessageId = null, regenerate = false, branchMessageId, newContent, memoryEnabled = true }) {
   onIndexing?.(null);
   const api = window.chatAPI;
   if (!api) throw new Error('Chat is available in the desktop app.');
@@ -41,6 +41,7 @@ export async function runDesktopChat({ activeChatProvider, modelId, modelName, d
     if (event.requestId !== requestId || (signal?.aborted && !['step-update', 'message-created', 'stats'].includes(event.type))) return;
     mascotEvent(sessionId, requestId, event);
     if (event.type === 'run-started') { onRunStarted?.(event.runId); return; }
+    if (event.type === 'recovery' && event.sessionId === sessionId) { onRecovery?.({ ...event.recovery, requestId }); return; }
     if (event.type === 'live-cost') { onLiveCost?.(event.cost); return; }
     if (event.type === 'message-created') { onMessageCreated?.(event.messageId); return; }
     if (event.type === 'step-update') executionSteps = liveSteps = event.executionSteps;
@@ -76,11 +77,12 @@ export async function runDesktopChat({ activeChatProvider, modelId, modelName, d
   });
   const abort = () => {
     flush();
-    api.cancel(requestId).catch(() => {});
+    if (signal?.reason?.code === 'chat-closed') api.cancel(requestId, 'chat-closed').catch(() => {});
+    else api.cancel(requestId).catch(() => {});
   };
   signal?.addEventListener('abort', abort, { once: true });
   try {
-    const result = await (branchMessageId ? api.branchAndExecute : regenerate ? window.memoryPalace.regenerateLast : api.run)({ requestId, activeChatProvider, messageId: branchMessageId ?? messageId ?? requestId, ...(branchMessageId ? { newContent } : {}), modelId, modelName, displayName, messages, permissionMode, memoryEnabled, ...(sessionId ? { sessionId } : {}) });
+    const result = await (branchMessageId ? api.branchAndExecute : regenerate ? window.memoryPalace.regenerateLast : api.run)({ requestId, activeChatProvider, recoveryContinuation, resumeMessageId, messageId: branchMessageId ?? messageId ?? requestId, ...(branchMessageId ? { newContent } : {}), modelId, modelName, displayName, messages, permissionMode, memoryEnabled, ...(sessionId ? { sessionId } : {}) });
     if (!regenerate && Number.isSafeInteger(result.message?.id)) onMessageCreated?.(result.message.id);
     // The invoke result is authoritative even if the final event was delayed.
     if (result.stats) stats = result.stats;

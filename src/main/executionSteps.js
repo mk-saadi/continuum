@@ -10,7 +10,9 @@ function normalizeExecutionSteps(steps) {
     ? { ...step, status: 'rejected' } : step);
   for (const step of normalized) {
     if (!step || typeof step !== 'object') throw new TypeError('Invalid execution step.');
-    if (step.type === 'thought') {
+    if (step.type === 'model_switch') {
+      if (typeof step.fromModel !== 'string' || typeof step.toModel !== 'string') throw new TypeError('Invalid model switch.');
+    } else if (step.type === 'thought') {
       if (typeof step.content !== 'string' || !Number.isFinite(step.durationMs) || step.durationMs < 0) throw new TypeError('Invalid thought step.');
     } else if (step.type === 'text') {
       if (typeof step.content !== 'string' || !Number.isSafeInteger(step.startOffset) ||

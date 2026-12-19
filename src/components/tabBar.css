@@ -145,3 +145,8 @@ html[data-theme][data-appearance="skeu"] .app-titlebar.material-titlebar.sk-tool
 }
 .app-tabbar .app-pages-select { width: 40px; height: 28px; }
 .app-tabbar .app-pages-select .select-field-trigger > div { display: none; }
+
+/* Sleeping chats keep their existing icon and remain fully interactive. */
+html[data-theme][data-appearance] .app-tabbar .app-page-tab[data-hibernated="true"]:not([data-active="true"]) .material-tab-label {
+  color: var(--text-muted);
+}

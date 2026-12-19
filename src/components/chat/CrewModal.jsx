@@ -1,3 +1,4 @@
+import { childRunStopMessage } from "../../lib/runStopDisplay.mjs";
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { useActiveEffect } from '../../context/ViewActivity.jsx';
 import SubagentTranscriptModal from './SubagentTranscriptModal.jsx';
@@ -81,7 +82,14 @@ export default function CrewModal({ crewId, onClose }) {
                 {task.child_session_id && !task.child_session_id.startsWith('dispatch:') && <button type="button" className={button} onClick={()=>setWorker(task)}><FiActivity aria-hidden="true"/>View worker</button>}</div>
               </div>
               <p className="crew-description">{task.description}</p>
-              {task.status==='blocked' && task.evidence && <p className="crew-muted mt-2">{task.evidence.includes('aggregate_tool_limit')?'Shared tool budget reached. Partial findings are saved below.':task.evidence.includes('stopped by request')?'Stopped by your request.':task.evidence.includes('Tool evidence')?'Work stopped before completion. Partial activity is saved below.':task.evidence.slice(0,160)}</p>}
+              {task.status==='blocked' && <p className="crew-muted mt-2">{
+                task.evidence?.includes('stopped by request') ? 'You stopped this worker.' :
+                childRunStopMessage({ status: task.worker_status, stopReason: task.worker_stop_reason,
+                  accounting: { completionClass: task.worker_completion_class } }) ??
+                (task.evidence?.includes('aggregate_tool_limit') ? 'Crew reached its shared tool-call limit.' :
+                  task.completion_blocker === 'waiting_for_message' ? 'The worker is waiting for a message.' :
+                  'The assignment is blocked. See the details below for saved progress.')
+              }</p>}
               {task.ready_to_complete && <p className="crew-muted mt-2">Ready for lead verification</p>}
               {task.completion_blocker==='waiting_for_message' && <p className="crew-muted mt-2">Waiting for message · assignment unfinished</p>}
               {!!task.dependencies.length && <p className="crew-muted mt-2">Depends on {task.dependencies.map(id=>names.get(id)??'Unknown task').join(', ')} · {task.status==='pending'&&!task.ready?'Waiting for prerequisites':task.ready?'Ready':'Prerequisites checked before work'}</p>}

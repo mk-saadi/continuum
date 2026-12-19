@@ -32,6 +32,17 @@ test('renderer finalization cannot overwrite backend replies or their variants',
       assert.equal(result.stats.totalTokens, 52);
       assert.deepEqual(db.prepare('SELECT * FROM messages WHERE id = ?').get(saved.id), before);
     }
+    const persistence = require('../src/main/engineManager').createMessagePersistence({
+      sessionId: 'chat', modelId: 'model', runId: 'stopped-run',
+    });
+    persistence.update({
+      content: 'Saved before stopping', executionSteps: [], status: 'interrupted', stopReason: 'user-cancelled',
+    });
+    closeDatabase();
+    initDatabase(directory);
+    const stopped = db.prepare('SELECT * FROM messages WHERE id = ?').get(persistence.messageId);
+    assert.equal(stopped.stop_reason, 'user-cancelled');
+    assert.equal(JSON.parse(stopped.variants)[0].stopReason, 'user-cancelled');
     // Legacy/non-generated rows retain their existing update contract.
     const legacy = sessions.saveMessage('chat', 'assistant', 'Old');
     assert.equal(sessions.saveMessage('chat', 'assistant', 'Updated', [], null,

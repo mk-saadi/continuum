@@ -223,3 +223,20 @@ test('Basalt overflow retry is bounded and model/user output ceilings are honore
   assert.equal(b.calls.length, 2);
   assert.equal(b.calls[1].max_tokens, 104145);
 });
+
+test('llama.cpp reserves answer room and requests a wrap-up while Basalt uses its native allowance', async () => {
+  const image = { type: 'image_url', image_url: { url: 'data:image/png;base64,unchanged' } };
+  const request = { ...payload, max_tokens: -1, messages: [{ role: 'user', content: [image] }] };
+  for (const engine of ['llama.cpp', 'basalt']) {
+    const b = backend({ context: 131072 });
+    await send(b, request, { contextWindowLimit: 131072,
+      localEngine: { engine, modelMetadata: { supportsReasoningBudget: true } } });
+    assert.equal(b.calls[0].max_tokens, 8192);
+    if (engine === 'llama.cpp') {
+      assert.equal(b.calls[0].reasoning_budget_tokens, 6112);
+      assert.match(b.calls[0].reasoning_budget_message, /provide the answer/);
+    } else {
+      assert.equal(b.calls[0].reasoning_budget_message, undefined);
+    }
+  }
+});

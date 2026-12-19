@@ -100,6 +100,26 @@ test.after(() => {
 
 // --- Scenario 1: normal short child -> Completed ----------------------------
 
+test('human approval pauses only the affected deadline and resumes its remaining active time', () => {
+  let now = 0;
+  const timers = fakeTimers();
+  const child = createDeadline({ ms: 100, clock: () => now, timers });
+  const sibling = createDeadline({ ms: 100, clock: () => now, timers });
+  now = 30;
+  child.pause();
+  assert.equal(child.remainingMs(), 70);
+  now = 1000;
+  timers.fireAll();
+  assert.equal(sibling.signal.aborted, true);
+  assert.equal(child.signal.aborted, false);
+  child.resume();
+  assert.equal(child.remainingMs(), 70);
+  now = 1070;
+  timers.fireAll();
+  assert.equal(child.signal.aborted, true);
+  child.clear(); sibling.clear();
+});
+
 test('1. normal short child completes (no deadline, no request timeout under Automatic)', async () => {
   assert.deepEqual(budgets.resolveRuntimeLimits({ mode: 'auto' }),
     { maxRuntimeMs: null, requestTimeoutMs: null, requestInactivityMs: null });

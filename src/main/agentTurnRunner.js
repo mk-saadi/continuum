@@ -28,11 +28,13 @@ function registerChatTurnHandler(handler) {
 /**
  * The adapter the runner hands to the chat handler. A scheduled turn has no
  * renderer, so outbound UI events are forwarded to `onEvent` and nothing waits
- * for a browser response. Approval/question/pause flows keep their existing
- * abort and timeout behaviour (a scheduled task defaults to Read Only).
+ * for a browser response. Approval-required operations are deferred so the
+ * agent can continue independent work; questions and run limits still pause
+ * or stop through the scheduler (a scheduled task defaults to Read Only).
  */
 function createHeadlessAdapter({ onEvent = () => {} } = {}) {
   const sender = new EventEmitter();
+  sender.unattendedApprovals = true;
   sender.isDestroyed = () => false;
   sender.send = (channel, payload) => onEvent({ channel, payload });
   const notify = event => onEvent({ channel: 'notify', payload: event });

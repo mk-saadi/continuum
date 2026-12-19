@@ -67,13 +67,16 @@ test('fragmented save/search calls return matching tool results before the final
 
 test('truncated tool arguments never execute', async () => {
   let calls = 0;
-  await assert.rejects(runMemoryChat({ ...base,
+  const incomplete = [];
+  await runMemoryChat({ ...base,
+    onTaskIncomplete: state => incomplete.push(state),
     executeTool: () => { calls++; },
     fetchImpl: async () => stream([
       chunk({ tool_calls: [{ index: 0, id: 'bad', function: { name: 'save_memory', arguments: '{' } }] }),
       chunk({}, 'length'),
     ]),
-  }), /Incomplete tool-call/);
+  });
+  assert.deepEqual(incomplete, [{ reason: 'output-truncated', attempts: 1 }]);
   assert.equal(calls, 0);
 });
 
@@ -820,7 +823,7 @@ test('incomplete tool generation retries with more output space without replayin
 test('incomplete tool retries are bounded and content filtering is not retried', async () => {
   for (const reason of ['length', 'content_filter']) {
     let requests = 0;
-    await assert.rejects(runMemoryChat({ ...base,
+    const completion = runMemoryChat({ ...base,
       executeTool: () => assert.fail('Incomplete calls must never execute'),
       fetchImpl: async () => {
         requests++;
@@ -829,8 +832,10 @@ test('incomplete tool retries are bounded and content filtering is not retried',
           chunk({}, reason),
         ]);
       },
-    }), /Incomplete tool-call/);
-    assert.equal(requests, reason === 'length' ? 3 : 1);
+    });
+    if (reason === 'length') assert.match(await completion, /output-truncated/);
+    else await assert.rejects(completion, /Incomplete tool-call/);
+    assert.equal(requests, reason === 'length' ? 2 : 1);
   }
 });
 

@@ -42,6 +42,104 @@ function guard(f, name, args, extra = {}) {
 }
 test.after(() => { db.closeDatabase(); Module._load = load; fs.rmSync(base, { recursive: true, force: true }); });
 
+test('nested selection reports candidates and scopes inspection, mutations, stash recovery and publication to the chosen repo', async () => {
+  const f = fixture(false), app = path.join(f.root, 'app');
+  fs.mkdirSync(app);
+  git(app, 'init', '-q', '-b', 'main');
+  git(app, 'config', 'user.name', 'Fixture'); git(app, 'config', 'user.email', 'fixture@example.test');
+  fs.writeFileSync(path.join(app, 'f.txt'), 'original\n');
+  const missing = await call(f, 'git_read', { operation: 'status' });
+  assert.equal(missing.code, 'NOT_A_GIT_REPOSITORY');
+  assert.deepEqual(missing.repository_candidates, ['app']);
+  assert.deepEqual(missing.recovery_call, { tool: 'git_read', arguments: { operation: 'status', repo_path: 'app' } });
+  assert.match(missing.suggested_action, /Do not retry/);
+  const nested = (name, args = {}) => call(f, name, { ...args, repo_path: 'app' });
+  const status = await nested('git_read', { operation: 'status' });
+  assert.equal(status.repository_root, app); assert.match(status.output, /f.txt/);
+  const staged = await nested('git_index', { operation: 'stage', paths: ['f.txt'] });
+  assert.notEqual(staged.success, false, JSON.stringify(staged));
+  const committed = await nested('git_commit', { message: 'nested initial' });
+  assert.ok(committed.hash, JSON.stringify(committed));
+  for (const args of [{operation:'log'}, {operation:'show',ref:'HEAD'}, {operation:'blame',relative_path:'f.txt'}, {operation:'diff'}, {operation:'branches'}])
+    assert.notEqual((await nested('git_read',args)).success,false);
+  assert.notEqual((await nested('git_checkout',{operation:'create',name:'nested-side'})).success,false);
+  assert.notEqual((await nested('git_checkout',{operation:'switch',ref:'main'})).success,false);
+  fs.writeFileSync(path.join(app,'f.txt'),'nested change\n');
+  await nested('git_index',{operation:'stage',paths:['f.txt']});
+  await nested('git_index',{operation:'unstage',paths:['f.txt']});
+  assert.equal(git(app,'diff','--cached'),'');
+  const stash = await nested('git_stash',{action:'push'});
+  assert.ok(stash.recoveryCheckpointId,JSON.stringify(stash));
+  const checkpoint = recovery.getCheckpoint(stash.recoveryCheckpointId);
+  assert.equal(checkpoint.manifest.root,app);
+  assert.ok(checkpoint.manifest.paths['f.txt']);
+  assert.match((await nested('git_stash',{action:'show'})).output,/nested change/);
+  const popArgs={repo_path:'app',action:'pop'};
+  const approval = await guard(f,'git_stash',popArgs,{requestApproval:async()=>true});
+  assert.notEqual((await call(f,'git_stash',popArgs,{permissionGranted:true,approval})).success,false);
+  assert.equal(fs.readFileSync(path.join(app,'f.txt'),'utf8'),'nested change\n');
+  git(f.root,'init','--bare','-q','remote.git');
+  git(app,'remote','add','origin','../remote.git');
+  const published = await nested('git_sync',{action:'push'});
+  assert.equal(published.verified,true,JSON.stringify(published));
+  assert.equal((await nested('git_sync',{action:'verify'})).verified,true);
+  assert.equal(fs.existsSync(path.join(f.root,'.git')),false);
+});
+
+test('repo_path is workspace contained in every mode and does not silently select among candidates', async () => {
+  const f=fixture(false), outside=fixture();
+  fs.symlinkSync(outside.root,path.join(f.root,'escape'),'dir');
+  for(const mode of ['workspace_write','full_access']) for(const repo_path of ['../outside',outside.root,'escape',null,'missing']) {
+    const out=await call(f,'git_read',{operation:'status',repo_path},{permissionMode:mode});
+    assert.equal(out.code,repo_path === null ? 'TOOL_ARGUMENTS_INVALID' : 'INVALID_REPO_PATH',JSON.stringify(out));
+  }
+  for(const name of ['one','two']) {
+    fs.mkdirSync(path.join(f.root,name));git(path.join(f.root,name),'init','-q');
+  }
+  const out=await call(f,'git_read',{operation:'status'});
+  assert.deepEqual(out.repository_candidates,['one','two']);
+  assert.equal(out.recovery_call,null);
+  const denied=await call(f,'git_index',{operation:'stage',repo_path:'one',paths:['f.txt']},{permissionMode:'read_only'});
+  assert.equal(denied.success,false);
+});
+
+test('repository failure retries stay blocked across unrelated successes until selection or repository state changes', async () => {
+  const f=fixture(false);
+  const {createProjectToolLoopGuard,failedToolReason}=require('../src/main/engineManager');
+  const loop=createProjectToolLoopGuard(f.project.id);
+  const out=await call(f,'git_read',{operation:'status'});
+  assert.match(failedToolReason(out,'git_read'),/NOT_A_GIT_REPOSITORY/);
+  loop.record('git_read',{operation:'status'},out,{nativeTool:'git_read'});
+  loop.record('read_project_file',{relative_path:'anything'},{success:true},{nativeTool:'read_project_file'});
+  assert.match(loop.inspect('git_index',{operation:'stage',paths:['new.txt']},{nativeTool:'git_index'}),/VALIDATION RETRY BLOCKED/);
+  assert.match(loop.inspect('git_read',{operation:'status',repo_path:'./'},{nativeTool:'git_read'}),/VALIDATION RETRY BLOCKED/);
+  assert.equal(loop.inspect('git_read',{operation:'status',repo_path:'app'},{nativeTool:'git_read'}),null);
+  git(f.root,'init','-q');
+  assert.equal(loop.inspect('git_read',{operation:'status'},{nativeTool:'git_read'}),null);
+  const invalid=await call(f,'git_read',{operation:'status',repo_path:'later'});
+  assert.equal(invalid.code,'INVALID_REPO_PATH');
+  loop.record('git_read',{operation:'status',repo_path:'later'},invalid,{nativeTool:'git_read'});
+  assert.match(loop.inspect('git_read',{operation:'status',repo_path:'later'},{nativeTool:'git_read'}),/VALIDATION RETRY BLOCKED/);
+  fs.mkdirSync(path.join(f.root,'later'));git(path.join(f.root,'later'),'init','-q');
+  assert.equal(loop.inspect('git_read',{operation:'status',repo_path:'later'},{nativeTool:'git_read'}),null);
+});
+
+test('an authorized Git selection cannot be redirected to another nested repository before execution', async()=>{
+  const f=fixture(false);
+  for(const dir of ['one','two']) {
+    fs.mkdirSync(path.join(f.root,dir));git(path.join(f.root,dir),'init','-q');
+    fs.writeFileSync(path.join(f.root,dir,'f.txt'),dir);
+  }
+  const alias=path.join(f.root,'selected');fs.symlinkSync('one',alias,'dir');
+  const args={repo_path:'selected',paths:['f.txt']};
+  const approval=await guard(f,'git_stage',args);
+  fs.unlinkSync(alias);fs.symlinkSync('two',alias,'dir');
+  const out=await call(f,'git_stage',args,{permissionGranted:true,approval});
+  assert.equal(out.code,'GIT_REPOSITORY_CHANGED',JSON.stringify(out));
+  assert.equal(git(path.join(f.root,'one'),'diff','--cached'),'');
+  assert.equal(git(path.join(f.root,'two'),'diff','--cached'),'');
+});
+
 test('ordinary native inspection, stage/unstage, commit, branch and clean switch are automatic', async () => {
   const f = fixture();
   for (const [name,args] of [['git_status',{}],['git_diff',{}],['git_log',{}],['git_show',{ref:'HEAD'}],['git_blame',{relative_path:'f.txt'}],['git_branch',{}]]) {

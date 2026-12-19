@@ -339,7 +339,7 @@ function AppContent() {
 		},
 		[setSelectedModel],
 	);
-	const onLoadModel = useCallback(async (modelPath) => {
+	const onLoadModel = useCallback(async (modelPath, { throwOnError = false } = {}) => {
 		if (!modelPath || modelPath.startsWith("cloud:")) return;
 		try {
 			const model = models.find(item => item.id === modelPath);
@@ -352,13 +352,13 @@ function AppContent() {
 				allowPartialOffload: false,
 			});
 			if (result?.requiresConfirmation) {
-				setServerError("Review this model’s load settings in the model selector before loading.");
-				return;
+				throw new Error("Review this model’s load settings in the model selector before loading.");
 			}
 			if (!result?.success) throw new Error(result?.error || "Could not load this model.");
 			setServerError(result.warning || null);
 		} catch (error) {
 			setServerError(error.message || "Could not load this model.");
+            if (throwOnError) throw error;
 		}
 	}, [models]);
 	// Unload one engine without touching the others in the pool.
@@ -412,7 +412,7 @@ function AppContent() {
 			/>
 			{/* The selected pane owns utility headers too and must stay responsive. */}
 			{tabs.map((tab) => (
-				<HibernatingTab key={tab.paneId ?? tab.id} active={tab.id === activeTabId && pageVisible} busy={!["idle", "error"].includes(tab.status)}><TabPane
+				<HibernatingTab tabId={tab.id} sessionId={tab.sessionId} key={tab.paneId ?? tab.id} active={tab.id === activeTabId && pageVisible} busy={!["idle", "error"].includes(tab.status)}><TabPane
 					// History replacement resets conversation state; internal session
 					// creation keeps this identity and preserves pending sends.
 					key={tab.paneId ?? tab.id}

@@ -59,6 +59,7 @@ const SUB_AGENT_PROTOCOL = buildSubAgentProtocol();
 
 const GIT_EXECUTION_PROTOCOL = [
  "### Git Execution Protocol",
+ "Git tools accept repo_path: a workspace-relative repository directory, default '.'. Select nested repositories explicitly (e.g. repo_path:'app'); paths then refer to files inside that repository (e.g. src/sum.js, not app/src/sum.js). Every operation must keep the same intended repo_path. NOT_A_GIT_REPOSITORY means the selected directory is not a repository; inspect repository_candidates and recovery_call, then select the intended repository. INVALID_REPO_PATH means correct the directory first. Never remove or move .git to repair selection, repeat an unchanged failed selection, or claim initialization/staging succeeded after a failed command. Check exitCode and actual tool results; verify recovery with git_read status before continuing mutations. If no authorized recovery is possible, report the exact blocker and continue independent work.",
  "Shell .git is read-only. Activate git_read for status/diff/history, git_index for explicit-path stage/unstage, or git_checkout for branches. Use git_commit, git_sync (fetch/pull/push/verify), git_stash for other mutations. Inspect before staging/commit/push. Verify publication using git_sync action:verify and localSha/remoteSha, never shell Git. Respect approvals; metadata failures do not justify changing permissions or bypassing dedicated tools.",
 ].join("\n");
 
@@ -125,7 +126,7 @@ function buildProjectContext(sessionId) {
 }
 
 function buildExecutionEnvironmentSection(sessionId) {
- return { role: 'system', workspaceExecutionEnvironment: true, content: require('./executionCapabilities').section(require('./lspExecutionContext').currentMode(sessionId), sessionProject(sessionId)?.root_path) };
+ return { role: 'system', workspaceExecutionEnvironment: true, content: require('./executionCapabilities').section(require('./lspExecutionContext').currentMode(sessionId), sessionProject(sessionId)?.root_path) + '\n' + require('./gitPushPolicy').instructions() };
 }
 // Same Workspace policy for existing full/compact tool catalogs. Argument syntax
 // stays in schemas; this section owns orchestration, safety and evidence rules.
@@ -279,7 +280,9 @@ function prepareChatMessages({
 // images stay accessible by their authorized reference, without replaying pixels.
 function messagesForModel(messages) {
   const latestUser = messages.findLastIndex(message => message.role === 'user');
-  return messages.map((message, index) => messageForModel(message, { includeImages: index === latestUser }));
+  return messages.flatMap((message, index) => message.role === 'assistant'
+    ? require('./toolHistory').assistantHistory(message)
+    : [messageForModel(message, { includeImages: index === latestUser })]);
 }
 
 function messageForModel({ role, content, attachments = [], id }, { includeImages = true } = {}) {

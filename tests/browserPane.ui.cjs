@@ -232,6 +232,15 @@ app.whenReady().then(async () => {
     await js(`document.querySelector('aside').dispatchEvent(new KeyboardEvent('keydown',{key:'w',ctrlKey:true,shiftKey:true,bubbles:true,cancelable:true}))`);
     await until('document.querySelectorAll("[role=tab]").length===0','Browser close-all failed');
     assert.equal(service.list({sessionId:'chat-b'}).length,1,'Browser close-all must preserve other chat tabs');
+    const workingCreate=service.create;
+    service.create=()=>{throw new Error('Could not open this website.');};
+    await js(`window.dispatchEvent(new CustomEvent('continuum:open-browser',{detail:{sessionId:'chat-a',url:'https://example.com'}}))`);
+    await until(`document.querySelector('.browser-pane-notice')?.textContent==='Could not open this website.'`,'Creation error must be readable without IPC details');
+    assert.equal(await js('document.querySelectorAll("[role=tab]").length'),0,'Failed creation must remove its placeholder');
+    await js('window.dispatchEvent(new CustomEvent("fixture:chat",{detail:"chat-b"}))');
+    await until('document.querySelectorAll("[role=tab]").length===1','Chat B did not restore');
+    assert.equal(await js('!!document.querySelector(".browser-pane-notice")'),false,'Chat A errors must not appear in Chat B');
+    service.create=workingCreate;
     console.log('PASS: real React browser pane, manual browsing, chat-specific tabs/selection, background agent updates, hidden operation and modal layering');
   } finally { service.dispose(); win.destroy(); server.closeAllConnections(); server.close(); }
   app.exit(0);

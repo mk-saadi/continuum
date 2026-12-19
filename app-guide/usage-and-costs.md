@@ -12,7 +12,7 @@ Filter by date range, timeline grouping, provider, model, and workspace; Custom 
 
 ## Records & pricing
 
-Inspect where usage originated, grouped attribution, detailed usage records, and historical pricing snapshots. Tables paginate; one page is not all recorded activity. Sub-agent cost is attributed to its parent conversation and counted once. Records do not load conversation message content merely to display usage.
+Inspect where usage originated, grouped attribution, detailed usage records, and historical pricing snapshots. Tables paginate; one page is not all recorded activity. Sub-agent cost is attributed to its parent conversation and counted once. Automatic approval reviews have separate usage records attributed to the owning conversation; reported tokens and available cost estimates are retained in the review audit data. The chat’s **Recent automatic reviews** shows outcomes, models, and reasons. Following the chat model still makes a separate review request. Records do not load conversation message content merely to display usage.
 
 ## Why are values missing or different from my invoice?
 

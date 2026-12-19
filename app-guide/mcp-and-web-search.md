@@ -27,7 +27,7 @@ A selected MCP provider uses its existing approval rules. Select a Search capabi
 
 ## Browser tools and failures
 
-Native Playwright support uses compatible browser assets. Initial browser setup may need a download; Linux may require Chromium system libraries. Connection failure can come from missing executables/assets, authentication, networking, transport mismatch, or server errors. Read the specific status/error before diagnosing it.
+Continuum’s [shared built-in browser](workspaces-and-files.md#browser) supports user/agent tabs, persistent logins, screenshots, viewport resizing, and text/element navigation without an external MCP server or Playwright installation. Prefer it for work in the user’s browser session. Optional bundled Playwright automation is separate and uses compatible browser assets. Initial browser setup may need a download; Linux may require Chromium system libraries. Connection failure can come from missing executables/assets, authentication, networking, transport mismatch, or server errors. Read the specific status/error before diagnosing it.
 
 A configured server can have no discovered tools. Enabling the server, discovering its tools, enabling relevant tools, and authorizing a particular action are distinct steps. Do not direct users to the old Memory Palace/Server Config tab layout described in older docs.
 

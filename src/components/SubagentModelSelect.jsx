@@ -9,7 +9,7 @@ import { SelectField } from "./FormControls";
 // provider id plus the model chosen from that provider. This is a GLOBAL app
 // setting: changing it affects every chat's future subagents, never the
 // current session alone and never a live child.
-export default function SubagentModelSelect({ disabled = false, scope = 'subagent', role = null, label = 'Sub-agent model', onSaved }) {
+export default function SubagentModelSelect({ disabled = false, scope = 'subagent', role = null, label = 'Sub-agent model', onSaved, purpose = 'delegation' }) {
 	// null/undefined while loading: null = "follow the chat model".
 	const [subagentModel, setSubagentModel] = useState(undefined);
 	const [localModels,setLocalModels]=useState([]);
@@ -24,7 +24,7 @@ export default function SubagentModelSelect({ disabled = false, scope = 'subagen
 
 	useActiveEffect(() => {
 		let active = true;
-		Promise.all([window.api.getSubagentModel(), role ? window.api.getDelegationRoleModels() : Promise.resolve(null), window.api.getDelegationLocalModels?.() ?? Promise.resolve([])])
+		Promise.all([purpose === 'approval' ? window.api.getApprovalReviewerModel() : window.api.getSubagentModel(), role ? window.api.getDelegationRoleModels() : Promise.resolve(null), window.api.getDelegationLocalModels?.() ?? Promise.resolve([])])
 			.then(([fallback,settings,loaded]) => {
         if(active) {setDefaultModel(fallback);setLocalModels(loaded??[]);setInherited(Boolean(role&&!Object.hasOwn(settings[scope],role)));setSubagentModel(role ? settings[scope][role] ?? null : fallback);}
 			})
@@ -45,7 +45,7 @@ export default function SubagentModelSelect({ disabled = false, scope = 'subagen
 		return () => {
 			active = false;
 		};
-	}, [scope,role]);
+	}, [scope,role,purpose]);
 
 	const selectedProvider =
 		draftProvider ??
@@ -97,7 +97,7 @@ export default function SubagentModelSelect({ disabled = false, scope = 'subagen
 		setError("");
 		try {
 			if(role) { const next=await window.api.saveDelegationRoleModel({scope,role,...(selection==='inherit'?{inherit:true}:{selection})});setInherited(!Object.hasOwn(next[scope],role));setSubagentModel(next[scope][role]??null); }
-      else setSubagentModel(await window.api.saveSubagentModel(selection));
+      else setSubagentModel(await (purpose === 'approval' ? window.api.saveApprovalReviewerModel(selection) : window.api.saveSubagentModel(selection)));
 			setDraftProvider(null);
       onSaved?.();
 		} catch (cause) {
@@ -185,7 +185,7 @@ export default function SubagentModelSelect({ disabled = false, scope = 'subagen
       {!role && !cloudProviders.length && (
 				<p className="mt-2 text-xs text-[var(--text-muted)]">
 					No cloud providers configured. Add one in Settings → Models &amp; Generation to run
-					sub-agents on a cloud model.
+					{purpose === 'approval' ? 'automatic reviews' : 'sub-agents'} on a cloud model.
 				</p>
 			)}
 			{providerModels.error && (

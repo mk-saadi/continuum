@@ -5,6 +5,7 @@ function createEngineLifecycle({ generation, modelPath, pid, activeRequests = ()
   const modelId = modelPath ? createHash('sha256').update(modelPath).digest('hex').slice(0, 16) : null;
   let stop = null;
   let terminated = false;
+  let exitReason = null;
   // A turn lease covers a whole agent turn: every generation and every tool call
   // in that turn. Automatic model unloading or switching must wait for it.
   // Explicit user cancellation aborts the turn itself and is never blocked.
@@ -21,6 +22,7 @@ function createEngineLifecycle({ generation, modelPath, pid, activeRequests = ()
   return {
     record,
     get terminated() { return terminated; },
+    get exitReason() { return exitReason; },
     get stopping() { return stop !== null; },
     get hasActiveTurnLease() { return turnLeaseCount > 0; },
     requestStop(reason, component, userAction = false) {
@@ -36,6 +38,7 @@ function createEngineLifecycle({ generation, modelPath, pid, activeRequests = ()
     exited(code, signal) {
       if (terminated) return;
       terminated = true;
+      exitReason = stop?.reason ?? (pid == null ? 'spawn-error' : code === 0 && !signal ? 'unexpected-engine-stop' : 'server-crash');
       // A dead engine cannot protect anything: release anyone waiting on it.
       settleWaiters({ released: false, timedOut: false, aborted: false, terminated: true });
       if (pid == null) { record('server-unavailable', { component: 'model-loader', reason: 'spawn-error', code, signal }); return; }

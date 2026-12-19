@@ -1,3 +1,4 @@
+import { childRunStopMessage } from "../../lib/runStopDisplay.mjs";
 import { useActiveEffect } from "../../context/ViewActivity.jsx";
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FiX } from "react-icons/fi";
@@ -135,6 +136,7 @@ export default function SubagentTranscriptModal({ childSessionId, task, onClose,
 	}, [childSessionId, memberName]);
 
 	const live = transcript?.found && LIVE_STATUSES.has(transcript.status);
+	const stopNotice = transcript?.found ? subagentLimitNotice(transcript) || childRunStopMessage(transcript) : null;
 
 	const messages = useMemo(() => {
     const rows = subagentMessages(transcript, task, childSessionId);
@@ -195,8 +197,9 @@ export default function SubagentTranscriptModal({ childSessionId, task, onClose,
 							<WorkspaceMessage key={message.id} message={message} index={index} disabled
 								activeModelName={transcript?.model ?? ""} />
 						))}
-						{transcript?.found && subagentLimitNotice(transcript) && <p role="note" className="text-sm text-[var(--warning)]">{subagentLimitNotice(transcript)}</p>}
-						{transcript?.error && transcript.error !== (typeof transcript.result === 'string' ? transcript.result : transcript.result?.text) && <p role="alert" className="whitespace-pre-wrap break-words text-sm text-[var(--error)]">{transcript.error}</p>}
+						{stopNotice &&
+							<p role="status" className="text-sm text-[var(--warning)]">{stopNotice}</p>}
+						{transcript?.error && !stopNotice && transcript.error !== (typeof transcript.result === 'string' ? transcript.result : transcript.result?.text) && <p role="alert" className="whitespace-pre-wrap break-words text-sm text-[var(--error)]">{transcript.error}</p>}
 						{live && <p role="status" className="text-xs text-[var(--text-muted)]">{transcript.liveProgress?.type === "thinking" ? "Thinking…" : transcript.liveProgress?.type === "responding" ? "Writing response…" : "Working…"}</p>}
 					</div>
 				</div>

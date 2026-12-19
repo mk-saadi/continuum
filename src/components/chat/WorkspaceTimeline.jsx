@@ -399,7 +399,9 @@ function RunSection({
 				role="list"
 				aria-label="Run execution stages"
 			>
-					{stages.map((stage) => stage.text ? <div role="listitem" key={stage.key}><ProgressText text={stage.text.content} sessionId={sessionId} /></div> : stage.activity ? <div role="listitem" key={stage.key}><CompactionActivity event={stage.activity} /></div> : (
+					{stages.map((stage) => stage.modelSwitch ? <div role="listitem" key={stage.key} className="my-3 flex w-full items-center gap-3 border-y border-[var(--subtle-border)] py-3 text-sm text-[var(--text-muted)]">
+                      Switched model · {formatModelName(stage.modelSwitch.fromModel)} → {formatModelName(stage.modelSwitch.toModel)}
+                    </div> : stage.text ? <div role="listitem" key={stage.key}><ProgressText text={stage.text.content} sessionId={sessionId} /></div> : stage.activity ? <div role="listitem" key={stage.key}><CompactionActivity event={stage.activity} /></div> : (
 						<StageSection
 							key={stage.key}
 							stage={stage}

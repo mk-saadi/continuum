@@ -163,7 +163,18 @@ async function executeChildTool({ name, rawArguments, rootPath, signal, executio
       const decision = LSP_TOOL_NAMES.includes(name) ? null : await require('../toolPermissions').guardTool({
         name, args, sessionId: authority.sessionId, project: authority.project,
         permissionMode: authority.permissionMode, signal,
-        requestApproval: authority.requestApproval ? payload => authority.requestApproval({ ...payload, childSessionId: session.id, signal }) : null,
+        requestApproval: authority.requestApproval ? async payload => {
+          const deadline = require('./executionDeadline').getExecutionDeadline(session.id);
+          deadline?.pause();
+          session.pendingApproval = { name, state: 'awaiting_approval', since: Date.now() };
+          pushActivity(session, { type: 'approval-wait', name, state: 'awaiting_approval' });
+          try { return await authority.requestApproval({ ...payload, childSessionId: session.id, signal }); }
+          finally {
+            session.pendingApproval = null;
+            deadline?.resume();
+            pushActivity(session, { type: 'approval-wait', name, state: 'resolved' });
+          }
+        } : null,
       });
       validate();
       options = { sessionId: authority.sessionId, permissionMode: authority.permissionMode,
@@ -184,6 +195,10 @@ async function executeChildTool({ name, rawArguments, rootPath, signal, executio
       ...options,
     });
   } catch (error) {
+    signal?.throwIfAborted();
+    if (error?.approvalOutcome || error?.deferred) return 'Error: ' + toContent({ error: error.message, code: error.code,
+      approvalOutcome: error.approvalOutcome, executionStarted: false, success: false,
+      ...(error.deferred ? { deferred: true, status: 'deferred', suggested_action: error.suggested_action } : {}) });
     return toContent(`Error: ${error?.message ?? error}`);
   }
   signal?.throwIfAborted(); // a tool cancelled mid-run is a cancellation, not a result

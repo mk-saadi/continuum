@@ -48,6 +48,7 @@ export default function TaskResults({ tasks, selectedId, onSelectTask, status, o
 						<option value="completed">Completed</option>
 						<option value="failed">Failed</option>
 						<option value="interrupted">Interrupted</option>
+						<option value="incomplete">Incomplete</option>
 						<option value="all">All runs</option>
 					</SelectField>
 				</div>

@@ -7,11 +7,12 @@ const grants = new WeakMap();
 const deleteGrants = new WeakMap();
 const { isCommand, isOpaqueGit } = require('./nativeExecutionKinds');
 const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
-function scope({ name, args, sessionId, project, mode, policyRevision, executionProfile, commandUncontained, approved, deleteFingerprint, serverName, savedRule, imageProviderKey, gitRecovery }) {
+function scope({ name, args, sessionId, project, mode, policyRevision, executionProfile, commandUncontained, approved, deleteFingerprint, serverName, savedRule, imageProviderKey, gitRecovery, gitRepositoryRoot }) {
   return digest([name, args, savedRule ? (serverName ?? null) : null, savedRule?.id ?? null, imageProviderKey ?? null, sessionId ?? null, project?.root_path ?? null, mode, policyRevision ?? null, executionProfile ?? null,
     isCommand(name) ? [commandUncontained ?? null, approved ?? null] : null,
     name === 'delete_project_file' ? deleteFingerprint ?? null : null,
-    name === 'git_stash' ? gitRecovery ?? null : null]);
+    name === 'git_stash' ? gitRecovery ?? null : null,
+    name.startsWith('git_') ? gitRepositoryRoot ?? null : null]);
 }
 function issue(decision, options) {
   grants.set(decision, { networkRevision: isCommand(options.name) && decision.mode === 'workspace_write' ? require('./configStore').networkRevision?.() : undefined, scope: scope({ ...options, ...decision }), expires: Date.now() + 120000 });

@@ -165,6 +165,7 @@ async function readBasaltMetadata(filePath, stats) {
 }
 function normalizeBasaltRequest(payload) {
   const { repeat_penalty, cache_prompt, ...wire } = payload;
+  if (wire.reasoning_effort === 'none') wire.enable_thinking = false;
   if (repeat_penalty !== undefined && wire.repetition_penalty === undefined) wire.repetition_penalty = repeat_penalty;
   return wire;
 }

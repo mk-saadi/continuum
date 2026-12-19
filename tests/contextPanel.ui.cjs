@@ -11,8 +11,10 @@ app.whenReady().then(async () => {
     await require('esbuild').build({ stdin: { contents: `
       import React from 'react'; import { createRoot } from 'react-dom/client';
       import ContextPanel from './src/components/ContextPanel';
+      import {updateRequestTelemetry} from './src/lib/contextDisplay.mjs';
       const root = createRoot(document.getElementById('root'));
-      window.renderPanel = sessionId => root.render(<ContextPanel sessionId={sessionId} modelId="model" active />);
+      window.updateTelemetry = updateRequestTelemetry;
+      window.renderPanel = (sessionId, props={}) => root.render(<ContextPanel sessionId={sessionId} modelId="model" active {...props}/>);
     `, loader: 'jsx', resolveDir: process.cwd() }, bundle: true, outfile: path.join(directory, 'fixture.js'), define: { 'process.env.NODE_ENV': '"test"' } });
     await fs.writeFile(path.join(directory, 'index.html'), '<div id="root"></div><script src="fixture.js"></script>');
     await window.loadFile(path.join(directory, 'index.html'));
@@ -40,6 +42,15 @@ app.whenReady().then(async () => {
       window.renderPanel('saved'); await wait(); await wait();
       release({ text: 'UNRELATED_OLD_SUMMARY', compactionCount: 99 }); await wait();
       check(!text().includes('UNRELATED_OLD_SUMMARY') && !text().includes('Completed compactions: 99'), 'stale session fetch cannot publish');
+      const measurement = {sessionId:'saved',modelId:'model',tokens:237630,method:'approximate-full-request',budgetContract:{capacityTokens:1048576,usableInputTokens:1047424}};
+      let live = window.updateTelemetry(null,{sessionId:'saved',modelId:'model',runId:'run',requestSequence:1,promptTokens:84000});
+      live = window.updateTelemetry(live,{sessionId:'saved',modelId:'model',runId:'run',requestSequence:2,promptTokens:170000,dispatched:true,isEstimate:true});
+      window.renderPanel('saved',{measurement,liveTelemetry:live}); await wait();
+      check(text().includes('Last measured input: 84,000'), 'measured input stays primary during next dispatch');
+      check(text().includes('In-flight request estimate: 170,000'), 'dispatch estimate shown separately');
+      window.renderPanel('saved',{measurement,runTelemetry:{modelId:'model',sessionId:'saved',lastPromptTokens:156000}}); await wait();
+      check(text().includes('Last measured input: 156,000'), 'measured input remains after completion');
+      check(text().includes('Prepared next request (estimated): 237,630'), 'prepared estimate separate after completion');
       fail = true; for (const callback of window.compressionListeners) callback({sessionId:'saved', compressed:true}); await wait();
       check(text().includes('write unavailable') && document.querySelector('[role="alert"]'), 'failure is visible');
       return { summaryRemoved: true, count: true, liveUpdate: true, isolated: true, failure: true };

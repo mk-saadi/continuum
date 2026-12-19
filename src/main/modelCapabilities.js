@@ -6,6 +6,7 @@ function normalizeCapabilities(props = {}) {
 	const context = props.default_generation_settings?.n_ctx;
 	const templateCaps =
 		props.chat_template_caps || props.default_generation_settings?.chat_template_caps || {};
+	const levels = templateCaps.reasoning_effort_levels;
 	return {
 		source: "runtime",
 		image: boolean(modalities.vision),
@@ -17,6 +18,8 @@ function normalizeCapabilities(props = {}) {
 		// The server reports template-driven reasoning controls when available.
 		// Unknown values stay null; they are never guessed from the model name.
 		reasoning: {
+			efforts: Array.isArray(levels) ? [...new Set(levels.filter(level =>
+				typeof level === 'string' && /^[a-z_]+$/.test(level) && !['none', 'off', 'auto', 'default'].includes(level)))] : [],
 			supportsEffort: boolean(
 				templateCaps.supports_reasoning_effort ?? templateCaps.supportsReasoningEffort,
 			),

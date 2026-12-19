@@ -16,8 +16,11 @@ app.whenReady().then(async () => {
       import { createRoot } from 'react-dom/client';
       import { ToastProvider } from 'react-toast-master';
       import { ViewActivity, useActiveEffect } from './src/context/ViewActivity.jsx';
-      import HibernatingTab from './src/components/main-app/HibernatingTab.jsx';
+      import HibernatingTab, {useHibernationState} from './src/components/main-app/HibernatingTab.jsx';
       import RightSidebar from './src/components/RightSidebar.jsx';
+      import {UIStateProvider,ChatSidebarProvider,useLeftSidebar,useRightSidebar} from './src/context/UIStateContext.jsx';
+      import useSessionDraft from './src/hooks/useSessionDraft.js';
+      import {getHibernatedTabs} from './src/lib/tabHibernationState.mjs';window.hibernatedTabs=getHibernatedTabs;
       import EngineDashboard from './src/components/EngineDashboard.jsx';
       import GitIdentitySettings from './src/components/GitIdentitySettings.jsx';
       import BackgroundCommandCard from './src/components/chat/BackgroundCommandCard.jsx';
@@ -46,7 +49,10 @@ app.whenReady().then(async () => {
         useActiveEffect(() => { window.reads.subscriptions++; return () => { window.reads.subscriptions--; window.reads.cleanups++; }; }, []);
         return <output id="probe">{label}:{draft}</output>;
       }
-      function Pane({ label }) { window.reads.paneRenders++; const [draft, setDraft] = useState('retained'); window.setPaneDraft = setDraft; return <output id="pane">{label}:{draft}</output>; }
+      function Pane({ label }) { window.reads.paneRenders++; const [draft, setDraft] = useHibernationState('draft','retained'); window.setPaneDraft = setDraft;
+        const left=useLeftSidebar(),right=useRightSidebar();window.setLeft=left.setOpen;window.setRight=right.setOpen;
+        const composer=useSessionDraft('hibernate-chat');window.setComposer=composer.updateDraft;
+        return <output id="pane" data-left={left.open} data-right={right.open} data-composer={composer.input}>{label}:{draft}</output>; }
       function Fixture() {
         const [active, setActive] = useState(false); const [label, setLabel] = useState('first');
         const [busy, setBusy] = useState(false); const [modal, setModal] = useState(false);
@@ -56,9 +62,9 @@ app.whenReady().then(async () => {
           {modal && <SubagentTranscriptModal childSessionId="child" onClose={() => setModal(false)} />}
         </ViewActivity>
         <RightSidebar open={active} sessionId="chat" modelId="model" agents={[]} sessionAgent={null} />
-        <HibernatingTab active={active} busy={busy} delay={40}><Pane label={label} /></HibernatingTab></>;
+        <HibernatingTab tabId="hibernate-tab" active={active} busy={busy} delay={40}><ChatSidebarProvider sessionId="hibernate-chat" tabId="hibernate-tab"><Pane label={label} /></ChatSidebarProvider></HibernatingTab></>;
       }
-      createRoot(document.getElementById('root')).render(<ToastProvider><Fixture /></ToastProvider>);
+      createRoot(document.getElementById('root')).render(<ToastProvider><UIStateProvider><Fixture /></UIStateProvider></ToastProvider>);
     `, loader: 'jsx', resolveDir: process.cwd() }, bundle: true, loader: { '.png': 'dataurl', '.webp': 'dataurl', '.svg': 'dataurl' }, outfile: path.join(directory, 'fixture.js'), define: { 'process.env.NODE_ENV': '"test"' } });
     await fs.writeFile(path.join(directory, 'index.html'), '<div id="root"></div><script src="fixture.js"></script>');
     window = new BrowserWindow({ show: false, webPreferences: { sandbox: true, backgroundThrottling: false } });
@@ -66,7 +72,7 @@ app.whenReady().then(async () => {
     window.webContents.on('console-message', (_, level, message) => { if (level >= 2 && !message.includes('Electron Security Warning')) { errors.push(message); console.error(message); } });
     await window.loadFile(path.join(directory, 'index.html'));
     const run = code => window.webContents.executeJavaScript(code);
-    const settle = async (ms = 60) => { await new Promise(resolve => setTimeout(resolve, ms)); };
+    const settle = async (ms = 160) => { await new Promise(resolve => setTimeout(resolve, ms)); };
     await settle();
     assert.equal(await run('reads.settings + reads.commands + reads.summaries + reads.telemetry'), 0, 'closed views do not fetch');
     assert.equal(await run('reads.subscriptions'), 0);
@@ -77,15 +83,19 @@ app.whenReady().then(async () => {
     assert.equal(await run('reads.summaries'), 1);
     assert.equal(await run('reads.transcript'), 0, 'badge never fetches full transcript');
     assert.equal(await run('timerCount()'), 0, 'empty command list does not poll');
-    await run("setDraft('unsaved'); setPaneDraft('pane draft'); const field = [...document.querySelectorAll('input')].find(input => input.value === 'Saved name'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, 'Unsaved name'); field.dispatchEvent(new Event('input', { bubbles: true }));"); await settle();
+    await run("setDraft('unsaved'); setPaneDraft('pane draft'); setLeft(true); setRight(false); setComposer('unsent question'); const field = [...document.querySelectorAll('input')].find(input => input.value === 'Saved name'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, 'Unsaved name'); field.dispatchEvent(new Event('input', { bubbles: true }));"); await settle();
     await run('activate(false)'); await settle();
     assert.equal(await run('reads.subscriptions'), 0, 'hiding cleans up subscriptions');
+    assert.equal(await run('document.querySelector("#pane")'), null, 'hibernation unmounts the idle pane');
+    assert.equal(await run('hibernatedTabs().has("hibernate-tab")'),true,'wrapper publishes actual sleep state');
     const frozen = await run('[reads.renders, reads.paneRenders]');
     await run("relabel('second'); tick()"); await settle();
     assert.deepEqual(await run('[reads.renders, reads.paneRenders]'), frozen, 'hidden and hibernated trees skip parent renders');
     await run('busy(true)'); await settle();
-    assert.ok(await run('reads.paneRenders') > frozen[1], 'background work wakes pane without unmounting it');
+    assert.ok(await run('reads.paneRenders') > frozen[1], 'background work wakes the pane and restores its retained draft');
+    assert.equal(await run('hibernatedTabs().has("hibernate-tab")'),false,'busy wake clears sleep state');
     assert.match(await run("document.querySelector('#pane').textContent"), /pane draft/);
+    assert.deepEqual(await run("[document.querySelector('#pane').dataset.left,document.querySelector('#pane').dataset.right,document.querySelector('#pane').dataset.composer]"), ['true','false','unsent question'],'wake restores sidebar visibility and the actual composer draft');
     await run('activate(true)'); await settle();
     assert.equal(await run("document.querySelector('#probe').textContent"), 'second:unsaved', 'show catches up without losing state');
     assert.ok(await run("[...document.querySelectorAll('input')].some(el => el.value === 'Unsaved name')"), 'real settings form keeps unsaved edits');

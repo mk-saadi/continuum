@@ -91,7 +91,11 @@ export default function CasualActivity({
 							aria-label="Activity details"
 						>
 							{activity.map((step, index) =>
-								step.type === "text" ? renderStep(step, index) : step.type === "thought" ? (
+								step.type === "model_switch" ? (
+                  <div key={step.id ?? index} className="my-3 w-full border-y border-[var(--subtle-border)] py-3 text-sm">
+                    Switched model · {step.fromModel} → {step.toModel}
+                  </div>
+                ) : step.type === "text" ? renderStep(step, index) : step.type === "thought" ? (
 									<ThoughtBlock
 										key={step.id ?? index}
 										content={step.content}

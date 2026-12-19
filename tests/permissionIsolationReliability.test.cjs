@@ -111,14 +111,14 @@ test('MCP mutation grants cannot cross sessions or tool identities', async () =>
   const a = session('mcp-a'), b = session('mcp-b'); contexts.createContext(a, 'workspace_write'); contexts.createContext(b, 'workspace_write');
   const args = { query: 'DELETE FROM records' };
   const hash = require('../src/main/safetyGuards').mutationHash(a, 'db', 'query', JSON.stringify(args));
-  await assert.rejects(mcp.callTool('db', 'query', args, { sessionId: a, permissionMode: 'workspace_write' }), /approval denied/);
+  await assert.rejects(mcp.callTool('db', 'query', args, { sessionId: a, permissionMode: 'workspace_write' }), { code: 'APPROVAL_UNAVAILABLE' });
   assert.equal((await dispatch(a, 'approve_mcp_mutation', { hash }, { permissionMode: 'workspace_write', permissionGranted: true, approval: { mode: 'workspace_write', approved: true } })).success, true);
   // A legacy payload hash is never a substitute for explicit outbound approval.
-  await assert.rejects(mcp.callTool('db', 'query', args, { sessionId: b, permissionMode: 'workspace_write' }), /approval denied/);
-  await assert.rejects(mcp.callTool('db', 'other', args, { sessionId: a, permissionMode: 'workspace_write' }), /approval denied/);
+  await assert.rejects(mcp.callTool('db', 'query', args, { sessionId: b, permissionMode: 'workspace_write' }), { code: 'APPROVAL_UNAVAILABLE' });
+  await assert.rejects(mcp.callTool('db', 'other', args, { sessionId: a, permissionMode: 'workspace_write' }), { code: 'APPROVAL_UNAVAILABLE' });
   await mcp.callTool('db', 'query', args, { sessionId: a, permissionMode: 'workspace_write', permissionGranted: true, approval: {mode:'workspace_write',approved:true} });
   assert.equal(calls.length, 1);
-  await assert.rejects(mcp.callTool('db', 'query', args, { sessionId: a, permissionMode: 'workspace_write' }), /approval denied/);
+  await assert.rejects(mcp.callTool('db', 'query', args, { sessionId: a, permissionMode: 'workspace_write' }), { code: 'APPROVAL_UNAVAILABLE' });
   await contexts.setMode(a, 'read_only');
   await assert.rejects(mcp.callTool('db', 'query', { query: 'SELECT 1' }, { sessionId: a, permissionMode: 'full_access', permissionGranted: true }), /Read Only|revoked|permission/i);
 });

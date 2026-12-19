@@ -582,7 +582,7 @@ test('sync push rejects stale approval and diverged remotes', async () => {
 
 test('sync schema exposes no force or refspec surface', () => {
   const definition = agentTools.find((tool) => tool.function.name === 'git_sync').function;
-  assert.deepEqual(Object.keys(definition.parameters.properties).sort(), ['action', 'branch', 'remote']);
+  assert.deepEqual(Object.keys(definition.parameters.properties).sort(), ['action', 'branch', 'remote', 'repo_path']);
   assert.deepEqual(definition.parameters.properties.action.enum, ['fetch', 'pull', 'push', 'verify']);
   assert.deepEqual(definition.parameters.required, ['action']);
 });

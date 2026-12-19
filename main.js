@@ -1162,10 +1162,16 @@ if (hasSingleInstanceLock)
 				if (["ready", "warmup-failed"].includes(entry.contextStatus))
 					entry.idleService?.resetIdleTimer();
 		},
-		getReasoningEfforts: (modelId) =>
-			engines.has(modelId) ? (scannedModels.get(modelId)?.reasoningEfforts ?? []) : [],
-		getLocalModelMetadata: (modelId) =>
-			engines.has(modelId) ? (scannedModels.get(modelId) ?? null) : null,
+		getReasoningEfforts: (modelId) => {
+			const live = engines.get(modelId)?.capabilities?.reasoning?.efforts;
+			return live?.length ? live : scannedModels.get(modelId)?.reasoningEfforts ?? [];
+		},
+		getLocalModelMetadata: (modelId) => {
+			const live = engines.get(modelId)?.capabilities?.reasoning;
+			const metadata = scannedModels.get(modelId);
+			if (!live?.efforts?.length) return metadata ?? null;
+			return { ...metadata, hasReasoning: true, supportsReasoningEffort: true, reasoningEfforts: live.efforts };
+		},
 		getEngineConfig,
 		getDelegationLocalModels: () => [...engines.values()].filter(entry=>getEngineConfig(entry.modelPath)).map(entry=>({modelId:entry.modelPath,name:scannedModels.get(entry.modelPath)?.name ?? path.basename(entry.modelPath)})),
 		getEngineForPort,
@@ -1256,12 +1262,27 @@ app.on("before-quit", (event) => {
 		event.preventDefault();
 		return;
 	}
+    // Mark active runs before shutting down transports or tool services.
+    const closingRuns = [...require('./src/main/engineManager').activeStreams.values()];
+    for (const controller of closingRuns) {
+        if (!controller.signal.aborted)
+            controller.abort(Object.assign(new Error('Application closed'), { code: 'application-closed' }));
+    }
 	require("./src/main/workPanelSideChat").shutdown();
 	for (const entry of engines.values()) entry.idleService?.dispose();
     require("./src/main/promptMeasurement").clearCache();
 	if (!mcpClosed) {
 		event.preventDefault();
-		Promise.allSettled([scheduledTaskScheduler?.stop?.({ reason: 'app-shutdown' }) ?? Promise.resolve(), require("./src/main/mainChatCompaction").shutdownCompression(), require("./src/main/backgroundCommands").shutdown(), require("./src/main/developmentPreviews").service.shutdown(), require("./src/main/networkExecution").service.shutdown(), require("./src/main/foregroundCommand").shutdownForegroundCommands(), mcpManager.close(), require("./src/main/lspManager").manager.close()]).finally(() => {
+        const flushClosingRuns = async () => {
+            let timer;
+            try {
+                await Promise.race([
+                    Promise.allSettled(closingRuns.map(controller => controller.settled).filter(Boolean)),
+                    new Promise(resolve => { timer = setTimeout(resolve, 5000); }),
+                ]);
+            } finally { clearTimeout(timer); }
+        };
+		Promise.allSettled([flushClosingRuns(), scheduledTaskScheduler?.stop?.({ reason: 'app-shutdown' }) ?? Promise.resolve(), require("./src/main/mainChatCompaction").shutdownCompression(), require("./src/main/backgroundCommands").shutdown(), require("./src/main/developmentPreviews").service.shutdown(), require("./src/main/networkExecution").service.shutdown(), require("./src/main/foregroundCommand").shutdownForegroundCommands(), mcpManager.close(), require("./src/main/lspManager").manager.close()]).finally(() => {
 			mcpClosed = true;
 			app.quit();
 		});

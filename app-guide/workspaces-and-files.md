@@ -14,7 +14,23 @@ The file viewer supports syntax highlighting, line numbers, wrapping, Undo/Redo,
 
 ## Git and recovery
 
+Git tools accept an optional `repo_path` for a repository inside the workspace. For example, `git_read {"operation":"status","repo_path":"app"}` selects `app/`; subsequent Git calls must use the same selection, with file paths relative to that repository (`src/sum.js`, not `app/src/sum.js`). Omitting it selects the workspace root. Tools never choose among nested repositories automatically. A missing-repository error returns bounded discovery results and recovery guidance; select the intended repository rather than moving or deleting `.git`. Unchanged failed selections are blocked until the repository exists there or a different `repo_path` is selected.
+
 Workspace Write supports remote Git fetch, pull, and push through the dedicated Git tools. SSH remotes use your existing SSH keys, agent, configuration, and trusted hosts through a transport bridge; private keys stay outside the workspace sandbox. Unknown or changed host keys still require resolution through your normal SSH setup. HTTPS authentication continues to use `gh auth login`. Restart Continuum after updating the app to load changes to Git execution.
+
+**Settings → Tools & Permissions → Git publication → Allow agent Git pushes** defaults to enabled. Turning it off blocks native pushes in every permission mode while keeping local commits, fetch, pull, and verification available under their existing permissions. Runs report unpublished work instead of prompting to override the setting. This controls Continuum's Git tools; arbitrary shell programs and user-configured external MCP servers have separate access.
+
+Native file deletion requires a complete recovery checkpoint whose saved bytes are verified before deletion. If capture is incomplete, unavailable, or corrupt, the file remains in place and the deletion is reported as unfinished. Recovery can later restore a successfully captured deletion, subject to retention. Arbitrary shell deletions are covered by the existing workspace boundary capture and its scope and size limits, not this single-file guarantee.
+
+## Automatic approval review
+
+Enable **Settings → Tools & Permissions → Automatic tool review → Review eligible requests automatically** to route eligible main-chat, subagent, and Crew approval requests through a separate model. This is off by default. Choose an **Approval reviewer model**, or follow the chat model; following still makes a separate review request. Local reviewers share inference capacity. Cloud reviews may incur provider charges; reported reviewer tokens and available cost estimates are recorded separately.
+
+The reviewer receives user task text, exact tool arguments, and permission facts. It has no tools and receives no agent reasoning or tool-output history. Oversized context and recognizable sensitive values require manual review. Disabled pushes, failed recovery capture, and other policy blocks cannot be overridden. Shared-skill deletion and explicit MCP mutation confirmation remain human-only. Side chat retains its independent approval behavior.
+
+The reviewer can approve, decline, or request a human decision. Its reason and model are available in the chat's **Recent automatic reviews**. An unavailable model, malformed response, or timeout defers the action without running it. An unattended run also defers requests that still need a human. Independent work can continue, with unresolved actions listed in the final report. The default review timeout is 30 seconds, configurable from 5 to 120 seconds, including queue waiting. Each run permits up to 32 automatic reviews; three consecutive non-approvals pause further automatic reviews for that run.
+
+## Review changes and recovery coverage
 
 Git review shows uncommitted changes in unified or synchronized side-by-side diffs. **Settings → General → Git identity** configures commit name/email; repository identity takes priority, with blank fields using the global identity captured on startup. The About section's author link is the app author's identity, not the user's Git credentials or login.
 
@@ -44,7 +60,7 @@ safety checks and a pre-restore recovery point.
 
 Ask the Workspace agent to “undo your last edit to this file” or “bring back the file you deleted.” Recovery works without a Git repository when a retained checkpoint covers the desired file state. It is a deliberate restore, not automatic recovery after every change.
 
-The agent activates `list_file_checkpoints`, `inspect_file_checkpoint`, and `restore_file_checkpoint` through `manage_native_tools` only when needed; their schemas are hidden by default. List checkpoints for the specific path, inspect the desired state, then restore only the intended paths. Prefer the edit or deletion operation’s returned `recoveryCheckpointId`.
+The agent activates `read_file_checkpoints` (operations `list` and `inspect`) and `restore_file_checkpoint` through `manage_native_tools` only when needed; their schemas are hidden by default. List checkpoints for the specific path, inspect the desired state, then restore only the intended paths. Prefer the edit or deletion operation’s returned `recoveryCheckpointId`.
 
 Checkpoints store state **before** an operation. A checkpoint before file creation records `absent`; restoring it removes the file or leaves it absent. To recover deleted bytes, choose a checkpoint whose saved state holds file content. Listings show the saved state and byte size; inspection provides bounded saved text and a restore preview.
 
@@ -73,6 +89,10 @@ chat area and hides the chat header; panel controls move to the right. **Restore
 work panel split view** returns to the conversation beside it. **Hide work panel**
 closes the view without closing its tabs or stopping commands.
 
+### Hibernation and waking
+
+Inactive idle chats and hidden website pages can hibernate after five minutes by default. Choose the delay, or Never, in **Settings → General → Tab hibernation**. A chat returns with its previous Work panel and sidebar visibility; closed panels stay closed. Opening the Work panel wakes the selected tool as needed, rather than loading every saved website. There is no fixed website-tab limit, and ongoing agent work is protected. See [Tab hibernation](appearance-and-settings.md#tab-hibernation) for details and the limits of restoring unsaved website state.
+
 ### What is kept
 
 Panel visibility and layout belong to each chat. Opening it in one conversation
@@ -82,7 +102,7 @@ conversation; reopening that chat can restore its Work panel layout.
 | Item | Hide panel, switch tools/chats, or reload the UI | Close and restart Continuum |
 | --- | --- | --- |
 | Panel visibility, width, expanded state, navigation preference | Kept per chat | Restored from saved chat layout |
-| Browser tabs, saved URLs, selection and recent-site records | Kept per chat | Restored; pages load again |
+| Browser tabs, saved URLs, selection and recent-site records | Kept per chat; idle hidden pages can hibernate | Restored as records; websites load only when displayed or used by an agent |
 | Website cookies and saved site data | Kept in the shared browser profile | Kept until cleared |
 | Terminal tabs, shells and output | Kept; commands continue running | Shells stop; tabs and output are discarded |
 | Side-chat tabs, messages and drafts | Kept in memory | Discarded |
@@ -96,6 +116,10 @@ closed or their chat is deleted. Browser state and layout are saved with chat
 history; terminal and side-chat content is not stored in the chat database.
 
 ## Browser
+
+Continuum has a **shared built-in browser**: you and the main agent operate the same tabs and website sessions, with an agent cursor showing interaction targets. The agent can click, type, select, press keys, scroll, take screenshots, and resize the viewport for responsive checks. Text-only models navigate through page text and element references; vision-capable models can also inspect screenshot images. This browser is built into Continuum and does not require an external browser MCP server. Optional Playwright automation uses a separate browser environment.
+
+Sign in inside Continuum and the browser retains cookies and website data across app restarts, subject to the website’s session rules and your data clearing. The agent can work in those signed-in tabs under the chat’s permissions. Continuum does not automatically import your external browser’s logins. Use the takeover controls below when you want to interact yourself.
 
 Choose **Browser** on Work panel home to open a website tab. Enter an address or
 search in the address bar. **Toggle browser navigation** (the compass button)
@@ -129,7 +153,7 @@ browser.
 
 The main agent can use this browser while the panel stays hidden. Text-only
 models can navigate using page text and labeled element references; screenshots
-are optional. Inspection searches the loaded page beyond the viewport, and
+are optional. The agent can set a fixed viewport from 240 to 2560 CSS pixels per dimension or use Fit pane. Screenshot-based coordinate clicks require a fresh capture; element-reference navigation does not require vision. Inspection searches the loaded page beyond the viewport, and
 reference actions scroll their targets into view automatically. Lazy-loaded
 content may still require scrolling to load.
 

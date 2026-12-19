@@ -30,7 +30,7 @@ const {
 } = require('./gpuMemory');
 
 const TERMINAL_RUN_STATUSES = Object.freeze([
-  'completed', 'failed', 'skipped', 'missed', 'interrupted', 'expired', 'blocked', 'cancelled',
+  'completed', 'failed', 'skipped', 'missed', 'interrupted', 'incomplete', 'expired', 'blocked', 'cancelled',
 ]);
 const NON_TERMINAL_RUN_STATUSES = Object.freeze([
   'deferred', 'queued', 'waiting_for_model', 'waiting_for_lease', 'running',
@@ -732,7 +732,7 @@ function createScheduler({
         body: `${name} stopped at an approval or input boundary. ${reason ?? ''}`.trim(),
         type: 'action_required',
       });
-    } else if (status === 'failed' || status === 'interrupted' || status === 'skipped' || status === 'expired') {
+    } else if (status === 'failed' || status === 'interrupted' || status === 'incomplete' || status === 'skipped' || status === 'expired') {
       notify({
         title: `Scheduled task ${status}`,
         body: `${name}: ${reason ?? 'The run did not complete.'}`.slice(0, 500),
@@ -1389,13 +1389,15 @@ function createScheduler({
     const channel = event?.channel;
     const payload = event?.payload;
     onRunEvent({ runId: active.run.id, taskId: active.task.id, sessionId: active.sessionId, ...event });
+    if (channel === 'engine:request-tool-approval' && payload?.resolved && payload.outcome === 'deferred') {
+      (active.deferredApprovals ??= []).push(payload);
+      return;
+    }
     if (!payload || payload.resolved) return;
     if (channel === 'engine:request-tool-approval') {
-      active.approvalBlocked = {
-        reason: 'approval_required',
-        detail: `Tool approval required${payload.name ? ` for ${payload.name}` : ''}.`,
-      };
-      active.controller.abort(abortReason('approval-required'));
+      // Headless approval handling defers the operation without aborting the
+      // run. Keep unrelated tasks and model turns available.
+      (active.deferredApprovals ??= []).push(payload);
     } else if (channel === 'engine:ask-user') {
       active.approvalBlocked = { reason: 'user_input_required', detail: 'The agent asked for user input.' };
       active.controller.abort(abortReason('user-input-required'));
@@ -1617,11 +1619,15 @@ function createScheduler({
         notifyOutcome(task, finished, status, reason);
         return;
       }
+      const deferred = active.deferredApprovals ?? [];
       const interrupted = result?.message?.status === 'interrupted' || result?.incompleteTask;
-      const status = interrupted ? 'interrupted' : 'completed';
-      const reason = interrupted ? 'The agent turn was interrupted before it completed.' : null;
+      const status = result?.incompleteTask || deferred.length ? 'incomplete' : interrupted ? 'interrupted' : 'completed';
+      const reason = result?.incompleteTask?.reason ?? (deferred.length ? 'approval_deferred: Some actions need your decision.' : interrupted ? 'The agent turn was interrupted before it completed.' : null);
+      let output = result?.text ?? result?.message?.content ?? '';
+      if (deferred.length && result?.incompleteTask?.reason !== 'approval_deferred')
+        output += '\n\nNeeds your decision\n' + deferred.map(item => `- ${item.name ?? 'Tool action'}: approval deferred; operation was not started.`).join('\n');
       const finished = finalizeRun(run, task, {
-        status, reason, usage: result?.stats ?? null, output: result?.text ?? result?.message?.content, model, fallbackUsed, sessionId, startedAt,
+        status, reason, usage: result?.stats ?? null, output, model, fallbackUsed, sessionId, startedAt,
       });
       notifyOutcome(task, finished, status, reason);
     } catch (error) {

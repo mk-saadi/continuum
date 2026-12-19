@@ -73,6 +73,23 @@
 	}
 }
 
+.app-approval-queue {
+    position: absolute;
+    top: 8px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 50;
+    width: min(640px, calc(100% - 16px));
+    box-sizing: border-box;
+    padding: 12px;
+    border: 1px solid var(--border);
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    box-shadow: 0 8px 24px #0003;
+}
+.app-approval-queue-items { max-height: 65vh; overflow: auto; }
+.app-approval-queue .app-approval-toast { width: 100%; max-height: none; }
+
 .app-approval-toast {
 	width: min(32rem, calc(100vw - 2rem));
 	box-sizing: border-box;

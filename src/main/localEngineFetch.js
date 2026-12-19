@@ -31,7 +31,7 @@ async function localEngineFetch(url, options = {}) {
   if (engine?.engine === 'basalt' && endpoint.pathname === '/v1/chat/completions' && typeof options.body === 'string') {
     options = { ...options, body: JSON.stringify(require('./basaltEngine').normalizeBasaltRequest(JSON.parse(options.body))) };
   }
-  return guardedFetch(url, options);
+  return guardedFetch(url, { ...options, localEngine: engine });
 }
 
 module.exports = { localEngineFetch, setLocalCapabilityProvider, setLocalRequestOwner };

@@ -453,20 +453,20 @@ test('a VRAM conflict uses only an explicitly configured fallback', async () => 
   assert.match(skippedRun.failureReason, /GPU memory/i);
 });
 
-test('an approval boundary blocks the run instead of silently denying it or reporting success', async () => {
+test('a deferred approval allows independent work and reports an incomplete scheduled run', async () => {
   const task = makeTask();
   setNextRun(task.id, Date.UTC(2026, 0, 10, 9));
   const { scheduler, notifications } = makeScheduler({
-    runAgentTurn: async (_request, { onEvent }) => {
-      onEvent({ channel: 'engine:request-tool-approval', payload: { name: 'write_file', requestId: 'r1' } });
-      throw Object.assign(new Error('aborted'), { name: 'AbortError' });
+    runAgentTurn: async (_request, { onEvent, signal }) => {
+      onEvent({ channel: 'engine:request-tool-approval', payload: { name: 'write_file', requestId: 'r1', resolved: true, outcome: 'deferred' } });
+      assert.equal(signal.aborted, false);
+      return { text: 'Finished the independent analysis.' };
     },
   });
   await scheduler.tick({ startup: true, awaitDrain: true });
   const run = store.listRunRecords({ taskId: task.id }).runs[0];
-  assert.equal(run.status, 'blocked');
-  assert.match(run.failureReason, /approval_required/);
-  assert.ok(notifications.some(item => item.type === 'action_required'));
+  assert.equal(run.status, 'incomplete');
+  assert.match(run.failureReason, /approval_deferred/);
 });
 
 test('previous-process interrupted runs are marked interrupted and never replayed', async () => {
@@ -1176,4 +1176,18 @@ test('dated chat titles use scheduled time in the task timezone and preference p
   const request = calls.filter(call=>call.type==='run').at(-1).request;
   assert.equal(store.listRunRecords({sessionId:request.sessionId}).runs.length, 1);
   scheduler.stop();
+});
+
+test('an exhausted scheduled turn preserves its cutoff reason and sends one notification', async () => {
+  const task = makeTask();
+  setNextRun(task.id, Date.UTC(2026, 0, 10, 9));
+  const { scheduler, notifications } = makeScheduler({
+    runAgentTurn: async () => ({ text: 'Saved partial answer', message: { status: 'interrupted' },
+      incompleteTask: { reason: 'output-truncated', attempts: 1 } }),
+  });
+  await scheduler.tick({ startup: true, awaitDrain: true });
+  const [run] = store.listRunRecords({ taskId: task.id }).runs;
+  assert.equal(run.status, 'incomplete');
+  assert.equal(run.failureReason, 'output-truncated');
+  assert.equal(notifications.length, 1);
 });

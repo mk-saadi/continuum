@@ -471,12 +471,18 @@ module.exports.notifyChatOutcome = notifyChatOutcome;
 module.exports.isContextLimitError = isContextLimitError;
 
 // Synchronous commits ensure each published snapshot survives process termination.
-function createMessagePersistence({ sessionId, modelId, modelName, displayName, agentName, agentAvatarUrl = null, runId = null }) {
+function createMessagePersistence({ sessionId, modelId, modelName, displayName, agentName, agentAvatarUrl = null, runId = null, resumeMessageId = null }) {
 	const { db } = require("./db");
 	const { variantFromRow } = require("./messageVariants");
 	const parentId =
 		db.prepare("SELECT active_leaf_id FROM sessions WHERE id = ?").get(sessionId)?.active_leaf_id ?? null;
-	const messageId = Number(
+    if (resumeMessageId != null) {
+        const row = db.prepare("SELECT * FROM messages WHERE id = ? AND session_id = ?").get(resumeMessageId, sessionId);
+        if (!row || row.status !== 'interrupted' || row.run_id !== runId ||
+            db.prepare('SELECT active_leaf_id FROM sessions WHERE id = ?').get(sessionId)?.active_leaf_id !== row.id)
+            throw new Error('This interrupted response is no longer resumable.');
+    }
+	const messageId = resumeMessageId ?? Number(
 		db
 			.prepare(
 				`INSERT INTO messages
@@ -489,11 +495,11 @@ function createMessagePersistence({ sessionId, modelId, modelName, displayName, 
 	db.prepare("UPDATE sessions SET active_leaf_id = ? WHERE id = ?").run(messageId, sessionId);
 	return {
 		messageId,
-		update({ content, executionSteps, stats, status = "in_progress" }) {
+		update({ content, executionSteps, stats, status = "in_progress", stopReason = null }) {
 			db.transaction(() => {
 				db.prepare(
 					`UPDATE messages SET content = ?, execution_steps = ?, tool_calls = ?,
-          stats = ?, estimated_tokens = ?, status = ? WHERE id = ? AND session_id = ?`,
+          stats = ?, estimated_tokens = ?, status = ?, stop_reason = ? WHERE id = ? AND session_id = ?`,
 				).run(
 					content,
 					JSON.stringify(executionSteps),
@@ -501,6 +507,7 @@ function createMessagePersistence({ sessionId, modelId, modelName, displayName, 
 					stats ? JSON.stringify(stats) : null,
 					Math.ceil(content.length / 4),
 					status,
+					stopReason,
 					messageId,
 					sessionId,
 				);
@@ -581,6 +588,12 @@ function failedToolReason(output, toolName = "") {
 		try {
 			return failedToolReason(JSON.parse(output), toolName);
 		} catch {
+			// Delegation returns narrative findings on success; actual runtime
+			// failures throw or use structured errors. Findings may quote failed
+			// probes (FILE_NOT_FOUND, permission denied, etc.) as useful evidence.
+			if (['spawn_sub_agent', 'delegate_task', 'extract_web_page_data'].includes(toolName)) {
+				return /^\s*SUBAGENT_FETCH_ERROR\s*:/i.test(output) ? "A tool call failed." : null;
+			}
 			if (/(?:^|\n)\s*error\s*:|SUBAGENT_FETCH_ERROR/i.test(output)) return "A tool call failed.";
 			if (/\b(?:ENOENT|FILE_NOT_FOUND|no such file or directory|file not found|path does not exist)\b/i.test(output))
 				return "File not found.";
@@ -590,6 +603,12 @@ function failedToolReason(output, toolName = "") {
 		}
 	}
 	if (!output || typeof output !== "object") return null;
+	if ((output.isError || output.success === false) &&
+        (output.code === 'NOT_A_GIT_REPOSITORY' || output.code === 'INVALID_REPO_PATH' || typeof output.code === 'string' && output.code.startsWith('GIT_'))) {
+        const detail = String(output.error ?? output.message ?? 'Git operation failed.');
+        const next = output.suggested_action && !detail.includes(output.suggested_action) ? ` ${output.suggested_action}` : '';
+        return `${detail.startsWith(output.code + ':') ? '' : output.code + ': '}${detail}${next}`;
+    }
 	if (Array.isArray(output))
 		return output.map((item) => failedToolReason(item, toolName)).find(Boolean) ?? null;
 	if (isIntentionalCommandStop(output)) return null;
@@ -715,11 +734,20 @@ module.exports.rewindFailedTurnRange = rewindFailedTurnRange;
 // unrelated ranges/hashes/revisions cannot bypass recovery guidance.
 function createProjectToolLoopGuard(projectId) {
 	const recentTools = [];
+	const repositoryFailures = new Map();
+    const repositoryKey = args => typeof args?.repo_path === 'string' ? path.normalize(args.repo_path).replace(/[\\/]+$/, '') || '.' : '.';
 	let validationStreak = null;
     let activeCrewWait = false;
 	return {
         record(toolName, args, output, { nativeTool } = {}) {
             if (!projectId) return;
+            if (nativeTool?.startsWith('git_')) {
+                const key = repositoryKey(args);
+                if ((output?.code === 'NOT_A_GIT_REPOSITORY' && output.repository_root) || output?.code === 'INVALID_REPO_PATH')
+                    repositoryFailures.set(key, output);
+                else if (output?.repository_root && output.success !== false && !output.isError)
+                    repositoryFailures.delete(key);
+            }
             activeCrewWait = nativeTool === 'manage_crew' && toolName === 'manage_crew' &&
                 args?.operation === 'wait' && output?.success === true && output?.wait_state?.pending_work === true;
             const diagnostic = validationDiagnostic(output, toolName);
@@ -732,6 +760,16 @@ function createProjectToolLoopGuard(projectId) {
 		recentTools,
 		inspect(toolName, args, { nativeTool } = {}) {
 			if (!projectId) return null;
+            const key = repositoryKey(args);
+            const failedRepository = nativeTool?.startsWith('git_') && repositoryFailures.get(key);
+            if (failedRepository) {
+                let root = failedRepository.repository_root;
+                if (!root && failedRepository.workspace_root) {
+                    try { root = require('./workspaceGit').resolveRoot(failedRepository.workspace_root, args?.repo_path); } catch { /* Still invalid. */ }
+                }
+                if (root && require('./workspaceGit').repository(root).state === 'detected') repositoryFailures.delete(key);
+                else return `[VALIDATION RETRY BLOCKED]: ${failedRepository.error} ${failedRepository.suggested_action} Select the correct repo_path or establish the repository there before retrying; unrelated successful calls do not repair this selection.`;
+            }
             // A runtime-backed blocking wait is not a repeated action. Idle,
             // failed, untrusted and non-wait calls retain normal loop checks.
             if (nativeTool === 'manage_crew' && toolName === 'manage_crew' && args?.operation === 'wait' && activeCrewWait) {

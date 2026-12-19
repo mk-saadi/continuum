@@ -23,6 +23,7 @@ import { mergeMetrics, phaseStats, mergePhaseStats, turnPromptTelemetry } from '
 import { prematureStopReason, needsPlanReconciliation } from './taskContinuation.mjs';
 import { createPlanMilestones, preservesPlanScope } from './planMilestones.mjs';
 import { createThinkingStream } from './thinkingStream.mjs';
+import providerRetry from './providerRetry.cjs';
 
 // Convert native definitions to the OpenAI-compatible format llama-server uses.
 export function toChatTools(memoryTools) {
@@ -274,7 +275,7 @@ export function createXmlToolCallInterceptor(onToolStream = () => {}) {
     return /^<\/?(?:tool|func)/i.test(rest) ? '' : rest;
   };
 
-  return { push, finish, calls };
+  return { push, finish, calls, get incomplete() { return waitingClose !== null; } };
 }
 
 // Only strip trailing delimiters after a complete JSON object. Never invent
@@ -304,6 +305,15 @@ function normalizeStreamArguments(value) {
   throw new SyntaxError('Invalid tool arguments.');
 }
 
+function reasoningDelta(message) {
+  for (const field of [message.reasoning_content, message.reasoning, message.thinking]) {
+    if (typeof field === 'string' && field.length) return field;
+  }
+  return (Array.isArray(message.reasoning_details) ? message.reasoning_details : [])
+    .filter(item => item?.type === 'reasoning.text' || item?.type === 'reasoning.summary')
+    .map(item => item.text ?? item.summary ?? '').join('');
+}
+
 function incompleteToolResponse(finishReason, partialCompletion = {}) {
   const error = new Error('Incomplete tool-call response; no tools were executed.');
   error.code = 'INCOMPLETE_TOOL_RESPONSE';
@@ -312,7 +322,7 @@ function incompleteToolResponse(finishReason, partialCompletion = {}) {
   return error;
 }
 
-export async function readCompletion(response, onText, signal, now, onThinking, abortLoop = () => {}, onToolStream = () => {}, onProgress = () => {}) {
+export async function readCompletion(response, onText, signal, now, onThinking, abortLoop = () => {}, onToolStream = () => {}, onProgress = () => {}, inactivityMs = null) {
   const reasoningDetector = createRepetitionDetector();
   const contentDetector = createRepetitionDetector();
   let loopDetected = false;
@@ -335,7 +345,15 @@ export async function readCompletion(response, onText, signal, now, onThinking, 
     if (!choice?.message) throw new Error('Missing model message.');
     const rawContent = choice.message.content || '';
     const toolCalls = choice.message.tool_calls || [];
-    if (toolCalls.length && choice.finish_reason !== 'tool_calls') {
+    const reasoning = reasoningDelta(choice.message);
+    if (reasoning) intercept(reasoning, reasoningDetector, onThinking);
+    // Intercept raw XML tool calls so they execute instead of leaking to the UI.
+    const xmlInterceptor = createXmlToolCallInterceptor(onToolStream);
+    const visible = typeof rawContent === 'string' ? xmlInterceptor.push(rawContent) : rawContent;
+    const xmlIncomplete = xmlInterceptor.incomplete;
+    const visibleContent = visible + xmlInterceptor.finish();
+    const acceptedContent = intercept(visibleContent, contentDetector, onText);
+    if ((toolCalls.length || xmlInterceptor.calls.length || xmlIncomplete) && choice.finish_reason !== 'tool_calls') {
       const partial = { usage: result.usage ?? result.usageMetadata, timings: result.timings, endTime: now() };
       if (choice.finish_reason !== 'stop') throw incompleteToolResponse(choice.finish_reason, partial);
       // Match streaming compatibility without accepting truncated arguments.
@@ -346,12 +364,6 @@ export async function readCompletion(response, onText, signal, now, onThinking, 
         } catch { throw incompleteToolResponse(choice.finish_reason, partial); }
       }
     }
-    const reasoning = choice.message.reasoning_content ?? choice.message.reasoning;
-    if (typeof reasoning === 'string') intercept(reasoning, reasoningDetector, onThinking);
-    // Intercept raw XML tool calls so they execute instead of leaking to the UI.
-    const xmlInterceptor = createXmlToolCallInterceptor(onToolStream);
-    const visibleContent = typeof rawContent === 'string' ? xmlInterceptor.push(rawContent) + xmlInterceptor.finish() : rawContent;
-    const acceptedContent = intercept(visibleContent, contentDetector, onText);
     return { content: acceptedContent, finishReason: choice.finish_reason, toolCalls: loopDetected ? [] : [...toolCalls, ...xmlInterceptor.calls], loopDetected,
       // Some compatible endpoints expose native Gemini-style count fields.
       usage: mergeMetrics(null, result.usage ?? result.usageMetadata),
@@ -378,8 +390,8 @@ export async function readCompletion(response, onText, signal, now, onThinking, 
     if (!choice) return;
     if (choice.finish_reason) finishReason = choice.finish_reason;
     const delta = choice.delta ?? {};
-    const reasoning = delta.reasoning_content ?? delta.reasoning;
-    if (typeof reasoning === 'string') intercept(reasoning, reasoningDetector, onThinking);
+    const reasoning = reasoningDelta(delta);
+    if (reasoning) intercept(reasoning, reasoningDetector, onThinking);
     if (typeof delta.content === 'string') {
       // Hold back raw XML tool calls so they never flush to the UI as text.
       const visible = xmlInterceptor.push(delta.content);
@@ -414,7 +426,14 @@ export async function readCompletion(response, onText, signal, now, onThinking, 
   try {
     while (!done) {
       signal?.throwIfAborted();
-      const next = await reader.read();
+      let next;
+      try { next = await providerRetry.readStreamChunk(reader, signal, inactivityMs); }
+      catch (error) {
+        // A terminal finish reason already confirms the complete generation;
+        // losing an optional usage trailer must not regenerate it.
+        if (finishReason && !signal?.aborted && providerRetry.isStreamFailure(error)) { endTime ??= now(); break; }
+        throw error;
+      }
       buffer += decoder.decode(next.value, { stream: !next.done });
       let boundary;
       while (!done && (boundary = buffer.indexOf('\n')) !== -1) {
@@ -430,10 +449,15 @@ export async function readCompletion(response, onText, signal, now, onThinking, 
     await reader.cancel().catch(() => {});
     reader.releaseLock();
   }
+  if (!finishReason && !done && !loopDetected) {
+    throw Object.assign(new Error('The model stream ended unexpectedly.'), { code: 'STREAM_INTERRUPTED',
+      partialCompletion: { usage, timings, endTime: now() } });
+  }
   // Flush ordinary text only; unfinished XML stays out of the UI and history.
+  const xmlIncomplete = xmlInterceptor.incomplete;
   const xmlTail = xmlInterceptor.finish();
   if (xmlTail) content += intercept(xmlTail, contentDetector, onText);
-  if (calls.size && finishReason !== 'tool_calls' && finishReason !== 'stop') {
+  if ((calls.size || xmlInterceptor.calls.length || xmlIncomplete) && finishReason !== 'tool_calls' && finishReason !== 'stop') {
     throw incompleteToolResponse(finishReason, { usage, timings, endTime });
   }
   for (const call of calls.values()) {
@@ -502,6 +526,19 @@ function cloudReasoningDescriptor(resolution) {
   };
 }
 
+const outputLimitFinish = reason => ['length', 'max_tokens', 'model_length'].includes(reason);
+
+function reducedReasoning(resolution) {
+  const capabilities = resolution?.capabilities;
+  if (!capabilities) return resolution;
+  const budget = capabilities.budget;
+  const intent = capabilities.canDisable === true ? { mode: 'off' }
+    : budget?.supported === true ? { mode: 'budget', budget: Math.max(256, budget.min ?? 0) }
+    : capabilities.efforts?.length ? { mode: 'effort', effort: ['minimal', 'low', 'medium', 'high', 'xhigh', 'max']
+      .find(level => capabilities.efforts.includes(level)) ?? capabilities.efforts[0] } : null;
+  return intent ? reasoningControls.resolveReasoning({ intent, capabilities }) : resolution;
+}
+
 function reasoningRequestFields(resolution, cloud) {
   if (!resolution) return {};
   return cloud
@@ -518,6 +555,7 @@ export async function runMemoryChat({
   casualMode = false, onToolLimit = async () => false,
   projectId = null, workspaceRoot, rewindFailedTurnRange, failedToolReason, onContextRewind = () => {}, projectToolLoopGuard = null,
   toolFailureCircuitBreaker = null, onCircuitBreak = () => {}, onPhase = () => {}, onLiveUsage = () => {},
+  initialState = null, onRecovery = () => {}, onRecoveryDecision, retryOptions = {}, streamInactivityMs = 60000,
   now = () => performance.now(), toolImageMode = 'auto', decodeImage,
   // Phase 2.1 live steering hooks. The caller (engine:chat) owns the run-scoped
   // queue and passes bound callbacks; this loop only asks at model-request
@@ -561,8 +599,9 @@ export async function runMemoryChat({
   await addRetrievedContext(history);
   let tools = chatTools ?? toChatTools(memoryTools);
   let allowedNames = new Set(tools.map((tool) => tool.function.name));
-  const usedIds = new Set();
-  const executionSteps = [];
+  // Committed results carry their call IDs across retries and turn resumption.
+  const usedIds = new Set(history.filter(message => message.role === 'tool').map(message => message.tool_call_id).filter(Boolean));
+  const executionSteps = structuredClone(initialState?.executionSteps ?? []);
   let lastStepPublish = -Infinity;
   const publishSteps = (force = false) => {
     const timestamp = now();
@@ -570,8 +609,9 @@ export async function runMemoryChat({
     lastStepPublish = timestamp;
     onExecutionSteps(structuredClone(executionSteps));
   };
-  let text = '', thinkingText = '', thinkingDuration = 0;
-  let textBoundary = 0;
+  let text = initialState?.text ?? '', thinkingText = '', thinkingDuration = 0;
+  let textBoundary = text.length;
+  if (text) onText(text);
   // Seal visible prose when execution resumes, retaining the full response for
   // history while recording its actual position for presentation and final-only copy.
   const sealProgressText = () => {
@@ -588,7 +628,21 @@ export async function runMemoryChat({
   let remindedFileOps = false, remindedSubagent = false;
   let casualToolCount = 0, maxAllowedTools = 5, finalResponseOnly = false;
   let turnCount = 0, round = 0, executionState = 'running';
-  let incompleteRetries = 0, retryOutputBudget = null;
+  let cutoffRecovery = null;
+  let dispatchedOutputLimit = null;
+  let dispatchedContextLimit = null;
+  function recoverCutoff(kind, partial, requestedLimit, hadReasoning) {
+    if (cutoffRecovery !== null || signal?.aborted || taskScopeChanged || finalResponseOnly) return false;
+    const limit = dispatchedOutputLimit > 0 ? dispatchedOutputLimit : requestedLimit;
+    cutoffRecovery = { pending: true, kind, hadReasoning, outputLimit: kind === 'tool' && limit > 0 ? Math.min(limit * 2, Math.max(limit, 32768)) : null };
+    if (partial.trim()) history.push({ role: 'assistant', content: partial });
+    const instruction = kind === 'tool'
+      ? 'The previous tool call was cut off and never executed. Generate a complete call, splitting the remaining work into smaller calls if needed.'
+      : kind === 'text' ? 'Continue from where the visible response stopped, without repeating it.'
+      : 'Answer now without further deliberation. For unfinished work, take the next authorized step from the committed tool results.';
+    history.push({ role: 'user', content: instruction + ' Do not repeat completed actions.' });
+    return true;
+  }
   let taskContinuations = 0;
   let planReconciliationStarted = false, planReconciliationRounds = 0;
   const planMilestones = createPlanMilestones();
@@ -752,7 +806,7 @@ export async function runMemoryChat({
   let activeReasoningContext = loadedContextSize;
   try {
   let scheduledTurns = 0, scheduledTools = 0;
-  while (executionState === 'running') {
+  generation: while (executionState === 'running') {
     if (await crewWasCancelled()) return finishCrewCancellation();
     if (executionLimits?.maxTurns != null && scheduledTurns >= executionLimits.maxTurns) throw new Error('Scheduled task reached its turn limit.');
     scheduledTurns++;
@@ -795,7 +849,8 @@ export async function runMemoryChat({
       signal?.throwIfAborted();
       if (!task?.plan || task.canContinue === false) releaseMilestone();
     }
-    const phaseStart = round === 1 ? startTime : now();
+    let phaseStart = round === 1 ? startTime : now();
+    const retryState = { retries: 0 };
     if (getChatTools && !finalResponseOnly) {
       tools = await getChatTools();
       if (milestoneActive()) milestoneTools = tools;
@@ -819,17 +874,21 @@ export async function runMemoryChat({
       const position = history.findIndex(message => message.memoryContext);
       if (position >= 0) history[position] = await refreshMemoryContext(history);
     }
+    const recoveringCutoff = cutoffRecovery?.pending === true;
+    if (recoveringCutoff) cutoffRecovery.pending = false;
     let requestPayload = {
       model: modelId, messages: imagesInUserRole ? moveToolImagesToUser(sanitizeChatMessages(history, decodeImage, { workspaceRoot })) : sanitizeChatMessages(history, decodeImage, { workspaceRoot }), tools,
       tool_choice: requestToolChoice(),
       cache_prompt: true,
-      ...reasoningRequestFields(activeReasoning, cloud),
+      ...reasoningRequestFields(recoveringCutoff ? reducedReasoning(activeReasoning) : activeReasoning, cloud),
       stream: true, stream_options: { include_usage: true },
       temperature: params.temperature, top_p: params.top_p, top_k: params.top_k,
       repeat_penalty: params.repeat_penalty, min_p: params.min_p,
       presence_penalty: params.presence_penalty, frequency_penalty: params.frequency_penalty, max_tokens: params.max_tokens,
     };
-    if (retryOutputBudget !== null) requestPayload.max_tokens = retryOutputBudget;
+    if (recoveringCutoff && cutoffRecovery.outputLimit) requestPayload.max_tokens = cutoffRecovery.outputLimit;
+    dispatchedOutputLimit = null;
+    dispatchedContextLimit = null;
     // Desktop injects localEngineFetch with no header/body deadline. Keep the
     // caller signal for explicit cancellation; prefill may take several minutes.
     const loopController = new AbortController();
@@ -872,9 +931,9 @@ export async function runMemoryChat({
         const updated = { ...params, ...(getSamplingParams ? await getSamplingParams() : {}) };
         if (getReasoning) activeReasoning = await getReasoning({ contextSize: contextWindowLimit ?? activeReasoningContext });
         for (const key of ['reasoning', 'reasoning_effort', 'reasoning_budget_tokens', 'chat_template_kwargs']) delete requestPayload[key];
-        Object.assign(requestPayload, { tools, max_tokens: updated.max_tokens, temperature: updated.temperature, top_p: updated.top_p,
+        Object.assign(requestPayload, { tools, max_tokens: recoveringCutoff && cutoffRecovery.outputLimit ? cutoffRecovery.outputLimit : updated.max_tokens, temperature: updated.temperature, top_p: updated.top_p,
           top_k: updated.top_k, repeat_penalty: updated.repeat_penalty, min_p: updated.min_p,
-          presence_penalty: updated.presence_penalty, frequency_penalty: updated.frequency_penalty }, reasoningRequestFields(activeReasoning, cloud));
+          presence_penalty: updated.presence_penalty, frequency_penalty: updated.frequency_penalty }, reasoningRequestFields(recoveringCutoff ? reducedReasoning(activeReasoning) : activeReasoning, cloud));
         requestPayload.messages = preparePayload({ ...requestPayload, messages: history }).messages;
         requestSignal.throwIfAborted();
       }
@@ -887,14 +946,21 @@ export async function runMemoryChat({
       }
       return result;
     };
-    const send = async () => {
-      if (compactContext) await compactAtBoundary();
+    const sendOnce = async () => {
+      const compacted = compactContext ? await compactAtBoundary() : null;
       recordAdvertisement();
       return fetchImpl(`${baseUrl}/v1/chat/completions`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(requestPayload), signal: requestSignal,
+      retryState, onRetry: onRecovery,
+      ...(recoveringCutoff ? { cutoffRecovery: {
+        promptFloor: compacted?.compressed ? 0 : (phases.at(-1)?.promptTokens ?? 0) + Math.ceil((history.at(-1)?.content?.length ?? 0) / 2)
+          + (cutoffRecovery.kind === 'text' ? phases.at(-1)?.completionTokens ?? 0 : 0),
+      } } : {}),
       onRequestMeasurement: measurement => {
         if (requestSignal.aborted) return;
+        dispatchedOutputLimit = measurement.budgetContract?.reservedOutputTokens ?? null;
+        dispatchedContextLimit = measurement.limit ?? measurement.budgetContract?.capacityTokens ?? null;
         onPhase({ round, requestSequence: ++requestSequence, promptTokens: measurement.tokens, method: measurement.method,
           budgetContract: measurement.budgetContract, timestamp: measurement.timestamp,
           isEstimate: !['server-template-tokenizer', 'backend-reported-input'].includes(measurement.method), dispatched: true });
@@ -907,12 +973,45 @@ export async function runMemoryChat({
       } : undefined,
     });
     };
+    const decideRecovery = async error => {
+      const status = error?.status;
+      const canRetry = retryState.retries >= providerRetry.DELAYS.length &&
+        (providerRetry.isStreamFailure(error) || [408, 429, 500, 502, 503, 504, 529].includes(status));
+      const reason = error?.finishReason === 'content_filter' ? 'content-policy'
+        : error?.code === 'CONTEXT_BUDGET_EXCEEDED' || status === 413 ? 'context-or-size'
+        : [400, 401, 402, 403, 404, 415, 422].includes(status) ? 'provider-rejected'
+        : canRetry ? 'retry-exhausted' : null;
+      if (!cloud || !reason || !onRecoveryDecision || requestSignal.aborted) throw error;
+      const retry = await onRecoveryDecision({ reason, status, canRetry });
+      requestSignal.throwIfAborted();
+      if (retry && typeof retry === 'object' && retry.modelId) {
+        const previousModel = modelId;
+        modelId = retry.modelId; cloud = retry.cloud; localModel = retry.localModel;
+        baseUrl = retry.baseUrl; loadedContextSize = retry.contextLength;
+        activeReasoning = getReasoning ? await getReasoning({ contextSize: loadedContextSize }) : null;
+        requestPayload.model = modelId;
+        for (const key of ['reasoning', 'reasoning_effort', 'thinking', 'chat_template_kwargs'])
+          delete requestPayload[key];
+        Object.assign(requestPayload, reasoningRequestFields(activeReasoning, cloud));
+        sealProgressText();
+        executionSteps.push({ id: 'model_switch_' + executionSteps.length, type: 'model_switch',
+          fromModel: previousModel, toModel: modelId, timestamp: Date.now() });
+        publishSteps(true);
+      } else if (!retry || !canRetry) throw error;
+      retryState.retries = 0;
+    };
+    const send = async () => {
+      while (true) {
+        try { return await sendOnce(); }
+        catch (error) { if (recoveringCutoff) throw error; await decideRecovery(error); }
+      }
+    };
     let response;
     try {
       response = await send();
       if (!response.ok) {
         let responseBody = await response.text();
-        if (toolImageMode === 'auto' && !imagesInUserRole && hasToolImages(requestPayload.messages) &&
+        if (!recoveringCutoff && toolImageMode === 'auto' && !imagesInUserRole && hasToolImages(requestPayload.messages) &&
             rejectsToolImages(response.status, responseBody)) {
           // Retry inference only, never re-execute a tool or append duplicate results.
           imagesInUserRole = true;
@@ -937,16 +1036,24 @@ export async function runMemoryChat({
       // already be over.
       await confirmCompletions(false);
       await failSteering(`The model request failed before this instruction could be delivered: ${error?.message ?? 'unknown error'}`);
-      throw error;
+      if (!recoveringCutoff || requestSignal.aborted) throw error;
+      const reason = error.code === 'CONTEXT_BUDGET_EXCEEDED' || error.status === 413 ||
+        /context window|context length|context overflow/i.test(error.responseBody ?? error.message)
+        ? 'context-overflow' : 'provider-error';
+      const notice = `\n\n[System: Task incomplete: ${reason}.]`;
+      onText(notice);
+      onTaskIncomplete({ reason, attempts: 1 });
+      onStats({ ...mergePhaseStats(phases, startTime), raw: phases.map(phase => phase.raw) });
+      return text + notice;
     }
     // The transport accepted the request; delivery is now provable.
     await confirmSteering();
     await confirmCompletions(true);
-    const priorThinking = thinkingText;
-    const priorDuration = thinkingDuration;
+    let priorThinking = thinkingText;
+    let priorDuration = thinkingDuration;
     let visibleContent = '';
     let activeThought = null;
-    const thinking = createThinkingStream({ now,
+    const makeThinking = () => createThinkingStream({ now,
       onThought: value => {
         if (!activeThought) {
           sealProgressText();
@@ -957,13 +1064,22 @@ export async function runMemoryChat({
         publishSteps();
         if (value.endedAt !== undefined) activeThought = null;
       },
-      onText: delta => { visibleContent += delta; text += delta; onText(delta); },
+      onText: delta => {
+        if (!visibleContent && recoveringCutoff && cutoffRecovery.kind === 'text') {
+          text += '\n\n';
+          onText('\n\n');
+        }
+        visibleContent += delta;
+        text += delta;
+        onText(delta);
+      },
       onThinking: value => {
         thinkingText = priorThinking + (priorThinking && value.text ? '\n\n' : '') + value.text;
         thinkingDuration = priorDuration + value.duration;
         onThinking({ text: thinkingText, duration: thinkingDuration });
       },
     });
+    let thinking = makeThinking();
     let result;
     // Providers usually publish token counters only at request completion.
     // Use a rough text estimate in between, excluding image payloads. These
@@ -972,7 +1088,7 @@ export async function runMemoryChat({
     const promptCharacters = cloud ? JSON.stringify(requestPayload, (key, value) =>
       ['image_url', 'image', 'data'].includes(key) ? undefined : value).length : 0;
     const publishLiveUsage = ({ usage, delta = {} } = {}) => {
-      outputCharacters += (delta.content?.length ?? 0) + (delta.reasoning_content?.length ?? delta.reasoning?.length ?? 0)
+      outputCharacters += (delta.content?.length ?? 0) + reasoningDelta(delta).length
         + (delta.tool_calls ?? []).reduce((sum, call) => sum + (call.function?.arguments?.length ?? 0), 0);
       if (now() - lastLiveUpdate < 200) return;
       lastLiveUpdate = now();
@@ -984,6 +1100,7 @@ export async function runMemoryChat({
         providerCost: current.providerCost ?? null } });
     };
     if (cloud) publishLiveUsage();
+    responseAttempts: while (true) {
     try { result = await readCompletion(response, thinking.text, requestSignal, now, thinking.reasoning, () => loopController.abort(), event => {
       let step = executionSteps.find(step => step.id === event.id);
       if (event.type === 'tool_start') {
@@ -999,22 +1116,47 @@ export async function runMemoryChat({
       }
       onToolStream(event);
       publishSteps();
-    }, cloud ? publishLiveUsage : undefined); }
+    }, cloud ? publishLiveUsage : undefined, cloud ? streamInactivityMs : null); }
     catch (error) {
       const partial = error.partialCompletion || { endTime: now() };
-      phases.push({ ...phaseStats({ ...partial, startTime: phaseStart }), raw: { usage: partial.usage, timings: partial.timings } });
-      // Retry inference only: no calls from the rejected batch entered history
-      // or execution. Never retry content filtering or explicit cancellation.
-      if (error.code === 'INCOMPLETE_TOOL_RESPONSE' && error.finishReason !== 'content_filter' &&
-          !requestSignal.aborted && incompleteRetries < 2) {
-        incompleteRetries++;
-        if (error.finishReason === 'length' && requestPayload.max_tokens > 0) {
-          retryOutputBudget = Math.max(requestPayload.max_tokens, Math.min(32768, requestPayload.max_tokens * 2));
+      const accountPartial = () => phases.push({
+        ...phaseStats({ ...partial, startTime: phaseStart }), raw: { usage: partial.usage, timings: partial.timings,
+          finishReason: error.finishReason },
+      });
+      if (!recoveringCutoff && cloud && providerRetry.isStreamFailure(error) && !requestSignal.aborted) {
+        accountPartial();
+        thinking.finish();
+        for (const step of executionSteps) if (step.status === 'preparing') {
+          step.status = 'error'; step.error = 'Interrupted generation; this tool was not executed.';
+          step.id += `_interrupted_${retryState.retries}`;
         }
-        history.push({ role: 'user', content: 'The previous model response contained incomplete tool calls. No tools from that response were executed. Retry with complete tool arguments and concise reasoning.' });
-        continue;
+        if (visibleContent) {
+          const notice = '\n\n[Connection interrupted. Retrying this response; completed tools will not be repeated.]\n\n';
+          text += notice; onText(notice); sealProgressText();
+        }
+        visibleContent = '';
+        publishSteps(true);
+        try {
+          await providerRetry.recoverStream(error, { ...retryOptions, state: retryState, signal: requestSignal, onRetry: onRecovery });
+        } catch (failure) {
+          await decideRecovery(failure);
+        }
+        response = await send();
+        phaseStart = now();
+        priorThinking = thinkingText; priorDuration = thinkingDuration;
+        thinking = makeThinking();
+        outputCharacters = 0;
+        continue responseAttempts;
       }
-      throw error;
+      if (!recoveringCutoff && cloud && error.finishReason === 'content_filter' && onRecoveryDecision) await decideRecovery(error);
+      if (requestSignal.aborted) { accountPartial(); throw error; }
+      if (error.code !== 'INCOMPLETE_TOOL_RESPONSE' || error.finishReason === 'content_filter' || error.finishReason === 'refusal') {
+        if (!recoveringCutoff) { accountPartial(); throw error; }
+        result = { ...partial, toolCalls: [], finishReason: error.finishReason ?? 'recovery-provider-error' };
+        break responseAttempts;
+      }
+      result = { ...partial, toolCalls: [], cutoffKind: 'tool',
+        finishReason: outputLimitFinish(error.finishReason) ? error.finishReason : 'incomplete-tool-call' };
     }
     finally {
       thinking.finish();
@@ -1025,8 +1167,13 @@ export async function runMemoryChat({
       }
       publishSteps(true);
     }
-    incompleteRetries = 0;
-    retryOutputBudget = null;
+    break;
+    }
+    if (recoveringCutoff && !visibleContent.trim() && !result.toolCalls.length && !result.loopDetected &&
+        (!result.finishReason || result.finishReason === 'stop')) result.finishReason = 'recovery-empty';
+    if (!recoveringCutoff && cloud && result.finishReason === 'content_filter' && onRecoveryDecision) {
+      await decideRecovery(Object.assign(new Error('The provider blocked this response.'), { finishReason: 'content_filter' }));
+    }
     if (result.loopDetected) {
       const notice = `\n\n${REASONING_LOOP_NOTICE}`;
       visibleContent += notice;
@@ -1043,7 +1190,7 @@ export async function runMemoryChat({
     result.toolCalls = result.toolCalls.map(limitToolArguments);
     phases.push({ ...phaseStats({ ...result, startTime: phaseStart, endTime: result.endTime ?? now() }),
       raw: { usage: result.usage, timings: result.timings, finishReason: result.finishReason,
-        maxTokens: requestPayload.max_tokens } });
+        maxTokens: requestPayload.max_tokens, dispatchedMaxTokens: dispatchedOutputLimit } });
     // Live per-request telemetry for the header: each completed request
     // reports its server-observed prompt size and the turn peak so far.
     // This never touches cumulative accounting; onStats stays the single
@@ -1061,6 +1208,26 @@ export async function runMemoryChat({
         cacheWriteCoverage: latest.cacheWriteCoverage ?? null,
         phase: latest, telemetry: turnPromptTelemetry(phases) });
     } catch { /* Telemetry listeners must not break the tool loop. */ }
+    const latestPhase = phases.at(-1);
+    const contextLimited = result.finishReason === 'model_length' ||
+      (outputLimitFinish(result.finishReason) && dispatchedContextLimit > 0 && dispatchedOutputLimit > 0 &&
+        Number.isFinite(latestPhase.promptTokens) && Number.isFinite(latestPhase.completionTokens) &&
+        latestPhase.completionTokens < dispatchedOutputLimit &&
+        latestPhase.promptTokens + latestPhase.completionTokens >= dispatchedContextLimit - 1);
+    if (contextLimited) {
+      result.finishReason = 'context-full';
+      result.toolCalls = [];
+    }
+    if (outputLimitFinish(result.finishReason) || result.finishReason === 'incomplete-tool-call') {
+      const kind = result.cutoffKind ?? (result.toolCalls.length ? 'tool' : visibleContent.trim() ? 'text' : 'reasoning');
+      const task = !casualMode && projectId && getTaskState ? await getTaskState() : null;
+      signal?.throwIfAborted();
+      const userStopped = /\b(?:stop|cancel|pause|don't continue|do not continue)\b/i.test(task?.userText ?? '');
+      if (task?.canContinue !== false && !userStopped &&
+          !(executionLimits?.maxTurns != null && scheduledTurns >= executionLimits.maxTurns) &&
+          recoverCutoff(kind, visibleContent, requestPayload.max_tokens, thinkingText.length > priorThinking.length)) continue generation;
+      result.toolCalls = [];
+    }
     // A provider that ignores tool_choice:none must not create an endless loop.
     if ((finalResponseOnly || (reconciliationActive() && planReconciliationRounds >= 2)) && result.toolCalls.length) {
       if (overflowPending) {
@@ -1116,16 +1283,17 @@ export async function runMemoryChat({
       }
       const task = !casualMode && projectId && getTaskState ? await getTaskState() : null;
       signal?.throwIfAborted();
-      let reason = !planReconciliationStarted && !finalResponseOnly && !taskScopeChanged && prematureStopReason({ ...result, plan: task?.plan, userText: task?.userText });
-      if (!reason && !planReconciliationStarted && taskContinuations && !taskScopeChanged && task?.plan?.steps?.some(step => ['pending', 'in_progress'].includes(step.status)) &&
+      const recoveryTerminal = ['context-full', 'recovery-provider-error', 'recovery-empty', 'incomplete-tool-call'].includes(result.finishReason);
+      let reason = !recoveryTerminal && !planReconciliationStarted && !finalResponseOnly && !taskScopeChanged && prematureStopReason({ ...result, plan: task?.plan, userText: task?.userText, recovering: !!initialState });
+      if (!recoveryTerminal && !reason && !planReconciliationStarted && taskContinuations && !taskScopeChanged && task?.plan?.steps?.some(step => ['pending', 'in_progress'].includes(step.status)) &&
           /^(?:ok(?:ay)?|sure|understood|continuing|working on it)[.!…\s]*$/i.test(result.content.trim())) reason = 'non-progress-response';
-      if (reason && task?.canContinue !== false && taskContinuations < 2) {
+      if (reason && !cutoffRecovery && !outputLimitFinish(result.finishReason) && task?.canContinue !== false && taskContinuations < 2) {
         taskContinuations++;
         history.push({ role: 'assistant', content: result.content || null });
         history.push({ role: 'user', content: '[Runtime continuation] Your response ended with unfinished work (' + reason + '). Continue the current authorized task from the saved results. Do not replay completed operations. Respect newer user instructions, permissions, budgets and blockers. Use tools only when needed; if finished, give the final answer; if blocked or unable to continue, explain the incomplete status and reason.' });
         continue;
       }
-      if (!reason && !planReconciliationStarted && !finalResponseOnly && !taskScopeChanged &&
+      if (!recoveryTerminal && !reason && !planReconciliationStarted && !finalResponseOnly && !taskScopeChanged &&
           task?.canContinue !== false && tools.some(tool => tool.function.name === 'update_plan') &&
           needsPlanReconciliation({ ...result, plan: task?.plan, userText: task?.userText })) {
         planReconciliationStarted = true;
@@ -1134,13 +1302,20 @@ export async function runMemoryChat({
         continue;
       }
       const terminalLimit = (overflowPending) ? 'tool-batch-unresolved' : result.loopDetected ? 'reasoning-loop' : ['content_filter', 'refusal'].includes(result.finishReason)
-        ? 'provider-safety-stop' : ['length', 'max_tokens', 'model_length'].includes(result.finishReason) ? 'output-truncated' : null;
+        ? 'provider-safety-stop' : outputLimitFinish(result.finishReason) ? 'output-truncated'
+          : result.finishReason === 'incomplete-tool-call' ? 'incomplete-tool-call'
+            : result.finishReason === 'context-full' ? 'context-overflow'
+              : result.finishReason === 'recovery-provider-error' ? 'provider-error'
+                : result.finishReason === 'recovery-empty' ? 'output-truncated' : null;
       if (reason || terminalLimit) {
         const incompleteReason = reason && task?.canContinue === false ? 'permission-changed' : reason || terminalLimit;
-        const notice = `\n\n[System: Task incomplete: ${incompleteReason}; bounded continuation stopped.]`;
+        const notice = `\n\n[System: Task incomplete: ${incompleteReason}.]`;
         text += notice;
         onText(notice);
-        onTaskIncomplete({ reason: incompleteReason, attempts: taskContinuations });
+        const reasoningExhausted = incompleteReason === 'output-truncated' && !visibleContent.trim() &&
+          !result.cutoffKind && (thinkingText.length > priorThinking.length || (cutoffRecovery?.kind === 'reasoning' && cutoffRecovery.hadReasoning));
+        onTaskIncomplete({ reason: incompleteReason, attempts: cutoffRecovery ? 1 : taskContinuations,
+          ...(reasoningExhausted ? { stopReason: 'reasoning-limit' } : {}) });
       }
       onStats({ ...mergePhaseStats(phases, startTime), raw: phases.map(phase => phase.raw) });
       return text;
