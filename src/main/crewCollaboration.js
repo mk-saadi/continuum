@@ -34,12 +34,14 @@ function childTool(session, args) {
   if (!identity) return {success:false,error:'Crew member authorization expired.'};
   try {
     if (args.operation === 'wait_for_message') { session.crewWaitRequested=true; return {success:true,waiting_for_message:true,next_action:'This turn will suspend at the tool boundary. The runtime will resume the same assignment when a message arrives; do not poll.'}; }
+    if (args.operation === 'report' && session.status !== 'running') throw new Error('Report only during your active member turn.');
+    if (args.operation === 'report') return crew().reportAssignment(identity.sessionId, identity.name, session.id, args);
     if (args.operation === 'inspect') return crew().inspect(identity.sessionId,args);
     if (args.operation === 'read_messages') {
       const result=readMessages(identity.sessionId,args);
       return result.messages?.length===0?{...result,next_action:'No matching messages. To wait for future mail, call manage_crew wait_for_message; do not poll.',recovery_call:{tool:'manage_crew',arguments:{operation:'wait_for_message'}}}:result;
     }
-    if (args.operation !== 'message') throw new Error('Members may only inspect, read messages, or message their Crew.');
+    if (args.operation !== 'message') throw new Error('Members may only report their own assignment, inspect, read messages, message, or wait for messages.');
     return message(identity.sessionId, identity.name, args.recipient, args.message);
   } catch (error) { return {success:false,error:error.message}; }
 }
@@ -66,6 +68,7 @@ function dispatch(sessionId, taskId, name) {
   return {success:true,queued_task_id:taskId,...crew().inspect(sessionId)};
 }
 function changed(sessionId) {
+  require('./workspacePlan').notifyCrewProgress(sessionId);
   events.emit(sessionId);
   const runtime = runtimes.get(sessionId);
   if (!runtime || runtime.scheduled) return;
@@ -83,7 +86,15 @@ function pump(sessionId, runtime) {
     if (task.status !== 'pending') { db.prepare("UPDATE crew_dispatches SET status='blocked' WHERE task_id=?").run(item.task_id); continue; }
     if (!task.ready) continue;
     const claim=crew().execute(sessionId,{operation:'claim',task_id:item.task_id,name:item.member});
-    if (!claim.success) continue;
+    if (!claim.success) {
+      if (claim.code === 'CREW_PLAN_STEP_REQUIRED') {
+        db.prepare("UPDATE crew_tasks SET status='blocked',evidence=? WHERE id=?").run(claim.error,item.task_id);
+        db.prepare("UPDATE crew_dispatches SET status='blocked' WHERE task_id=?").run(item.task_id);
+        require('./workspacePlan').notifyCrewProgress(sessionId);
+        events.emit(sessionId);
+      }
+      continue;
+    }
     db.prepare("UPDATE crew_dispatches SET status='running' WHERE task_id=?").run(item.task_id);
     launch(sessionId,runtime,item.member,{taskId:item.task_id,instruction:`Crew assignment ${item.task_id}: ${item.description}`});
   }
@@ -185,6 +196,7 @@ function wait(sessionId,signal) {
   });
 }
 function cancelQueued(sessionId,taskId) {
+  require('./workspacePlan').notifyCrewProgress(sessionId);
   const state=crew().inspect(sessionId);
   db.prepare("UPDATE crew_dispatches SET status='blocked' WHERE task_id IN (SELECT id FROM crew_tasks WHERE crew_id=?) AND status IN ('queued','sleeping')"+(taskId?' AND task_id=?':''))
     .run(...[state.crew_id,...(taskId?[taskId]:[])]);
@@ -193,6 +205,7 @@ function cancelQueued(sessionId,taskId) {
   events.emit(sessionId);
 }
 function end(sessionId) {
+  require('./workspacePlan').notifyCrewProgress(sessionId);
   const runtime=runtimes.get(sessionId);
   if(runtime) {
     db.prepare("UPDATE crew_tasks SET status='blocked',evidence='Parent request ended before queued dispatch.' WHERE status IN ('pending','running') AND id IN (SELECT task_id FROM crew_dispatches WHERE run_id=? AND status IN ('queued','sleeping')) AND crew_id=(SELECT id FROM crews WHERE session_id=?)").run(runtime.runId,sessionId);
@@ -233,8 +246,8 @@ function waitSnapshot(sessionId,reason) {
   const previous=runtime?.lastWait??{tasks:new Map(),messages:new Map()};
   const tasks=state.tasks.slice();
   while(state.has_more) {const page=crew().inspect(sessionId,{offset:state.next_offset});tasks.push(...page.tasks);state.has_more=page.has_more;state.next_offset=page.next_offset;}
-  const briefTasks=tasks.map(({id,owner,status,child_session_id,worker_status,assignment_status,ready,ready_to_complete,completion_blocker,result})=>
-    ({id,owner,status,child_session_id,worker_status,assignment_status,ready,ready_to_complete,completion_blocker,has_result:result!==null}));
+  const briefTasks=tasks.map(({id,owner,status,child_session_id,worker_status,assignment_status,ready,ready_to_complete,completion_blocker,result,plan_step_id,member_status,member_note})=>
+    ({id,owner,status,child_session_id,worker_status,assignment_status,ready,ready_to_complete,completion_blocker,plan_step_id,member_status,member_note:member_note.slice(0,250),has_result:result!==null}));
   const briefMessages=db.prepare('SELECT id,sender,recipient,status FROM crew_messages WHERE crew_id=? ORDER BY id DESC LIMIT 100').all(state.crew_id).reverse();
   const changedTasks=briefTasks.filter(item=>previous.tasks.get(item.id)!==JSON.stringify(item));
   const changedMessages=briefMessages.filter(item=>previous.messages.get(item.id)!==JSON.stringify(item));

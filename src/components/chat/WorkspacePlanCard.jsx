@@ -65,6 +65,13 @@ function PlanStep({ step }) {
 						{meta.label}
 						{Number.isSafeInteger(step.position) ? ` · step ${step.position}` : ""}
 					</p>
+                    {step.crew?.total > 0 && (
+                      <p data-step-crew="" className="mt-0.5 text-[10px] text-[var(--text-muted)]">
+                        Crew: {step.crew.completed}/{step.crew.total} assignments verified
+                        {step.crew.awaiting_review > 0 ? ` · ${step.crew.awaiting_review} awaiting lead verification` : ''}
+                        {step.crew.blocked > 0 ? ` · ${step.crew.blocked} blocked` : ''}
+                      </p>
+                    )}
 					{step.note ? (
 						<p
 							data-step-note=""

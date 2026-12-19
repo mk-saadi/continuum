@@ -7,8 +7,9 @@ const path = require('node:path');
 const Module = require('node:module');
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'continuum-crew-'));
 const original = Module._load;
+let planWindows = [];
 Module._load = function(name, ...args) {
-  if (name === 'electron') return { app: { isReady: () => true, getPath: () => directory }, ipcMain: { handle() {}, removeHandler() {} }, shell: {} };
+  if (name === 'electron') return { BrowserWindow: { getAllWindows: () => planWindows }, app: { isReady: () => true, getPath: () => directory }, ipcMain: { handle() {}, removeHandler() {} }, shell: {} };
   return original.call(this, name, ...args);
 };
 const storage = require('../src/main/db');
@@ -20,7 +21,13 @@ const make = (id, workspace = true) => { sessions.getOrCreateSession(id, 'fixtur
 const start = id => crew.begin(make(id), 'run', '@crew Implement the scoped change.', 'workspace_write');
 const op = (id, operation, args = {}) => crew.execute(id, { operation, ...args });
 const member = (id, name = 'builder') => op(id, 'add_member', { name, profile: 'research' });
-const task = (id, description = 'Read and report evidence', dependencies = []) => op(id, 'add_task', { description, dependencies }).created_task_id;
+const plan = require('../src/main/workspacePlan');
+const stepFor = id => {
+  let current = plan.getPlan(id);
+  if (!current) { plan.updatePlan(id, {action:'create',steps:[{description:'Deliver the request'}]}); current=plan.getPlan(id); }
+  return current.steps[0].id;
+};
+const task = (id, description = 'Read and report evidence', dependencies = []) => op(id, 'add_task', { description, dependencies, plan_step_id:stepFor(id) }).created_task_id;
 
 test('only explicit leading @crew activates; scope ends without affecting ordinary delegation', () => {
   for (const value of ['Explain @crew', '```\n@crew do things\n```', '@crewmate hello']) assert.equal(crew.request(value), false);
@@ -43,7 +50,7 @@ test('membership, atomic claiming and dependency readiness stay scoped to the ow
   const first = task('tasks'), dependent = task('tasks', 'Review the first result', [first]);
   assert.equal(op('tasks', 'claim', { task_id: dependent, name: 'reviewer' }).code, 'CREW_DEPENDENCY_PENDING');
   assert.equal(op('foreign', 'claim', { task_id: first, name: 'builder' }).code, 'CREW_TASK_NOT_FOUND');
-  assert.equal(op('foreign', 'add_task', { description: 'Bad dependency', dependencies: [first] }).code, 'CREW_TASK_NOT_FOUND');
+  assert.equal(op('foreign', 'add_task', { description: 'Bad dependency', dependencies: [first], plan_step_id:stepFor('foreign') }).code, 'CREW_TASK_NOT_FOUND');
   assert.equal(op('tasks', 'claim', { task_id: first, name: 'builder' }).success, true);
   assert.equal(op('tasks', 'claim', { task_id: first, name: 'reviewer' }).code, 'CREW_TASK_OWNED');
   assert.equal(op('tasks', 'complete', { task_id: first }).success, false);
@@ -296,21 +303,25 @@ test('real Crew child tool loop exposes bounded internal messaging and wakes on 
   const id='real-member-loop';start(id);member(id,'reader');
   const collab=require('../src/main/crewCollaboration');
   const requests=[];
+  const assignmentId=task(id,'Inspect workspace files read-only');
   const response=(content,calls=[])=>Response.json({choices:[{finish_reason:calls.length?'tool_calls':'stop',message:{content,tool_calls:calls}}],usage:{prompt_tokens:100,completion_tokens:30}});
   const call=(id,name,args)=>({id,type:'function',function:{name,arguments:JSON.stringify(args)}});
-  const responses=[response('',[call('crew-read','list_directory',{})]),response('',[call('crew-mail','manage_crew',{operation:'message',recipient:'lead',message:'Independent evidence available.'})]),response('Initial findings from directory evidence.'),response('Follow-up uses the original directory evidence.')];
+  const responses=[response('',[call('crew-read','list_directory',{})]),response('',[call('crew-mail','manage_crew',{operation:'message',recipient:'lead',message:'Independent evidence available.'}),call('crew-report','manage_crew',{operation:'report',task_id:assignmentId,status:'finished',note:'Inspected directory; findings returned.'})]),response('Initial findings from directory evidence.'),response('Follow-up uses the original directory evidence.')];
   collab.configure(id,{engine:{provider:'local',modelId:'fixture',port:9,contextLength:32768,maxConcurrency:1},rootPath:directory,
     executionContext:require('../src/main/lspExecutionContext').forTool(id,'workspace_write'),
     fetchImpl:async(_url,options)=>{requests.push({...JSON.parse(options.body),_url:String(_url)});assert.ok(responses.length,'unexpected generation');return responses.shift();}});
   const until=async predicate=>{for(let n=0;n<200;n++){if(predicate())return;await new Promise(resolve=>setTimeout(resolve,10));}throw Error('Real member did not settle');};
   try {
-    const a=task(id,'Inspect workspace files read-only');assert.equal(op(id,'dispatch',{task_id:a,name:'reader'}).success,true);
+    const a=assignmentId;assert.equal(op(id,'dispatch',{task_id:a,name:'reader'}).success,true);
     await until(()=>crew.inspect(id,{task_id:a}).tasks[0].result);
     const first=crew.inspect(id,{task_id:a}).tasks[0];assert.equal(first.status,'running',first.result);
     assert.match(first.result,/Initial findings/);
+    assert.equal(first.member_status,'finished');
+    assert.equal(plan.getPlan(id).steps[0].status,'pending');
+    assert.ok(!requests[0].tools.some(tool=>tool.function.name==='update_plan'),'members cannot edit the main plan');
     assert.equal(crew.inspect(id).messages[0].sender,'reader');
     const tool=requests[0].tools.find(tool=>tool.function.name==='manage_crew');
-    assert.deepEqual(tool.function.parameters.properties.operation.enum,['inspect','message','read_messages','wait_for_message']);
+    assert.deepEqual(tool.function.parameters.properties.operation.enum,['inspect','message','read_messages','wait_for_message','report']);
     assert.equal(op(id,'message',{recipient:'reader',message:'Explain your existing evidence.'}).success,true);
     await until(()=>crew.inspect(id).messages.at(-1).status==='delivered');
     assert.equal(requests.length,4);
@@ -512,4 +523,103 @@ test('whole Crew cancellation is terminal for every mutation but still inspectab
   }
   assert.equal(op(id,'inspect').success,true);
   crew.end(id,'run');assert.equal(crew.cancelled(id),false);
+});
+
+
+test('assignments require a main-plan step owned by this chat; legacy links can be repaired', () => {
+  const id='plan-links', foreign='foreign-plan-links'; start(id);start(foreign);
+  assert.equal(op(id,'add_task',{description:'Missing link'}).code,'CREW_PLAN_STEP_REQUIRED');
+  assert.equal(op(id,'add_task',{description:'Foreign link',plan_step_id:stepFor(foreign)}).code,'CREW_PLAN_STEP_REQUIRED');
+  const step=stepFor(id), taskId=task(id);
+  const linked=crew.inspect(id,{task_id:taskId}).tasks[0];
+  assert.equal(linked.plan_step_id,step);assert.equal(linked.plan_step_description,'Deliver the request');
+  assert.equal(op(id,'link_task',{task_id:taskId,plan_step_id:stepFor(foreign)}).success,false);
+  plan.updatePlan(id,{action:'update',remove_step_ids:[step],steps:[{description:'Revised deliverable'}]});
+  member(id);
+  assert.equal(op(id,'claim',{task_id:taskId,name:'builder'}).code,'CREW_PLAN_STEP_REQUIRED');
+  assert.equal(op(id,'link_task',{task_id:taskId,plan_step_id:stepFor(id)}).success,true);
+  assert.equal(op(id,'claim',{task_id:taskId,name:'builder'}).success,true);
+  // Existing rows with no link remain readable and can be attached by the lead.
+  storage.db.prepare('UPDATE crew_tasks SET plan_step_id=NULL WHERE id=?').run(taskId);
+  assert.equal(crew.inspect(id,{task_id:taskId}).tasks[0].plan_step_id,null);
+  assert.equal(op(id,'link_task',{task_id:taskId,plan_step_id:stepFor(id)}).success,true);
+  crew.end(id,'run');crew.end(foreign,'run');
+});
+
+test('runtime-bound members report only their assignment; reports never complete plans or dependencies', async () => {
+  const id='member-plan-report';start(id);member(id,'builder');member(id,'other');
+  const taskId=task(id), dependent=task(id,'Review implementation',[taskId]);
+  op(id,'claim',{task_id:taskId,name:'builder'});
+  const sm=require('../src/main/subagents/sessionManager'), collab=require('../src/main/crewCollaboration');
+  const child=sm.createSession({parentSessionId:id});sm.startSession(child);
+  const reservation=crew.assignment(id,taskId,'research');crew.bindChild(id,taskId,child.id,reservation.reservation);collab.bind(child,id,'builder');
+  const other=sm.createSession({parentSessionId:id});sm.startSession(other);collab.bind(other,id,'other');
+  const before=plan.getPlan(id);
+  collab.configure(id,{});collab.waitSnapshot(id,'event');
+  const report={operation:'report',task_id:taskId,status:'finished',note:'Changed parser; focused tests passed.'};
+  assert.equal(collab.childTool(other,report).success,false);
+  assert.equal(collab.childTool({...child},report).success,false,'copied identities have no authority');
+  assert.equal(collab.childTool(child,{...report,status:'completed'}).success,false);
+  assert.equal(collab.childTool(child,{...report,note:''}).success,false);
+  assert.equal(collab.childTool(child,{operation:'complete',task_id:taskId,evidence:'Claim'}).success,false);
+  assert.equal(collab.childTool(child,report).success,true);
+  assert.equal(collab.waitSnapshot(id,'event').tasks[0].member_status,'finished');
+  const after=plan.getPlan(id);
+  assert.equal(after.revision,before.revision);assert.equal(after.steps[0].status,'pending');
+  assert.deepEqual(after.steps[0].crew,{total:2,completed:0,awaiting_review:1,blocked:0});
+  assert.equal(crew.inspect(id,{task_id:dependent}).tasks[0].ready,false);
+  assert.equal(op(id,'complete',{task_id:taskId,evidence:'Not settled'}).success,false);
+  assert.equal(op(id,'link_task',{task_id:taskId,plan_step_id:stepFor(id)}).success,false);
+  assert.equal(collab.childTool(child,{...report,status:'blocked',note:'Need the API contract.'}).success,true);
+  assert.equal(plan.getPlan(id).steps[0].crew.blocked,1);
+  sm.completeSession(child,{result:'Focused tests passed.'});crew.recordResult(id,taskId,'Focused tests passed.');
+  assert.equal(collab.childTool(child,report).success,false,'idle members cannot report');
+  assert.equal(op(id,'complete',{task_id:taskId,evidence:'Reviewed changes and test output.'}).success,true);
+  assert.equal(plan.getPlan(id).steps[0].crew.completed,1);
+  assert.equal(plan.getPlan(id).steps[0].status,'pending','only the main agent advances the plan');
+  assert.equal(crew.inspect(id,{task_id:dependent}).tasks[0].ready,true);
+  storage.closeDatabase();storage.initDatabase();
+  assert.equal(crew.inspect(id,{task_id:taskId}).tasks[0].member_note,'Need the API contract.');
+  crew.end(id,'run');sm.completeSession(other,{result:'No assignment.'});
+});
+
+test('Crew progress reuses the plan push, coalescing notifications without changing revision', async () => {
+  const id='crew-plan-push';start(id);task(id);
+  await new Promise(resolve=>setImmediate(resolve));
+  const sent=[];
+  planWindows=[{isDestroyed:()=>false,webContents:{isDestroyed:()=>false,send:(channel,payload)=>sent.push({channel,payload})}}];
+  try {
+    plan.notifyCrewProgress(id);plan.notifyCrewProgress(id);
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(sent.length,1);assert.equal(sent[0].channel,'session:plan-updated');
+    assert.equal(sent[0].payload.sessionId,id);assert.equal(sent[0].payload.plan.revision,1);
+    assert.equal(sent[0].payload.plan.steps[0].crew.total,1);
+  } finally {planWindows=[];crew.end(id,'run');}
+});
+
+
+test('a queued assignment whose plan step is removed stops with a repairable blocker', async () => {
+  const id='removed-queued-plan';start(id);member(id);
+  const collab=require('../src/main/crewCollaboration');collab.configure(id,{});
+  const taskId=task(id),step=stepFor(id);
+  assert.equal(op(id,'dispatch',{task_id:taskId,name:'builder'}).success,true);
+  plan.updatePlan(id,{action:'update',remove_step_ids:[step],steps:[{description:'Replacement step'}]});
+  await new Promise(resolve=>setImmediate(resolve));
+  const blocked=crew.inspect(id,{task_id:taskId}).tasks[0];
+  assert.equal(blocked.status,'blocked');assert.equal(blocked.assignment_status,'blocked');
+  assert.match(blocked.evidence,/plan_step_id/);assert.equal(blocked.child_session_id,null);
+  assert.equal(op(id,'link_task',{task_id:taskId,plan_step_id:stepFor(id)}).success,true);
+  assert.equal(op(id,'release',{task_id:taskId}).success,true);
+  crew.end(id,'run');
+});
+
+test('migration keeps legacy assignments and adds nullable plan links without restoring authority', () => {
+  const id='legacy-plan-migration';start(id);const taskId=task(id);crew.end(id,'run');
+  // Emulate the pre-link schema in this fixture's disposable database.
+  for (const column of ['plan_step_id','member_status','member_note']) storage.db.prepare(`ALTER TABLE crew_tasks DROP COLUMN ${column}`).run();
+  storage.closeDatabase();storage.initDatabase();
+  const crewId=storage.db.prepare('SELECT id FROM crews WHERE session_id=?').get(id).id;
+  const saved=crew.display(crewId).tasks.find(item=>item.id===taskId);
+  assert.equal(saved.plan_step_id,null);assert.equal(saved.member_status,null);assert.equal(saved.member_note,'');
+  assert.equal(crew.enabled(id),false);
 });

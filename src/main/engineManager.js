@@ -638,6 +638,9 @@ function failedToolReason(output, toolName = "") {
 			: "A tool call failed.";
 	}
 	if (typeof output.error === "string" && output.error.trim()) return "A tool call failed.";
+	// Explicitly successful results can contain quoted diagnostics. Inspect
+	// execution failures above, but do not reinterpret returned source as status.
+	if (output.isError === false || output.success === true) return null;
 	if (Array.isArray(output.content)) return failedToolReason(output.content, toolName);
 	if (typeof output.text === "string") return failedToolReason(output.text, toolName);
 	return null;

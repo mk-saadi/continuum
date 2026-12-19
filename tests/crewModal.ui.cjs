@@ -13,7 +13,7 @@ app.whenReady().then(async () => {
       import CrewModal from './src/components/chat/CrewModal';
       import ToolEventCard from './src/components/chat/ToolEventCard';
       const data = { found:true, active:true, run:{status:'running',tool_calls:3,max_tool_calls:10}, objective:'Inspect then review', messages:[{id:1,sender:'reader',recipient:'lead',body:'Independent evidence',status:'delivered'}], member_sessions:[{name:'reader',child_session_id:'child',status:'running'}], members:[{name:'reader',profile:'research'}],
-        tasks:[{id:'one',description:'Inspect source',status:'running',owner:'reader',dependencies:[],child_session_id:'child',worker_status:'running'},
+        tasks:[{id:'one',plan_step_id:12,plan_step_position:2,plan_step_description:'Fix parser',member_status:'finished',member_note:'Focused tests passed.',description:'Inspect source',status:'running',owner:'reader',dependencies:[],child_session_id:'child',worker_status:'running'},
           {id:'two',description:'Review findings',status:'pending',dependencies:['one'],ready:false}], activity:[{id:'error',tool:'spawn_sub_agent',status:'error',error:'Earlier dispatch rejected'}] };
       window.calls=0; window.sleepMember=()=>{data.member_sessions[0].waiting_for_message=true;data.tasks[0].completion_blocker='waiting_for_message';}; window.wakeMember=()=>{data.member_sessions[0].waiting_for_message=false;delete data.tasks[0].completion_blocker;}; window.updateCrew=()=>{data.tasks[0].status='completed'; data.tasks[1].ready=true;};
       window.api={messageCrew:async(id,recipient,message)=>{window.sent={recipient,message};data.messages.push({id:2,sender:'lead',recipient,body:message,status:'queued'});return {success:true}},cancelCrew:async(id,taskId)=>{window.stopped=taskId??'all'; if(taskId){data.tasks.find(t=>t.id===taskId).status='blocked';}else{data.run.status='cancelled';data.tasks.forEach(t=>{if(t.status!=='completed')t.status='blocked'})}},getCrewSnapshot:async()=>{window.calls++;return structuredClone(data)},getChildTranscript:async()=>({found:false})};
@@ -28,6 +28,8 @@ app.whenReady().then(async () => {
     await window.loadFile(path.join(directory, 'test.html'));
     const wait = async predicate => { for (let i=0; i<60; i++) { if (await window.webContents.executeJavaScript(predicate)) return; await new Promise(resolve=>setTimeout(resolve,100)); } throw Error('UI condition timed out: '+predicate); };
     await wait('document.body.textContent.includes("Waiting for prerequisites")');
+    assert.ok(await window.webContents.executeJavaScript("document.body.textContent.includes('Main plan · step 2: Fix parser')"));
+    assert.ok(await window.webContents.executeJavaScript("document.body.textContent.includes('Finished · awaiting lead verification')"));
     const fixedBounds = await window.webContents.executeJavaScript('(()=>{const r=document.querySelector(".crew-modal").getBoundingClientRect();return {height:r.height,top:r.top}})()');
     for (const tab of ['Members','Messages','Activity','Tasks']) {
       await window.webContents.executeJavaScript(`[...document.querySelectorAll('.crew-tabs button')].find(b=>b.textContent.startsWith(${JSON.stringify(tab)})).click()`);

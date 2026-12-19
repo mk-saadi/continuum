@@ -154,6 +154,7 @@ function registerIpcHandlers({
         claimChild(child, sender);
         const controller = new AbortController();
         controller.childApprovalSessionId = parentSessionId;
+        controller.runId = [...steeringRuns.values()].find(run => run.sessionId === parentSessionId && run.sender === sender)?.runId ?? null;
         const abort = () => controller.abort(signal?.reason);
         const requestId = `child-approval-${require('node:crypto').randomUUID()}`;
         let active = requests.get(sender);

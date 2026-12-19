@@ -213,7 +213,7 @@ const run = (
 			"escape/outside.txt",
 			path.join(root, "outside.txt"),
 		]) {
-			assert.equal((await run("read_project_file", { relative_path })).success, false);
+			assert.equal((await run("read_project_file", { relative_path })).success, path.isAbsolute(relative_path));
 			assert.equal(
 				(await run("search_project_content", { query: "unchanged", relative_path })).matches.length,
 				1,
@@ -340,7 +340,7 @@ const run = (
 		]) {
 			const filePath = path.join(directory, file);
 			assert.equal(await isPathAllowed(filePath, workspace), true);
-			assert.equal((await run("read_project_file", { relative_path: filePath })).success, false);
+			assert.equal((await run("read_project_file", { relative_path: filePath })).content, content);
 			assert.ok(
 				(await run("list_directory", { relative_path: directory })).entries.some(
 					(entry) => entry.name === file,
@@ -368,8 +368,8 @@ const run = (
 		fs.writeFileSync(path.join(lookalike, "secret.txt"), "secret");
 		assert.equal(await isPathAllowed(path.join(lookalike, "secret.txt"), workspace), true);
 		assert.equal(
-			(await run("read_project_file", { relative_path: path.join(lookalike, "secret.txt") })).success,
-			false,
+			(await run("read_project_file", { relative_path: path.join(lookalike, "secret.txt") })).content,
+			"secret",
 		);
 		assert.equal(
 			(await run("search_project_content", { query: "secret", relative_path: lookalike })).matches[0]
@@ -380,7 +380,7 @@ const run = (
 		assert.equal(
 			(await run("read_project_file", { relative_path: path.join(temp, "escape", "secret.txt") }))
 				.success,
-			false,
+			true,
 		);
 		dispose = require("../src/main/ipcHandlers").registerIpcHandlers({
 			isTrustedSender: (event) => event.trusted,

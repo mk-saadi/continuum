@@ -232,6 +232,19 @@ function readPlan(sessionId) {
         createdAt: step.created_at,
         updatedAt: step.updated_at,
       }));
+    // One aggregate query; assignment reports never change plan status or revision.
+    const progress = db.prepare(`SELECT t.plan_step_id,
+      count(*) AS total,
+      sum(t.status='completed') AS completed,
+      sum(t.status='running' AND coalesce(t.member_status,'')='finished') AS awaiting_review,
+      sum(t.status='blocked' OR (t.status='running' AND t.member_status='blocked')) AS blocked
+      FROM crew_tasks t JOIN crews c ON c.id=t.crew_id
+      WHERE c.session_id=? AND t.plan_step_id IS NOT NULL GROUP BY t.plan_step_id`).all(sessionId);
+    const byStep = new Map(progress.map(item => [item.plan_step_id, item]));
+    for (const step of steps) if (byStep.has(step.id)) {
+      const { plan_step_id, ...counts } = byStep.get(step.id);
+      step.crew = counts;
+    }
     return {
       objective: row.objective ?? '',
       revision: row.revision,
@@ -849,7 +862,23 @@ function buildPlanSection(sessionId, { contextWindowLimit = null } = {}) {
   };
 }
 
+// Reuse the existing plan push; coalesce bursts and never poll or invoke a model.
+const pendingCrewUpdates = new Set();
+function notifyCrewProgress(sessionId) {
+  if (pendingCrewUpdates.has(sessionId)) return;
+  pendingCrewUpdates.add(sessionId);
+  setImmediate(() => {
+    pendingCrewUpdates.delete(sessionId);
+    const windows = require('electron').BrowserWindow?.getAllWindows?.() ?? [];
+    if (!windows.length) return;
+    const plan = getPlan(sessionId);
+    for (const window of windows) if (!window.isDestroyed() && !window.webContents.isDestroyed())
+      window.webContents.send('session:plan-updated', { sessionId, plan });
+  });
+}
+
 module.exports = {
+  notifyCrewProgress,
   PLAN_MARKER,
   PLAN_END,
   STATUSES,

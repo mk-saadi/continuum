@@ -477,6 +477,21 @@ export function getTurnInteractions(steps, { pendingQuestions = {}, getSkillDeci
       }
       continue;
     }
+    // MCP setup is recorded as management actions, not an inferred user
+    // approval. Discovery, tool activation and ordinary MCP calls stay out.
+    if (step.toolName === 'manage_mcp_servers' && ['enable', 'disable', 'restart'].includes(step.args?.action)) {
+      if (step.status !== 'complete' && step.status !== 'error') continue;
+      const names = Array.isArray(step.args?.server_names) ? step.args.server_names.join(', ') : 'MCP server';
+      let result = step.result;
+      if (typeof result === 'string') {
+        try { result = JSON.parse(result); } catch { result = null; }
+      }
+      const success = step.status === 'complete' && result?.success !== false && !result?.error && !result?.servers?.some(item => item.success === false);
+      const action = {enable:'Enabled',disable:'Disabled',restart:'Restarted'}[step.args.action];
+      interactions.push({key:`mcp:${step.id}`,kind:'mcp',status:success ? 'approved' : 'failed',name:names,
+        label: `${success ? action : 'Setup failed'} · ${names}`, description: ''});
+      continue;
+    }
     if (step.toolName === 'propose_skill') {
       let decision = '';
       try {

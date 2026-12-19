@@ -51,9 +51,11 @@ app.whenReady().then(async () => {
               { id: 'b', content: 'Then\\nsummarize the change.' },
             ]);
             const [items, setItems] = useState(window.interactionsFixture);
+            const [reviews, setReviews] = useState([]);
+            window.setReviews = setReviews;
             window.setPrompts = setPrompts;
             window.setInteractions = setItems;
-            return <AdditionalPrompts prompts={prompts} interactions={items} />;
+            return <AdditionalPrompts prompts={prompts} interactions={items} reviews={reviews} />;
           }
           createRoot(document.getElementById('root')).render(<Fixture />);
         `,
@@ -70,11 +72,11 @@ app.whenReady().then(async () => {
       try {
         const wait = (ms = 40) => new Promise(resolve => setTimeout(resolve, ms));
         const check = (condition, message) => { if (!condition) throw new Error(message); };
-        for (let i = 0; i < 50 && !document.querySelector('[aria-label="Additional prompts"]'); i++) await wait();
-        const section = document.querySelector('[aria-label="Additional prompts"]');
+        for (let i = 0; i < 50 && !document.querySelector('[aria-label="Task activity"]'); i++) await wait();
+        const section = document.querySelector('[aria-label="Task activity"]');
         check(section, 'Completed replies show an additional-prompts footer');
-        check(section.textContent.includes('Additional prompts'), 'The footer has a clear heading');
-        check(section.textContent.includes('These steering instructions were sent while this task was running.'), 'The footer explains what the prompts are');
+        check(section.textContent.includes('Task activity'), 'The footer has a clear heading');
+        check(section.querySelector('[aria-label="Steer messages"]'), 'Steering has its own heading');
         const rows = [...section.querySelectorAll('ol > li')].map(row => row.textContent);
         check(rows.length === 2, 'Every delivered instruction is listed');
         check(rows[0] === 'Focus on the failing tests first.', 'Instruction text is preserved');
@@ -88,23 +90,45 @@ app.whenReady().then(async () => {
           'The question asked and the answer are shown',
         );
         check(
-          outcomes[1].includes('Skill registration approved · render-generated-media-as-png') &&
-          outcomes[1].includes('Store generated media beside the chat.'),
+          outcomes[2].includes('Skill registration approved · render-generated-media-as-png') &&
+          outcomes[2].includes('Store generated media beside the chat.'),
           'The skill registry text is shown',
         );
-        check(outcomes[2].includes('Question cancelled · Continue with the migration?'), 'Cancelled questions are shown honestly');
+        check(outcomes[1].includes('Question cancelled · Continue with the migration?'), 'Cancelled questions are shown honestly');
 
         window.setPrompts([]);
         window.setInteractions([]);
         await wait();
-        check(!document.querySelector('[aria-label="Additional prompts"]'), 'Replies without steering or interactions render no footer');
+        check(!document.querySelector('[aria-label="Task activity"]'), 'Replies without steering or interactions render no footer');
 
         window.setInteractions([window.interactionsFixture[0]]);
         await wait();
-        const onlyInteraction = document.querySelector('[aria-label="Additional prompts"]');
+        const onlyInteraction = document.querySelector('[aria-label="Task activity"]');
         check(onlyInteraction, 'An answered question alone still shows the footer');
-        check(onlyInteraction.textContent.includes('These were recorded while this task was running.'), 'The footer explains interactions when there are no steering instructions');
+        check(onlyInteraction.querySelector('[aria-label="Agent questions"]'), 'Answers appear under Agent questions');
         check(!onlyInteraction.querySelector('ol'), 'No empty instruction list is rendered');
+        window.setInteractions([]);
+        window.setReviews([{approvalId:'review',name:'git_stash',outcome:'approved_by_reviewer',worker:{name:'Worker'},review:{model:'/models/Muse-Glimmer.gguf',reason:'User authorized this action.'}}]);
+        await wait();
+        const reviewFooter = document.querySelector('[aria-label="Task activity"]');
+        const history = reviewFooter.querySelector('[aria-label="Automatic review history"]');
+        check(history && !history.querySelector('details, summary, dialog'), 'Review history is directly visible without disclosure');
+        check(history.textContent.includes('Muse Glimmer') && !history.textContent.includes('/models/') && !history.textContent.includes('.gguf'), 'Reviewer shows only the readable model name');
+        check(history.textContent.includes('Approved') && history.querySelector('[title="User authorized this action."]') && history.textContent.includes('Worker') && history.textContent.includes('git stash'), 'Inline review preserves action, outcome, reason and worker');
+        window.setReviews([{approvalId:'cloud',name:'execute_command',outcome:'approved_by_reviewer',review:{model:'cloud:openrouter:anthropic/claude-sonnet-4',reason:'Approved.'}},{approvalId:'basalt',name:'git_stash',outcome:'approved_by_reviewer',review:{model:'C:\\\\Models\\\\Local-Reviewer.basalt'}}]);
+        await wait();
+        const names = document.querySelector('[aria-label="Automatic review history"]').textContent;
+        check(names.includes('Claude Sonnet 4') && !names.includes('cloud:') && !names.includes('anthropic/'), 'Cloud reviewer shows only its model name');
+        check(names.includes('Local Reviewer') && !names.includes('.basalt') && !names.includes('Models'), 'Basalt reviewer hides its path and extension');
+        window.setReviews([]);
+        window.setInteractions([{key:'mcp',kind:'mcp',status:'approved',label:'Enabled · browser-server'}]);
+        await wait();
+        const mcp = document.querySelector('[aria-label="MCP registration"]');
+        check(mcp && mcp.textContent.includes('Enabled · browser-server'), 'MCP setup has a separate group');
+        check(!document.querySelector('[aria-label="Steer messages"]') && !document.querySelector('[aria-label="Agent questions"]'), 'Empty groups stay hidden');
+        window.setInteractions([]);
+        await wait();
+        check(!document.querySelector('[aria-label="Task activity"]'), 'Empty review footer disappears');
         return { ok: true };
       } catch (error) {
         return { ok: false, message: error && error.message ? error.message : String(error) };

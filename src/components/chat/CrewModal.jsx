@@ -82,6 +82,8 @@ export default function CrewModal({ crewId, onClose }) {
                 {task.child_session_id && !task.child_session_id.startsWith('dispatch:') && <button type="button" className={button} onClick={()=>setWorker(task)}><FiActivity aria-hidden="true"/>View worker</button>}</div>
               </div>
               <p className="crew-description">{task.description}</p>
+              <p className="crew-muted mt-2">{task.plan_step_id ? (task.plan_step_description ? `Main plan · step ${task.plan_step_position}: ${task.plan_step_description}` : 'Linked plan step was removed · lead can relink assignment') : 'Legacy assignment · no plan link'}</p>
+              {task.member_status && <p className="crew-muted mt-2">Member report: {task.member_status === 'finished' ? (task.status === 'completed' ? 'Finished · verified by lead' : 'Finished · awaiting lead verification') : task.member_status} — {task.member_note}</p>}
               {task.status==='blocked' && <p className="crew-muted mt-2">{
                 task.evidence?.includes('stopped by request') ? 'You stopped this worker.' :
                 childRunStopMessage({ status: task.worker_status, stopReason: task.worker_stop_reason,

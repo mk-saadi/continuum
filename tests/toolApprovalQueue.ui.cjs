@@ -23,7 +23,7 @@ app.whenReady().then(async () => {
         const [approvals, setApprovals] = useState([1,2,3].map(id => ({ requestId:'run-'+id, approvalId:'a'+id, name:'execute_command',
           args:{command:'npm test'}, worker:{name:'Member '+id, role:'workspace_worker',task:'Verify assigned changes'} })));
         window.setApprovals = setApprovals;
-        return <ToolApprovalQueue approvals={approvals} sessionId="chat" />;
+        return <ToolApprovalQueue reviews={[{approvalId:"old", review:{reason:"Past review"}}]} approvals={approvals} sessionId="chat" />;
       }
       createRoot(document.getElementById('root')).render(<React.StrictMode><Harness /></React.StrictMode>);
     ` }, bundle: true, outfile: path.join(directory, 'app.js') });

@@ -165,3 +165,18 @@ test('labels are the projection of the structured interactions', () => {
     getTurnInteractions(steps, options).map((entry) => entry.label),
   );
 });
+
+
+test('MCP setup records real outcomes and excludes discovery and pending work', () => {
+  const step = {type:'tool_call',toolName:'manage_mcp_servers',status:'complete',args:{action:'enable',server_names:['calendar']},result:{success:true,servers:[{success:true}]}};
+  const entries = getTurnInteractions([
+    {...step,id:'enabled'},
+    {...step,id:'failed',result:{success:false,servers:[{success:false}]}},
+    {...step,id:'pending',status:'running'},
+    {...step,id:'inspect',args:{action:'inspect',server_names:['calendar']}},
+  ]);
+  assert.equal(entries.length,2);
+  assert.equal(entries[0].kind,'mcp');
+  assert.equal(entries[0].label,'Enabled · calendar');
+  assert.equal(entries[1].label,'Setup failed · calendar');
+});

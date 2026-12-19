@@ -134,3 +134,20 @@ test('chat approvals survive database reopen and module reload, remain isolated,
   database.db.prepare('DELETE FROM sessions WHERE id = ?').run('restart-casual');
   assert.equal(database.db.prepare('SELECT count(*) AS n FROM chat_tool_rules WHERE session_id = ?').get('restart-casual').n,0);
 });
+
+test('Casual Chat reads absolute local paths with contiguous pagination in every mode', async () => {
+  sessions.getOrCreateSession('absolute-reader', 'fixture');
+  const file = path.join(directory, 'outside.txt');
+  fs.writeFileSync(file, Array.from({length: 750}, (_, i) => `line ${i + 1}`).join('\n'));
+  for (const permissionMode of ['read_only', 'ask_approval', 'workspace_write', 'full_access']) {
+    const read = args => executeAgentTool({name: 'read_project_file', arguments: args, sessionId: 'absolute-reader', permissionMode});
+    const first = await read({relative_path: file});
+    assert.equal(first.actual_end_line, 600);
+    assert.equal(first.next_start_line, 601);
+    const next = await read({relative_path: file, start_line: first.next_start_line});
+    assert.equal(next.actual_start_line, 601);
+    assert.equal(next.actual_end_line, 750);
+    assert.match(next.content, /^line 601/);
+    assert.equal((await read({relative_path: path.join(directory, 'missing.txt')})).success, false);
+  }
+});

@@ -65,3 +65,15 @@ test('events arriving during queue hydration cannot resurrect a resolved request
   assert.equal(current.pending.length, 0);
   assert.equal(current.deferred[0].name, 'run_tests');
 });
+
+test('approval events retain the owning run for response footer history', async () => {
+  const { sender, events } = fixture();
+  const controller = new AbortController();
+  controller.runId = 'parent-run';
+  const promise = requestToolApproval({sender,controller,requestId:'transport-request',name:'execute_command',args:{command:'test'}});
+  assert.equal(events[0].runId, 'parent-run');
+  controller.abort();
+  await promise;
+  assert.equal(events.at(-1).runId, 'parent-run');
+  assert.equal(events.at(-1).waitingSince, events[0].waitingSince);
+});

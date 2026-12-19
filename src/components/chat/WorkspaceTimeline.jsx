@@ -57,6 +57,7 @@ export function WorkspaceMessage({
 	onCancelEdit,
 	onSubmitEdit,
 	registerRow = null,
+	approvalReviews = [],
 	steeringPrompts = [],
 	steeringInteractions = [],
 }) {
@@ -106,6 +107,7 @@ export function WorkspaceMessage({
 			onRegenerate={onRegenerate}
 			onError={onError}
 			isLast={isLast}
+			approvalReviews={approvalReviews}
 			steeringPrompts={steeringPrompts}
 			steeringInteractions={steeringInteractions}
 		/>
@@ -363,6 +365,7 @@ function RunSection({
 	onRegenerate,
 	onError,
 	isLast,
+	approvalReviews = [],
 	steeringPrompts = [],
 	steeringInteractions = [],
 }) {
@@ -435,6 +438,7 @@ function RunSection({
 					{/** Steering instructions and resolved interactions from this run. **/}
 					{!message.streaming && (
 						<AdditionalPrompts
+							reviews={approvalReviews}
 							prompts={steeringPrompts}
 							interactions={steeringInteractions}
 						/>

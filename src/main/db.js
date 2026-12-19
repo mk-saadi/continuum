@@ -49,6 +49,7 @@ const SCHEMA = `
     description TEXT NOT NULL, dependencies TEXT NOT NULL DEFAULT '[]',
     status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','running','blocked','completed')),
     owner TEXT, child_session_id TEXT, result TEXT, evidence TEXT NOT NULL DEFAULT '',
+    plan_step_id INTEGER, member_status TEXT, member_note TEXT NOT NULL DEFAULT '',
     FOREIGN KEY(crew_id,owner) REFERENCES crew_members(crew_id,name)
   );
   -- Content-free deletion markers prevent stale renderer requests from reusing an ID.
@@ -601,6 +602,10 @@ function initDatabase(directory = require("./configStore").getConfig().appDataDi
     connection.pragma('busy_timeout = 5000');
     connection.transaction(() => {
       connection.exec(SCHEMA);
+      for (const [column, type] of Object.entries({ plan_step_id: 'INTEGER', member_status: 'TEXT', member_note: "TEXT NOT NULL DEFAULT ''" })) {
+        if (!connection.pragma('table_info(crew_tasks)').some(entry => entry.name === column))
+          connection.exec(`ALTER TABLE crew_tasks ADD COLUMN ${column} ${type}`);
+      }
       // Remove only the retired chat search index. Message and permanent-memory
       // tables, the permanent-memory FTS index, and all other triggers remain.
       connection.exec(`DROP TRIGGER IF EXISTS messages_ai;

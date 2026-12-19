@@ -294,7 +294,7 @@ function requestToolApproval({ controller, sender, requestId, sessionId, name, a
     const reviewer = require('./approvalReviewer');
     const automatic = reviewer.eligible({ name, reviewContext, policy });
     const reviewController = new AbortController();
-    const payload = { requestId, sessionId, approvalId, name, args, worker,
+    const payload = { requestId, runId: controller.runId ?? null, sessionId, approvalId, name, args, worker,
       waitingSince: new Date().toISOString(), state: automatic ? 'reviewing' : 'awaiting_approval',
       reason: policy?.reason,
       casualTerminal: Boolean(policy?.casualTerminal), chatOnly: Boolean(policy?.chatOnly), rememberable,
@@ -320,7 +320,7 @@ function requestToolApproval({ controller, sender, requestId, sessionId, name, a
         reject(approvalError('APPROVAL_FAILED', 'handler_failed', 'Execution not started: Could not save the approval outcome.'));
         return;
       }
-      if (!sender.isDestroyed()) sender.send('engine:request-tool-approval', { requestId, sessionId, approvalId, name, worker, resolved: true, outcome,
+      if (!sender.isDestroyed()) sender.send('engine:request-tool-approval', { requestId, runId: payload.runId, waitingSince: payload.waitingSince, sessionId, approvalId, name, worker, resolved: true, outcome,
         ...(['deferred', 'expired', 'denied_by_reviewer', 'reviewer_failed'].includes(outcome) ? { name, args, worker } : {}),
         ...(payload.review ? { review: payload.review } : {}) });
       if (outcome === 'expired') reject(approvalError('APPROVAL_EXPIRED', outcome,

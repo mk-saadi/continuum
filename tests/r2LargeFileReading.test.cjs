@@ -113,18 +113,19 @@ test('every continuation rechecks permission and binaries beyond the page still 
   write(numbered(1000) + '\0'); assert.equal((await read({ start_line: 1, end_line: 1 })).success, false);
 });
 
-test('workspace boundary rejects traversal, outside absolute paths and symlink escape in every mode', async () => {
+test('relative reads reject traversal and symlink escape while absolute reads work in every mode', async () => {
   const outside = path.join(directory, 'private.txt'); fs.writeFileSync(outside, 'private bytes');
   fs.symlinkSync(outside, path.join(root, 'escape.txt'));
   write('inside'); fs.symlinkSync(path.join(root, 'source.txt'), path.join(root, 'inside-link.txt'));
-  for (const mode of ['read_only', 'workspace_write', 'full_access']) {
-    for (const relative_path of ['../private.txt', outside, 'escape.txt']) {
+  for (const mode of ['read_only', 'ask_approval', 'workspace_write', 'full_access']) {
+    for (const relative_path of ['../private.txt', 'escape.txt']) {
       const page = await run('read_project_file', { relative_path, start_line: 1, end_line: 1 }, mode);
       assert.equal(page.success, false, JSON.stringify(page));
       assert.equal(Object.hasOwn(page, 'content'), false); assert.equal(Object.hasOwn(page, 'content_hash'), false);
       assert.doesNotMatch(JSON.stringify(page), /private bytes/);
     }
     assert.equal((await run('read_project_file', { relative_path: 'inside-link.txt' }, mode)).content, 'inside');
+    assert.equal((await run('read_project_file', { relative_path: outside }, mode)).content, 'private bytes');
   }
 });
 

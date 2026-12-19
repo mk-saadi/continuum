@@ -5,7 +5,7 @@ import { readSkillDecision } from './PendingInteractions.jsx';
 
 function OutcomeIcon({ kind, status }) {
   const className = 'shrink-0 text-[var(--text-muted)]';
-  if (kind === 'skill') {
+  if (kind === 'skill' || kind === 'mcp') {
     return status === 'approved'
       ? <FiCheck aria-hidden="true" className={className} />
       : <FiX aria-hidden="true" className={className} />;
@@ -45,7 +45,7 @@ export default function TurnOutcomes({ steps, pendingQuestions, interactions }) 
         >
           <OutcomeIcon kind={entry.kind} status={entry.status} />
           <span className="min-w-0">
-            {entry.kind === 'skill' ? (
+            {entry.kind === 'skill' || entry.kind === 'mcp' ? (
               <>
                 <span className="block text-[var(--text-secondary)]">
                   {entry.label}

@@ -53,6 +53,7 @@ import { findMessageMatches, resolveActiveMatchIndex } from "../../lib/chatSearc
 import { indexDesktopDocuments, runDesktopChat } from "../../lib/desktopChat.mjs";
 import { LuX } from "react-icons/lu";
 import { IoIosHourglass } from "react-icons/io";
+import { approvalReviewsForMessage } from "../../lib/approvalReviewDisplay.mjs";
 import ToolApprovalQueue from "./ToolApprovalQueue.jsx";
 import { applyApprovalEvent } from '../../lib/approvalQueueState.mjs';
 import ToolLimitToast from "./ToolLimitToast.jsx";
@@ -2242,7 +2243,7 @@ export function ChatInterface({
 				data-file-preview={Boolean(tabActive && view === "chat" && isWorkspaceChat && selectedWorkspaceFile)}
 				className="relative flex h-full min-h-0 flex-1 overflow-hidden"
 			>
-                {presentationActive && <ToolApprovalQueue approvals={toolApprovals} deferred={approvalQueue.deferred} reviews={approvalQueue.reviews} sessionId={palace.sessionId}
+                {presentationActive && <ToolApprovalQueue approvals={toolApprovals} deferred={approvalQueue.deferred} sessionId={palace.sessionId}
                     onDismiss={id => setApprovalQueue(current => ({ ...current, deferred: current.deferred.filter(item => item.approvalId !== id) }))} />}
 				{toolLimit && (
 					<ToolLimitToast
@@ -2514,6 +2515,7 @@ export function ChatInterface({
 												onCancelEdit={() => setEditing(null)}
 												onSubmitEdit={(messageToEdit) => sendMessage(messageToEdit)}
 												registerRow={virtual.getMeasureRef}
+												approvalReviews={approvalReviewsForMessage(approvalQueue.reviews, msg, messages)}
 												steeringPrompts={additionalPromptsFor(msg)}
 												steeringInteractions={turnInteractionsFor(msg)}
 											/></RichResponseContext.Provider>
@@ -2703,6 +2705,7 @@ export function ChatInterface({
 															{/** Steering instructions and resolved interactions from this run. **/}
 															{msg.role === "assistant" && !msg.streaming && (
 																<AdditionalPrompts
+																	reviews={approvalReviewsForMessage(approvalQueue.reviews, msg, messages)}
 																	prompts={additionalPromptsFor(msg)}
 																	interactions={turnInteractionsFor(msg)}
 																/>

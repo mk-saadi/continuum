@@ -200,11 +200,11 @@ const agentTools = [
 	),
 	define(
 		"read_project_file",
-		"Read a file: include exactly one of relative_path or attachment_id on EVERY call, never both. Example: {\"relative_path\":\"src/app.js\",\"start_line\":1,\"end_line\":120}. Workspace text: 600 lines default, max 1200/60000 chars; attachments: 200 default, max 400/20000 chars. Follow next_start_line; oversized lines use start_line=end_line, char_start:0 then next_char_start. Paths/hashes are not attachment IDs. Saved screenshots use relative_path. Images/PDF need compatible models. Omit hashes normally; never combine them or invent values. On stale hash, reread without a hash.",
+		"Read a file: include exactly one of relative_path or attachment_id on EVERY call, never both. Example: {\"relative_path\":\"src/app.js\",\"start_line\":1,\"end_line\":120}. Local text: 600 lines default, max 1200/60000 chars; attachments: 200 default, max 400/20000 chars. Follow next_start_line; oversized lines use start_line=end_line, char_start:0 then next_char_start. Paths/hashes are not attachment IDs. Saved screenshots use relative_path. Images/PDF need compatible models. Omit hashes normally; never combine them or invent values. On stale hash, reread without a hash.",
 		{
 			attachment_id: string("User attachment reference; omit paths/hashes."),
 			relative_path: string(
-				"Workspace path or exact absolute bundled app-guide path. Required on every call unless using attachment_id.",
+				"Workspace-relative path or absolute local file path (also supported in Casual Chat). Required on every call unless using attachment_id.",
 			),
 			start_line: {
 				type: "integer",
@@ -2710,7 +2710,7 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
 		}
         if (name === 'read_project_file' &&
             (Object.hasOwn(args, 'attachment_id') === Object.hasOwn(args, 'relative_path')))
-            throw typedReadError('INVALID_READ_SOURCE', 'Provide exactly one of relative_path (workspace file) or attachment_id (user attachment).');
+            throw typedReadError('INVALID_READ_SOURCE', 'Provide exactly one of relative_path (local file) or attachment_id (user attachment).');
         if (name === 'execute_command') {
             const invalid = require('../developmentServerIntent').validate(args);
             if (invalid) return invalid;
@@ -3028,7 +3028,9 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
 			return await require('../directoryDiscovery').discoverDirectories(await fs.realpath(root), args.directory_name, { signal });
 		}
 		const target = name === "read_project_file"
-			? await readablePath(root, await scopedPath(await fs.realpath(root), args.relative_path ?? ".", true))
+			? await readablePath(root, path.isAbsolute(args.relative_path ?? "")
+                ? args.relative_path
+                : await scopedPath(await fs.realpath(root), args.relative_path ?? ".", true))
 			: name === "list_directory"
 			? await readablePath(root, args.relative_path === "" ? "." : args.relative_path ?? ".")
 			: uncontained ? path.resolve(root, args.relative_path ?? ".") : await scopedPath(root, args.relative_path ?? ".", true);
@@ -3075,7 +3077,9 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
 				);
 			}
 			if (!mime && path.extname(target).toLowerCase() !== ".pdf") {
-				const scan = await readTextRangeStable(target, range, { signal, authorizedRoot: await fs.realpath(root) });
+				// Absolute paths use the existing READ permission; relative paths remain workspace-contained.
+				const authorizedRoot = path.isAbsolute(args.relative_path) ? path.dirname(target) : await fs.realpath(root);
+				const scan = await readTextRangeStable(target, range, { signal, authorizedRoot });
 				validateAuthorization();
 				const base = {
 					success: true,

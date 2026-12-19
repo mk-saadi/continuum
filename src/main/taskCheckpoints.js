@@ -91,7 +91,7 @@ function resultIndicatesFailure(result) {
 }
 
 // Outcome of one persisted tool step: success | failed | blocked | cancelled
-// (includes interrupted) | running. Anything unrecognized is failed-safe
+// (includes interrupted) | running | inconclusive. Anything unrecognized is failed-safe
 // (never success).
 function classifyStepOutcome(step) {
   if (!step || step.type !== 'tool_call') return 'unknown';
@@ -100,15 +100,15 @@ function classifyStepOutcome(step) {
   if (CANCELLED_RE.test(errText)) return 'cancelled';
   if (BLOCKED_RE.test(errText)) return 'blocked';
   if (step.status === 'error' || resultIndicatesFailure(step.result)) return 'failed';
+  const result = step.result;
+  // Process failure takes precedence over an inconclusive verification verdict.
+  if (typeof result?.exitCode === 'number' && result.exitCode !== 0) return 'failed';
   if (step.toolName === 'run_tests' || (step.toolName === 'execute_command' && /(?:--test|\b(?:jest|vitest|pytest|mocha)\b|\bnpm\s+(?:run\s+)?test\b)/.test(step.args?.command ?? ''))) {
-    if (require('./testVerification').verificationConcern(step.result, step.args?.command)) return 'failed';
+    const concern = require('./testVerification').verificationConcern(result, step.args?.command);
+    if (concern === 'failed') return 'failed';
+    if (concern === 'inconclusive' && step.status === 'complete') return 'inconclusive';
   }
   if (step.status === 'complete') {
-    // A nonzero shell exit is an outcome failure even when the tool call
-    // itself completed (mirrors engineManager.failedToolReason).
-    const result = step.result;
-    if (result && typeof result === 'object' && !Array.isArray(result)
-      && typeof result.exitCode === 'number' && result.exitCode !== 0) return 'failed';
     return 'success';
   }
   return 'failed';
@@ -885,7 +885,7 @@ function workspaceCompactSection(checkpoint, { stale = false } = {}) {
     (finding.sources ?? []).filter(source => source.stepId != null).map(source => `${source.messageId}:${source.stepId}`)));
   const evidence = checkpoint.evidence ?? [];
   state.evidence = modelEvidence(evidence.filter((record, index) => index >= evidence.length - 8 ||
-    references.has(`${record.messageId}:${record.stepId}`) || ['failed', 'blocked', 'cancelled'].includes(record.outcome))).map(record => {
+    references.has(`${record.messageId}:${record.stepId}`) || ['failed', 'blocked', 'cancelled', 'inconclusive'].includes(record.outcome))).map(record => {
       // Only a validated source-bound finding can replace its raw preview.
       // Outcomes, commands, paths and all failure diagnostics stay explicit.
       if (checkpoint.evidencePresentation !== 'references' || !summarizedReferences.has(`${record.messageId}:${record.stepId}`) ||
