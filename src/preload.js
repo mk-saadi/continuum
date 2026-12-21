@@ -176,6 +176,8 @@ contextBridge.exposeInMainWorld('api', {
   messageCrew: (crewId, recipient, message) => ipcRenderer.invoke('crew:message', { crewId, recipient, message }),
   cancelCrew: (crewId, taskId) => ipcRenderer.invoke('crew:cancel', { crewId, taskId }),
   getCrewSnapshot: crewId => ipcRenderer.invoke('crew:inspect', { crewId }),
+  restoreCrew: (crewId,runId,options={}) => ipcRenderer.invoke('crew:restore',{crewId,runId,preview:options.preview!==false,checkpointId:options.checkpointId}),
+  releaseCrewRecovery: (crewId,runId) => ipcRenderer.invoke('crew:release-recovery',{crewId,runId}),
   saveSubagentModel: selection => ipcRenderer.invoke('subagent:save-model', selection),
   getSubagentBudgets: () => ipcRenderer.invoke('subagent:get-budgets'),
   saveSubagentBudgets: patch => ipcRenderer.invoke('subagent:save-budgets', patch),

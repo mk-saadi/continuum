@@ -6,6 +6,18 @@ Open/create a workspace associated with a project folder, then start a chat ther
 
 Use **Chats** and **Files** in the left sidebar to switch between conversation history and the file tree. Open a file beside chat; panes can be resized.
 
+## Task plans
+
+Each Workspace chat can have one saved **Task plan** with an objective and ordered steps marked **Pending**, **In progress**, **Completed**, or **Blocked**. The main agent creates and updates it for multi-step work. The read-only **Task plan** card shows the current revision, step notes, and progress; use its refresh button to reload saved state. Plans remain available across conversation turns, automatic compaction, and app restarts. Restoring a plan does not start execution.
+
+The main agent and Crew use this same plan. Each new Crew assignment links to an existing step; multiple assignments can support one step. Members report their own assignment status and handoff. Only the main agent manages overall plan progress. The card shows linked assignment counts and blockers. Completing an assignment can unblock dispatched dependents, but does not automatically mark its main-plan step complete.
+
+A step cannot be marked completed while linked assignments remain unfinished or have stale/unpassed verification. Saved inconsistent completion is displayed as blocked until the lead reconciles it. Other requirements, such as a final combined test, still need actual evidence: a plan checkbox is not a test result.
+
+Ask the agent to update the existing plan as work changes. Starting a different objective requires an explicit plan transition; unfinished work is not silently replaced. Plan changes are revision-checked, and prior plan history is retained. The agent can inspect plans from other chats in the same Workspace without editing those chats' plans. This progress plan is separate from [scheduled tasks](scheduled-tasks.md), which arrange future execution.
+
+For delegated work, see [Crew and subagents](agents-and-skills.md#crew).
+
 ## View and edit
 
 The file viewer supports syntax highlighting, line numbers, wrapping, Undo/Redo, and **Ctrl/Cmd+S**. Complete UTF-8 files up to 512 KB are editable. A stale disk version can reject a save to avoid overwriting external changes; reread/reconcile rather than blindly forcing it. Drafts survive file switches while the viewer remains open.
@@ -318,4 +330,5 @@ src/components/browser/WorkTerminal.jsx; src/components/browser/WorkSideChat.jsx
 src/components/chat/AttachmentPreview.jsx; src/main/browserPane.js;
 src/main/workPanelStore.js; src/main/workPanelTerminal.js; src/main/workPanelSideChat.js;
 src/main/ipcHandlers.js; src/components/ChatInputBar.jsx; src/main/attachmentStore.js;
-src/main/browserStorage.js; src/main/tools/recoveryTools.js; src/main/recoveryStore.js.
+src/main/browserStorage.js; src/main/tools/recoveryTools.js; src/main/recoveryStore.js;
+src/main/workspacePlan.js; src/components/chat/WorkspacePlanCard.jsx.

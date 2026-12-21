@@ -153,7 +153,7 @@ const ROLES = ['research','workspace_worker','reviewer'];
 function getRoleModels() {
   let row;
   try { row = require('../db').db.prepare('SELECT value_json FROM app_settings WHERE key=?').get('delegationRoleModels'); } catch { return {subagent:{},crew:{},crewInherit:true}; }
-  const value = row ? JSON.parse(row.value_json) : {};
+  const value = (row ? JSON.parse(row.value_json) : null) ?? {};
   return {subagent:value.subagent??{},crew:value.crew??{},crewInherit:value.crewInherit!==false};
 }
 function saveRoleModel({scope,role,selection,inherit} = {}) {
@@ -172,8 +172,9 @@ function roleSelection(profile='research',scope='subagent') {
   const group=scope==='crew'&&!settings.crewInherit?settings.crew:settings.subagent;
   return Object.hasOwn(group,profile)?normalizeSubagentModel(group[profile]):getSubagentModel();
 }
-function resolveChildEngine(parentEngine = null, {profile='research',modelScope='subagent'} = {}) {
-  const selection = roleSelection(profile,modelScope);
+function resolveChildEngine(parentEngine = null, options = {}) {
+  const {profile='research',modelScope='subagent'}=options;
+  const selection = Object.hasOwn(options,'modelSelection') ? normalizeSubagentModel(options.modelSelection) : roleSelection(profile,modelScope);
   return resolveEngineSelection(parentEngine, selection);
 }
 function resolveEngineSelection(parentEngine, selection) {

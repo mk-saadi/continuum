@@ -17,12 +17,27 @@ const SCHEMA = `
   CREATE INDEX IF NOT EXISTS tool_approval_session ON tool_approval_requests(session_id, status);
   CREATE TABLE IF NOT EXISTS crews (
     id TEXT PRIMARY KEY, session_id TEXT NOT NULL UNIQUE REFERENCES sessions(id) ON DELETE CASCADE,
-    objective TEXT NOT NULL
+    objective TEXT NOT NULL, coordination_revision INTEGER NOT NULL DEFAULT 0
   );
   CREATE TABLE IF NOT EXISTS crew_runs (
     id TEXT PRIMARY KEY, crew_id TEXT NOT NULL REFERENCES crews(id) ON DELETE CASCADE,
     status TEXT NOT NULL, tool_calls INTEGER NOT NULL DEFAULT 0, max_tool_calls INTEGER
   );
+  CREATE TABLE IF NOT EXISTS crew_board_entries (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, crew_id TEXT NOT NULL REFERENCES crews(id) ON DELETE CASCADE,
+    author TEXT NOT NULL, body TEXT NOT NULL, edited_by_lead INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+  CREATE TABLE IF NOT EXISTS crew_task_proposals (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, crew_id TEXT NOT NULL REFERENCES crews(id) ON DELETE CASCADE,
+    author TEXT NOT NULL, description TEXT NOT NULL, plan_step_id INTEGER,
+    dependencies TEXT NOT NULL DEFAULT '[]', write_scope TEXT NOT NULL DEFAULT '[]',
+    checks TEXT NOT NULL DEFAULT '[]', repair_limit INTEGER NOT NULL DEFAULT 1,
+    status TEXT NOT NULL DEFAULT 'pending', task_id TEXT, note TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+  CREATE INDEX IF NOT EXISTS crew_board_by_crew ON crew_board_entries(crew_id,id);
+  CREATE INDEX IF NOT EXISTS crew_proposals_by_crew ON crew_task_proposals(crew_id,id);
   CREATE TABLE IF NOT EXISTS crew_member_sessions (
     crew_id TEXT NOT NULL REFERENCES crews(id) ON DELETE CASCADE, name TEXT NOT NULL,
     child_session_id TEXT NOT NULL, PRIMARY KEY(crew_id,name)
@@ -42,7 +57,7 @@ const SCHEMA = `
   );
   CREATE TABLE IF NOT EXISTS crew_members (
     crew_id TEXT NOT NULL REFERENCES crews(id) ON DELETE CASCADE, name TEXT NOT NULL,
-    profile TEXT NOT NULL, PRIMARY KEY(crew_id,name)
+    profile TEXT NOT NULL, role_config TEXT, retired INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(crew_id,name)
   );
   CREATE TABLE IF NOT EXISTS crew_tasks (
     id TEXT PRIMARY KEY, crew_id TEXT NOT NULL REFERENCES crews(id) ON DELETE CASCADE,
@@ -50,7 +65,35 @@ const SCHEMA = `
     status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','running','blocked','completed')),
     owner TEXT, child_session_id TEXT, result TEXT, evidence TEXT NOT NULL DEFAULT '',
     plan_step_id INTEGER, member_status TEXT, member_note TEXT NOT NULL DEFAULT '',
+    write_scope TEXT NOT NULL DEFAULT '[]', auto_complete INTEGER NOT NULL DEFAULT 0,
+    budget TEXT NOT NULL DEFAULT '{}', budget_usage TEXT NOT NULL DEFAULT '{}', priority INTEGER NOT NULL DEFAULT 0,
     FOREIGN KEY(crew_id,owner) REFERENCES crew_members(crew_id,name)
+  );
+  CREATE TABLE IF NOT EXISTS crew_workspaces (
+    task_id TEXT PRIMARY KEY REFERENCES crew_tasks(id) ON DELETE CASCADE,
+    source_root TEXT NOT NULL, root_path TEXT NOT NULL, manifest TEXT NOT NULL,
+    dependencies TEXT NOT NULL DEFAULT '[]', warnings TEXT NOT NULL DEFAULT '[]',
+    state TEXT NOT NULL, byte_count INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE TABLE IF NOT EXISTS crew_checkpoints (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, crew_id TEXT NOT NULL REFERENCES crews(id) ON DELETE CASCADE,
+    run_id TEXT NOT NULL, task_id TEXT NOT NULL, checkpoint_id INTEGER NOT NULL UNIQUE,
+    root TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'prepared', post_state TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+  CREATE INDEX IF NOT EXISTS crew_checkpoints_run ON crew_checkpoints(crew_id,run_id,id);
+  CREATE TABLE IF NOT EXISTS crew_restore_points (
+    crew_id TEXT NOT NULL REFERENCES crews(id) ON DELETE CASCADE, run_id TEXT NOT NULL,
+    checkpoint_id INTEGER NOT NULL, signature TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'available',
+    PRIMARY KEY(crew_id,run_id)
+  );
+  CREATE TABLE IF NOT EXISTS crew_quality (
+    task_id TEXT PRIMARY KEY REFERENCES crew_tasks(id) ON DELETE CASCADE,
+    checks TEXT NOT NULL DEFAULT '[]', retry_limit INTEGER NOT NULL DEFAULT 1,
+    attempt INTEGER NOT NULL DEFAULT 0, review_required INTEGER NOT NULL DEFAULT 0,
+    state TEXT NOT NULL, run_id TEXT, handoff TEXT, review TEXT, feedback TEXT, fingerprint TEXT,
+    records TEXT NOT NULL DEFAULT '[]', changed_paths TEXT NOT NULL DEFAULT '[]',
+    diff TEXT NOT NULL DEFAULT '', reviewer_child_id TEXT, check_child_id TEXT
   );
   -- Content-free deletion markers prevent stale renderer requests from reusing an ID.
   CREATE TABLE IF NOT EXISTS deleted_sessions (id TEXT PRIMARY KEY NOT NULL);
@@ -602,10 +645,15 @@ function initDatabase(directory = require("./configStore").getConfig().appDataDi
     connection.pragma('busy_timeout = 5000');
     connection.transaction(() => {
       connection.exec(SCHEMA);
-      for (const [column, type] of Object.entries({ plan_step_id: 'INTEGER', member_status: 'TEXT', member_note: "TEXT NOT NULL DEFAULT ''" })) {
+      for (const [column, type] of Object.entries({ plan_step_id: 'INTEGER', member_status: 'TEXT', member_note: "TEXT NOT NULL DEFAULT ''", write_scope: "TEXT NOT NULL DEFAULT '[]'", auto_complete: 'INTEGER NOT NULL DEFAULT 0',budget:"TEXT NOT NULL DEFAULT '{}'",budget_usage:"TEXT NOT NULL DEFAULT '{}'",priority:'INTEGER NOT NULL DEFAULT 0' })) {
         if (!connection.pragma('table_info(crew_tasks)').some(entry => entry.name === column))
           connection.exec(`ALTER TABLE crew_tasks ADD COLUMN ${column} ${type}`);
       }
+      if (!connection.pragma('table_info(crews)').some(entry => entry.name === 'coordination_revision')) connection.exec('ALTER TABLE crews ADD COLUMN coordination_revision INTEGER NOT NULL DEFAULT 0');
+      for(const [column,type] of Object.entries({role_config:'TEXT',retired:'INTEGER NOT NULL DEFAULT 0'}))if(!connection.pragma('table_info(crew_members)').some(entry=>entry.name===column))connection.exec(`ALTER TABLE crew_members ADD COLUMN ${column} ${type}`);
+      if (!connection.pragma('table_info(crew_quality)').some(entry => entry.name === 'run_id')) connection.exec('ALTER TABLE crew_quality ADD COLUMN run_id TEXT');
+      connection.exec("INSERT OR IGNORE INTO crew_quality(task_id,review_required,state) SELECT t.id,1,'stale' FROM crew_tasks t JOIN crew_members m ON m.crew_id=t.crew_id AND m.name=t.owner WHERE m.profile='workspace_worker' AND t.status<>'completed'");
+      if (!connection.pragma('table_info(crew_workspaces)').some(entry => entry.name === 'byte_count')) connection.exec('ALTER TABLE crew_workspaces ADD COLUMN byte_count INTEGER NOT NULL DEFAULT 0');
       // Remove only the retired chat search index. Message and permanent-memory
       // tables, the permanent-memory FTS index, and all other triggers remain.
       connection.exec(`DROP TRIGGER IF EXISTS messages_ai;

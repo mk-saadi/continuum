@@ -493,6 +493,14 @@ function registerIpcHandlers({
         },
         'crew:cancel': ({ crewId, taskId } = {}) => require('./crew').cancelDisplay(crewId, taskId),
         'crew:inspect': ({ crewId } = {}) => require('./crew').display(crewId),
+        'crew:restore': ({crewId,runId,preview=true,checkpointId}={}) => {
+            const row=require('./db').db.prepare('SELECT session_id FROM crews WHERE id=?').get(crewId);
+            if(!row)throw new Error('Crew not found.');
+            const root=require('node:fs').realpathSync(sessionProject(row.session_id).root_path);
+            const isActive=()=>standaloneDelegation||[...activeStreams.keys()].some(id=>{const project=sessionProject(id);try{return project?.root_path&&require('node:fs').realpathSync(project.root_path)===root;}catch{return false;}});
+            return require('./crewRecovery').restore(crewId,runId,{preview,checkpointId,isActive});
+        },
+        'crew:release-recovery': ({crewId,runId}={})=>require('./crewRecovery').release(crewId,runId,standaloneDelegation||activeStreams.size>0),
 		"subagent:save-model": (selection) => require("./subagents/modelSelection").saveSubagentModel(selection),
         'approval-reviewer:get-model': () => require('./subagents/modelSelection').getApprovalReviewerModel(),
         'approval-reviewer:save-model': selection => require('./subagents/modelSelection').saveApprovalReviewerModel(selection),
@@ -783,6 +791,7 @@ function registerIpcHandlers({
 			let stoppedByCircuitBreak = false;
             let incompleteTask = null;
             let stopReason = null;
+            let stopDetail = null;
             let turnLifecycle = null;
 			if (
 				typeof requestId !== "string" ||
@@ -850,7 +859,7 @@ function registerIpcHandlers({
 				}
 				if (persistTimer !== null) clearTimeout(persistTimer);
 				persistTimer = null;
-				persistence?.update({ content: materializeContent(), executionSteps, stats: currentStats, status, stopReason });
+				persistence?.update({ content: materializeContent(), executionSteps, stats: currentStats, status, stopReason, stopDetail });
 			};
             const finishEngineRequest = cloud ? undefined : beginEngineRequest?.(modelId);
 			let turnLease = null;
@@ -1108,7 +1117,7 @@ function registerIpcHandlers({
                                     cloud ? { provider: 'cloud', chatTarget: target } : {}, summaryReasoning);
                                 const result = await require('./mainChatCompaction').compactAtBoundary({ ...boundary,
                                     summaryRequestFields,
-                                    sessionId, modelId, owner: controller, messageId: persistence?.messageId,
+                                    sessionId, modelId, owner: controller, messageId: persistence?.messageId ?? resumeRow?.id,
                                     modelOutputLimit: cloud ? require('./cloudProviders').getKnownModelMetadata(target.provider, target.model)?.maxOutputTokens : config?.modelMetadata?.maxOutputTokens,
                                     onActivity: emitActivity, onStatus: (status, details) => { if (!sender.isDestroyed()) sender.send('session:compression-complete', { sessionId, status, deferred: status === 'deferred', ...(status === 'failed' ? { error: details.reason } : {}) }); }, providerId: cloud ? target.provider : 'local',
                                     signal: controller.signal, isCurrent,
@@ -1490,12 +1499,14 @@ function registerIpcHandlers({
 				backgroundNormalCompletion = !controller.signal.aborted && !stoppedByLimit && !stoppedByCircuitBreak && !incompleteTask;
 				return { text, stats: currentStats, executionSteps, runId, incompleteTask, message: { id: persistence?.messageId ?? messageId, role: "assistant", displayName: capturedDisplayName, content: text, executionSteps, status, stopReason } };
 			} catch (error) {
+                stopDetail = error?.message ?? String(error);
                 stopReason = controller.signal.aborted ? controller.signal.reason?.code ?? 'unknown'
                     : turnLifecycle?.exitReason ? turnLifecycle.exitReason
                     : require('./engineManager').isContextLimitError(error) ? 'context-overflow'
                     : error.finishReason === 'content_filter' || error.finishReason === 'refusal' ? 'provider-safety-stop'
                     : error.code === 'INCOMPLETE_TOOL_RESPONSE' ? 'incomplete-tool-call'
                     : ['generation-inactivity-timeout', 'STREAM_INTERRUPTED'].includes(error.code) ? error.code
+                    : error.code === 'source-changed' ? 'source-changed'
                     : Number.isInteger(error.status) ? 'provider-error' : 'unknown';
                 persist("interrupted");
                 notify({ type: 'task-outcome', sessionId, runId, outcome: controller.signal.aborted ? 'cancelled' : 'interrupted' });

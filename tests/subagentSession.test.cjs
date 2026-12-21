@@ -4,6 +4,12 @@ const fs = require('node:fs/promises');
 const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
+let databaseDirectory;
+const Module=require('node:module'),originalLoad=Module._load;
+Module._load=function(name,...args){if(name==='electron')return {app:{isReady:()=>true,getPath:()=>databaseDirectory}};return originalLoad.call(this,name,...args);};
+const storage = require('../src/main/db');
+test.before(async()=>{databaseDirectory=await fs.mkdtemp(path.join(os.tmpdir(),'subagent-session-db-'));storage.initDatabase(databaseDirectory);});
+test.after(async()=>{storage.closeDatabase();Module._load=originalLoad;await fs.rm(databaseDirectory,{recursive:true,force:true});});
 
 const runtime = require('../src/main/subagents');
 const sessionManager = require('../src/main/subagents/sessionManager');

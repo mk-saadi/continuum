@@ -422,6 +422,7 @@ function requireMutableSession(sessionId) {
 function deleteSession(sessionId) {
   requireIdentifier(sessionId, 'sessionId');
   if (require('./engineManager').activeStreams.has(sessionId)) throw new Error('Stop the active run before deleting this conversation.');
+  const crewCopies = require('./crewWorkspace').ownedCopies(sessionId);
   const result = db.transaction(() => {
     requireMutableSession(sessionId);
     const cleanup = require('./deletionCleanup');
@@ -435,6 +436,7 @@ function deleteSession(sessionId) {
     cleanup.purgeUnusedAttachments(versions);
     return { deleted: true };
   }).immediate();
+  require('./crewWorkspace').removeCopies(crewCopies);
   require('./db').compactAfterDeletion();
   return result;
 }

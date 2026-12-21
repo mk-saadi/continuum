@@ -593,22 +593,24 @@ function truncateOutput(stdout, stderr = "") {
 		]),
 	);
 }
-async function executeCommand(args, cwd, signal, workspaceRoot, timeoutMs = require('../commandLifetimes').DEFAULT_MS, validateAuthorization = () => {}, deadline = null, onState = null, networkSessionId = null, timing = null) {
+async function executeCommand(args, cwd, signal, workspaceRoot, timeoutMs = require('../commandLifetimes').DEFAULT_MS, validateAuthorization = () => {}, deadline = null, onState = null, networkSessionId = null, timing = null, workerWorkspace = null) {
  const preparationBegan = timing?.now();
  requireText(args.command, "command");
  const { runForeground } = require('../foregroundCommand');
  let file, argv, env, gitMetadata, runtimePath, networkFilesystem;
  if (workspaceRoot) {
   if (process.platform !== 'linux') return { ...require('../commandDiagnostics').fromError(Object.assign(new Error('Workspace shell sandbox is unavailable on this platform.'), {code: 'SANDBOX_UNAVAILABLE'}), {stage: 'sandbox_preparation', executionStarted: false}), spawnError: 'SANDBOX_UNAVAILABLE' };
-  const sandboxHome = await scopedPath(workspaceRoot, '.llm_workspace/sandbox/home');
-  const sandboxTmp = await scopedPath(workspaceRoot, '.llm_workspace/sandbox/tmp');
-  await fs.mkdir(sandboxHome, { recursive: true });
-  await fs.mkdir(sandboxTmp, { recursive: true });
+  const sandboxHome = workerWorkspace ? '/sandbox-home' : await scopedPath(workspaceRoot, '.llm_workspace/sandbox/home');
+  const sandboxTmp = workerWorkspace ? '/tmp' : await scopedPath(workspaceRoot, '.llm_workspace/sandbox/tmp');
+  if (!workerWorkspace) {
+    await fs.mkdir(sandboxHome, { recursive: true });
+    await fs.mkdir(sandboxTmp, { recursive: true });
+  }
   file = 'bwrap';
-  const filesystem = require('../sandboxFilesystem').resolveFilesystem({ workspace: workspaceRoot, home: sandboxHome, tmp: sandboxTmp, protectGitMetadata: true });
+  const filesystem = require('../sandboxFilesystem').resolveFilesystem({ workspace: workspaceRoot, home: sandboxHome, tmp: sandboxTmp, protectGitMetadata: true, ...(workerWorkspace ? require('../crewWorkspace').filesystem(workerWorkspace) : {}) });
   gitMetadata = filesystem.gitMetadata;
   runtimePath = filesystem.env.PATH;
-  if (require('../workspaceNetworkPolicy').normalize(require('../configStore').getConfig().workspaceNetwork).policy !== 'isolated') networkFilesystem = filesystem;
+  if (!workerWorkspace && require('../workspaceNetworkPolicy').normalize(require('../configStore').getConfig().workspaceNetwork).policy !== 'isolated') networkFilesystem = filesystem;
   argv = ['--die-with-parent', '--new-session', '--unshare-user', '--unshare-pid', '--unshare-ipc', '--unshare-uts', '--unshare-net', '--cap-drop', 'ALL',
    ...filesystem.mounts, '--setenv', 'PATH', filesystem.env.PATH,
    '--chdir', cwd, '/bin/sh', '-c', args.command];
@@ -654,6 +656,7 @@ async function executeCommand(args, cwd, signal, workspaceRoot, timeoutMs = requ
  }
  const commandEnvironment = { ...require('../executionCapabilities').manifest(workspaceRoot ? 'workspace_write' : 'full_access', cwd), shell: file === 'bwrap' ? '/bin/sh' : file, isolatedHome: !!workspaceRoot, runtimeExecutables,
   ...(workspaceRoot ? { home: 'isolated sandbox home', hostStartupScripts: 'unavailable' } : {}) };
+ if (workerWorkspace) Object.assign(commandEnvironment,{profile:'Crew assignment sandbox',network:'Isolated; network access is unavailable for Crew commands.',networkState:{operational:false,selected:'isolated'},packages:'Existing dependencies mounted read-only; package downloads unavailable',writeScope:workerWorkspace.scopes});
  if (workspaceRoot && result.exitCode !== 0 && /(?:nvm\.sh|NVM_DIR)/.test(args.command) && /(?:not found|No such file|cannot open)/i.test(result.stderr || '')) {
   result.environmentHint = 'HOME is isolated in the sandbox. Host NVM initialization is unavailable; use node/npm directly if available through PATH. Do not repeat sourcing the missing startup script.';
  }
@@ -812,7 +815,7 @@ function structureVerification(args, result, signal, timeoutMs, cwdLabel) {
 // the cwd under the same containment rules, run the command (sandboxed unless
 // the user granted an uncontained run), and wrap it in the shell recovery
 // boundary when the session has a project root.
-async function runScopedCommand(name, args, { root, signal, uncontained, sessionId, recoveryRoot, timeoutMs, validateAuthorization = () => {}, onState = null, requiredExecutionProfile = null, capabilityRunId = null, timing = null }) {
+async function runScopedCommand(name, args, { root, signal, uncontained, sessionId, recoveryRoot, timeoutMs, validateAuthorization = () => {}, onState = null, requiredExecutionProfile = null, capabilityRunId = null, timing = null, workerWorkspace = null }) {
     const preparationBegan = timing?.now();
     const backendFailure = !uncontained && require('../executionCapabilities').commandBackend(require('../lspExecutionContext').currentMode(sessionId), root);
     if (backendFailure) { validateAuthorization(); return { result: backendFailure, cwd: root }; }
@@ -839,7 +842,7 @@ async function runScopedCommand(name, args, { root, signal, uncontained, session
   const remaining = deadline?.remainingMs() ?? Infinity;
   if (remaining <= 0) deadline.fire();
   if (timing) timing.add('preparation_ms', timing.now() - validationBegan);
-  return executeCommand(args, cwd, commandSignal, uncontained ? undefined : root, timeoutMs, validateAuthorization, deadline, onState, sessionId, timing);
+  return executeCommand(args, cwd, commandSignal, uncontained ? undefined : root, timeoutMs, validateAuthorization, deadline, onState, sessionId, timing, workerWorkspace);
  };
 	const projectRoot = recoveryRoot ? path.resolve(recoveryRoot) : null;
 	const result = projectRoot
@@ -858,7 +861,7 @@ async function runScopedCommand(name, args, { root, signal, uncontained, session
 	return { result: timing ? { ...result, lifecycle_timing: timing.snapshot() } : result, cwd };
 }
 
-async function runVerification(args, { root, signal, uncontained, sessionId, recoveryRoot, validateAuthorization, requiredExecutionProfile = null, capabilityRunId = null, timing = null }) {
+async function runVerification(args, { root, signal, uncontained, sessionId, recoveryRoot, validateAuthorization, requiredExecutionProfile = null, capabilityRunId = null, timing = null, workerWorkspace = null }) {
 	const timeoutMs = verificationTimeoutMs(args);
 	const { result, cwd } = await runScopedCommand("run_tests", args, {
         timing,
@@ -869,7 +872,7 @@ async function runVerification(args, { root, signal, uncontained, sessionId, rec
 		recoveryRoot,
 		validateAuthorization,
 		requiredExecutionProfile,
-        capabilityRunId,
+        capabilityRunId, workerWorkspace,
 		timeoutMs,
 	});
 	const cwdLabel = uncontained ? cwd : path.relative(root, cwd) || ".";
@@ -2646,7 +2649,7 @@ async function executeApplyPatch(root, { patch }, uncontained, recoveryCtx = {})
 	}, writeAll);
 }
 
-async function executeAgentTool({ id = null, name, arguments: rawArguments, sessionId, signal, engine, permissionMode, permissionGranted = false, rootPath, approval, onChildSession = null, budgetScope, executionContext = null, backgroundContext = null, validateMcpActivation = null, validateToolAuthorization = null, requestChildApproval = null }) {
+async function executeAgentTool({ id = null, name, arguments: rawArguments, sessionId, signal, engine, permissionMode, permissionGranted = false, rootPath, approval, onChildSession = null, budgetScope, executionContext = null, backgroundContext = null, validateMcpActivation = null, validateToolAuthorization = null, requestChildApproval = null, workerWorkspace = null }) {
     const requestedToolName = name;
     const commandTiming = ['execute_command', 'run_tests'].includes(name) ? require('../commandTiming').create() : null;
     let editArgs;
@@ -2679,6 +2682,9 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
         if (sessionId && require('../db').isInitialized?.()) require('../sessionDeletion').assertAvailable(sessionId);
 		const definition = [...agentTools, ...legacyAgentTools].find((tool) => tool.function.name === name)?.function;
 		if (!definition) throw new Error("Unknown agent tool.");
+        if (workerWorkspace) {
+          require('../crewWorkspace').validateTool(workerWorkspace, name, typeof rawArguments === 'string' ? JSON.parse(rawArguments) : rawArguments);
+        }
 		if (LSP_TOOL_NAMES.includes(name)) {
           let args; try { args = typeof rawArguments === 'string' ? JSON.parse(rawArguments) : rawArguments; } catch { return { success: false, error: { code: 'LSP_INVALID_REQUEST' } }; }
           const contexts = require('../lspExecutionContext');
@@ -2730,13 +2736,16 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
                 : { name: skill.id, instructions: skill.instructions };
         }
         const { guardTool, effectiveMode, sessionProject } = require('../toolPermissions');
-        const project = sessionProject(sessionId);
+        const isolation = workerWorkspace && require('../crewWorkspace').validate(workerWorkspace);
+        if (isolation && isolation.sessionId !== sessionId) throw new Error('Crew workspace owner mismatch.');
+        const originalProject = sessionProject(sessionId);
+        const project = isolation ? {...originalProject,root_path:isolation.root} : originalProject;
         permissionMode = require('../lspExecutionContext').currentMode(sessionId, effectiveMode(permissionMode, project));
         if (name === 'git_sync' && args.action === 'push' && permissionMode !== 'read_only') require('../gitPushPolicy').assertAllowed(sessionId);
         const availability = require('../toolPermissions').toolAvailability(name, {permissionMode, project, args});
         if (availability.state === 'unavailable') return require('../executionCapabilities').commandBackend(permissionMode, project?.root_path);
         if (availability.decision === 'block') throw Object.assign(new Error(availability.reason), {code: 'PERMISSION_DENIED'});
-        if ((permissionMode === 'workspace_write' || name === 'restore_file_checkpoint') && project?.root_path) {
+        if ((permissionMode !== 'read_only' || name === 'restore_file_checkpoint') && project?.root_path) {
             const gitWrite = ['restore_file_checkpoint', 'git_stage', 'git_unstage', 'git_commit', 'git_create_branch', 'git_switch', 'git_sync'].includes(name) ||
                 (name === 'git_stash' && ['push', 'pop'].includes(args.action));
             const fileWrite = ['write_project_file', 'str_replace_editor', 'edit_project_files', 'apply_patch', 'delete_project_file', 'move_project_file', 'execute_command', 'run_tests'].includes(name);
@@ -2754,7 +2763,7 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
             const error = new Error('Execution blocked: Permission revoked since authorization.');
             error.code = 'PERMISSION_REVOKED'; throw error;
         }
-        if (!permissionGranted) guardDecision = await guardTool({ name, args, permissionMode, project, signal, sessionId });
+        if (!permissionGranted) guardDecision = await guardTool({ name, args, permissionMode, project, signal, sessionId, workerWorkspace });
         if (name === 'edit_skill' || name === 'delete_skill') {
             const manager = require('../skillsManager');
             const skill = manager.activeProjectSkills(project?.id).find(item => item.id === args.name);
@@ -2802,14 +2811,15 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
         // Command consent and sandbox escape are separate decisions. Workspace
         // command approval retains containment; Full Access authorizes an
         // uncontained process without a separate prompt.
-        const uncontained = commandExecution ? guardDecision.commandUncontained
+        const uncontained = workerWorkspace ? false : commandExecution ? guardDecision.commandUncontained
             : permissionMode === 'full_access' || guardDecision?.approved === true;
-        const requiredExecutionProfile = commandExecution ? guardDecision.executionProfile : null;
+        const requiredExecutionProfile = workerWorkspace && commandExecution ? 'bwrap_workspace' : commandExecution ? guardDecision.executionProfile : null;
         const authorizationRevision = require('../lspExecutionContext').revision(sessionId);
         const validateAuthorization = () => {
             signal?.throwIfAborted();
             if (commandExecution && requiredExecutionProfile === 'bwrap_workspace' &&
                 (uncontained || !project?.root_path)) throw new Error('Execution blocked: bwrap-bound command cannot run on the host.');
+            if (workerWorkspace) require('../crewWorkspace').validateTool(workerWorkspace,name,args, name==='apply_patch' ? parseUnifiedPatch(args.patch).flatMap(file=>[file.oldName,file.newName].filter(p=>p!=='/dev/null')) : []);
             validateToolAuthorization?.();
             if (sessionId && require('../lspExecutionContext').revision(sessionId) !== authorizationRevision) {
                 const error = new Error('Execution blocked: Permission revoked before execution.');
@@ -2858,11 +2868,11 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
 		// PLAN_WRITE capability and by workspacePlan itself.
 		if (name === 'manage_crew') {
             signal?.throwIfAborted();
-            if (require('../crew').cancelled(sessionId) || ['inspect','cancel','read_messages'].includes(args.operation)) return require('../crew').execute(sessionId,args);
+            if (require('../crew').cancelled(sessionId) || ['inspect','cancel','read_messages'].includes(args.operation)) return require('../crew').execute(sessionId,args,signal);
             const collaboration=require('../crewCollaboration');
             collaboration.configure(sessionId,{engine,rootPath:rootPath??project?.root_path,executionContext,requestApproval:requestChildApproval});
-            if(args.operation==='wait') return await collaboration.wait(sessionId,signal);
-            return require('../crew').execute(sessionId, args);
+            if(args.operation==='wait') return await collaboration.wait(sessionId,signal,{until:args.until});
+            return require('../crew').execute(sessionId, args,signal);
         }
 		if (name === "update_plan") {
 			signal?.throwIfAborted();
@@ -2880,11 +2890,12 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
 		// rootPath is an explicit root from the delegating caller (the child
 		// agent loop passes its execution's project root, since a child session
 		// has no database project of its own). It is honored only for read-only
-		// tools: writes and commands keep resolving their root from the session
+		// tools unless a process-local Crew workspace capability is present.
+        // Ordinary writes and commands keep resolving their root from the session
 		// project, so this override can never redirect a mutation.
         const guideRoot = name === 'read_project_file' && !Object.hasOwn(args, 'attachment_id')
             ? await require('../appGuide').readRoot(args.relative_path) : null;
-		const root = readingFiles ? (guideRoot || path.resolve(rootPath ?? project?.root_path ?? process.cwd()))
+		const root = workerWorkspace ? workerWorkspace.root : readingFiles ? (guideRoot || path.resolve(rootPath ?? project?.root_path ?? process.cwd()))
 			: await fs.realpath(project?.root_path ?? (uncontained ? process.cwd() : sessionRoot(sessionId)));
 		if (!readingFiles && !(await fs.stat(root)).isDirectory()) throw new Error("Project root is not a directory.");
         validateAuthorization();
@@ -2963,11 +2974,11 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
 				signal,
 				uncontained,
 				sessionId,
-				recoveryRoot: project?.root_path,
+				recoveryRoot: workerWorkspace ? null : project?.root_path,
 				validateAuthorization,
 				requiredExecutionProfile,
                 capabilityRunId: backgroundContext?.runId ?? executionContext?.runId,
-                timing: commandTiming,
+                timing: commandTiming, workerWorkspace,
 				timeoutMs,
 			});
 			return result;
@@ -2979,12 +2990,12 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
 			// sandbox, workspace, timeout, cancellation, and recovery behavior
 			// are inherited unchanged.
 			return await runVerification(args, {
-                timing: commandTiming,
+                timing: commandTiming, workerWorkspace,
 				root,
 				signal,
 				uncontained,
 				sessionId,
-				recoveryRoot: project?.root_path,
+				recoveryRoot: workerWorkspace ? null : project?.root_path,
 				validateAuthorization,
 				requiredExecutionProfile,
                 capabilityRunId: backgroundContext?.runId ?? executionContext?.runId,
@@ -3406,6 +3417,11 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
 	} finally { releaseWorkspaceWrite?.(); }
 }
 
+// Coordination may suspend until another tool finishes. It must never own a
+// recovery reader for that lifetime: queued exclusive maintenance would then
+// block the workers it is awaiting. Mutating leaf tools and Crew integration
+// retain their own capture -> mutation -> post-state workflows.
+const coordinationTools = new Set(['manage_crew', 'spawn_sub_agent', 'delegate_task', 'extract_web_page_data']);
 module.exports = {
 	prepareGitCommit,
 	gitWorktreeDirty,
@@ -3419,7 +3435,12 @@ module.exports = {
 	prepareFileDelete,
 	approvedMutations,
 	agentTools,
-	executeAgentTool: (...args) => require("../recoveryMaintenanceGate").run(() => executeAgentTool(...args)),
+	executeAgentTool: (...args) => {
+        const gate = require('../recoveryMaintenanceGate');
+        return coordinationTools.has(args[0]?.name)
+            ? gate.withoutWorkflow(() => executeAgentTool(...args))
+            : gate.run(() => executeAgentTool(...args));
+    },
 	getRecentChatHistory,
 	hasProjectWorkspace,
 	truncateOutput,

@@ -103,7 +103,7 @@ The cursor-following particle mascot stays inside Continuum and remains visible 
 | Tab | What belongs here |
 | --- | --- |
 | Cloud Providers | Text/media connections, API credentials, tests, default tool image/video providers. |
-| Agents & Skills | Sub-agent model/budgets and global skill imports/activation. |
+| Agents & Skills | Subagent default and capability-tier models, separate or inherited Crew model choices, optional token budgets and execution limits, and global skill imports/activation. |
 | Tools & Permissions | Automatic approval review and its model/timeout, agent Git push setting, stop-after-failure thresholds, and extra read-only runtime directories. Saved terminal approvals are in the Casual Chat right sidebar’s Permissions tab. |
 | MCP Integrations | Management mode, default web search, servers, tool switches, configuration editor. |
 | Memory | Global memory default, saved memories, add/delete memory. No model overrides or current-chat toggle. |

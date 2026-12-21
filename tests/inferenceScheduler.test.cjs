@@ -388,3 +388,26 @@ test('a queued subagent execution waits for the running one and still returns it
     await fs.rm(rootPath, { recursive: true, force: true });
   }
 });
+
+test('queued priority reorders waiting work without preempting an active request',async()=>{
+  const scheduler=createInferenceScheduler(),gate=deferred(),events=[];
+  const active=scheduler.submit({...localLane,task:()=>{events.push('active');return gate.promise;}});await tick();
+  const low=scheduler.submit({...localLane,priority:-10,task:()=>events.push('low')});
+  const high=scheduler.submit({...localLane,priority:10,task:()=>events.push('high')});
+  const equal=scheduler.submit({...localLane,priority:10,task:()=>events.push('equal')});
+  assert.deepEqual(events,['active']);gate.resolve();await withTimeout(Promise.all([active,low,high,equal]),'priority queue stalled');
+  assert.deepEqual(events,['active','high','equal','low']);
+});
+
+test('aging lets old waiting work outrank a new high-priority request',async()=>{
+  const scheduler=createInferenceScheduler(),gate=deferred(),events=[],now=Date.now;let clock=1000;
+  Date.now=()=>clock;
+  try{
+    const active=scheduler.submit({...localLane,task:()=>gate.promise});await tick();
+    const old=scheduler.submit({...localLane,priority:-10,task:()=>events.push('old')});
+    clock+=200000;
+    const recent=scheduler.submit({...localLane,priority:100,task:()=>events.push('recent')});
+    gate.resolve();await withTimeout(Promise.all([active,old,recent]),'aging queue stalled');
+    assert.deepEqual(events,['old','recent']);
+  }finally{Date.now=now;gate.resolve();}
+});

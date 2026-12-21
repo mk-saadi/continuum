@@ -25,6 +25,7 @@ async function readCompletion(response, onProgress, { inactivityMs = null, timer
       if (xml.calls.length) message.tool_calls = [...(message.tool_calls ?? []), ...xml.calls];
       if (!xml.calls.length && /<tool_call\b|<function\s*=/i.test(original)) message.toolMarkupIncomplete = true;
     }
+    if(message?.tool_calls&&response.normalizeToolCalls)message.tool_calls=response.normalizeToolCalls(message.tool_calls);
     return result;
   }
   const message = { role: 'assistant', content: '', reasoning_content: '' };
@@ -116,7 +117,7 @@ async function readCompletion(response, onProgress, { inactivityMs = null, timer
   }
   message.content += xml.finish();
   const toolCalls = [...calls.entries()].sort(([a], [b]) => a - b).map(([, call]) => call).concat(xml.calls);
-  if (toolCalls.length) message.tool_calls = toolCalls;
+  if (toolCalls.length) message.tool_calls = response.normalizeToolCalls?.(toolCalls) ?? toolCalls;
   if (!xml.calls.length && /<tool_call\b|<function\s*=/i.test(rawContent)) message.toolMarkupIncomplete = true;
   // Interrupted stream: it produced output but the provider never signalled a
   // terminal state (`[DONE]` or a finish reason). An empty stream stays a plain

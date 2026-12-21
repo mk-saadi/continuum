@@ -23,7 +23,7 @@ function validateExtraPaths(paths, { home = os.homedir(), maskedPaths = [] } = {
   });
 }
 // Pure: inputs contain already resolved paths. Mount ordering is security-critical.
-function buildSandboxMounts({ system, etc, runtimes = [], workspace, writable = true, maskedPaths = [], home, tmp, askpassDirectory, gitMetadata = [], maskedSockets = [], authMounts = [] }) {
+function buildSandboxMounts({ system, etc, runtimes = [], workspace, writable = true, writablePaths = [], dependencyMounts = [], maskedPaths = [], home, tmp, askpassDirectory, gitMetadata = [], maskedSockets = [], authMounts = [] }) {
   const argv = ['--tmpfs', '/', '--tmpfs', '/tmp', '--dir', '/sandbox-home'];
   // Scratch is invocation-local: never re-expose masked host storage.
   if (home) argv.push('--tmpfs', '/sandbox-home');
@@ -38,6 +38,8 @@ function buildSandboxMounts({ system, etc, runtimes = [], workspace, writable = 
     }
   }
   if (workspace) bind(workspace, workspace, writable);
+  for (const target of writablePaths) bind(target, target, true);
+  for (const mount of dependencyMounts) bind(mount.source, mount.destination);
   for (const socket of maskedSockets) bind('/dev/null', socket);
   for (const p of gitMetadata) bind(p, p);
   // Hidden data is an empty read-only mount, not writable scratch space.
@@ -118,7 +120,7 @@ function resolveAuthMounts(mounts, maskedPaths = []) {
     return { source: real, destination, ...(mount.writable === true ? { writable: true } : {}) };
   });
 }
-function resolveFilesystemImpl({ workspace, network = false, writable = true, home, tmp, askpassDirectory, config, userData, hostEnv = process.env, protectGitMetadata = false, maskWorkspaceSockets = false, authMounts = [] }) {
+function resolveFilesystemImpl({ workspace, network = false, writable = true, home, tmp, askpassDirectory, config, userData, hostEnv = process.env, protectGitMetadata = false, maskWorkspaceSockets = false, authMounts = [], writablePaths = [], dependencyMounts = [] }) {
   if (!config || !userData) {
     const { app } = require('electron');
     config ??= require('./configStore').getConfig();
@@ -126,6 +128,14 @@ function resolveFilesystemImpl({ workspace, network = false, writable = true, ho
   }
   workspace = fs.realpathSync(workspace);
   if (workspace === '/' || inside(workspace, os.homedir())) throw unavailable(workspace);
+  writablePaths = writablePaths.map(target => {
+    if (!inside(workspace, target) || target === workspace || fs.realpathSync(target) !== target || target.split(path.sep).some(p => ['.git','.llm_workspace','node_modules'].includes(p))) throw unavailable(target);
+    return target;
+  });
+  dependencyMounts = dependencyMounts.map(mount => {
+    if (!inside(workspace,mount.destination) || path.basename(mount.destination)!=='node_modules' || !fs.statSync(mount.source).isDirectory()) throw unavailable(mount.destination);
+    return {source:fs.realpathSync(mount.source),destination:mount.destination};
+  });
   const maskedPaths = [config.appDataDirectory, userData, path.join(workspace, '.llm_workspace')].filter(p => fs.existsSync(p)).map(p => fs.realpathSync(p));
   const system = SYSTEM.map(p => resolveEntry(p)).filter(Boolean);
   const etc = [...ETC, ...(network ? ['/etc/resolv.conf', '/etc/hosts'] : [])].map(p => resolveEntry(p)).filter(Boolean).map(e => ({ ...e, fileMapping: true }));
@@ -177,12 +187,12 @@ function resolveFilesystemImpl({ workspace, network = false, writable = true, ho
     runtimes.push({ source: validated, destination: validated });
     bins.push(path.join(validated, 'bin'), parent);
   }
-  assertNoExposedHostSockets([workspace, ...system.map(e => e.source), ...etc.map(e => e.source), ...runtimes.map(e => e.source), ...[askpassDirectory].filter(Boolean)], maskedSockets, excluded);
+  assertNoExposedHostSockets([...dependencyMounts.map(m=>m.source), workspace, ...system.map(e => e.source), ...etc.map(e => e.source), ...runtimes.map(e => e.source), ...[askpassDirectory].filter(Boolean)], maskedSockets, excluded);
   const auth = resolveAuthMounts(authMounts, maskedPaths);
   const gitMetadata = protectGitMetadata ? require('./gitMetadata').resolveGitMetadata(workspace, excluded) : [];
-  const plan = { gitMetadata, mounts: buildSandboxMounts({ system, etc, runtimes, workspace, writable, maskedPaths, home, tmp, askpassDirectory, gitMetadata, maskedSockets, authMounts: auth }),
+  const plan = { gitMetadata, mounts: buildSandboxMounts({ system, etc, runtimes, workspace, writable, writablePaths, dependencyMounts, maskedPaths, home, tmp, askpassDirectory, gitMetadata, maskedSockets, authMounts: auth }),
     env: environment(hostEnv, { home: home ? '/sandbox-home' : '/tmp', pathValue: [...new Set([...bins, '/usr/local/bin', '/usr/bin', '/bin'])].join(':') }) };
-  if (!network && writable && protectGitMetadata) shellPlans.set(plan, { options: { workspace, network, writable, home, tmp, askpassDirectory, config, userData, hostEnv, protectGitMetadata, maskWorkspaceSockets, authMounts }, workspace, mounts: [...plan.mounts], env: { ...plan.env } });
+  if (!network && protectGitMetadata) shellPlans.set(plan, { options: { workspace, network, writable, home, tmp, askpassDirectory, config, userData, hostEnv, protectGitMetadata, maskWorkspaceSockets, authMounts, writablePaths, dependencyMounts }, workspace, mounts: [...plan.mounts], env: { ...plan.env } });
   return plan;
 }
 function resolveFilesystem(options) {

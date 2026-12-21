@@ -115,3 +115,11 @@ test('chat loop permits repeated native Crew event waits and preserves member ro
   });
   assert.equal(result,'Done. [TASK COMPLETE]');assert.equal(executions,5);
 });
+
+test('native Crew progress ending with pending_work false resets the repetition window',()=>{
+  const guard=createProjectToolLoopGuard('project'),args={operation:'wait'},native={nativeTool:'manage_crew'};
+  for(let n=0;n<2;n++){assert.equal(guard.inspect('manage_crew',args,native),null);guard.record('manage_crew',args,{success:true,wait_state:{pending_work:false,reason:'event'},changed_tasks:1},native);}
+  assert.equal(guard.inspect('manage_crew',args,native),null,'the final completion transition is progress, not a spin');
+  guard.record('manage_crew',args,{success:true,wait_state:{pending_work:false,blocking:true,reason:'idle'},changed_tasks:0},native);
+  assert.equal(guard.inspect('manage_crew',args,native),null,'an actual suspended wait is legitimate even at final completion');
+});

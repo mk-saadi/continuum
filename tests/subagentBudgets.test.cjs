@@ -47,25 +47,25 @@ async function main() {
         maxRuntimeMs: null, requestTimeoutMs: null, requestInactivityMs: null });
   });
 
-  await test('automatic policy scales per kind and context, custom overrides per field', () => {
+  await test('cumulative token budgets are optional while request/context and operational limits remain bounded', () => {
     // Phase 1.3A long-horizon envelope: investigation 200 requests / 400 tool
     // calls / 2000 aggregate; input budget = max(4, turns) x the context window.
     const inv = budgets.resolveTaskBudgets({ kind: 'investigation', engine: engine(102400), settings: auto() });
-    assert.deepEqual([inv.inputBudget, inv.outputBudget, inv.perRequestCeiling], [200 * 102400, 200 * 2048, 2048]);
+    assert.deepEqual([inv.inputBudget, inv.outputBudget, inv.perRequestCeiling], [null, null, 2048]);
     assert.deepEqual([inv.maxTurns, inv.maxToolCalls, inv.maxAggregateToolCalls], [200, 400, 2000]);
     const small = budgets.resolveTaskBudgets({ kind: 'investigation', engine: engine(8192), settings: auto() });
-    assert.equal(small.inputBudget, 200 * 8192);
+    assert.equal(small.inputBudget, null);
     const file = budgets.resolveTaskBudgets({ kind: 'file-analysis', engine: engine(), settings: auto() });
-    assert.deepEqual([file.outputBudget, file.perRequestCeiling], [6144, 3072]);
+    assert.deepEqual([file.outputBudget, file.perRequestCeiling], [null, 3072]);
     const web = budgets.resolveTaskBudgets({ kind: 'web-extraction', engine: engine(), settings: auto() });
-    assert.deepEqual([web.outputBudget, web.perRequestCeiling], [2048, 1024]);
+    assert.deepEqual([web.outputBudget, web.perRequestCeiling], [null, 1024]);
     const custom = budgets.resolveTaskBudgets({ kind: 'investigation', engine: engine(),
       settings: { mode: 'custom', maxInputTokens: 50000, maxOutputTokens: null } });
     assert.equal(custom.inputBudget, 50000);
-    assert.equal(custom.outputBudget, 200 * 2048);
-    assert.deepEqual(custom.sources, { input: 'custom', output: 'auto:200-turns' });
+    assert.equal(custom.outputBudget, null);
+    assert.deepEqual(custom.sources, { input: 'custom', output: 'auto:optional' });
     const unknown = budgets.resolveTaskBudgets({ kind: 'investigation', engine: {}, settings: auto() });
-    assert.equal(unknown.inputBudget, 200 * 32768);
+    assert.equal(unknown.inputBudget, null);
   });
 
   await test('unbounded custom fields resolve to null (no numeric ceiling), finite keep values', () => {
@@ -84,7 +84,7 @@ async function main() {
     const turnsOnly = budgets.resolveTaskBudgets({ kind: 'investigation', engine: engine(),
       settings: { mode: 'custom', maxTurns: 'unbounded', maxToolCalls: null } });
     assert.equal(turnsOnly.maxTurns, null);
-    assert.equal(turnsOnly.outputBudget, 200 * 2048);
+    assert.equal(turnsOnly.outputBudget, null);
   });
 
   await test('ledger records measured usage and falls back with coverage flags', () => {
@@ -119,9 +119,10 @@ async function main() {
   await test('escalation raises once, clamped to budget and window', () => {    const resolved = budgets.resolveTaskBudgets({ kind: 'investigation', engine: engine(), settings: auto() });
     const ledger = budgets.createLedger();
     assert.equal(budgets.escalatedCeiling(2048, resolved, ledger, 1000), 4096);
+    const capped = budgets.resolveTaskBudgets({kind:'investigation',engine:engine(),settings:{mode:'custom',maxOutputTokens:5000}});
     const spent = budgets.createLedger();
-    spent.outputMeasured = resolved.outputBudget - 100; // only 100 left: no escalation fits
-    assert.equal(budgets.escalatedCeiling(2048, resolved, spent, 1000), null);
+    spent.outputMeasured = 4900;
+    assert.equal(budgets.escalatedCeiling(2048, capped, spent, 1000), null);
     const custom = budgets.resolveTaskBudgets({ kind: 'investigation', engine: engine(),
       settings: { mode: 'custom', maxInputTokens: 100000, maxOutputTokens: 300 } });
     assert.equal(budgets.escalatedCeiling(2048, custom, budgets.createLedger(), 100), null);
@@ -277,7 +278,8 @@ async function main() {
       rootPath: root, engine: engine8k, fetchImpl: fileFetch });
     assert.equal(first.output, 'File says hi.');
     assert.equal(bodies[0].max_tokens, 3072);
-    assert.equal(bodies[1].max_tokens, 3072); // Missing usage retains first allowance reservation.
+    assert.equal(bodies[1].max_tokens, 6144); // No implicit cumulative cap; bounded escalation still applies.
+    assert.equal(first.accounting.outputReserved,3072,'missing usage still retains the first reservation');
     assert.ok(!('thinking_budget' in bodies[0]));
     // Custom output too small for any escalation: identical retry, explicit fail, never exceeded.
     budgetSettings.saveBudgetSettings({ mode: 'custom', maxInputTokens: 100000, maxOutputTokens: 500 });
@@ -327,7 +329,7 @@ async function main() {
     assert.deepEqual(await resolveEngineContextLength(null), { contextLength: 32768, source: 'fallback' });
     // A 1M cloud window scales the automatic budgets instead of tripping early.
     const resolved = budgets.resolveTaskBudgets({ kind: 'investigation', engine: cloud, settings: auto(), contextLength: 1000000 });
-    assert.equal(resolved.inputBudget, 200 * 1000000);
+    assert.equal(resolved.inputBudget, null);
     assert.equal(resolved.contextLength, 1000000);
     // Custom user numbers always win over any resolution.
     const custom = budgets.resolveTaskBudgets({ kind: 'investigation', engine: cloud,

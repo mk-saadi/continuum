@@ -10,6 +10,7 @@ export default function DelegationRoleModels() {
   return <div className="space-y-5">
     <section className="space-y-3"><h3 className="text-sm font-semibold">Subagent role models</h3><p className="text-xs text-[var(--text-muted)]">Override the default for a role. Changes apply to newly created members.</p>{roles.map(([role,label])=><SubagentModelSelect key={role} role={role} label={label}/>)}</section>
     <section className="space-y-3"><h3 className="text-sm font-semibold">Crew member models</h3><CheckboxField label="Use subagent model settings" checked={inherit} onChange={toggle} disabled={!ready||saving}/><p className="text-xs text-[var(--text-muted)]">When enabled, Crew follows the subagent model for each role. Existing members keep their model and context.</p>{ready&&!inherit&&roles.map(([role,label])=><SubagentModelSelect key={role} scope="crew" role={role} label={`Crew ${label}`}/>)}</section>
+    <p className="text-xs text-[var(--text-muted)]">Reusable workspace Crew roles can select a model for individual members. Existing personas contribute style and instructions; the capability profile still controls access. Team size does not change inference slots.</p>
     {error&&<p role="alert" className="text-xs text-[var(--error)]">{error}</p>}
   </div>;
 }

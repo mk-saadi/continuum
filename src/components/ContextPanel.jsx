@@ -72,6 +72,16 @@ export default function ContextPanel({ sessionId, modelId = null, active = false
       </div>
     </div>
     <div className={cardClass}>
+      <h3 className={headingClass}>Prompt cache</h3>
+      <div className={`${bodyClass} space-y-2`}>
+        <p>Last measured request</p>
+        <p>Cached input: {selection.cache.cached === null ? 'Not reported' : `${number(selection.cache.cached)} tokens`}</p>
+        <p>Cache hit: {selection.cache.hitPercent === null ? 'Not reported' : `${selection.cache.hitPercent.toFixed(1)}% of input`}</p>
+        <p>Cache writes: {selection.cache.written === null ? 'Not reported' : `${number(selection.cache.written)} tokens`}</p>
+        <p>Reused prompt tokens still occupy context. Counts appear when the provider or local engine reports usage.</p>
+      </div>
+    </div>
+    <div className={cardClass}>
       <h3 className={headingClass}>Context details</h3>
       <div className={`${bodyClass} space-y-2`}>
         <p>Completed compactions: {number(compactionCount)}</p>

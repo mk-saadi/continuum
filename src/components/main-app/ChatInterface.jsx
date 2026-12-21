@@ -2025,6 +2025,25 @@ export function ChatInterface({
       return () => controller.abort();
     }, [tabActive, palace.sessionId, selectedModel, messages.at(-1)?.id, loading, agentLoading]);
 	const isGenerating = streaming || loading || agentLoading;
+    useEffect(()=>{
+      let cancelled=false,preparing=false;
+      const controller=new AbortController();
+      const resumeCrew=async event=>{
+        if(event.defaultPrevented||event.detail?.sessionId!==palace.sessionId||!tabActive)return;
+        event.preventDefault();
+        if(isGenerating||busyRef.current||preparing){setHistoryError('Wait for the current request before resuming Crew.');return;}
+        preparing=true;
+        try{
+          if(activeChatProvider.type==='local')await prepareRecoveryModel(selectedModel,{api:window.terminalAPI,load:id=>modelControls.onLoadModel(id,{throwOnError:true}),signal:controller.signal});
+          if(cancelled)return;
+          const row=messages.at(-1),resumeId=row?.id===event.detail.resumeMessageId&&row?.status==='interrupted'?row.id:null;
+          const text=resumeId?'@crew Continue the interrupted Crew work using retained assignments. Do not replay completed operations or reset budgets.':'@crew Resume the interrupted Crew assignments using the saved main plan and retained private copies. Inspect recovery_call and resume existing assignments; preserve consumed budgets and do not renew exhausted work automatically. Reconcile overall progress with actual verification evidence.';
+          setPromptQueue(previous=>previous.some(item=>item.crewResume)?previous:[...previous,{id:Date.now(),text,crewResume:true,recoveryContinuation:Boolean(resumeId),resumeMessageId:resumeId}]);
+        }catch(error){if(!cancelled)setHistoryError(error.message);}finally{preparing=false;}
+      };
+      window.addEventListener('continuum:resume-crew',resumeCrew);
+      return()=>{cancelled=true;controller.abort();window.removeEventListener('continuum:resume-crew',resumeCrew);};
+    },[palace.sessionId,tabActive,isGenerating,selectedModel,activeChatProvider.type,messages.at(-1)?.id]);
 	useEffect(() => {
 		if (
 			isGenerating ||

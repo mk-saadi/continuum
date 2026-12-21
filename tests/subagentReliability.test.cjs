@@ -41,8 +41,8 @@ test('legacy settings normalize safely and Custom fields resolve independently',
   const auto = budgets.resolveTaskBudgets({ kind: 'investigation', engine, settings: legacy });
   assert.equal(auto.maxToolCalls, 400); assert.equal(auto.maxTurns, 200); assert.equal(auto.maxAggregateToolCalls, 2000);
   const custom = budgets.resolveTaskBudgets({ kind: 'investigation', engine, settings: { mode: 'custom', maxToolCalls: 50, maxTurns: 30 } });
-  assert.equal(custom.maxToolCalls, 50); assert.equal(custom.maxTurns, 30); assert.equal(custom.outputBudget, 30 * 2048);
-  assert.equal(custom.inputBudget, 200 * 32768);
+  assert.equal(custom.maxToolCalls, 50); assert.equal(custom.maxTurns, 30); assert.equal(custom.outputBudget, null);
+  assert.equal(custom.inputBudget, null, 'operational limits must not invent cumulative token caps');
   // Legacy finite values from before the cap increase remain valid and preserved.
   assert.equal(settings.normalizeBudgetSettings({ mode: 'custom', maxToolCalls: 100, maxTurns: 100 }).maxToolCalls, 100);
   assert.throws(() => settings.normalizeBudgetSettings({ maxTurns: 0 }), /Turn/);

@@ -89,7 +89,7 @@ test('follow-the-chat-model: a local chat child is the parent engine, unchanged'
 
   const b = budgets.resolveTaskBudgets({ kind: 'investigation', engine: child });
   assert.equal(b.contextLength, 32768, 'budgets use the inherited window');
-  assert.equal(b.inputBudget, 200 * 32768);
+  assert.equal(b.inputBudget, null);
   assert.equal(b.maxTurns, 200);
   assert.equal(b.maxToolCalls, 400);
 });
@@ -132,13 +132,13 @@ test('local parent + cloud child: token/context limits resolve from the cloud mo
 
   const b = budgets.resolveTaskBudgets({ kind: 'investigation', engine: child, contextLength: resolved.contextLength });
   assert.equal(b.contextLength, 200000, 'Automatic uses the child model capacity');
-  assert.equal(b.inputBudget, 200 * 200000, 'cumulative input envelope scales with the child window');
+  assert.equal(b.inputBudget, null, 'optional token caps do not impose a derived window multiple');
   assert.notEqual(b.contextLength, 32768, 'the parent window is never used');
 
   // The parent's own derived budgets are unchanged by resolving the child.
   const parentBudget = budgets.resolveTaskBudgets({ kind: 'investigation', engine: parent });
   assert.equal(parentBudget.contextLength, 32768);
-  assert.equal(parentBudget.inputBudget, 200 * 32768);
+  assert.equal(parentBudget.inputBudget, null);
 });
 
 test('cloud metadata that cannot be resolved falls back and says so', async () => {
@@ -148,7 +148,7 @@ test('cloud metadata that cannot be resolved falls back and says so', async () =
   assert.deepEqual(resolved, { contextLength: budgets.FALLBACK_CONTEXT_LENGTH, source: 'fallback' });
   const b = budgets.resolveTaskBudgets({ kind: 'investigation', engine: child, contextLength: resolved.contextLength });
   assert.equal(b.contextLength, budgets.FALLBACK_CONTEXT_LENGTH);
-  assert.equal(b.inputBudget, 200 * budgets.FALLBACK_CONTEXT_LENGTH);
+  assert.equal(b.inputBudget, null);
 });
 
 // ---------------------------------------------------------------------------
@@ -171,7 +171,7 @@ test('cloud parent + local child: token/context limits resolve from the local mo
 
   const b = budgets.resolveTaskBudgets({ kind: 'investigation', engine: child });
   assert.equal(b.contextLength, 8192, 'Automatic uses the local loaded model capacity');
-  assert.equal(b.inputBudget, 200 * 8192);
+  assert.equal(b.inputBudget, null);
   assert.notEqual(b.contextLength, budgets.FALLBACK_CONTEXT_LENGTH);
 });
 

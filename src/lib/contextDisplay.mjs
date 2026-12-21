@@ -92,7 +92,8 @@ export function updateRequestTelemetry(previous, event) {
   const promptTokens = event.promptTokens ?? (sameRequest ? previous?.promptTokens : null);
   const isEstimate = event.dispatched ? event.isEstimate : event.promptTokens == null ? previous?.isEstimate : false;
   const lastMeasured = !isEstimate && Number.isSafeInteger(event.promptTokens)
-    ? { promptTokens: event.promptTokens, method: event.method ?? 'provider-usage' }
+    ? { promptTokens: event.promptTokens, method: event.method ?? 'provider-usage',
+      cachedTokens: event.cachedTokens ?? null, cacheCreationTokens: event.cacheCreationTokens ?? null }
     : previous?.runId === event.runId ? previous?.lastMeasured : null;
   const peak = Math.max(previous?.runId === event.runId ? previous?.telemetry?.peakPromptTokens ?? 0 : 0,
     event.telemetry?.peakPromptTokens ?? 0, isEstimate ? 0 : promptTokens ?? 0);
@@ -111,10 +112,25 @@ export function selectContextOccupancy({ prepared, preparedMethod, live, persist
   const saved = persisted && (!persisted.modelId || persisted.modelId === modelId)
     && (!persisted.sessionId || persisted.sessionId === sessionId)
     ? persisted.lastMeasured ?? (!persisted.isEstimate && Number.isSafeInteger(persisted.lastPromptTokens)
-      ? { promptTokens: persisted.lastPromptTokens, method: persisted.method ?? 'provider-usage' } : null) : null;
+      ? { promptTokens: persisted.lastPromptTokens, method: persisted.method ?? 'provider-usage',
+        cachedTokens: persisted.lastCachedTokens ?? null,
+        cacheCreationTokens: persisted.lastCacheCreationTokens ?? null } : null) : null;
   const selected = measured ?? saved;
   const preparedMeasured = !selected && !valid && preparedMethod === 'server-template-tokenizer' && Number.isSafeInteger(prepared);
   return { tokens: selected?.promptTokens ?? (valid ? live.promptTokens : prepared),
+    cache: requestCacheDetails(selected),
     live: !!valid, measured: !!selected || preparedMeasured, method: selected?.method ?? (preparedMeasured ? preparedMethod : null),
     mode: selected ? 'Last measured' : preparedMeasured ? 'Prepared measured' : 'Estimated' };
+}
+
+// Cache counters must belong to the same measured request as the denominator.
+// Missing counters are unknown; an explicit zero is a measured cache miss.
+export function requestCacheDetails(request) {
+  const count = value => Number.isSafeInteger(value) && value >= 0 ? value : null;
+  const input = count(request?.promptTokens);
+  const read = count(request?.cachedTokens);
+  const written = count(request?.cacheCreationTokens);
+  const cached = input !== null && read !== null && read <= input ? read : null;
+  return { cached, written,
+    hitPercent: input > 0 && cached !== null ? cached / input * 100 : null };
 }

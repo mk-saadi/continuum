@@ -27,9 +27,15 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { createRequire } from 'node:module';
+import Module, { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
+let databaseDirectory;
+const originalLoad=Module._load;
+Module._load=function(name,...args){if(name==='electron')return {app:{isReady:()=>true,getPath:()=>databaseDirectory}};return originalLoad.call(this,name,...args);};
+const storage = require('../src/main/db');
+test.before(async()=>{databaseDirectory=await fs.mkdtemp(path.join(os.tmpdir(),'subagent-dispatch-db-'));storage.initDatabase(databaseDirectory);});
+test.after(async()=>{storage.closeDatabase();Module._load=originalLoad;await fs.rm(databaseDirectory,{recursive:true,force:true});});
 const runtime = require('../src/main/subagents');
 const sessionManager = require('../src/main/subagents/sessionManager');
 const { listExecutions } = require('../src/main/subagents/executionStore');

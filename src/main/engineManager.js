@@ -476,11 +476,16 @@ function createMessagePersistence({ sessionId, modelId, modelName, displayName, 
 	const { variantFromRow } = require("./messageVariants");
 	const parentId =
 		db.prepare("SELECT active_leaf_id FROM sessions WHERE id = ?").get(sessionId)?.active_leaf_id ?? null;
+    let interruptionHistory = [];
+    let interruptionSaved = false;
     if (resumeMessageId != null) {
         const row = db.prepare("SELECT * FROM messages WHERE id = ? AND session_id = ?").get(resumeMessageId, sessionId);
         if (!row || row.status !== 'interrupted' || row.run_id !== runId ||
             db.prepare('SELECT active_leaf_id FROM sessions WHERE id = ?').get(sessionId)?.active_leaf_id !== row.id)
             throw new Error('This interrupted response is no longer resumable.');
+        try { interruptionHistory = JSON.parse(row.stats ?? 'null')?.interruptionHistory ?? []; } catch { /* Old statistics may be absent. */ }
+        if (!Array.isArray(interruptionHistory)) interruptionHistory = [];
+        if (!interruptionHistory.length && row.stop_reason) interruptionHistory.push({ at: new Date().toISOString(), reason: row.stop_reason, historical: true });
     }
 	const messageId = resumeMessageId ?? Number(
 		db
@@ -495,7 +500,13 @@ function createMessagePersistence({ sessionId, modelId, modelName, displayName, 
 	db.prepare("UPDATE sessions SET active_leaf_id = ? WHERE id = ?").run(messageId, sessionId);
 	return {
 		messageId,
-		update({ content, executionSteps, stats, status = "in_progress", stopReason = null }) {
+		update({ content, executionSteps, stats, status = "in_progress", stopReason = null, stopDetail = null }) {
+            if (status === 'interrupted' && !interruptionSaved) {
+                const detail = stopDetail == null ? null : require('../lib/secretRedaction.cjs').redactSecrets(String(stopDetail)).slice(0, 1000);
+                interruptionHistory = [...interruptionHistory, {at:new Date().toISOString(),reason:stopReason ?? 'unknown',...(detail ? {detail} : {})}].slice(-32);
+                interruptionSaved = true;
+            }
+            const savedStats = interruptionHistory.length ? {...(stats ?? {}),interruptionHistory} : stats;
 			db.transaction(() => {
 				db.prepare(
 					`UPDATE messages SET content = ?, execution_steps = ?, tool_calls = ?,
@@ -504,7 +515,7 @@ function createMessagePersistence({ sessionId, modelId, modelName, displayName, 
 					content,
 					JSON.stringify(executionSteps),
 					JSON.stringify(executionSteps.filter((step) => step.type === "tool_call")),
-					stats ? JSON.stringify(stats) : null,
+					savedStats ? JSON.stringify(savedStats) : null,
 					Math.ceil(content.length / 4),
 					status,
 					stopReason,
@@ -651,6 +662,7 @@ module.exports.failedToolReason = failedToolReason;
 function createToolFailureCircuitBreaker({ maxConsecutiveToolFailures = 5, maxTotalToolFailures = 10 } = {}) {
 	let consecutiveToolFailures = 0;
 	let totalToolFailures = 0;
+    let malformedCrewCalls = 0;
 	// Classified reasons of the current failure streak, so the abort notice is
 	// diagnosable without reopening persisted execution_steps.
 	const recentFailureReasons = new Map();
@@ -661,6 +673,10 @@ function createToolFailureCircuitBreaker({ maxConsecutiveToolFailures = 5, maxTo
 	}
 	return {
 		record(output, toolName, failed = false) {
+            // A provider emitting protocol tags inside native JSON values is
+            // not making progress. Bound this independently of permissive user
+            // failure caps, and retain the count across context rewinds.
+            if (validationDiagnostic(output, toolName)?.code === 'CREW_MALFORMED_ARGUMENTS') malformedCrewCalls++;
 			if (failed || failedToolReason(output, toolName)) {
 				consecutiveToolFailures++;
 				totalToolFailures++;
@@ -672,6 +688,7 @@ function createToolFailureCircuitBreaker({ maxConsecutiveToolFailures = 5, maxTo
 			}
 		},
 		get abortReason() {
+            if (malformedCrewCalls >= 2) return "Execution aborted: repeated malformed Crew tool arguments contain embedded protocol tags. No affected operation was executed. Check provider tool-call formatting before retrying.";
 			if (consecutiveToolFailures >= maxConsecutiveToolFailures)
 				return `Execution aborted: ${maxConsecutiveToolFailures} consecutive tool calls failed.${describeFailures()}`;
 			if (totalToolFailures >= maxTotalToolFailures)
@@ -751,8 +768,10 @@ function createProjectToolLoopGuard(projectId) {
                 else if (output?.repository_root && output.success !== false && !output.isError)
                     repositoryFailures.delete(key);
             }
-            activeCrewWait = nativeTool === 'manage_crew' && toolName === 'manage_crew' &&
-                args?.operation === 'wait' && output?.success === true && output?.wait_state?.pending_work === true;
+            const trustedWait=nativeTool==='manage_crew'&&toolName==='manage_crew'&&args?.operation==='wait'&&output?.success===true;
+            const waitProgress=trustedWait&&(output.wait_state?.blocking===true||output.changed_tasks>0||output.changed_messages>0);
+            if(waitProgress)recentTools.length=0;
+            activeCrewWait=trustedWait&&((output.wait_state?.pending_work===true&&output.wait_state?.productive_work!==false)||waitProgress);
             const diagnostic = validationDiagnostic(output, toolName);
             const shape = invalidShape(toolName, args);
             if (!diagnostic || !shape || !shape.startsWith(diagnostic.code)) { validationStreak = null; return; }

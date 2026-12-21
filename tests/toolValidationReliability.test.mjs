@@ -162,3 +162,41 @@ test('resumed work logs prefer real validation causes over saved generic banners
     assert.match(breaker.abortReason, new RegExp(scenario.code));
   }
 });
+
+test('Crew protocol diagnostics preserve causes and bound repeated malformed calls despite high user failure limits',async()=>{
+  const crew=require('../src/main/crew');
+  crew.begin('validation-session','protocol-run','@crew Inspect a protocol fixture.','workspace_write');
+  const bad={operation:'add_member',name:'marge</arg_value><arg_key>role</arg_key>tiny-js-worker'};
+  const guard=createProjectToolLoopGuard(project.id),breaker=createToolFailureCircuitBreaker({maxConsecutiveToolFailures:25,maxTotalToolFailures:50});
+  const requests=[],dispatched=[],stops=[];
+  try{
+    const text=await runMemoryChat({baseUrl:'http://fixture',modelId:'fixture-model',projectId:project.id,
+      messages:[{role:'system',content:'Use native JSON tool arguments.'},{role:'user',content:'@crew Register two members.'}],
+      chatTools:agentTools.filter(tool=>tool.function.name==='manage_crew'),
+      resolveTool:name=>({toolName:name,serverName:'native'}),
+      rewindFailedTurnRange,failedToolReason,projectToolLoopGuard:guard,toolFailureCircuitBreaker:breaker,
+      onCircuitBreak:reason=>stops.push(reason),
+      executeTool:async tool=>{dispatched.push(tool);return crew.execute('validation-session',JSON.parse(tool.arguments));},
+      fetchImpl:async(_url,options)=>{
+        requests.push(JSON.parse(options.body));assert.ok(requests.length<=2,'must not continue the repeated malformed call loop');
+        return reply([call('protocol-'+requests.length,'manage_crew',{...bad,name:requests.length===1?bad.name:bad.name.replace('marge','homer')})]);
+      },
+    });
+    assert.equal(dispatched.length,2);assert.equal(requests.length,2);assert.equal(stops.length,1);
+    assert.match(text,/repeated malformed Crew tool arguments/);
+    const returned=requests[1].messages.find(message=>message.role==='tool');
+    assert.match(returned.content,/CREW_MALFORMED_ARGUMENTS/);assert.match(returned.content,/separate properties/);
+    assert.equal(crew.inspect('validation-session').members.length,0);
+    assert.match(guard.inspect('manage_crew',bad),/VALIDATION RETRY BLOCKED/);
+    assert.equal(guard.inspect('manage_crew',{operation:'add_member',name:'marge',profile:'research'}),null);
+  }finally{crew.end('validation-session','protocol-run');}
+});
+
+test('Crew protocol detection leaves XML content intact and allows correction after one bad call',()=>{
+  const {crewMalformedFields,invalidShape}=require('../src/lib/toolValidation.cjs');
+  assert.deepEqual(crewMalformedFields({operation:'message',recipient:'lead',message:'Explain <arg_key> tags.'}),[]);
+  assert.equal(invalidShape('manage_crew',{operation:'add_task',description:'Example </arg_value>',plan_step_id:1}),null);
+  const breaker=createToolFailureCircuitBreaker({maxConsecutiveToolFailures:25,maxTotalToolFailures:50});
+  breaker.record({success:false,code:'CREW_MALFORMED_ARGUMENTS'},'manage_crew');assert.equal(breaker.abortReason,null);
+  breaker.record({success:true},'manage_crew');assert.equal(breaker.abortReason,null);
+});

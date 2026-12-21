@@ -452,6 +452,11 @@ async function evaluateTool({ name, args = {}, permissionMode, project, requestA
 		policyInput.gitWorktreeDirty = await require('./tools/agentTools').gitWorktreeDirty(root, signal);
 	policy = decideToolApproval(policyInput);
 	if (policy.decision === 'block') throw Object.assign(new Error(policy.reason), { code: 'PERMISSION_DENIED' });
+  if (policy.route === 'crew_integration') {
+    const changes = require('./crewWorkspace').changes(sessionId,args.task_id);
+    await requestApproval('tool', name, {...args, files:changes.files.map(({path,change})=>({path,change})), total_files:changes.total}, approvalHandlerFn, signal);
+    return {mode,approved:true};
+  }
 	if (policy.route === 'command') {
 		if (typeof args.command !== 'string' || !args.command.trim() || args.command.includes('\0')) throw new Error('Invalid command.');
 		if (mode !== 'full_access' && (args.command.length > 4000 || (typeof args.cwd === 'string' && args.cwd.length > 4000)))
@@ -622,7 +627,10 @@ async function guardTool(options) {
  const gitRepositoryRoot = options.native !== false && options.name.startsWith('git_') && projectRoot(options.project)
    ? require('./workspaceGit').resolveRoot(projectRoot(options.project), options.args.repo_path) : null;
  const workspaceAtStart = module.exports.sessionProject(sessionId);
- if (sessionId && require('./db').isInitialized() && projectRoot(workspaceAtStart) !== projectRoot(options.project))
+ const isolated = options.workerWorkspace && require('./crewWorkspace').validate(options.workerWorkspace);
+ if (isolated && (isolated.sessionId !== sessionId || isolated.root !== projectRoot(options.project)))
+   throw new Error('Crew workspace authorization does not match this operation.');
+ if (!isolated && sessionId && require('./db').isInitialized() && projectRoot(workspaceAtStart) !== projectRoot(options.project))
    throw Object.assign(new Error('Execution blocked: Workspace changed before authorization.'), {code: 'PERMISSION_REVOKED'});
  let revision = contexts.revision(sessionId);
  const permissionMode = sessionId ? contexts.currentMode(sessionId, options.permissionMode) : options.permissionMode;
@@ -631,7 +639,7 @@ async function guardTool(options) {
   const identity = require('./toolApprovalPolicy').chatApprovalDetails({tool:options.name, native:options.native, serverName:options.serverName});
   const rows = require('./rememberedToolRules').list(options.project?.id, sessionId);
   if (options.name !== 'delete_skill' && rows.some(rule => rule.scope === 'chat' && rule.rule_key === identity.chatRememberKey)) return true;
-  const reviewContext = require('./approvalReviewer').facts({ arguments: options.args, native: options.native !== false,
+  const reviewContext = require('./approvalReviewer').facts({ arguments: options.name==='manage_crew'&&options.args.operation==='integrate' ? payload.reviewArgs : options.args, native: options.native !== false,
     serverName: options.serverName ?? null, permissionMode, workspaceRoot: projectRoot(options.project), policyRevision: revision });
   const allowed = await handler({...payload, reviewContext, policy: {...identity, rememberable:true, chatOnly:true,
     rememberLabel:identity.chatRememberLabel, ...payload.policy}});

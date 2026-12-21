@@ -140,8 +140,8 @@ test('3. a web-research task without url or target_file fails with actionable gu
   assert.match(error.message, /investigate: true/);
   assert.match(error.message, /web_search in the main context/);
   // The supported web behavior is documented on the tool itself.
-  assert.match(spawnSubagentTool.function.description, /isolated web research/);
-  assert.match(spawnSubagentTool.function.description, /web_search tool/);
+  assert.match(spawnSubagentTool.function.description, /research \(default\) reads project\/public-web evidence/);
+  assert.match(spawnSubagentTool.function.description, /investigate:true/);
   assert.match(spawnSubagentTool.function.parameters.properties.url.description, /investigate: true/);
 });
 

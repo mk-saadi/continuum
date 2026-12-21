@@ -2,7 +2,20 @@
 
 // Bounded, application-owned diagnostics: never interpolate source, arguments,
 // paths, URLs or arbitrary error text into a banner or a system instruction.
+const crewIdentityFields = ['operation', 'name', 'role', 'persona_id', 'task_id', 'recipient'];
+// Protocol delimiters cannot be valid Crew routing identities. Do not inspect
+// descriptions, messages or file content: those may legitimately discuss XML.
+function crewMalformedFields(args) {
+  if (!args || typeof args !== 'object' || Array.isArray(args)) return [];
+  return crewIdentityFields.filter(field => typeof args[field] === 'string' &&
+    /<\/?arg_(?:key|value)\b[^>]*>/i.test(args[field]));
+}
 const diagnostics = {
+  CREW_MALFORMED_ARGUMENTS: {
+    field: 'operation / name / role / persona_id / task_id / recipient',
+    summary: 'Crew routing fields contain embedded tool-call protocol tags.',
+    action: 'Send one native JSON object with separate properties, for example {"operation":"add_member","name":"worker-a","role":"tiny-js-worker"}. Do not put arg_key or arg_value tags inside values. No operation was executed. If the provider repeats this malformed format, stop and report the protocol failure; do not repeat the same call or change budgets.',
+  },
   INVALID_READ_SOURCE: {
     field: 'relative_path / attachment_id',
     summary: 'Choose exactly one file identifier: relative_path or attachment_id.',
@@ -30,6 +43,7 @@ const diagnostics = {
   },
 };
 const toolCodes = {
+  manage_crew: ['CREW_MALFORMED_ARGUMENTS'],
   read_project_file: ['INVALID_READ_SOURCE'],
   update_plan: ['EMPTY_UPDATE'],
   edit_project_files: ['EDIT_ARGUMENT_INVALID', 'EDIT_TARGET_NOT_FOUND'],
@@ -65,6 +79,7 @@ function validationSummary(output, toolName) {
 // A matching code alone must never block a corrected call or a different edit.
 function invalidShape(toolName, args) {
   if (!args || typeof args !== 'object' || Array.isArray(args)) return null;
+  if (toolName === 'manage_crew' && crewMalformedFields(args).length) return 'CREW_MALFORMED_ARGUMENTS';
   const has = key => Object.hasOwn(args, key);
   if (toolName === 'read_project_file' && has('relative_path') === has('attachment_id'))
     return `INVALID_READ_SOURCE:${has('relative_path') ? 'both' : 'missing'}`;
@@ -77,4 +92,4 @@ function invalidShape(toolName, args) {
       args.investigate !== true && !/https?:\/\//i.test(args.task ?? '')) return 'SUBAGENT_TARGET_REQUIRED';
   return null;
 }
-module.exports = { validationDiagnostic, validationSummary, withValidationGuidance, invalidShape };
+module.exports = { validationDiagnostic, validationSummary, withValidationGuidance, invalidShape, crewMalformedFields };

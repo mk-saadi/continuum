@@ -276,4 +276,44 @@ test('restart recovery enters the real IPC pipeline and preserves the saved run 
   assert.match(row.execution_steps, /Saved thought/);
   assert.match(row.execution_steps, /SAVED_FILE_EVIDENCE/);
   assert.equal(storage.db.prepare("SELECT count(*) n FROM messages WHERE session_id=? AND role='assistant'").get(id).n, 1);
+  assert.equal(JSON.parse(row.stats).interruptionHistory[0].reason,'application-closed');
+});
+
+test('each resumed IPC failure retains its diagnostic after subsequent completion',async()=>{
+  const id='stop-history-ipc';sessions.getOrCreateSession(id,'model');sessions.saveMessage(id,'user','Say hello.');
+  const storage=require('../src/main/db');
+  const fail=async message=>{
+    fetchMock=async(url)=>{if(!String(url).endsWith('/v1/chat/completions'))return Response.json({});throw new Error(message);};
+    const row=storage.db.prepare("SELECT id FROM messages WHERE session_id=? AND role='assistant' ORDER BY id DESC LIMIT 1").get(id);
+    await assert.rejects(()=>runAgentTurn({...request('failure-'+message),sessionId:id,...(row?{resumeMessageId:row.id}:{})}),new RegExp(message));
+  };
+  await fail('First fixture transport failure');await fail('Second fixture transport failure');
+  let row=storage.db.prepare("SELECT * FROM messages WHERE session_id=? AND role='assistant'").get(id);
+  assert.equal(row.status,'interrupted');
+  const history=JSON.parse(row.stats).interruptionHistory;
+  assert.equal(history.length,2);assert.match(history[0].detail,/First fixture transport failure/);assert.match(history[1].detail,/Second fixture transport failure/);
+  fetchMock=async()=>response('Recovered.');
+  await runAgentTurn({...request('history-complete'),sessionId:id,resumeMessageId:row.id});
+  row=storage.db.prepare('SELECT * FROM messages WHERE id=?').get(row.id);
+  assert.equal(row.status,'completed');assert.equal(row.stop_reason,null);
+  assert.deepEqual(JSON.parse(row.stats).interruptionHistory,history);
+  assert.deepEqual(JSON.parse(row.variants)[0].stats.interruptionHistory,history);
+});
+
+test('stop-on-failure persists validation refusals as failed calls and an interrupted outcome',async()=>{
+  const root=path.join(directory,'stop-failure-workspace');fs.mkdirSync(root,{recursive:true});
+  const project=require('../src/main/projectManager').createProject({name:'Stop failure fixture',root_path:root});
+  const id='stop-failure-ipc';sessions.getOrCreateSession(id,'model',project.id);
+  let requests=0;
+  fetchMock=async(_url,options)=>{
+    const body=JSON.parse(options.body);
+    if(!String(_url).endsWith('/v1/chat/completions'))return Response.json({tokens:[]});
+    requests++;assert.equal(requests,1,'a failed call must not request a model-authored re-interpretation');
+    return Response.json({choices:[{finish_reason:'tool_calls',message:{tool_calls:[{id:'bad-member',type:'function',function:{name:'manage_crew',arguments:'{"operation":"add_member","name":""}'}}]}}],usage:{prompt_tokens:100,completion_tokens:20}});
+  };
+  const result=await runAgentTurn({...request('stop-failure-request'),sessionId:id,permissionMode:'workspace_write',messages:[{role:'user',content:'@crew Stop on a failed lead tool call.'}]});
+  assert.equal(result.message.status,'interrupted');assert.equal(result.message.stopReason??result.message.stop_reason,'user-stop-on-tool-failure');
+  assert.equal(result.stats.toolOutcomes.failed_calls,1);assert.equal(result.stats.toolOutcomes.validation_refusals,1);assert.match(result.text,/Stopped as requested/);
+  const row=require('../src/main/db').db.prepare("SELECT status,stop_reason,stats FROM messages WHERE session_id=? AND role='assistant' ORDER BY id DESC LIMIT 1").get(id);
+  assert.equal(row.status,'interrupted');assert.equal(row.stop_reason,'user-stop-on-tool-failure');assert.equal(JSON.parse(row.stats).toolOutcomes.failed_calls,1);
 });

@@ -114,10 +114,10 @@ test('normal tool dispatcher enforces Read Only and current permission revocatio
   assert.equal(op('policy', 'inspect').tasks.length, 0);
 });
 
-test('bounded task pages preserve full task retrieval and member limits', () => {
+test('bounded task pages preserve full task retrieval without a fixed member cap', () => {
   start('bounds');
   for (let i = 0; i < 6; i++) assert.equal(member('bounds', 'worker' + i).success, true);
-  assert.equal(member('bounds', 'extra').code, 'CREW_MEMBER_LIMIT');
+  assert.equal(member('bounds', 'extra').success, true);
   for (let i = 0; i < 12; i++) task('bounds', 'Task ' + i);
   const first = op('bounds', 'inspect'); assert.equal(first.tasks.length, 10); assert.equal(first.next_offset, 10);
   const second = op('bounds', 'inspect', { offset: first.next_offset }); assert.equal(second.tasks.length, 2); assert.equal(second.has_more, false);
@@ -265,7 +265,7 @@ test('persistent Crew members wake for mail and reuse context for dependent assi
   const children=[],turns=[];
   const until=async predicate=>{for(let n=0;n<100;n++){if(predicate())return;await new Promise(resolve=>setTimeout(resolve,10));}throw Error('Crew event did not settle');};
   runtime.runInvestigation=async options=>{
-    const child=sm.createSession({parentSessionId:options.parentSessionId});sm.startSession(child);child.context=[{role:'user',content:options.task}];
+    const child=sm.createSession({parentSessionId:options.parentSessionId});sm.startSession(child);child.context=[{role:'system',content:'Read-only research member.'},{role:'user',content:options.task}];
     options.onSpawn(child.id);children.push(child);
     sm.completeSession(child,{result:'Evidence from first assignment'});return 'Evidence from first assignment';
   };
@@ -292,7 +292,7 @@ test('persistent Crew members wake for mail and reuse context for dependent assi
     await until(()=>crew.inspect(id,{task_id:second}).tasks[0].result);
     assert.equal(children.length,1,'second assignment did not spawn a new child');
     assert.equal(crew.inspect(id,{task_id:second}).tasks[0].child_session_id,children[0].id);
-    assert.equal(children[0].context.length,3,'original task plus peer mail plus new assignment retained');
+    assert.equal(children[0].context.length,3,'current instructions, compact handoff and new assignment retained');
     const snapshot=crew.display(crew.inspect(id).crew_id);assert.equal(snapshot.member_sessions[0].child_session_id,children[0].id);
     assert.equal(op(id,'message',{recipient:'foreign',message:'No'}).success,false);
     crew.end(id,'run');assert.equal(collab.childTool(children[0],{operation:'inspect'}).success,false,'parent end revokes member messaging');
@@ -306,7 +306,7 @@ test('real Crew child tool loop exposes bounded internal messaging and wakes on 
   const assignmentId=task(id,'Inspect workspace files read-only');
   const response=(content,calls=[])=>Response.json({choices:[{finish_reason:calls.length?'tool_calls':'stop',message:{content,tool_calls:calls}}],usage:{prompt_tokens:100,completion_tokens:30}});
   const call=(id,name,args)=>({id,type:'function',function:{name,arguments:JSON.stringify(args)}});
-  const responses=[response('',[call('crew-read','list_directory',{})]),response('',[call('crew-mail','manage_crew',{operation:'message',recipient:'lead',message:'Independent evidence available.'}),call('crew-report','manage_crew',{operation:'report',task_id:assignmentId,status:'finished',note:'Inspected directory; findings returned.'})]),response('Initial findings from directory evidence.'),response('Follow-up uses the original directory evidence.')];
+  const responses=[response('',[call('crew-read','list_directory',{})]),response('',[call('crew-mail','manage_crew',{operation:'message',recipient:'lead',message:'Independent evidence available.'}),call('crew-report','manage_crew',{operation:'report',task_id:assignmentId,status:'finished',note:'Inspected directory; findings returned.'})]),response('Follow-up uses the original directory evidence.')];
   collab.configure(id,{engine:{provider:'local',modelId:'fixture',port:9,contextLength:32768,maxConcurrency:1},rootPath:directory,
     executionContext:require('../src/main/lspExecutionContext').forTool(id,'workspace_write'),
     fetchImpl:async(_url,options)=>{requests.push({...JSON.parse(options.body),_url:String(_url)});assert.ok(responses.length,'unexpected generation');return responses.shift();}});
@@ -315,17 +315,18 @@ test('real Crew child tool loop exposes bounded internal messaging and wakes on 
     const a=assignmentId;assert.equal(op(id,'dispatch',{task_id:a,name:'reader'}).success,true);
     await until(()=>crew.inspect(id,{task_id:a}).tasks[0].result);
     const first=crew.inspect(id,{task_id:a}).tasks[0];assert.equal(first.status,'running',first.result);
-    assert.match(first.result,/Initial findings/);
+    assert.match(first.result,/Inspected directory/);
     assert.equal(first.member_status,'finished');
     assert.equal(plan.getPlan(id).steps[0].status,'pending');
     assert.ok(!requests[0].tools.some(tool=>tool.function.name==='update_plan'),'members cannot edit the main plan');
     assert.equal(crew.inspect(id).messages[0].sender,'reader');
     const tool=requests[0].tools.find(tool=>tool.function.name==='manage_crew');
-    assert.deepEqual(tool.function.parameters.properties.operation.enum,['inspect','message','read_messages','wait_for_message','report']);
+    assert.deepEqual(tool.function.parameters.properties.operation.enum,['inspect','message','read_messages','wait_for_message','report','read_board','append_board','propose_task','read_proposals']);
+    assert.equal(tool.function.parameters.properties.auto_complete,undefined,'members cannot enable automatic transitions');
     assert.equal(op(id,'message',{recipient:'reader',message:'Explain your existing evidence.'}).success,true);
     await until(()=>crew.inspect(id).messages.at(-1).status==='delivered');
-    assert.equal(requests.length,4);
-    assert.ok(requests[3].messages.some(message=>message.content==='Initial findings from directory evidence.'));
+    assert.equal(requests.length,3);
+    assert.ok(requests[2].messages.some(message=>String(message.content).includes('Inspected directory; findings returned.')));
     assert.equal(crew.inspect(id).member_sessions[0].child_session_id,first.child_session_id);
   } finally {crew.end(id,'run');}
 });
@@ -622,4 +623,68 @@ test('migration keeps legacy assignments and adds nullable plan links without re
   const saved=crew.display(crewId).tasks.find(item=>item.id===taskId);
   assert.equal(saved.plan_step_id,null);assert.equal(saved.member_status,null);assert.equal(saved.member_note,'');
   assert.equal(crew.enabled(id),false);
+});
+
+
+test('checkpoint reader returns owned empty history and budget/reporting guidance distinguishes reservations from execution',()=>{
+  start('checkpoint-reader');
+  const result=op('checkpoint-reader','read_checkpoints');
+  assert.equal(result.success,true);assert.deepEqual(result.checkpoints,[]);
+  assert.equal(result.crew_id,op('checkpoint-reader','inspect').crew_id);
+  const instructions=crew.section('checkpoint-reader');
+  assert.match(instructions,/reserved tokens are an allowance held for unknown usage/);
+  assert.match(instructions,/configuration or queue admission alone is NOT EXERCISED/);
+  assert.match(instructions,/do not create replacement assignments or raise ceilings/);
+});
+
+test('embedded protocol tags are rejected before Crew mutation with separate-field guidance',()=>{
+  start('malformed-protocol');
+  const bad={operation:'add_member',name:'marge</arg_value><arg_key>role</arg_key>tiny-js-worker'};
+  const result=op('malformed-protocol',bad.operation,{name:bad.name});
+  assert.equal(result.code,'CREW_MALFORMED_ARGUMENTS');assert.equal(result.not_executed,true);
+  assert.deepEqual(result.invalid_fields,['name']);assert.equal(result.error_type,'validation');
+  assert.match(result.suggested_action,/separate properties/);
+  assert.equal(op('malformed-protocol','inspect').members.length,0);
+  const correct=op('malformed-protocol','add_member',{name:'marge',profile:'research'});
+  assert.equal(correct.success,true);
+  const rejected=op('malformed-protocol','add_task',{task_id:'task-a</arg_value><arg_key>description</arg_key>lost'});
+  assert.equal(rejected.code,'CREW_MALFORMED_ARGUMENTS');assert.deepEqual(rejected.invalid_fields,['task_id']);
+  assert.equal(op('malformed-protocol','inspect').tasks.length,0);
+  // XML discussed as task content is data, not an invalid routing identity.
+  const ordinary=op('malformed-protocol','add_task',{description:'Document literal <arg_key> syntax.',plan_step_id:stepFor('malformed-protocol')});
+  assert.equal(ordinary.success,true);
+});
+
+test('unfinished Crew work cannot complete its main-plan step and legacy false completion stays visibly blocked',()=>{
+  const id='truthful-progress';start(id);member(id);
+  const taskId=task(id,'Deliver and independently verify the implementation'),step=stepFor(id);
+  const before=plan.getPlan(id).revision;
+  let result=plan.updatePlan(id,{action:'update',steps:[{id:step,status:'completed',note:'All activities were attempted.'}]});
+  assert.equal(result.code,'CREW_WORK_UNFINISHED');assert.match(result.next_action,/unfinished/);
+  assert.equal(plan.getPlan(id).revision,before,'rejected completion is atomic');
+  op(id,'claim',{task_id:taskId,name:'reader'});op(id,'block',{task_id:taskId,evidence:'Verification could not finish.'});
+  result=plan.updatePlan(id,{action:'update',steps:[{id:step,status:'completed'}]});assert.equal(result.code,'CREW_WORK_UNFINISHED');
+  assert.equal(plan.updatePlan(id,{action:'update',steps:[{id:step,status:'blocked',note:'Crew verification remains unfinished.'}]}).success,true);
+  storage.db.prepare("UPDATE workspace_plan_steps SET status='completed' WHERE id=? AND session_id=?").run(step,id);
+  const saved=plan.getPlan(id);assert.equal(saved.steps[0].status,'blocked');assert.equal(saved.steps[0].completion_blocker,'unfinished_crew_assignments');
+  const list=plan.getProjectPlans(id,{action:'list',limit:50});
+  assert.equal(list.plans.find(item=>item.session_id===id).status,'blocked','project summaries agree with detailed progress');
+  storage.db.prepare("UPDATE crew_tasks SET status='completed' WHERE id=?").run(taskId);
+  storage.db.prepare("UPDATE crew_quality SET state='stale' WHERE task_id=?").run(taskId);
+  assert.equal(plan.updatePlan(id,{action:'update',steps:[{id:step,status:'completed'}]}).code,'CREW_WORK_UNFINISHED');
+  storage.db.prepare("UPDATE crew_quality SET state='passed' WHERE task_id=?").run(taskId);
+  assert.equal(plan.updatePlan(id,{action:'update',steps:[{id:step,status:'completed'}]}).success,true);
+});
+
+test('the real main-plan refusal stops Crew lead execution before a following file write',async()=>{
+  const id='stop-on-real-refusal';start(id);member(id);task(id,'Unfinished implementation');const step=stepFor(id);
+  const {runMemoryChat}=await import('../src/lib/memoryChat.mjs');let requests=0,writes=0,stats;
+  const call=(id,name,args)=>({id,type:'function',function:{name,arguments:JSON.stringify(args)}});
+  const output=await runMemoryChat({baseUrl:'http://fixture',modelId:'fixture',messages:[{role:'system',content:'Rules.'},{role:'user',content:'@crew Stop on any failed lead tool call.'}],
+    chatTools:['update_plan','write_project_file'].map(name=>({type:'function',function:{name}})),resolveTool:name=>({toolName:name,serverName:'native'}),onStats:value=>{stats=value;},
+    fetchImpl:async()=>{requests++;assert.equal(requests,1);return Response.json({choices:[{finish_reason:'tool_calls',message:{tool_calls:[call('too-early','update_plan',{action:'update',steps:[{id:step,status:'completed'}]}),call('must-not-write','write_project_file',{relative_path:'unexpected.txt',content:'never'})]}}]});},
+    executeTool:async tool=>{if(tool.name==='update_plan')return plan.updatePlan(id,JSON.parse(tool.arguments));writes++;return {success:true};}});
+  assert.equal(writes,0);assert.equal(plan.getPlan(id).steps[0].status,'pending');
+  assert.deepEqual(stats.toolOutcomes,{tool_calls:1,failed_calls:1,validation_refusals:1,not_executed:1});assert.match(output,/CREW_WORK_UNFINISHED/);
+  crew.end(id,'run');
 });

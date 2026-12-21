@@ -78,6 +78,14 @@ Workspace agents can recover checkpoint-covered deleted files or revert edits **
 
 Recovery checkpoints preserve **file state**, with diff previews, pinned checkpoints, and retention settings. Coverage can be incomplete, and recovery cannot undo external actions or arbitrary commands. See [recovery architecture](docs/workspace-recovery-architecture.md).
 
+### Task Plans
+
+Each Workspace chat can keep one saved **Task plan**, shared by the main agent and its Crew. The main agent creates and updates the objective, ordered steps, statuses, and blocker notes; Crew members update only their own assignments linked to those steps. Plans survive turns, context compaction, and restarts. The **Task plan** card shows progress and linked assignment counts.
+
+A step cannot be completed while linked Crew work is unfinished or has stale/unpassed verification. Assignment completion does not automatically complete the main plan: the lead reconciles overall progress from the delivered results. A plan records progress; it does not schedule execution or prove tests passed.
+
+See [Task plans](app-guide/workspaces-and-files.md#task-plans). Scheduled tasks below are a separate feature.
+
 ### Local Task Scheduling
 
 Open **Tasks → Create task** to schedule instructions on your PC.
@@ -113,18 +121,23 @@ Delegate scoped work to children with their own conversation, model selection, b
 | **Workspace Worker** | Implement changes, edit files, debug, build, and run tests in the owning workspace. |
 | **Reviewer** | Inspect changes and run verification; native file-editing tools are disabled. |
 
-Workspace Workers and Reviewers follow the **main agent's live permission mode** and reuse its existing command executor and sandbox policy. They have no additional child sandbox. Eligible approvals can use automatic review; requests needing a human join the owning chat’s shared queue with delegated-worker labels. Child execution deadlines pause during approval waits. Commands run to completion with child cancellation. Reviewer commands retain the same execution permissions and can produce build/test outputs; the profile is not a separate no-write sandbox.
+Ordinary Workspace Workers and Reviewers follow the **main agent's live permission mode** and reuse its existing command executor and sandbox policy. They have no additional child sandbox. Eligible approvals can use automatic review; requests needing a human join the owning chat’s shared queue with delegated-worker labels. Child execution deadlines pause during approval waits. Commands run to completion with child cancellation. Ordinary Reviewer commands can produce build/test outputs. Crew adds the stricter assignment isolation described below.
 
 Workers and Reviewers receive project instructions and repository guidelines and can load active project skills. Children cannot spawn more agents or use tools to mutate shared plans/memory, schedule tasks, or send messages outside Crew. Long chat previews may be shortened; the parent receives the full returned summary. Active jobs do not resume automatically after restart; eligible saved children support explicit recovery and continuation.
 
-See [Workspace Worker capabilities and verification](docs/workspace-workers.md) and [subagent execution](docs/subagents.md).
+Input/output token budgets are **optional**: Automatic keeps operational safeguards without cumulative token caps. Model context size, per-request generation ceilings, tool/request limits, and any explicit budgets still apply. Children share the parent run's aggregate tool allowance. See [current subagent models, limits, and recovery](app-guide/agents-and-skills.md#what-is-a-sub-agent), [Workspace Worker capabilities](docs/workspace-workers.md), and [subagent architecture](docs/subagents.md).
 
 ### Crew
 
-Start a writable Workspace request with **`@crew`** to coordinate named members with shared assignments, dependencies, direct messaging, and retained session context for follow-ups. Crew uses the existing subagent models, permissions, automatic compaction, and budgets; one local inference slot is sufficient, while additional configured engine slots permit concurrent generation when resources allow. Choose local or cloud models per Research, Workspace Worker, and Reviewer role; Crew can inherit subagent choices or use separate settings. Open **Crew activity** from a Manage Crew tool call to follow tasks, members, messages, and saved history, or stop active work. Ordinary subagents remain available.
+Start a writable Workspace request with **`@crew`** to coordinate named members and assignments linked to the chat's single Task plan. The lead sets up work, approves proposals, explicitly integrates changes, and manages overall progress. Members work independently, share board entries and messages, propose discovered work, and submit compact handoffs. The lead stays suspended through routine progress and wakes for decisions, messages, blockers, or final reconciliation; waiting leaves workers and recovery cleanup free to run.
 
-See [how Crew works and how to use it](app-guide/agents-and-skills.md#crew).
+- **Parallel editing:** Workers use private assignment copies with enforced file/directory write scopes. Overlapping writers are rejected; integration checks for main-workspace conflicts and captures recovery data.
+- **Verified completion:** Optional acceptance checks, automatic independent review of merged edits, and bounded repairs gate completion. Explicit `auto_complete` finishes verified assignments and releases queued dependents; the lead still updates the main plan.
+- **Flexible teams:** Reusable workspace JSON roles and existing personas specialize Research, Workspace Worker, and Reviewer capability tiers. Members can retire/reactivate without losing history. There is no fixed six-member cap; inference capacity remains separate.
+- **Models and budgets:** Choose local or cloud models per capability tier; Crew inherits subagent model choices by default or uses separate settings. One local slot is sufficient. Input/output token caps are optional, and retained workers compact completed assignments into short handoffs without extra model calls.
+- **Recovery:** Explicit resume retains interrupted assignments, private copies, and usage under current permissions. Crew-owned checkpoints support conflict-checked rollback of a stopped run's integrated changes. Optional assignment budgets cover worker, check, review, and repair together; previews start no members. Critical-path priority and queue aging organize waiting work within existing inference capacity.
 
+Open **Crew activity** from a Manage Crew tool call for **Tasks, Board, Members, Messages, Activity, and Recovery**, with searchable pages for larger teams and links to saved member histories. See [how Crew works and how to use it](app-guide/agents-and-skills.md#crew). Ordinary subagents remain available for simpler delegation.
 
 ### Code Mode (experimental)
 

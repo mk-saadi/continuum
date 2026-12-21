@@ -18,6 +18,8 @@ terminal and temporary side-chat tabs, plus recent sites and this chat's saved
 files. Open it with the split-panel header icon or **Ctrl+Shift+B**. The right
 sidebar remains the place for chat/workspace controls.
 
+For multi-step work, the main agent can keep one saved [Task plan](workspaces-and-files.md#task-plans) per Workspace chat. Use [subagents](agents-and-skills.md#what-is-a-sub-agent) for scoped delegation, or start a writable Workspace message with `@crew` for named members and assignments linked to that same plan. The lead manages overall progress; Crew handles member work, checks, and review. Input/output token caps are optional. Check **Settings → Agents & Skills** for the models actually assigned to subagents and Crew; selecting a cloud chat model does not override separate role settings.
+
 ## Navigation
 
 Settings normally opens on **General**. Feature-specific shortcuts can open their relevant Settings tab. Local engine controls are on the engine page, separate from the main Settings modal. Tasks has its own list, editor, results, and history. **Models** (the cube icon beside Tasks and Engine) opens Hugging Face discovery and downloads; **Discover models** in the model picker opens the same page. Manage transfers through **Downloads** at the top right of Models.

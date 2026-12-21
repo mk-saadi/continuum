@@ -19,6 +19,7 @@ test('stop, app restart, and unknown causes preserve partial output', () => {
   assert.deepEqual(restarted, { content: 'Saved answer', message: 'The app closed before this run finished.' });
   assert.equal(unknown.content, 'Saved answer');
   assert.match(unknown.message, /reason is unavailable/);
+  assert.match(interruptedReplyDisplay({stopReason:'source-changed'}).message,/conversation changed/);
 });
 
 test('worker notices distinguish truncated output, filtering, and an unknown interruption', () => {

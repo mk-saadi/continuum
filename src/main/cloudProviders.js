@@ -571,7 +571,7 @@ function createCloudFetch(target, { fetchImpl = nodeHttpFetch, stream = true, ge
 		}
 		// OpenAI-compatible SSE (including Gemini/DeepSeek) is accumulated and
 		// validated by readCompletion in ../lib/memoryChat.mjs.
-		if (!anthropic) return response;
+		if (!anthropic) return require('../lib/glmToolArguments.cjs').attach(response, target.model, original.tools);
 		const data = await response.json();
 		const tool_calls = (data.content || [])
 			.filter((block) => block.type === "tool_use")

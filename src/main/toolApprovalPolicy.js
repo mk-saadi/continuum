@@ -344,6 +344,8 @@ function rawDecision(input) {
       ? ask('Approve a write outside the project workspace.') : block(containment.reason);
   }
 
+  if (native && tool === 'manage_crew' && args.operation === 'integrate' && mode === 'ask_approval')
+    return ask('Integrating private Crew changes writes or deletes main-workspace files.', 'crew_integration');
   const capability = Object.hasOwn(input, 'capability') ? input.capability : capabilityOf(tool, native);
   if (stage === 'base') {
     const result = capabilityDecision({ capability, mode, hasWorkspace: Boolean(workspaceRoot), native: input.native });

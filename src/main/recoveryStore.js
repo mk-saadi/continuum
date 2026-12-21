@@ -77,8 +77,19 @@ function connection() {
   return require('./db').db;
 }
 
+// A durable high-water mark avoids SQLite rowid reuse after retention deletes
+// the newest (or every) checkpoint. Include legacy Crew references when seeding.
+function nextCheckpointId(){
+  const sql=connection();
+  let high=sql.prepare('SELECT coalesce(max(id),0) id FROM recovery_checkpoints').get().id;
+  for(const table of ['crew_checkpoints','crew_restore_points'])if(sql.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(table))high=Math.max(high,sql.prepare('SELECT coalesce(max(checkpoint_id),0) id FROM '+table).get().id);
+  sql.prepare('INSERT OR IGNORE INTO recovery_checkpoint_sequence(id,last_id) VALUES(1,0)').run();
+  sql.prepare('UPDATE recovery_checkpoint_sequence SET last_id=max(last_id,?)+1 WHERE id=1').run(high);
+  return sql.prepare('SELECT last_id FROM recovery_checkpoint_sequence WHERE id=1').get().last_id;
+}
 function ensureRecoverySchema() {
   const statements = [
+    'CREATE TABLE IF NOT EXISTS recovery_checkpoint_sequence(id INTEGER PRIMARY KEY CHECK(id=1),last_id INTEGER NOT NULL)',
     `CREATE TABLE IF NOT EXISTS recovery_sessions(
       id INTEGER PRIMARY KEY,
       project_root TEXT NOT NULL UNIQUE,
@@ -531,9 +542,9 @@ async function captureOperation({ root, chatSessionId = null, toolName = null, k
   const checkpointId = connection().transaction(() => {
     insertBlobRows(budget.blobs);
     const id = Number(connection().prepare(
-      `INSERT INTO recovery_checkpoints(session_id, chat_session_id, tool_name, kind, op_json, manifest_json, coverage_json)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    ).run(sessionId, chatSessionId, toolName, kind, op ? JSON.stringify(op) : null,
+      `INSERT INTO recovery_checkpoints(id, session_id, chat_session_id, tool_name, kind, op_json, manifest_json, coverage_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(nextCheckpointId(), sessionId, chatSessionId, toolName, kind, op ? JSON.stringify(op) : null,
       JSON.stringify(manifest), JSON.stringify(coverage)).lastInsertRowid);
     // Register the blobs this checkpoint references. Inside the same
     // transaction as the checkpoint row, so a checkpoint can never exist
@@ -687,9 +698,9 @@ async function commitScanResult({ root, chatSessionId = null, toolName = null, k
   const checkpointId = connection().transaction(() => {
     insertBlobRows(scan.newBlobs);
     const id = Number(connection().prepare(
-      `INSERT INTO recovery_checkpoints(session_id, chat_session_id, tool_name, kind, op_json, manifest_json, coverage_json)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    ).run(sessionId, chatSessionId, toolName, kind, op ? JSON.stringify(op) : null,
+      `INSERT INTO recovery_checkpoints(id, session_id, chat_session_id, tool_name, kind, op_json, manifest_json, coverage_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(nextCheckpointId(), sessionId, chatSessionId, toolName, kind, op ? JSON.stringify(op) : null,
       JSON.stringify(scan.manifest), JSON.stringify(coverage)).lastInsertRowid);
     applyRefcountDelta(checkpointBlobHashes(scan.manifest), 1);
     markIndexed(id);
@@ -898,6 +909,25 @@ async function recordOpPostState(checkpointId, postState) {
     .run(JSON.stringify(op), checkpointId);
   scheduleRecoveryMaintenance();
   return postState;
+}
+
+// Immutable composition of existing, durable before-images. No workspace scan
+// or duplicate blob writes; the normal reference index owns the new manifest.
+async function composeCrewCheckpoint({root,chatSessionId,parts}) {
+  const paths={},parents=new Set(),postState={};
+  for(const part of parts){
+    const checkpoint=assertCheckpointInRoot(part.checkpointId,root);
+    if(checkpoint.chat_session_id!==chatSessionId||checkpoint.manifest.uncontained||!checkpoint.coverage.complete)throw new Error('Crew rollback requires complete checkpoints owned by this chat.');
+    for(const [name,record] of Object.entries(checkpoint.manifest.paths))if(!Object.hasOwn(paths,name))paths[name]=record;
+    for(const parent of checkpoint.manifest.parentsCreated??[])parents.add(parent);
+    Object.assign(postState,part.postState);
+  }
+  if(Object.keys(paths).length>RECOVERY_MAX_OP_FILES||Object.values(paths).reduce((total,record)=>total+(record.size??0),0)>RECOVERY_MAX_OP_BYTES)throw new Error('Combined Crew rollback exceeds recovery limits; use individual integration checkpoints.');
+  const manifest={version:1,root,uncontained:false,op:null,parentsCreated:[...parents].sort(),paths};
+  const coverage={complete:true,skipped:[],excluded:[],volatile:[],emptyFiles:Object.entries(paths).filter(([,record])=>record.kind==='file'&&record.size===0).map(([name])=>name)};
+  const result=await commitScanResult({root,chatSessionId,toolName:'crew_run_checkpoint',kind:'crew-run',op:{kind:'crew-run',postState},scan:{root,manifest,coverage,newBlobs:[]}});
+  await setCheckpointPinned(result.checkpointId,true);
+  return result;
 }
 
 // Current on-disk record for conflict detection. lstat-first: symlinks are
@@ -1890,6 +1920,7 @@ module.exports = {
   countBlobs,
   snapshotCurrentState,
   recordOpPostState,
+  composeCrewCheckpoint,
   setCheckpointPinned,
   getRecoveryStats,
   pruneRecovery,
@@ -1933,7 +1964,7 @@ Object.assign(module.exports, { scheduleRecoveryMaintenance, enforceRecoveryPoli
 const maintenanceGate = require('./recoveryMaintenanceGate');
 for (const name of ['captureOperation', 'scanWorkspaceState', 'commitScanResult',
   'finalizeBoundaryCheckpoint', 'recordOpPostState', 'createManualCheckpoint',
-  'restoreCheckpoint', 'pruneRecovery', 'gcRecoveryBlobs', 'deleteCheckpoints']) {
+  'composeCrewCheckpoint', 'restoreCheckpoint', 'pruneRecovery', 'gcRecoveryBlobs', 'deleteCheckpoints']) {
   const implementation = module.exports[name];
   module.exports[name] = (...args) => (['pruneRecovery', 'gcRecoveryBlobs', 'deleteCheckpoints'].includes(name)
     ? maintenanceGate.exclusive : maintenanceGate.run)(() => implementation(...args));

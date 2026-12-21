@@ -57,6 +57,8 @@ async function executeSpawnSubagent({ task, constraint = '', expected_output = '
 
   const runWorker = async instruction => {
     const crew = crew_task_id !== undefined ? require('../crew') : null;
+    if (crew && profile === 'workspace_worker') await require('../crewWorkspace').prepare(parentSessionId,crew_task_id,signal);
+    const isolated = crew && profile !== 'research' ? require('../crewWorkspace').capability(parentSessionId,crew_task_id,{writable:profile==='workspace_worker'}) : null;
     const assignment = crew?.assignment(parentSessionId, crew_task_id, profile);
     const controller = crew ? new AbortController() : null;
     const crewContext = crew?.workerContext(parentSessionId, crew_task_id, controller);
@@ -70,7 +72,7 @@ async function executeSpawnSubagent({ task, constraint = '', expected_output = '
           try {
             const child = require('../subagents/sessionManager').getSession(id);
             require('../lspExecutionContext').authorizeChild(child, executionContext);
-            if (profile !== 'research') workers.bind(child, executionContext, requestApproval);
+            if (profile !== 'research') workers.bind(child, executionContext, requestApproval, isolated);
             if (crew) crew.bindChild(parentSessionId, crew_task_id, id, assignment.reservation);
             onSpawn?.(id);
           } catch (error) { controller?.abort(error); throw error; }

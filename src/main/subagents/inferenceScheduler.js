@@ -11,7 +11,7 @@ const { createRequestTimeout } = require('./executionDeadline');
 //                    +-- capacity free -> run task now (task = provider call)
 //                    |
 //                    +-- capacity used  -> enqueue in that provider/model's
-//                                          FIFO queue, start when a slot frees
+//                                          priority queue, start when a slot frees
 //
 // Capacity belongs to a provider/model lane, never to a session: many logical
 // sessions (main, child A, child B ...) can ask at any time, and the scheduler
@@ -19,8 +19,8 @@ const { createRequestTimeout } = require('./executionDeadline');
 // Lanes are independent, so a busy local lane never blocks a cloud lane.
 //
 // The scheduler deliberately knows nothing about transport: it never builds a
-// request, it only runs the `task` closure it is handed. Ordering is plain FIFO
-// per lane — no priorities, weights, fairness, or routing in this step. This is
+// request, it only runs the `task` closure it is handed. Waiting work uses bounded priorities with age-based starvation protection;
+// equal scores retain FIFO order and active requests are never preempted. This is
 // an in-process coordination layer; queueing here does not make the caller's
 // await return early — a queued caller simply waits for its turn.
 //
@@ -63,7 +63,11 @@ function createInferenceScheduler() {
   // over-commit a lane, and each entry is started at most once.
   function pump(lane) {
     while (lane.running < lane.maxConcurrency && lane.queue.length > 0) {
-      const entry = lane.queue.shift();
+      const now=Date.now();
+      let best=0;
+      const score=entry=>entry.priority+Math.floor((now-entry.queuedAt)/1000);
+      for(let i=1;i<lane.queue.length;i++)if(score(lane.queue[i])>score(lane.queue[best]))best=i;
+      const [entry] = lane.queue.splice(best,1);
       if (entry.settled) continue; // already removed/cancelled: never start it
       start(lane, entry);
     }
@@ -111,7 +115,7 @@ function createInferenceScheduler() {
   // if the slot is busy the promise simply settles later, when the queue
   // reaches it. A signal that fires while the entry is queued removes it from
   // the queue and rejects it without ever touching a slot.
-  function submit({ provider, model, maxConcurrency, task, signal }) {
+  function submit({ provider, model, maxConcurrency, task, signal,priority=0 }) {
     if (typeof task !== 'function') throw new TypeError('Inference request requires a task.');
     if (typeof provider !== 'string' || !provider.trim() ||
         typeof model !== 'string' || !model.trim()) {
@@ -120,7 +124,7 @@ function createInferenceScheduler() {
     if (signal?.aborted) return Promise.reject(abortReason(signal));
     const lane = laneFor({ provider, model, maxConcurrency });
     return new Promise((resolve, reject) => {
-      const entry = { task, signal, resolve, reject,
+      const entry = { task, signal, resolve, reject,queuedAt:Date.now(),priority:Number.isFinite(priority)?Math.max(-100,Math.min(100,priority)):0,
         started: false, settled: false, released: false, onAbort: null };
       if (signal && typeof signal.addEventListener === 'function') {
         entry.onAbort = () => {
@@ -172,6 +176,7 @@ async function scheduleInference({ engine, payload, signal, fetchImpl, recoverCo
   if (session) pushActivity(session, { type: 'queued' });
   return defaultScheduler.submit({
     ...provider.capability(engine),
+    priority:require('../crewScheduling').priority(session),
     signal,
     task: async () => {
       if (session) pushActivity(session, { type: 'generating' });

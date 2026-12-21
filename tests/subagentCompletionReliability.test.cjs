@@ -297,14 +297,15 @@ test('the forced-answer continuation still leaves room for a truncated retry (no
   }
 });
 
-test('a web answer clipped by the result limit is incomplete even after a clean provider stop', async () => {
+test('a complete web answer is preserved without a hidden result clipping limit', async () => {
+  const answer='Supported finding. '.repeat(400);
   const result = await runWebExtractionExecution({
     session: {}, url: 'https://example.com/page', query: 'Analyze the page.', engine,
     pageFetchImpl: async () => new Response('<article>Source evidence.</article>', { headers: { 'content-type': 'text/html' } }),
-    fetchImpl: async () => json('Supported finding. '.repeat(400)),
+    fetchImpl: async () => json(answer),
   });
-  assert.equal(result.stopReason, 'incomplete_response');
-  assert.match(result.output, /Summary truncated/);
+  assert.equal(result.stopReason, 'completed');
+  assert.equal(result.output, answer.trim());
 });
 
 test('unlimited output removes the hidden file generation ceiling, bounded by prompt context', async () => {

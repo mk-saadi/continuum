@@ -145,6 +145,8 @@ function requireContinuable(session, verb) {
  */
 function registerChild(session, options) {
   if (options?.kind !== 'investigation') return null;
+  session.crewRole=options.crewRole??session.crewRole??session.continuationOptions?.crewRole??null;
+  if(Object.hasOwn(options,'crewAssignmentId'))session.crewAssignmentId=options.crewAssignmentId;
   session.profile = require('./workerContext').normalizeProfile(options.profile ?? session.profile ?? 'research');
   const record = {
     childSessionId: session.id,
@@ -165,8 +167,11 @@ function registerChild(session, options) {
   // session so persistence can store enough to rebuild the child after a
   // restart. Only serializable routing data is kept (never the fetch seam).
   session.continuationOptions = {
+    ...((options.crewIsolationRequired || session.crewIsolationRequired || session.continuationOptions?.crewIsolationRequired) ? {crewIsolationRequired:true} : {}),
     kind: options.kind,
     profile: session.profile,
+    ...(session.crewRole?{crewRole:session.crewRole}:{}),
+    ...(Object.hasOwn(session,'crewAssignmentId')?{crewAssignmentId:session.crewAssignmentId}:{}),
     engine: options.engine ? { ...options.engine } : null,
     rootPath: options.rootPath ?? null,
   };
@@ -794,6 +799,9 @@ function recoverChild(childId, {
     profile,
     engine: childEngine,
     rootPath: rootPath ?? options.rootPath ?? null,
+    crewIsolationRequired: options.crewIsolationRequired,
+    crewRole:options.crewRole,
+    crewAssignmentId:options.crewAssignmentId,
   });
   // A recovered child gets the same LSP authorization a fresh spawn would:
   // the default child ceiling (Workspace Write), never Full Access, and only
@@ -819,15 +827,24 @@ function recoverChild(childId, {
 
 // Crew owns the durable mailbox and serializes member jobs. This entry point
 // drives exactly one queued instruction with the existing context and ledger.
-async function runMemberTurn(childId, message, { parentSessionId, signal } = {}) {
+async function runMemberTurn(childId, message, { parentSessionId, signal, resumeInterrupted = false } = {}) {
   const session = requireSession(childId);
   authorize(session, parentSessionId);
-  const record = requireContinuable(session, 'continued');
-  if (session.status !== SESSION_STATUS.COMPLETED || record.driving || record.scheduled || session.inbox.length)
-    throw new Error('Crew member is busy or stopped; inspect its state before continuing.');
   if (typeof message !== 'string' || !message.trim() || message.length > MAX_MESSAGE_CHARACTERS)
     throw new Error('Invalid Crew instruction.');
   signal?.throwIfAborted();
+  if(resumeInterrupted){
+    const identity=require('../crewCollaboration').memberIdentity(session);
+    const assignment=identity&&session.crewAssignmentId&&require('../crew').inspect(parentSessionId,{task_id:session.crewAssignmentId}).tasks.find(task=>task.child_session_id===childId&&task.owner===identity.name&&task.assignment_status==='running');
+    const saved=records.get(childId);
+    if(!assignment||!saved||saved.driving||saved.scheduled||session.inbox.length)throw new Error('Crew recovery requires the owning active assignment and a settled member.');
+    if(!['completed','interrupted','cancelled'].includes(session.status))throw new Error(`Crew member stopped as ${session.status}; explicit recovery is required.`);
+    prepareContinuation(session);
+    saved.pendingContinuation=false;session.pendingContinuation=false;
+  }
+  const record = requireContinuable(session, 'continued');
+  if ((session.status !== SESSION_STATUS.COMPLETED && !(resumeInterrupted&&session.status===SESSION_STATUS.WAITING)) || record.driving || record.scheduled || session.inbox.length)
+    throw new Error('Crew member is busy or stopped; inspect its state before continuing.');
   if (session.budgetState) session.budgetState.seenCalls = new Map();
   record.crewSignal = signal;
   session.inbox.push({ message, enqueuedAt: new Date().toISOString() });

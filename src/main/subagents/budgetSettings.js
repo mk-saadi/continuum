@@ -11,6 +11,7 @@
 //          maxRuntimeMs / requestTimeoutMs / requestInactivityMs:
 //          int | null | 'unbounded' }
 //   - null (or unset) means "Automatic for this field" (see ./budgets.js).
+//     Token fields default to no cumulative cap; operational fields retain defaults.
 //   - a positive integer is a finite, explicitly enforced limit.
 //   - the string 'unbounded' is an explicit "no numeric ceiling / no time
 //     limit" selection: it is a distinct sentinel, never a giant integer.

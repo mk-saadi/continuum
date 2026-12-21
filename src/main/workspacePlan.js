@@ -235,15 +235,16 @@ function readPlan(sessionId) {
     // One aggregate query; assignment reports never change plan status or revision.
     const progress = db.prepare(`SELECT t.plan_step_id,
       count(*) AS total,
-      sum(t.status='completed') AS completed,
+      sum(t.status='completed' AND (q.task_id IS NULL OR q.state='passed')) AS completed,
       sum(t.status='running' AND coalesce(t.member_status,'')='finished') AS awaiting_review,
-      sum(t.status='blocked' OR (t.status='running' AND t.member_status='blocked')) AS blocked
-      FROM crew_tasks t JOIN crews c ON c.id=t.crew_id
+      sum(t.status='blocked' OR coalesce(q.state IN ('blocked','stale'),0) OR (t.status='running' AND t.member_status='blocked')) AS blocked
+      FROM crew_tasks t JOIN crews c ON c.id=t.crew_id LEFT JOIN crew_quality q ON q.task_id=t.id
       WHERE c.session_id=? AND t.plan_step_id IS NOT NULL GROUP BY t.plan_step_id`).all(sessionId);
     const byStep = new Map(progress.map(item => [item.plan_step_id, item]));
     for (const step of steps) if (byStep.has(step.id)) {
       const { plan_step_id, ...counts } = byStep.get(step.id);
       step.crew = counts;
+      if(step.status==='completed'&&counts.completed<counts.total){step.status='blocked';step.completion_blocker='unfinished_crew_assignments';}
     }
     return {
       objective: row.objective ?? '',
@@ -349,10 +350,10 @@ function listProjectPlans(sessionId, { limit, offset } = {}) {
       .prepare(`SELECT p.session_id, p.objective, p.revision, p.created_at, p.updated_at,
           s.title AS session_title, s.last_active_at,
           COUNT(st.id) AS total_steps,
-          SUM(CASE WHEN st.status = 'pending' THEN 1 ELSE 0 END) AS pending_steps,
-          SUM(CASE WHEN st.status = 'in_progress' THEN 1 ELSE 0 END) AS in_progress_steps,
-          SUM(CASE WHEN st.status = 'completed' THEN 1 ELSE 0 END) AS completed_steps,
-          SUM(CASE WHEN st.status = 'blocked' THEN 1 ELSE 0 END) AS blocked_steps
+          SUM(CASE WHEN (${effectiveStepStatus}) = 'pending' THEN 1 ELSE 0 END) AS pending_steps,
+          SUM(CASE WHEN (${effectiveStepStatus}) = 'in_progress' THEN 1 ELSE 0 END) AS in_progress_steps,
+          SUM(CASE WHEN (${effectiveStepStatus}) = 'completed' THEN 1 ELSE 0 END) AS completed_steps,
+          SUM(CASE WHEN (${effectiveStepStatus}) = 'blocked' THEN 1 ELSE 0 END) AS blocked_steps
         FROM workspace_plans p
         JOIN sessions s ON s.id = p.session_id
         LEFT JOIN workspace_plan_steps st ON st.session_id = p.session_id
@@ -406,6 +407,11 @@ function nextStepId() {
   return Number(db.prepare('INSERT INTO workspace_plan_step_ids DEFAULT VALUES').run().lastInsertRowid);
 }
 
+function assertCrewStepComplete(sessionId,stepId){
+  const unfinished=db.prepare("SELECT count(*) n FROM crew_tasks t JOIN crews c ON c.id=t.crew_id LEFT JOIN crew_quality q ON q.task_id=t.id WHERE c.session_id=? AND t.plan_step_id=? AND (t.status<>'completed' OR (q.task_id IS NOT NULL AND q.state<>'passed'))").get(sessionId,stepId).n;
+  if(unfinished)throw new PlanError(`Step ${stepId} has ${unfinished} unfinished Crew assignment(s). Keep it pending, in_progress or blocked until their verification and completion pass.`,'CREW_WORK_UNFINISHED');
+}
+const effectiveStepStatus=`CASE WHEN st.status='completed' AND EXISTS(SELECT 1 FROM crew_tasks ct JOIN crews cc ON cc.id=ct.crew_id LEFT JOIN crew_quality cq ON cq.task_id=ct.id WHERE cc.session_id=st.session_id AND ct.plan_step_id=st.id AND (ct.status<>'completed' OR (cq.task_id IS NOT NULL AND cq.state<>'passed'))) THEN 'blocked' ELSE st.status END`;
 function createPlan(sessionId, { objective, steps }) {
   const planned = normalizeCreateSteps(steps);
   return db
@@ -512,6 +518,7 @@ function updateSteps(sessionId, { objective, steps, removeIds, expectedRevision,
               'BLOCKED_NOTE_REQUIRED',
             );
           }
+          if(status==='completed')assertCrewStepComplete(sessionId,entry.id);
           update.run(description, status, note, entry.id, sessionId);
           touchedIds.add(entry.id);
           continue;
@@ -657,6 +664,7 @@ function updatePlan(sessionId, args) {
     if (error instanceof PlanError) {
       const current = isWorkspaceSession(sessionId) ? readPlan(sessionId) : null;
       return { ...require('./planToolRecovery').planToolFailure(error, current ? { ...current, ...planState(sessionId), steps: current.steps } : null),
+        ...(error.code==='CREW_WORK_UNFINISHED'?{current_plan:planState(sessionId),next_action:'Inspect linked Crew assignments. Leave unfinished implementation, integration, review and test steps pending, in_progress or blocked; report the actual blocker. A failed test attempt is not completed delivery.'}:{}),
         ...(error.code === 'PLAN_EXISTS' ? { existing_plan: planState(sessionId), next_action: 'update_plan action="update"; use transition="new_task" after completion or explicit transition="supersede" for authorized replacement' } : {}) };
     }
     return {

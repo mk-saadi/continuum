@@ -1,6 +1,6 @@
 # Continuum app guide
 
-Review draft · December 2, 2026. This index and its topic files describe the current source implementation, not a live inspection of the user's configuration. The agent is instructed to read this index and relevant topics on demand through read_project_file; these files are included in the package build configuration.
+Source-based guide; task plan, Crew, and subagent help updated December 21, 2026. This index and its topic files describe the source implementation, not a live inspection of the user's configuration. The agent is instructed to read this index and relevant topics on demand through read_project_file; these files are included in the package build configuration.
 
 ## Find the right topic
 
@@ -16,9 +16,11 @@ Read only the topic needed for the user's question. Paths below are relative to 
 | Sleeping/inactive chats, hibernation timeout, waking sidebars and Work panels, website-tab limits | [Tab hibernation](app-guide/appearance-and-settings.md#tab-hibernation) |
 | Remembering preferences, saved facts, past chats | [Memory](app-guide/memory.md) |
 | Shared built-in browser, persistent logins, screenshots, viewport resizing, text-only navigation, takeover, website data, Work panel, terminal, side chat, files, Git, recovery | [Workspaces and files](app-guide/workspaces-and-files.md) |
+| Saved Task plan, main-agent ownership, linked Crew assignments, progress and blockers | [Task plans](app-guide/workspaces-and-files.md#task-plans) |
 | Approval queue, automatic reviewer, unattended runs, Git push setting, permission modes, commands, failures, Workspace Code Mode | [Tools and permissions](app-guide/tools-and-permissions.md) |
-| Crew workflow, @crew activation, tasks and messages, stopping, sub-agent options, budgets, skills | [Agents and skills](app-guide/agents-and-skills.md) |
-| Creating tasks, all triggers, missed runs, background operation | [Scheduled tasks](app-guide/scheduled-tasks.md) |
+| Crew workflow, @crew activation, enforced scopes, checks/review, reusable roles/personas, board/messages, quiet waiting, explicit resume and rollback | [Crew](app-guide/agents-and-skills.md#crew) |
+| Subagent profiles and model choices, optional token budgets, execution limits, skills | [Subagents and skills](app-guide/agents-and-skills.md#what-is-a-sub-agent) |
+| Scheduling future execution, all triggers, missed runs, background operation (separate from Task plans) | [Scheduled tasks](app-guide/scheduled-tasks.md) |
 | MCP servers, tool switches, web search | [MCP and web search](app-guide/mcp-and-web-search.md) |
 | All Settings tabs, configuring keyboard shortcuts, names, avatars, themes, mascot, alerts, storage | [Settings reference](app-guide/appearance-and-settings.md) |
 | Tokens, costs, cache, pricing, missing usage | [Usage and costs](app-guide/usage-and-costs.md) |

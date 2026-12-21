@@ -6,7 +6,7 @@ import { NumberField, SelectField, CheckboxField } from "./FormControls";
 // Same standalone-settings pattern: window.api.getSubagentBudgets /
 // saveSubagentBudgets persist one app-wide { mode, maxInputTokens,
 // maxOutputTokens, maxToolCalls, maxTurns, maxAggregateToolCalls } record.
-// Automatic (default) derives a bounded long-horizon envelope from the task
+// Automatic (default) keeps operational safeguards and optional token caps for the task
 // kind and the child context window; Custom sets each limit independently.
 //
 // Each Custom field is one of three explicit states, matching the backend
@@ -127,7 +127,7 @@ export default function SubagentBudgetSettings({ disabled = false }) {
 			</SelectField>
 			<p className="mt-2 text-xs leading-relaxed text-[var(--text-muted)]">
 				{custom ? 'Set your own limits. Leave a field blank for Automatic, or select “No limit”.'
-					: 'Limits adjust to the task and model. Recommended for most work.'}
+					: 'Token caps are optional. Automatic keeps request, tool and shared-run safeguards without cumulative token limits.'}
 				<span className="mt-1 block">Changes apply to new sub-agents.</span>
 			</p>
 			{custom && (
@@ -167,15 +167,15 @@ export default function SubagentBudgetSettings({ disabled = false }) {
 					<section>
 						<h4 className="font-medium text-[var(--text-primary)]">Automatic limits</h4>
 						{policy ? <ul className="mt-1 list-disc space-y-1 pl-4">
-							<li>Investigation: up to {policy.maxTurns.investigation} model requests, with {policy.perRequestCeiling.investigation} output tokens per request.</li>
+							<li>Investigation: up to {policy.maxTurns.investigation} model requests, with an initial {policy.perRequestCeiling.investigation}-token output ceiling per request.</li>
 							<li>Up to {policy.maxToolCalls.investigation} tool calls per sub-agent; {policy.maxAggregateToolCalls} shared across the parent run.</li>
 							<li className="break-words">Input token allowance: {policy.inputRule}.</li>
-						</ul> : <p className="mt-1">Automatic sets task-based limits for each sub-agent and its parent run.</p>}
+						</ul> : <p className="mt-1">Automatic keeps operational limits; cumulative input/output token caps are off.</p>}
 					</section>
 					<section>
 						<h4 className="font-medium text-[var(--text-primary)]">What counts toward a limit?</h4>
 						<ul className="mt-1 list-disc space-y-1 pl-4">
-							<li>Limits cover the sub-agent’s entire run. Retries, compaction, and final reporting also use model requests.</li>
+							<li>Configured token limits cover the sub-agent’s entire run. Retries, compaction, and final reporting also use model requests.</li>
 							<li>Input includes history sent again on later requests. Output includes reasoning; unavailable usage reserves the request allowance.</li>
 							<li>The last investigation request is reserved for reporting without tools. A stopped sub-agent returns its reason and available findings.</li>
 						</ul>
@@ -183,7 +183,7 @@ export default function SubagentBudgetSettings({ disabled = false }) {
 					<section>
 						<h4 className="font-medium text-[var(--text-primary)]">Custom and time limits</h4>
 						<ul className="mt-1 list-disc space-y-1 pl-4">
-							<li>Each field is independent: blank uses Automatic; “No limit” removes only that field’s numeric ceiling.</li>
+							<li>Each field is independent. Blank token fields have no cumulative cap; other blank fields use Automatic. “No limit” removes only that field’s numeric ceiling.</li>
 							<li>Times are in milliseconds (1,000 ms = 1 second). The execution deadline covers the whole run; request timeout covers one request; inactivity timeout detects a stalled stream.</li>
 							<li>Automatic has no execution deadline or request timeout. Timed-out sub-agents stop at a safe boundary and keep their findings.</li>
 							<li>Permissions, context windows, cancellation, concurrency, and provider limits always apply.</li>

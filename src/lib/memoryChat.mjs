@@ -1,4 +1,5 @@
 import toolBatchPolicy from './toolBatchPolicy.cjs';
+import toolFailurePolicy from './toolFailurePolicy.cjs';
 import { isIntentionalCommandStop } from './backgroundCommandLifecycle.mjs';
 export const { MAX_TOOL_CALLS_PER_RESPONSE } = toolBatchPolicy;
 import { sanitizeMediaContent, hasAudioVideo } from './mediaContent.mjs';
@@ -364,7 +365,7 @@ export async function readCompletion(response, onText, signal, now, onThinking, 
         } catch { throw incompleteToolResponse(choice.finish_reason, partial); }
       }
     }
-    return { content: acceptedContent, finishReason: choice.finish_reason, toolCalls: loopDetected ? [] : [...toolCalls, ...xmlInterceptor.calls], loopDetected,
+    return { content: acceptedContent, finishReason: choice.finish_reason, toolCalls: loopDetected ? [] : (response.normalizeToolCalls?.([...toolCalls, ...xmlInterceptor.calls]) ?? [...toolCalls, ...xmlInterceptor.calls]), loopDetected,
       // Some compatible endpoints expose native Gemini-style count fields.
       usage: mergeMetrics(null, result.usage ?? result.usageMetadata),
       timings: mergeMetrics(null, result.timings), endTime: now() };
@@ -479,7 +480,7 @@ export async function readCompletion(response, onText, signal, now, onThinking, 
     .map(([index, call]) => ({ ...call, id: call.id || `call_${Date.now()}_${index}` }))
     .concat(loopDetected ? [] : xmlInterceptor.calls);
   if (!finishReason && !done) throw new Error('The model stream ended unexpectedly.');
-  return { content, toolCalls, usage, timings, endTime, loopDetected, finishReason };
+  return { content, toolCalls: response.normalizeToolCalls?.(toolCalls) ?? toolCalls, usage, timings, endTime, loopDetected, finishReason };
 }
 
 // Tools that start an independent child-agent execution: the sub-agent
@@ -602,6 +603,12 @@ export async function runMemoryChat({
   // Committed results carry their call IDs across retries and turn resumption.
   const usedIds = new Set(history.filter(message => message.role === 'tool').map(message => message.tool_call_id).filter(Boolean));
   const executionSteps = structuredClone(initialState?.executionSteps ?? []);
+  const requestText=toolFailurePolicy.textOf([...messages].reverse().find(message=>message.role==='user')?.content);
+  const crewRequest=/^\s*@crew(?:\s|$)/i.test(requestText);
+  let stopOnFailure=toolFailurePolicy.stopRequested(requestText),failureStop=null,auditAdded=false,lastFailureNotice=0;
+  const originalStats=onStats;
+  onStats=value=>originalStats({...value,toolOutcomes:toolFailurePolicy.facts(executionSteps)});
+
   let lastStepPublish = -Infinity;
   const publishSteps = (force = false) => {
     const timestamp = now();
@@ -610,6 +617,23 @@ export async function runMemoryChat({
     onExecutionSteps(structuredClone(executionSteps));
   };
   let text = initialState?.text ?? '', thinkingText = '', thinkingDuration = 0;
+  const auditText=()=>{
+    const counts=toolFailurePolicy.facts(executionSteps);
+    if(crewRequest&&counts.failed_calls&&!auditAdded){
+      const notice=`\n\n[Recorded tool outcomes: ${counts.failed_calls} failed call(s), including ${counts.validation_refusals} validation refusal(s); ${counts.not_executed} not executed. Validation refusals count as failures.]`;
+      text+=notice;onText(notice);auditAdded=true;
+    }
+    return text;
+  };
+  const stopAfterFailure=()=>{
+    const code=String(failureStop?.result?.code??'TOOL_FAILED').replace(/[^A-Z0-9_]/g,'').slice(0,80)||'TOOL_FAILED';
+    const notice=`\n\nStopped as requested after ${failureStop.toolName} failed (${code}). Remaining work is unfinished; no further tool calls were started after this failure was observed.`;
+    text+=notice;onText(notice);
+    onTaskIncomplete({reason:'user-stop-on-tool-failure',stopReason:'user-stop-on-tool-failure'});
+    onStats({ ...mergePhaseStats(phases,startTime),raw:phases.map(phase=>phase.raw) });
+    return auditText();
+  };
+
   let textBoundary = text.length;
   if (text) onText(text);
   // Seal visible prose when execution resumes, retaining the full response for
@@ -746,6 +770,7 @@ export async function runMemoryChat({
       // A genuine user instruction, never a tool result or an assistant
       // summary. The framing is the minimum needed to distinguish it from the
       // original request that opened the run.
+      if(toolFailurePolicy.stopRequested(instruction.content))stopOnFailure=true;
       history.push({ role: 'user', content: steeringText(instruction.content.trim()) });
     }
   };
@@ -800,7 +825,7 @@ export async function runMemoryChat({
     const notice = '\n\nCrew stopped by your request. Unfinished assignments remain blocked; no further work will be dispatched.';
     text += notice; onText(notice);
     onStats({ ...mergePhaseStats(phases, startTime), raw: phases.map(phase => phase.raw) });
-    return text;
+    return auditText();
   };
   let activeReasoning = reasoning;
   let activeReasoningContext = loadedContextSize;
@@ -1236,7 +1261,7 @@ export async function runMemoryChat({
         onTaskIncomplete({ reason: 'tool-batch-unresolved', attempts: overflowCorrections });
       }
       onStats({ ...mergePhaseStats(phases, startTime), raw: phases.map(phase => phase.raw) });
-      return text;
+      return auditText();
     }
     if (!result.toolCalls.length) {
       signal?.throwIfAborted();
@@ -1318,7 +1343,7 @@ export async function runMemoryChat({
           ...(reasoningExhausted ? { stopReason: 'reasoning-limit' } : {}) });
       }
       onStats({ ...mergePhaseStats(phases, startTime), raw: phases.map(phase => phase.raw) });
-      return text;
+      return auditText();
     }
     if (milestoneActive()) milestoneCheckpoint.rounds++;
     if (reconciliationActive()) planReconciliationRounds++;
@@ -1366,6 +1391,14 @@ export async function runMemoryChat({
       total: Math.ceil(result.toolCalls.length / MAX_TOOL_CALLS_PER_RESPONSE),
     } } : {};
     let crewStopped = false;
+    const rejectAfterFailure=call=>{
+      const result={success:false,not_executed:true,code:'STOP_ON_TOOL_FAILURE',error:'Not executed: the user requested stopping after a failed tool call.'};
+      let step=executionSteps.find(step=>step.id===call.id);
+      if(!step){step={id:call.id,type:'tool_call',toolName:call.function.name};executionSteps.push(step);}
+      Object.assign(step,{status:'rejected',result});delete step.streamingArguments;
+      history.push({role:'tool',tool_call_id:call.id,content:JSON.stringify(result)});publishSteps(true);
+    };
+
     const pendingEntries = [];
     const settleEntry = async (entry) => {
       const nativeTool = (entry.step.serverName === 'native' ||
@@ -1431,6 +1464,7 @@ export async function runMemoryChat({
         content: evidenceNotice ? (typeof guarded === 'string' ? guarded + evidenceNotice : Array.isArray(guarded) ? [...guarded, { type: 'text', text: evidenceNotice }] : guarded) : guarded };
       if (!entry.validationBlocked) projectToolLoopGuard?.record?.(entry.call.function.name, entry.step.args, output, { nativeTool });
       toolFailureCircuitBreaker?.record(output, entry.call.function.name, entry.step.status === 'error');
+      if(stopOnFailure&&entry.step.status==='error'&&!failureStop)failureStop={toolName:entry.call.function.name,result:entry.step.result};
       if (projectId && failedToolReason) {
         if (failedToolReason(output, entry.call.function.name)) batchFailures++;
         else batchSucceeded = true;
@@ -1460,6 +1494,7 @@ export async function runMemoryChat({
         continue;
       }
 
+      if(failureStop){await drainPending();rejectAfterFailure(call);continue;}
       if (batchPolicy?.safe && callIndex % MAX_TOOL_CALLS_PER_RESPONSE === 0 && !automaticStop) {
         await drainPending();
         try {
@@ -1489,6 +1524,7 @@ export async function runMemoryChat({
       // A non-sub-agent call runs exactly where it always has: after every
       // earlier call — including dispatched sub-agents — has fully settled.
       if (!SUB_AGENT_TOOL_NAMES.has(call.function.name)) await drainPending();
+      if(failureStop){rejectAfterFailure(call);continue;}
       if (!batchPolicy?.safe) signal?.throwIfAborted();
       let step = executionSteps.find(step => step.id === call.id);
       if (!step) {
@@ -1510,6 +1546,7 @@ export async function runMemoryChat({
           toolsExecuted = true; // Let the model recover with a smaller call.
           throw new Error(call.argumentError);
         }
+        if(call.argumentNormalization)step.argumentNormalization=call.argumentNormalization;
         step.args = JSON.parse(call.function.arguments || '{}');
         if (!step.args || typeof step.args !== 'object' || Array.isArray(step.args)) throw new Error('Tool arguments must be an object.');
         if (!allowedNames.has(call.function.name)) throw new Error('Unknown tool.');
@@ -1552,6 +1589,7 @@ export async function runMemoryChat({
           const nested = { call: nestedCall, step: nestedStep, outcome: null, failure: null };
           try {
             if (!allowedNames.has(name)) throw new Error('Tool is not advertised for this request.');
+            if(failureStop)throw new Error('Not executed: stop-on-failure instruction is active.');
             if (toolFailureCircuitBreaker?.abortReason) throw new Error(toolFailureCircuitBreaker.abortReason);
             const notice = projectToolLoopGuard?.inspect(name, args, { nativeTool: nestedStep.serverName === 'native' ? name : undefined });
             if (notice) throw new Error(notice);
@@ -1590,6 +1628,7 @@ export async function runMemoryChat({
       if (!SUB_AGENT_TOOL_NAMES.has(call.function.name)) await drainPending();
     }
     await drainPending();
+    if(failureStop)return stopAfterFailure();
     if (crewStopped || await crewWasCancelled()) return finishCrewCancellation();
     const planBatch = planMilestones.finishBatch();
     if (milestoneActive()) {
@@ -1611,7 +1650,7 @@ export async function runMemoryChat({
       onTaskIncomplete({ reason: 'automatic-read-interrupted', detail: automaticStop });
       const notice = '\n\n[System: Task incomplete: automatic reads interrupted due to ' + automaticStop + '.]';
       text += notice; onText(notice);
-      return text;
+      return auditText();
     }
     if (batchPolicy && !batchPolicy.safe) {
       history.push({ role: 'system', compactionHistory: true, content: 'Tool batch overflow. Explicit not-executed results identify every deferred/rejected operation. Continue the original task; do not replay executed operations. Issue at most ' + MAX_TOOL_CALLS_PER_RESPONSE + ' calls in your next response.' });
@@ -1620,7 +1659,7 @@ export async function runMemoryChat({
         text += notice; onText(notice);
         onTaskIncomplete({ reason: 'tool-batch-correction-exhausted', attempts: 2 });
         onStats({ ...mergePhaseStats(phases, startTime), raw: phases.map(phase => phase.raw) });
-        return text;
+        return auditText();
       }
     }
     // Casual-Chat just-in-time guardrails: the static prompt carries only the
@@ -1642,6 +1681,9 @@ export async function runMemoryChat({
         history.push({ role: 'system', compactionHistory: true, content: CASUAL_SUBAGENT_PATTERN_REMINDER });
       }
     }
+    if(failureStop)return stopAfterFailure();
+    const recordedFailures=toolFailurePolicy.facts(executionSteps);
+    if(recordedFailures.failed_calls>lastFailureNotice){history.push({role:'system',compactionHistory:true,content:'[Recorded tool outcomes] '+JSON.stringify(recordedFailures)+'. Validation refusals are failed tool calls even when a guard worked correctly. Report these counts accurately; configured or rejected operations are not completed delivery.'});lastFailureNotice=recordedFailures.failed_calls;}
     if (loopNotices.length) {
       // Keep the matching synthetic tool result and give the model an explicit
       // system instruction on its next generation. Do not rewind this warning.
@@ -1665,13 +1707,13 @@ export async function runMemoryChat({
       onText(notice);
       onCircuitBreak(abortReason);
       onStats({ ...mergePhaseStats(phases, startTime), raw: phases.map(phase => phase.raw) });
-      return text;
+      return auditText();
     }
     if (finalResponseOnly) {
       history.push({ role: 'system', content: 'Tool execution budget reached and denied by user. Provide your final response immediately using only the information collected so far.' });
       continue;
     }
-    if (reachedLimit && !await pauseAtLimit()) return text;
+    if (reachedLimit && !await pauseAtLimit()) return auditText();
   }
   } catch (error) {
     const endTime = now();

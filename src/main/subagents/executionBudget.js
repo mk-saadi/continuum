@@ -27,7 +27,7 @@ function createParentRunBudget(saved = settings.getBudgetSettings()) {
       : policy.DEFAULT_AGGREGATE_TOOL_CALLS };
 }
 async function getExecutionBudget(session, { kind, engine, budgetScope, maxTurns, maxToolCalls } = {}) {
-  if (session.budgetState) return session.budgetState;
+  if (session.budgetState) { require('../crewBudgets').bind(session.budgetState,session); return session.budgetState; }
   for (const [key, value] of Object.entries({ maxTurns, maxToolCalls })) {
     if (value !== undefined && (!Number.isSafeInteger(value) || value < settings.LIMITS[key].min || value > settings.LIMITS[key].max)) {
       throw new Error(`${key} must be an integer from ${settings.LIMITS[key].min} to ${settings.LIMITS[key].max}.`);
@@ -39,6 +39,11 @@ async function getExecutionBudget(session, { kind, engine, budgetScope, maxTurns
   // Internal options are initial child overrides, never a continuation refill.
   if (maxTurns !== undefined) budgets.maxTurns = maxTurns;
   if (maxToolCalls !== undefined) budgets.maxToolCalls = maxToolCalls;
+  const roleLimits=session.crewRole?.limits;
+  if(roleLimits){
+    budgets.crewRoleLimits={...roleLimits};
+    for(const [key,value] of Object.entries(roleLimits))if(['maxTurns','maxToolCalls'].includes(key))budgets[key]=Math.min(budgets[key]??Infinity,value);
+  }
   const scope = budgetScope ?? session.budgetScope ?? createParentRunBudget(saved);
   // scope.maxToolCalls is a finite ceiling or null (explicit unbounded).
   if (!scope || (scope.maxToolCalls !== null
@@ -60,6 +65,7 @@ async function getExecutionBudget(session, { kind, engine, budgetScope, maxTurns
     finalizationAttempted: false, finalizationStopReason: null, overrun: null, seenCalls: new Map(), toolsUsed: new Map(), usage: null,
   };
   session.budgetState = state;
+  require('../crewBudgets').bind(state,session);
   return state;
 }
 function totals(state) { return policy.ledgerTotals(state.ledger); }
@@ -100,6 +106,8 @@ function renewBudget(state, patch = {}, { reason = null, source = 'user', parent
     if (patch[field] === undefined || patch[field] === null) continue;
     const current = state.budgets[field];
     const requested = patch[field] === settings.UNBOUNDED ? null : patch[field];
+    const roleLimit=state.budgets.crewRoleLimits?.[field];
+    if(roleLimit!==undefined&&(requested===null||requested>roleLimit))throw new Error(`Renewal exceeds the Crew role's ${field} limit (${roleLimit}).`);
     if (requested !== null) {
       const bounds = settings.LIMITS[limitKey];
       if (!Number.isSafeInteger(requested) || requested < bounds.min || requested > bounds.max) {
@@ -172,8 +180,10 @@ function setBudgetPersistence(state, persist) { budgetPersistence.set(state, per
 function persistBudget(state) { budgetPersistence.get(state)?.(); }
 function reserveRequest(state, payload, measured) {
   const input = measured?.method === 'server-template-tokenizer' ? measured.tokens : undefined;
-  const bounded = stopBeforeRequest(state, payload, input, measured?.limit);
+  let bounded = stopBeforeRequest(state, payload, input, measured?.limit);
   const reservedInput = input ?? policy.estimatePromptTokens(bounded.messages, bounded.tools);
+  const assignment=require('../crewBudgets').reserve(state,reservedInput,bounded.max_tokens);
+  if(assignment)bounded={...bounded,max_tokens:assignment.output};
   const previousLedger = { ...state.ledger };
   state.ledger.turns++;
   state.ledger.inputEstimated += reservedInput;
@@ -187,7 +197,7 @@ function reserveRequest(state, payload, measured) {
     Object.assign(state.ledger, previousLedger);
     throw error;
   }
-  return { payload: bounded, input: reservedInput, output: bounded.max_tokens, settled: false };
+  return { payload: bounded, input: reservedInput, output: bounded.max_tokens, assignment, settled: false };
 }
 function settleRequest(state, reservation, usage) {
   if (!reservation || reservation.settled) return;
@@ -197,6 +207,7 @@ function settleRequest(state, reservation, usage) {
   // to that shape by the cloud transport. Absent usage stays null and the
   // reservation remains counted as estimated/reserved rather than a fake zero.
   const { input, output, reasoning, cachedInput } = policy.normalizeUsage(usage);
+  require('../crewBudgets').settle(reservation.assignment,input,output);
   const { cacheWritten, providerCost } = policy.extractBillingUsage(usage);
   if (input !== null) {
     state.ledger.inputEstimated -= reservation.input;
@@ -290,6 +301,8 @@ function dispatchTool(state, session, name = 'tool') {
   if (policy.limitReached(state.budgets.maxToolCalls, state.toolCalls)) reason = 'tool_limit';
   else if (policy.limitReached(state.scope.maxToolCalls, state.scope.toolCalls)) reason = 'aggregate_tool_limit';
   if (reason) { state.blockedCalls++; return reason; }
+  const assignmentStop=require('../crewBudgets').tool(state);
+  if(assignmentStop){state.blockedCalls++;return assignmentStop;}
   // Synchronous compare/increment immediately before dispatch: atomic in the
   // main-process event loop even when multiple child promises are interleaved.
   const previousCalls = state.toolsUsed.get(name);
@@ -307,6 +320,7 @@ function dispatchTool(state, session, name = 'tool') {
 }
 function exhaustion(state) {
   if (state.overrun) return state.overrun;
+  const assignmentStop=require('../crewBudgets').exhaustion(state);if(assignmentStop)return assignmentStop;
   if (policy.limitReached(state.budgets.maxToolCalls, state.toolCalls)) return 'tool_limit';
   if (policy.limitReached(state.scope.maxToolCalls, state.scope.toolCalls)) return 'aggregate_tool_limit';
   if (policy.limitReached(state.budgets.maxTurns, totals(state).turns)) return 'turn_limit';

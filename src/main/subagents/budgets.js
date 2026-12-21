@@ -11,17 +11,11 @@
 //     cumulative one. Cumulative input tokens are allowed to exceed the window
 //     many times over; that is what long-horizon work with compaction is.
 //
-// Automatic policy (default): derived per task kind from the existing runtime
-// knobs, so budgets scale with what the run is already allowed to do:
-//   outputBudget  = effectiveTurns(kind) x perRequestCeiling(kind)
-//   inputBudget   = max(MIN_INPUT_REPLAYS, turns(kind)) x engine.contextLength
-// The input rule is the turn envelope — the theoretical maximum if every
-// request re-sent a full context window — so the cumulative input budget can
-// never be mistaken for the per-request window and, for long-horizon kinds,
-// never becomes the binding constraint. The real limiters stay the request
-// count (maxTurns) and the per-request window. Automatic is bounded, never
-// unlimited; Custom values replace the corresponding field, and a Custom field
-// may be the explicit UNBOUNDED sentinel.
+// Automatic policy retains task-kind request/tool/shared limits and the model
+// context window, but does not invent cumulative input/output ceilings. Custom
+// finite token fields are enforced independently; the explicit UNBOUNDED
+// output selection also relaxes the initial per-request generation ceiling.
+// All token usage remains accounted whether or not a cumulative cap is set.
 //
 // Accounting: provider-reported usage tokens are measured; when a turn omits
 // usage, the prompt is estimated with the documented byte-based fallback
@@ -143,10 +137,10 @@ function autoBudgets(kind, engine) {
     maxTurns,
     maxToolCalls: MAX_TOOL_CALLS[kind] ?? MAX_TOOL_CALLS.investigation,
     maxAggregateToolCalls: DEFAULT_AGGREGATE_TOOL_CALLS,
-    outputBudget: maxTurns * ceilingFor(kind),
-    // Turn envelope, not a fixed multiple of the window: cumulative input may
-    // legitimately be many windows' worth over a long task.
-    inputBudget: Math.max(MIN_INPUT_REPLAYS, maxTurns) * contextLength,
+    outputBudget: null,
+    // Replayed context can consume many windows across an assignment. Token
+    // totals are accounted, but only explicit user ceilings stop execution.
+    inputBudget: null,
     contextLength,
   };
 }
@@ -168,31 +162,26 @@ function resolveTaskBudgets({ kind, engine, settings, contextLength = null } = {
   const maxToolCalls = resolve('maxToolCalls', auto.maxToolCalls);
   const maxAggregateToolCalls = resolve('maxAggregateToolCalls', auto.maxAggregateToolCalls);
   const inputBudget = resolve('maxInputTokens', auto.inputBudget);
-  // The output envelope follows the effective (possibly Custom) turn ceiling;
-  // an unbounded turn limit cannot define a finite output envelope, so the
-  // Automatic turns keep it finite unless output is itself explicit.
-  const outputTurns = maxTurns === null ? auto.maxTurns : maxTurns;
-  const outputBudget = custom('maxOutputTokens')
-    ? (settings.maxOutputTokens === UNBOUNDED ? null : settings.maxOutputTokens)
-    : outputTurns * ceilingFor(kind);
+  const outputBudget = resolve('maxOutputTokens', null);
   return {
     mode, maxTurns, maxToolCalls, maxAggregateToolCalls,
     kind: kind ?? 'investigation',
     inputBudget,
     outputBudget,
-    // Explicit unlimited output also removes the task-kind generation cap.
+    // An explicit unlimited-output selection removes the initial task-kind
+    // generation ceiling. Leaving cumulative caps unset retains that ceiling.
     // Request admission still clamps to actual prompt occupancy, model context,
     // and provider constraints; no infinity is ever sent to the provider.
-    perRequestCeiling: outputBudget === null ? auto.contextLength : ceilingFor(kind),
+    perRequestCeiling: custom('maxOutputTokens') && settings.maxOutputTokens === UNBOUNDED ? auto.contextLength : ceilingFor(kind),
     contextLength: auto.contextLength,
     // Where each number came from, for settings UI and diagnostics.
     sources: {
       input: custom('maxInputTokens')
         ? (settings.maxInputTokens === UNBOUNDED ? 'custom:unbounded' : 'custom')
-        : `auto:${turnsFor(kind)}-turn-window`,
+        : 'auto:optional',
       output: custom('maxOutputTokens')
         ? (settings.maxOutputTokens === UNBOUNDED ? 'custom:unbounded' : 'custom')
-        : `auto:${outputTurns}-turns`,
+        : 'auto:optional',
     },
   };
 }
@@ -359,8 +348,8 @@ function describeAutoPolicy() {
     maxToolCalls: { ...MAX_TOOL_CALLS },
     maxAggregateToolCalls: DEFAULT_AGGREGATE_TOOL_CALLS,
     minInputReplays: MIN_INPUT_REPLAYS,
-    inputRule: `max(${MIN_INPUT_REPLAYS}, turns(kind)) x child context window (provider-reported, ${FALLBACK_CONTEXT_LENGTH} fallback)`,
-    outputRule: 'turns(kind) x per-request ceiling',
+    inputRule: 'No cumulative input token cap unless explicitly configured',
+    outputRule: 'No cumulative output token cap unless explicitly configured; each request still has a bounded generation ceiling',
     unbounded: UNBOUNDED,
     limits: Object.fromEntries(Object.entries(LIMITS).map(([field, bounds]) => [field, { ...bounds, unbounded: UNBOUNDED }])),
     // Phase 1.3B time limits. Automatic resolves every one to null (no deadline,

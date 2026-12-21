@@ -46,3 +46,7 @@
 .crew-empty {display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:32px 12px;text-align:center;color:var(--text-muted)}
 .crew-alert {display:flex;align-items:flex-start;gap:8px;color:var(--error);margin-bottom:12px}
 @media(max-width:640px) {.crew-header,.crew-overview {padding:14px}.crew-tabs {padding-left:8px;padding-right:8px;gap:0}.crew-body {padding:14px}.crew-tabs button {font-size:12px;gap:5px}.crew-budget {width:100%;margin-left:0}.crew-message-form {grid-template-columns:1fr}.crew-task-actions {margin-left:0;width:100%}.crew-emblem {display:none}}
+
+.crew-list-controls {display:grid;gap:10px;margin-bottom:14px}
+.crew-list-controls .crew-summary-line {justify-content:flex-end}
+.crew-list-controls .crew-summary-line>span {margin-right:auto}
