@@ -337,7 +337,7 @@ function outcome(state, { output = '', stopReason = 'completed', findings = fals
     : TIMEOUT_STATUS_REASONS.has(stopReason) ? 'timed_out'
     : findings ? 'partial' : 'failed';
   const header = status === 'timed_out' ? `[Sub-agent timed out: ${stopReason}]` : `[Sub-agent ${status}: ${stopReason}]`;
-  return { output: complete ? output : `${header}\n${output || 'No usable findings were produced.'}${detail ? `\n${detail}` : ''}`,
+  return { output: complete ? output : `${header}\n${detail ? `${detail}\n` : ''}${output || 'No usable findings were produced.'}`,
     outcome: status, stopReason, completionClass, usage: state.usage, accounting: { ...totals(state),
       toolCalls: state.toolCalls, blockedCalls: state.blockedCalls,
       aggregateToolCalls: state.scope.toolCalls, aggregateLimit: state.scope.maxToolCalls,
@@ -346,7 +346,7 @@ function outcome(state, { output = '', stopReason = 'completed', findings = fals
       // Phase 1.5: the backend-aware completion verdict and whether the run
       // carried usable evidence, so a parent and the transcript can distinguish
       // "completed" from "stopped with evidence" without re-deriving it.
-      completionClass: completionClass ?? null, evidence: findings === true,
+      completionClass: completionClass ?? null, evidence: findings === true, diagnostic: detail,
       // Phase 1.3C: original vs current allowance, granted deltas, consumed and
       // remaining. Renewal history is append-only; `renewalCount` is the count.
       allowance: require('./continuationState').summarizeAllowance(state),
@@ -362,6 +362,7 @@ function reasonOf(error) {
   const timeout = timeoutReasonOf(error);
   if (timeout) return timeout;
   if (error?.code === 'CONTEXT_BUDGET_EXCEEDED') return 'context_exhausted';
+  if (error?.code === 'LOCAL_ENGINE_UNAVAILABLE') return 'engine_unavailable';
   return 'runtime_error';
 }
 module.exports = { ExecutionBudgetError, createParentRunBudget, getExecutionBudget, totals,

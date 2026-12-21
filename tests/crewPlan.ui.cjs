@@ -29,6 +29,10 @@ app.whenReady().then(async()=>{
       check(text().includes('3/3 assignments verified'),'assignment-only push updates at unchanged plan revision');
       check(text().includes('0 of 1 complete'),'lead retains overall progress');
       check(!text().includes('awaiting lead verification'),'stale member summary removed');
+      window.push({sessionId:'main',plan:{revision:2,objective:'Full test',steps:[{id:11,position:1,status:'pending',description:'Exercise resume'}],coverage:{total:2,verified:0,reported:1,complete:false,unmet:[{id:'r2',status:'skipped'}]},requirements:[{id:'r1',text:'Inspect parser',status:'reported'},{id:'r2',text:'Resume after private write',status:'skipped',note:'Not exercised'}]}});await tick();
+      check(text().includes('0 verified')&&text().includes('1 reported')&&text().includes('1 unfinished'),'coverage distinguishes evidence from reported work');
+      check(document.querySelector('[data-requirement-status="skipped"]')?.textContent.includes('Not exercised'),'skipped requirement and reason visible');
+      check(text().includes('0 of 1 complete'),'skipped test does not show complete');
     })()`);
     console.log('Crew-linked plan UI passed: summaries, blockers, session isolation, unchanged-revision updates, lead-owned progress.');
   } finally {win.destroy();await fs.rm(dir,{recursive:true,force:true});}

@@ -175,10 +175,14 @@ function normalizeCreateSteps(value) {
         'BLOCKED_NOTE_REQUIRED',
       );
     }
-    return { description, status, note };
+    return { description, status, note, crew_task_ids:Object.hasOwn(step,'crew_task_ids')?normalizeCrewTasks(step.crew_task_ids):null };
   });
 }
 
+function normalizeCrewTasks(value=[]){
+  if(!Array.isArray(value)||value.length>50||new Set(value).size!==value.length||value.some(id=>typeof id!=='string'||!id||id.length>200))throw new PlanError('crew_task_ids must be unique assignment IDs (at most 50).','INVALID_CREW_TASKS');
+  return value;
+}
 function normalizeUpdateEntries(value) {
   if (value === undefined || value === null) return [];
   if (!Array.isArray(value)) throw new PlanError('steps must be an array when provided.', 'INVALID_STEPS');
@@ -193,7 +197,8 @@ function normalizeUpdateEntries(value) {
     const hasDescription = Object.hasOwn(step, 'description');
     const hasStatus = Object.hasOwn(step, 'status');
     const hasNote = Object.hasOwn(step, 'note');
-    if (!hasDescription && !hasStatus && !hasNote) {
+    const hasCrewTasks = Object.hasOwn(step, 'crew_task_ids');
+    if (!hasDescription && !hasStatus && !hasNote && !hasCrewTasks) {
       throw new PlanError(
         `steps[${index}] must change description, status, or note${hasId ? '' : ', or include a description to add a step'}.`,
         'EMPTY_STEP_UPDATE',
@@ -210,6 +215,7 @@ function normalizeUpdateEntries(value) {
     }
     if (hasStatus) entry.status = normalizeStatus(step.status, `steps[${index}].status`);
     if (hasNote) entry.note = normalizeText(step.note, `steps[${index}].note`, MAX_NOTE);
+    if (hasCrewTasks) entry.crew_task_ids = normalizeCrewTasks(step.crew_task_ids);
     return entry;
   });
 }
@@ -220,7 +226,7 @@ function readPlan(sessionId) {
       .get(sessionId);
     if (!row) return null;
     const steps = db
-      .prepare(`SELECT id, position, description, status, note, created_at, updated_at
+      .prepare(`SELECT id, position, description, status, note, crew_task_ids, created_at, updated_at
         FROM workspace_plan_steps WHERE session_id = ? ORDER BY position ASC, id ASC`)
       .all(sessionId)
       .map((step) => ({
@@ -229,30 +235,42 @@ function readPlan(sessionId) {
         description: step.description,
         status: step.status,
         note: step.note ?? '',
+        crew_task_ids: JSON.parse(step.crew_task_ids)??[],
         createdAt: step.created_at,
         updatedAt: step.updated_at,
       }));
     // One aggregate query; assignment reports never change plan status or revision.
-    const progress = db.prepare(`SELECT t.plan_step_id,
+    const progress = db.prepare(`SELECT st.id AS plan_step_id,
       count(*) AS total,
       sum(t.status='completed' AND (q.task_id IS NULL OR q.state='passed')) AS completed,
       sum(t.status='running' AND coalesce(t.member_status,'')='finished') AS awaiting_review,
       sum(t.status='blocked' OR coalesce(q.state IN ('blocked','stale'),0) OR (t.status='running' AND t.member_status='blocked')) AS blocked
-      FROM crew_tasks t JOIN crews c ON c.id=t.crew_id LEFT JOIN crew_quality q ON q.task_id=t.id
-      WHERE c.session_id=? AND t.plan_step_id IS NOT NULL GROUP BY t.plan_step_id`).all(sessionId);
+      FROM workspace_plan_steps st JOIN crews c ON c.session_id=st.session_id
+      JOIN crew_tasks t ON t.crew_id=c.id AND (t.plan_step_id=st.id OR t.id IN (SELECT value FROM json_each(st.crew_task_ids)))
+      LEFT JOIN crew_quality q ON q.task_id=t.id
+      WHERE st.session_id=? GROUP BY st.id`).all(sessionId);
     const byStep = new Map(progress.map(item => [item.plan_step_id, item]));
     for (const step of steps) if (byStep.has(step.id)) {
       const { plan_step_id, ...counts } = byStep.get(step.id);
       step.crew = counts;
       if(step.status==='completed'&&counts.completed<counts.total){step.status='blocked';step.completion_blocker='unfinished_crew_assignments';}
     }
-    return {
+    const plan = {
       objective: row.objective ?? '',
       revision: row.revision,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
       steps,
     };
+    const coverage=require('./planRequirements').evaluate(sessionId,steps);
+    if(coverage.total){
+      plan.requirements=coverage.items;const {items,...summary}=coverage;plan.coverage=summary;
+      // Persisted checkboxes are claims, not authority. Evidence can become
+      // stale and a skipped workflow must never render as delivered work.
+      const unfinished=new Set(items.filter(item=>!['verified','reported'].includes(item.status)).flatMap(item=>item.step_ids));
+      for(const step of steps)if(step.status==='completed'&&unfinished.has(step.id)){step.status='blocked';step.completion_blocker='unverified_requirement';}
+    }
+    return plan;
   })();
 }
 
@@ -276,19 +294,22 @@ function planAggregateStatus(counts, total) {
 
 // Bounded list row: metadata and counts only, never step text.
 function summarizePlanRow(row) {
-  const counts = {
+  let counts = {
     pending: row.pending_steps ?? 0,
     in_progress: row.in_progress_steps ?? 0,
     completed: row.completed_steps ?? 0,
     blocked: row.blocked_steps ?? 0,
   };
   const total = row.total_steps ?? 0;
+  const current=readPlan(row.session_id),coverage=current?.coverage;
+  if(coverage)counts=statusCounts(current);
   return {
     plan_id: row.session_id,
     session_id: row.session_id,
     session_title: row.session_title ?? null,
     objective: row.objective ?? '',
-    status: planAggregateStatus(counts, total),
+    status: coverage?.complete===false && counts.completed===total ? 'in_progress' : planAggregateStatus(counts, total),
+    ...(coverage?{coverage}:{}),
     revision: row.revision,
     total_steps: total,
     completed_steps: counts.completed,
@@ -310,7 +331,8 @@ function planDetail(sessionId, owner, plan) {
     session_id: sessionId,
     session_title: owner?.session_title ?? owner?.title ?? null,
     objective: plan.objective,
-    status: planAggregateStatus(counts, plan.steps.length),
+    status: plan.coverage?.complete===false&&counts.completed===plan.steps.length?'in_progress':planAggregateStatus(counts, plan.steps.length),
+    ...(plan.coverage?{coverage:plan.coverage,requirements:plan.requirements}:{}),
     revision: plan.revision,
     total_steps: plan.steps.length,
     completed_steps: counts.completed,
@@ -407,11 +429,24 @@ function nextStepId() {
   return Number(db.prepare('INSERT INTO workspace_plan_step_ids DEFAULT VALUES').run().lastInsertRowid);
 }
 
-function assertCrewStepComplete(sessionId,stepId){
-  const unfinished=db.prepare("SELECT count(*) n FROM crew_tasks t JOIN crews c ON c.id=t.crew_id LEFT JOIN crew_quality q ON q.task_id=t.id WHERE c.session_id=? AND t.plan_step_id=? AND (t.status<>'completed' OR (q.task_id IS NOT NULL AND q.state<>'passed'))").get(sessionId,stepId).n;
-  if(unfinished)throw new PlanError(`Step ${stepId} has ${unfinished} unfinished Crew assignment(s). Keep it pending, in_progress or blocked until their verification and completion pass.`,'CREW_WORK_UNFINISHED');
+function validateCrewTasks(sessionId,ids){
+  for(const id of ids)if(!db.prepare('SELECT 1 FROM crew_tasks t JOIN crews c ON c.id=t.crew_id WHERE c.session_id=? AND t.id=?').get(sessionId,id))throw new PlanError(`Crew assignment ${id} does not belong to this chat.`,'INVALID_CREW_TASKS');
 }
-const effectiveStepStatus=`CASE WHEN st.status='completed' AND EXISTS(SELECT 1 FROM crew_tasks ct JOIN crews cc ON cc.id=ct.crew_id LEFT JOIN crew_quality cq ON cq.task_id=ct.id WHERE cc.session_id=st.session_id AND ct.plan_step_id=st.id AND (ct.status<>'completed' OR (cq.task_id IS NOT NULL AND cq.state<>'passed'))) THEN 'blocked' ELSE st.status END`;
+function assertCrewStepComplete(sessionId,stepId,ids=[]){
+  const tasks=db.prepare("SELECT t.id,t.status,q.state FROM crew_tasks t JOIN crews c ON c.id=t.crew_id LEFT JOIN crew_quality q ON q.task_id=t.id WHERE c.session_id=? AND (t.plan_step_id=? OR t.id IN (SELECT value FROM json_each(?)))").all(sessionId,stepId,JSON.stringify(ids));
+  const unfinished=tasks.filter(task=>task.status!=='completed'||task.state&&task.state!=='passed').length;
+  if(unfinished)throw new PlanError(`Step ${stepId} has ${unfinished} unfinished Crew assignment(s). Keep it pending, in_progress or blocked until their verification and completion pass.`,'CREW_WORK_UNFINISHED');
+  for(const task of tasks)try{require('./crewQuality').assertComplete(sessionId,task.id);}catch(error){
+    const failure=new PlanError(error.message,error.code??'CREW_REVIEW_REQUIRED');failure.crewTaskId=task.id;throw failure;
+  }
+}
+function assertCompletionScope(sessionId,stepId,entry,ids,declared=false){
+  if(declared||ids.length||entry.crew_task_ids!==undefined||!require('./crew').enabled(sessionId))return;
+  if(stepId&&db.prepare('SELECT 1 FROM crew_tasks t JOIN crews c ON c.id=t.crew_id WHERE c.session_id=? AND t.plan_step_id=?').get(sessionId,stepId))return;
+  const unfinished=db.prepare("SELECT t.id FROM crew_tasks t JOIN crews c ON c.id=t.crew_id LEFT JOIN crew_quality q ON q.task_id=t.id WHERE c.session_id=? AND t.write_scope<>'[]' AND (t.status<>'completed' OR coalesce(q.state,'')<>'passed') LIMIT 10").all(sessionId);
+  if(unfinished.length)throw new PlanError(`Declare crew_task_ids for this completion. Integration/review/delivery steps must list their covered assignments; [] is only for independent work. Unverified editing assignments: ${unfinished.map(task=>task.id).join(', ')}. Files existing or manually copied do not establish verified delivery.`,'CREW_PLAN_SCOPE_REQUIRED');
+}
+const effectiveStepStatus=`CASE WHEN st.status='completed' AND EXISTS(SELECT 1 FROM crew_tasks ct JOIN crews cc ON cc.id=ct.crew_id LEFT JOIN crew_quality cq ON cq.task_id=ct.id WHERE cc.session_id=st.session_id AND (ct.plan_step_id=st.id OR ct.id IN (SELECT value FROM json_each(st.crew_task_ids))) AND (ct.status<>'completed' OR (cq.task_id IS NOT NULL AND cq.state<>'passed'))) THEN 'blocked' ELSE st.status END`;
 function createPlan(sessionId, { objective, steps }) {
   const planned = normalizeCreateSteps(steps);
   return db
@@ -426,18 +461,21 @@ function createPlan(sessionId, { objective, steps }) {
       db.prepare('INSERT INTO workspace_plans(session_id, objective, revision) VALUES (?, ?, 1)')
         .run(sessionId, objective);
       const insert = db.prepare(
-        'INSERT INTO workspace_plan_steps(id, session_id, position, description, status, note) VALUES (?, ?, ?, ?, ?, ?)',
+        'INSERT INTO workspace_plan_steps(id, session_id, position, description, status, note, crew_task_ids) VALUES (?, ?, ?, ?, ?, ?, ?)',
       );
-      planned.forEach((step, index) => insert.run(nextStepId(), sessionId, index + 1, step.description, step.status, step.note));
+      planned.forEach((step, index) => {validateCrewTasks(sessionId,step.crew_task_ids??[]);if(step.status==='completed')assertCrewStepComplete(sessionId,null,step.crew_task_ids??[]);insert.run(nextStepId(), sessionId, index + 1, step.description, step.status, step.note,JSON.stringify(step.crew_task_ids));});
+      const plan=readPlan(sessionId);
+      require('./planRequirements').save(sessionId,require('./planRequirements').initial(sessionId,plan.steps));
+      try{require('./planRequirements').assertCompletion(sessionId,plan.steps,new Set(plan.steps.filter(step=>step.status==='completed').map(step=>step.id)));}catch(error){throw new PlanError(error.message,error.code);}
       return readPlan(sessionId);
     })
     .immediate();
 }
 
-function updateSteps(sessionId, { objective, steps, removeIds, expectedRevision, transition }) {
+function updateSteps(sessionId, { objective, steps, removeIds, expectedRevision, transition, requirements }) {
   const entries = normalizeUpdateEntries(steps);
   const removes = normalizeRemoveIds(removeIds);
-  if (!entries.length && !removes.length && objective === undefined) {
+  if (!entries.length && !removes.length && objective === undefined && requirements === undefined) {
     throw new PlanError(
       'No changes were requested. Provide steps, remove_step_ids, or objective.',
       'EMPTY_UPDATE',
@@ -459,7 +497,7 @@ function updateSteps(sessionId, { objective, steps, removeIds, expectedRevision,
         throw new PlanError('A task transition requires expected_revision, objective, and new steps without ids; do not pass removals.', 'INVALID_TRANSITION');
       }
       const prior = readPlan(sessionId);
-      if (transition === 'new_task' && prior.steps.some(step => step.status !== 'completed')) {
+      if (transition === 'new_task' && (prior.steps.some(step => step.status !== 'completed') || prior.coverage?.complete===false)) {
         throw new PlanError('Unfinished work remains. Explicitly use transition "supersede" only when the latest user intent authorizes replacing it.', 'UNFINISHED_PLAN');
       }
       db.prepare('INSERT INTO workspace_plan_history(session_id, revision, snapshot) VALUES (?, ?, ?)')
@@ -467,7 +505,7 @@ function updateSteps(sessionId, { objective, steps, removeIds, expectedRevision,
       if (transition) nextStepId(); // Seed legacy ids before removing the old active set.
       if (transition) db.prepare('DELETE FROM workspace_plan_steps WHERE session_id = ?').run(sessionId);
       const existing = db
-        .prepare(`SELECT id, position, description, status, note FROM workspace_plan_steps
+        .prepare(`SELECT id, position, description, status, note, crew_task_ids FROM workspace_plan_steps
           WHERE session_id = ? ORDER BY position ASC, id ASC`)
         .all(sessionId);
       const byId = new Map(existing.map((step) => [step.id, step]));
@@ -482,11 +520,11 @@ function updateSteps(sessionId, { objective, steps, removeIds, expectedRevision,
       }
 
       const update = db.prepare(
-        `UPDATE workspace_plan_steps SET description = ?, status = ?, note = ?, updated_at = CURRENT_TIMESTAMP
+        `UPDATE workspace_plan_steps SET description = ?, status = ?, note = ?, crew_task_ids = ?, updated_at = CURRENT_TIMESTAMP
          WHERE id = ? AND session_id = ?`,
       );
       const insert = db.prepare(
-        'INSERT INTO workspace_plan_steps(id, session_id, position, description, status, note) VALUES (?, ?, ?, ?, ?, ?)',
+        'INSERT INTO workspace_plan_steps(id, session_id, position, description, status, note, crew_task_ids) VALUES (?, ?, ?, ?, ?, ?, ?)',
       );
       // Only these steps are reported in the compact mutation result. They are
       // resolved from the committed rows below, never from requested values.
@@ -512,14 +550,21 @@ function updateSteps(sessionId, { objective, steps, removeIds, expectedRevision,
           const description = entry.description !== undefined ? entry.description : current.description;
           const status = entry.status !== undefined ? entry.status : current.status;
           const note = entry.note !== undefined ? entry.note : current.note;
+          const previousCrewTasks=JSON.parse(current.crew_task_ids)??[],crewTasks=entry.crew_task_ids??previousCrewTasks;
+          // JSON null means unclassified; [] explicitly records independent
+          // work and must survive later note/status updates.
+          const declared=entry.crew_task_ids!==undefined||current.crew_task_ids!=='null';
+          validateCrewTasks(sessionId,crewTasks);
+          const removedCrewTasks=previousCrewTasks.filter(id=>!crewTasks.includes(id));
+          if(removedCrewTasks.length)assertCrewStepComplete(sessionId,null,removedCrewTasks);
           if (status === 'blocked' && !note) {
             throw new PlanError(
               `Step ${entry.id} is blocked; provide a concise note explaining the blocker.`,
               'BLOCKED_NOTE_REQUIRED',
             );
           }
-          if(status==='completed')assertCrewStepComplete(sessionId,entry.id);
-          update.run(description, status, note, entry.id, sessionId);
+          if(status==='completed'){assertCompletionScope(sessionId,entry.id,entry,crewTasks,declared);assertCrewStepComplete(sessionId,entry.id,crewTasks);}
+          update.run(description, status, note, JSON.stringify(declared?crewTasks:null), entry.id, sessionId);
           touchedIds.add(entry.id);
           continue;
         }
@@ -535,7 +580,9 @@ function updateSteps(sessionId, { objective, steps, removeIds, expectedRevision,
           );
         }
         position += 1;
-        const inserted = insert.run(nextStepId(), sessionId, position, entry.description, status, note);
+        const crewTasks=entry.crew_task_ids??[];validateCrewTasks(sessionId,crewTasks);
+        if(status==='completed'){assertCompletionScope(sessionId,null,entry,crewTasks);assertCrewStepComplete(sessionId,null,crewTasks);}
+        const inserted = insert.run(nextStepId(), sessionId, position, entry.description, status, note,JSON.stringify(entry.crew_task_ids??null));
         const newId = Number(inserted.lastInsertRowid);
         touchedIds.add(newId);
         addedIds.add(newId);
@@ -559,6 +606,13 @@ function updateSteps(sessionId, { objective, steps, removeIds, expectedRevision,
       db.prepare(
         'UPDATE workspace_plans SET revision = revision + 1, updated_at = CURRENT_TIMESTAMP WHERE session_id = ?',
       ).run(sessionId);
+      const requirementApi=require('./planRequirements');
+      let next=readPlan(sessionId);
+      if(transition){requirementApi.save(sessionId,requirementApi.initial(sessionId,next.steps));next=readPlan(sessionId);}
+      try{
+        requirementApi.apply(sessionId,requirements,next.steps);
+        requirementApi.assertCompletion(sessionId,next.steps,new Set(db.prepare("SELECT id FROM workspace_plan_steps WHERE session_id=? AND status='completed'").all(sessionId).map(step=>step.id)));
+      }catch(error){throw new PlanError(error.message,error.code??'PLAN_REQUIREMENTS_UNVERIFIED');}
       return {
         plan: readPlan(sessionId),
         touchedIds,
@@ -599,6 +653,7 @@ function compactMutationResult(sessionId, { plan, touchedIds, addedIds, removedI
         description: step.description,
         status: step.status,
         note: step.note,
+        crew_task_ids: step.crew_task_ids,
         change: addedIds.has(step.id) ? 'added' : 'updated',
       })),
     progress: {
@@ -609,6 +664,7 @@ function compactMutationResult(sessionId, { plan, touchedIds, addedIds, removedI
       blocked: counts.blocked,
     },
   };
+  if(plan.coverage)result.coverage=plan.coverage;
   if (removedIds.length) result.removed_step_ids = removedIds;
   if (objectiveChanged) result.objective = plan.objective;
   return result;
@@ -658,12 +714,15 @@ function updatePlan(sessionId, args) {
       removeIds: args.remove_step_ids,
       expectedRevision: normalizeExpectedRevision(args.expected_revision),
       transition: args.transition,
+      requirements: args.requirements,
     });
     return compactMutationResult(sessionId, mutation);
   } catch (error) {
     if (error instanceof PlanError) {
+      if(error.code==='CREW_EVIDENCE_STALE'&&error.crewTaskId)require('./crewQuality').markStale(sessionId,error.crewTaskId);
       const current = isWorkspaceSession(sessionId) ? readPlan(sessionId) : null;
       return { ...require('./planToolRecovery').planToolFailure(error, current ? { ...current, ...planState(sessionId), steps: current.steps } : null),
+        ...(error.code==='CREW_EVIDENCE_STALE'&&error.crewTaskId?{recovery_call:{tool:'manage_crew',arguments:{operation:'verify',task_id:error.crewTaskId}},next_action:'Relevant review inputs changed. Refresh checks and independent review on the same assignment; copied files and old approvals do not prove completion.'}:{}),
         ...(error.code==='CREW_WORK_UNFINISHED'?{current_plan:planState(sessionId),next_action:'Inspect linked Crew assignments. Leave unfinished implementation, integration, review and test steps pending, in_progress or blocked; report the actual blocker. A failed test attempt is not completed delivery.'}:{}),
         ...(error.code === 'PLAN_EXISTS' ? { existing_plan: planState(sessionId), next_action: 'update_plan action="update"; use transition="new_task" after completion or explicit transition="supersede" for authorized replacement' } : {}) };
     }
@@ -836,8 +895,9 @@ function planState(sessionId) {
   const counts = plan ? statusCounts(plan) : { pending: 0, in_progress: 0, completed: 0, blocked: 0 };
   return { exists: !!plan, plan_id: plan ? sessionId : null, revision: plan?.revision ?? null,
     objective: plan?.objective ?? null, ...counts,
-    steps: plan ? plan.steps.map(({ id, position, status }) => ({ id, position, status })) : [],
-    fully_completed: !!plan && plan.steps.length > 0 && plan.steps.every(s => s.status === 'completed') };
+    steps: plan ? plan.steps.map(({ id, position, status, crew_task_ids }) => ({ id, position, status, ...(crew_task_ids.length?{crew_task_ids}:{}) })) : [],
+    ...(plan?.coverage?{coverage:plan.coverage}:{}),
+    fully_completed: !!plan && plan.steps.length > 0 && plan.steps.every(s => s.status === 'completed') && plan.coverage?.complete!==false };
 }
 
 function buildPlanStateSection(sessionId) {

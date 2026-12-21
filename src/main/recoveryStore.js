@@ -1966,6 +1966,9 @@ for (const name of ['captureOperation', 'scanWorkspaceState', 'commitScanResult'
   'finalizeBoundaryCheckpoint', 'recordOpPostState', 'createManualCheckpoint',
   'composeCrewCheckpoint', 'restoreCheckpoint', 'pruneRecovery', 'gcRecoveryBlobs', 'deleteCheckpoints']) {
   const implementation = module.exports[name];
-  module.exports[name] = (...args) => (['pruneRecovery', 'gcRecoveryBlobs', 'deleteCheckpoints'].includes(name)
-    ? maintenanceGate.exclusive : maintenanceGate.run)(() => implementation(...args));
+  module.exports[name] = (...args) => Promise.resolve((['pruneRecovery', 'gcRecoveryBlobs', 'deleteCheckpoints'].includes(name)
+    ? maintenanceGate.exclusive : maintenanceGate.run)(() => implementation(...args))).then(result=>{
+      if(name==='pruneRecovery')for(const sessionId of require('./crewCollaboration').waitingSessions())require('./planRequirements').record(sessionId,'cleanup_while_waiting');
+      return result;
+    });
 }

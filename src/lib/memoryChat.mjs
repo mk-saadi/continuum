@@ -605,7 +605,9 @@ export async function runMemoryChat({
   const executionSteps = structuredClone(initialState?.executionSteps ?? []);
   const requestText=toolFailurePolicy.textOf([...messages].reverse().find(message=>message.role==='user')?.content);
   const crewRequest=/^\s*@crew(?:\s|$)/i.test(requestText);
-  let stopOnFailure=toolFailurePolicy.stopRequested(requestText),failureStop=null,auditAdded=false,lastFailureNotice=0;
+  let stopOnFailure=toolFailurePolicy.stopRequested(requestText),failureStop=null,auditAdded=false,lastFailureNotice=0,coverageAuditAdded=false,incompleteReported=false;
+  const originalIncomplete=onTaskIncomplete;
+  onTaskIncomplete=value=>{incompleteReported=true;return originalIncomplete(value);};
   const originalStats=onStats;
   onStats=value=>originalStats({...value,toolOutcomes:toolFailurePolicy.facts(executionSteps)});
 
@@ -617,11 +619,22 @@ export async function runMemoryChat({
     onExecutionSteps(structuredClone(executionSteps));
   };
   let text = initialState?.text ?? '', thinkingText = '', thinkingDuration = 0;
-  const auditText=()=>{
+  const auditText=async()=>{
     const counts=toolFailurePolicy.facts(executionSteps);
     if(crewRequest&&counts.failed_calls&&!auditAdded){
       const notice=`\n\n[Recorded tool outcomes: ${counts.failed_calls} failed call(s), including ${counts.validation_refusals} validation refusal(s); ${counts.not_executed} not executed. Validation refusals count as failures.]`;
       text+=notice;onText(notice);auditAdded=true;
+    }
+    if(!coverageAuditAdded&&getTaskState){
+      let state;try{state=await getTaskState();}catch{return text;}
+      const coverage=state?.planCoverage??state?.plan?.coverage;
+      if(coverage?.total){
+        coverageAuditAdded=true;
+        const missing=coverage.unmet??[];
+        const notice=`\n\n[Requirement coverage: ${coverage.verified} verified by runtime evidence; ${coverage.reported} reported by the lead. ${coverage.complete?'All requested requirements accounted for.':`INCOMPLETE: ${missing.map(item=>`${item.id} (${item.status})`).join(', ')}. Skipped and unexercised tests have not passed.`}]`;
+        text+=notice;onText(notice);
+        if(!coverage.complete&&!incompleteReported)onTaskIncomplete({reason:'plan-requirements-unverified',stopReason:'plan-requirements-unverified'});
+      }
     }
     return text;
   };
@@ -1069,7 +1082,7 @@ export async function runMemoryChat({
       onText(notice);
       onTaskIncomplete({ reason, attempts: 1 });
       onStats({ ...mergePhaseStats(phases, startTime), raw: phases.map(phase => phase.raw) });
-      return text + notice;
+      text+=notice;return auditText();
     }
     // The transport accepted the request; delivery is now provable.
     await confirmSteering();

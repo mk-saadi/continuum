@@ -539,6 +539,7 @@ test('assignments require a main-plan step owned by this chat; legacy links can 
   member(id);
   assert.equal(op(id,'claim',{task_id:taskId,name:'builder'}).code,'CREW_PLAN_STEP_REQUIRED');
   assert.equal(op(id,'link_task',{task_id:taskId,plan_step_id:stepFor(id)}).success,true);
+  assert.equal(plan.updatePlan(id,{action:'update',requirements:[{id:'r1',step_ids:[stepFor(id)]}]}).success,true);
   assert.equal(op(id,'claim',{task_id:taskId,name:'builder'}).success,true);
   // Existing rows with no link remain readable and can be attached by the lead.
   storage.db.prepare('UPDATE crew_tasks SET plan_step_id=NULL WHERE id=?').run(taskId);

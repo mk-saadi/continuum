@@ -1012,7 +1012,7 @@ function registerIpcHandlers({
                         // an explicit request to resume the existing task.
                         const taskBound = plan && (plan.revision !== initialPlanRevision ||
                             /^\s*(?:continue|resume|proceed|finish(?: the)? (?:task|work))\b/i.test(currentUserText));
-                        return { crewCancelled: require('./crew').cancelled(sessionId), plan: taskBound ? plan : null, userText: currentUserText,
+                        return { crewCancelled: require('./crew').cancelled(sessionId), plan: taskBound ? plan : null, planCoverage: taskBound || require('./crew').enabled(sessionId) ? plan?.coverage : null, userText: currentUserText,
                             canContinue: taskPermissionRevision === require('./lspExecutionContext').revision(sessionId) };
                     } : null,
                     onTaskIncomplete: state => { incompleteTask = state; },

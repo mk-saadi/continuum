@@ -84,6 +84,8 @@ Each Workspace chat can keep one saved **Task plan**, shared by the main agent a
 
 A step cannot be completed while linked Crew work is unfinished or has stale/unpassed verification. Assignment completion does not automatically complete the main plan: the lead reconciles overall progress from the delivered results. A plan records progress; it does not schedule execution or prove tests passed.
 
+Original request clauses stay on the plan as a requirement checklist. Every clause maps to steps before Crew dispatch; known workflow checks use runtime evidence. Skipped or unexercised tests keep the result unfinished. Other criteria remain explicitly lead-reported.
+
 See [Task plans](app-guide/workspaces-and-files.md#task-plans). Scheduled tasks below are a separate feature.
 
 ### Local Task Scheduling
@@ -129,7 +131,7 @@ Input/output token budgets are **optional**: Automatic keeps operational safegua
 
 ### Crew
 
-Start a writable Workspace request with **`@crew`** to coordinate named members and assignments linked to the chat's single Task plan. The lead sets up work, approves proposals, explicitly integrates changes, and manages overall progress. Members work independently, share board entries and messages, propose discovered work, and submit compact handoffs. The lead stays suspended through routine progress and wakes for decisions, messages, blockers, or final reconciliation; waiting leaves workers and recovery cleanup free to run.
+Start a writable Workspace request with **`@crew`** to coordinate named members and assignments linked to the chat's single Task plan. The lead sets up work, approves proposals, explicitly integrates changes, and manages overall progress. Stable assignment keys make creation and dispatch replay safe. The lead can queue a batch of distinct assignments for automatic serial execution on one retained member, avoiding per-task relays. Members work independently, share board entries and messages, propose discovered work, and submit compact handoffs. The lead stays suspended through routine progress and wakes for decisions, messages, blockers, or final reconciliation; waiting leaves workers and recovery cleanup free to run.
 
 - **Parallel editing:** Workers use private assignment copies with enforced file/directory write scopes. Overlapping writers are rejected; integration checks for main-workspace conflicts and captures recovery data.
 - **Verified completion:** Optional acceptance checks, automatic independent review of merged edits, and bounded repairs gate completion. Explicit `auto_complete` finishes verified assignments and releases queued dependents; the lead still updates the main plan.

@@ -4,6 +4,8 @@
 function planToolFailure(error, currentPlan = null) {
   const code = error.code || (/^(TOOL_[A-Z_]+):/.exec(error.message ?? '')?.[1]) || (error instanceof SyntaxError ? 'INVALID_JSON' : 'INVALID_PLAN');
   const advice = {
+    PLAN_REQUIREMENTS_UNVERIFIED: 'Read current_plan.requirements. Keep skipped, blocked and unexercised tests unfinished. Perform the missing workflow or report the gap; do not relabel it as passed.',
+    INVALID_REQUIREMENTS: 'Use original requirement IDs from current_plan. Map step_ids to existing steps; only pending, skipped or blocked can be set. Evidence determines verification.',
     INVALID_JSON: 'Send one valid JSON object using double-quoted keys and strings, with no Markdown fences or trailing commas. Preserve the intended plan changes.',
     PLAN_EXISTS: 'Do not create again. Update existing steps using current_plan step IDs; do not use list positions as IDs.',
     PLAN_NOT_FOUND: 'Create a plan with action="create" and nonempty steps containing description and no id.',

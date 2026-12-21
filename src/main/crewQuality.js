@@ -9,6 +9,16 @@ const fail = (code,message) => {throw Object.assign(new Error(message),{code});}
 const parse = value => JSON.parse(value || 'null');
 const clean = (value,max=1000) => String(value ?? '').trim().slice(0,max);
 const currentCheckRecords = records => records.slice(records.findLastIndex(record=>record.kind==='configuration')+1);
+function missingCheckInput(check,result,root,assignment){
+  // A missing Node entrypoint outside the worker's ownership cannot be fixed
+  // by repairing its deliverable. Do not spend the repair allowance on it.
+  const entry=/^\s*(?:node|\/[^\s]+\/node)\s+(?:--check|-c)\s+(?:"([^"]+)"|'([^']+)'|([^\s;&|]+))\s*$/.exec(check.command??'');
+  if(!entry)return false;
+  const file=path.resolve(root,check.cwd??'.',entry[1]??entry[2]??entry[3]);
+  const missing=/Cannot find module ['"]([^'"\r\n]+)['"]/.exec([result.stdout,result.stderr].filter(Boolean).join('\n'));
+  const relative=path.relative(root,file).split(path.sep).join('/');
+  return Boolean(missing&&path.resolve(missing[1])===file&&!require('./crewWorkspace').covers(parse(assignment.write_scope),relative));
+}
 function normalizeChecks(checks=[]) {
   if(!Array.isArray(checks)||checks.length>4) fail('CREW_INVALID_CHECKS','Use at most four acceptance checks.');
   return checks.map(check=>{
@@ -89,6 +99,7 @@ function assertReviewInputs(sessionId,taskId,observations){
 function markStale(sessionId,taskId) {
   task(sessionId,taskId);
   db.prepare("UPDATE crew_quality SET state='stale',feedback='Files changed after verification; refresh checks and review.' WHERE task_id=?").run(taskId);
+  db.prepare("UPDATE crew_tasks SET status='blocked',evidence='Files changed after verification; refresh checks and review.' WHERE id=? AND status='completed'").run(taskId);
   require('./crewCollaboration').changed(sessionId);
 }
 function assertIntegratable(sessionId,taskId){
@@ -174,10 +185,11 @@ async function runChecks(sessionId,taskId,options,signal,stage){
       current(sessionId,taskId,attempt,signal);
       const output=clean(require('../lib/secretRedaction.cjs').redactSecrets(typeof result==='string'?result:[result.stdout,result.stderr,result.error].filter(Boolean).join('\n')),1500);
       const infrastructure=typeof result==='string'||result.exitCode==null&&check.kind!=='file_exists'||result.timedOut||result.timed_out||result.cancelled||result.signal||result.executionStarted===false||['timed_out','cancelled','permission_denied','infrastructure_unavailable','spawn_failed','launch_failure','timeout','runtime_error','agent_deadline_exceeded','execution_error'].includes(result.executionStatus??result.status);
-      const passed=check.kind==='file_exists'?result.exists:check.kind==='test'?result.verificationStatus==='passed':result.exitCode===0;
+      const concern=check.kind==='file_exists'?null:require('./testVerification').verificationConcern(result,check.command);
+      const passed=check.kind==='file_exists'?result.exists:!concern&&(check.kind==='test'?result.verificationStatus==='passed':result.exitCode===0);
       const tap=check.kind==='test'?(result.testEvidence??require('./testVerification').inspectTap(result.stdout,result.output_truncated)):null;
-      const configuration=check.kind==='test'&&!passed&&!tap.detected&&/^Could not find ['"].+['"]\.?\s*$/m.test([result.stdout,result.stderr].filter(Boolean).join('\n'));
-      const inconclusive=check.kind==='test'&&!passed&&result.verificationStatus!=='failed'&&result.exitCode===0;
+      const configuration=!passed&&(check.kind==='test'&&!tap.detected&&/^Could not find ['"].+['"]\.?\s*$/m.test([result.stdout,result.stderr].filter(Boolean).join('\n'))||missingCheckInput(check,result,token.root,task(sessionId,taskId)));
+      const inconclusive=concern==='inconclusive'||check.kind==='test'&&!passed&&result.verificationStatus!=='failed'&&result.exitCode===0;
       append(taskId,{stage,kind:check.kind,command:check.command,...(check.kind==='file_exists'?{}:{cwd:check.cwd??'.'}),path:check.path,exit_code:result.exitCode??null,status:passed?'passed':infrastructure||inconclusive||configuration?'blocked':'failed',...(configuration?{category:'configuration'}:{}),output});
       sm.pushActivity(child,{type:'tool-result',name:check.kind,ok:passed,text:output});
       if(configuration)return {blocked:`Acceptance check configuration error: ${check.command} (cwd: ${check.cwd??'.'}). ${output} Correct acceptance_checks.command/cwd with manage_crew verify on this assignment; retain its copy and repair allowance.`};

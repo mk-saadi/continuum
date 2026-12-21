@@ -45,7 +45,7 @@ const SCHEMA = `
   CREATE TABLE IF NOT EXISTS crew_messages (
     id INTEGER PRIMARY KEY AUTOINCREMENT, crew_id TEXT NOT NULL REFERENCES crews(id) ON DELETE CASCADE,
     run_id TEXT NOT NULL, sender TEXT NOT NULL, recipient TEXT NOT NULL, body TEXT NOT NULL,
-    status TEXT NOT NULL DEFAULT 'queued', result TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    status TEXT NOT NULL DEFAULT 'queued', result TEXT, reply_to INTEGER, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   );
   CREATE TABLE IF NOT EXISTS crew_dispatches (
     task_id TEXT PRIMARY KEY REFERENCES crew_tasks(id) ON DELETE CASCADE,
@@ -55,6 +55,11 @@ const SCHEMA = `
     task_id TEXT PRIMARY KEY REFERENCES crew_tasks(id) ON DELETE CASCADE,
     outcome TEXT NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS workspace_plan_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL, task_id TEXT, detail TEXT NOT NULL DEFAULT '{}', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+  CREATE INDEX IF NOT EXISTS plan_events_by_session ON workspace_plan_events(session_id,id);
   CREATE TABLE IF NOT EXISTS crew_members (
     crew_id TEXT NOT NULL REFERENCES crews(id) ON DELETE CASCADE, name TEXT NOT NULL,
     profile TEXT NOT NULL, role_config TEXT, retired INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(crew_id,name)
@@ -66,7 +71,7 @@ const SCHEMA = `
     owner TEXT, child_session_id TEXT, result TEXT, evidence TEXT NOT NULL DEFAULT '',
     plan_step_id INTEGER, member_status TEXT, member_note TEXT NOT NULL DEFAULT '',
     write_scope TEXT NOT NULL DEFAULT '[]', auto_complete INTEGER NOT NULL DEFAULT 0,
-    budget TEXT NOT NULL DEFAULT '{}', budget_usage TEXT NOT NULL DEFAULT '{}', priority INTEGER NOT NULL DEFAULT 0,
+    budget TEXT NOT NULL DEFAULT '{}', budget_usage TEXT NOT NULL DEFAULT '{}', priority INTEGER NOT NULL DEFAULT 0, assignment_key TEXT,
     FOREIGN KEY(crew_id,owner) REFERENCES crew_members(crew_id,name)
   );
   CREATE TABLE IF NOT EXISTS crew_workspaces (
@@ -523,6 +528,7 @@ const SCHEMA = `
     description TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'in_progress', 'completed', 'blocked')),
     note TEXT NOT NULL DEFAULT '',
+    crew_task_ids TEXT NOT NULL DEFAULT 'null',
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   );
@@ -645,6 +651,14 @@ function initDatabase(directory = require("./configStore").getConfig().appDataDi
     connection.pragma('busy_timeout = 5000');
     connection.transaction(() => {
       connection.exec(SCHEMA);
+      if (!connection.pragma('table_info(crew_messages)').some(column => column.name === 'reply_to'))
+        connection.exec('ALTER TABLE crew_messages ADD COLUMN reply_to INTEGER');
+      if (!connection.pragma('table_info(crew_tasks)').some(column => column.name === 'assignment_key'))
+        connection.exec('ALTER TABLE crew_tasks ADD COLUMN assignment_key TEXT');
+      if (!connection.pragma('table_info(workspace_plans)').some(column => column.name === 'requirement_state'))
+        connection.exec("ALTER TABLE workspace_plans ADD COLUMN requirement_state TEXT NOT NULL DEFAULT '{}' ");
+      if (!connection.pragma('table_info(workspace_plan_steps)').some(column => column.name === 'crew_task_ids'))
+        connection.exec("ALTER TABLE workspace_plan_steps ADD COLUMN crew_task_ids TEXT NOT NULL DEFAULT 'null'");
       for (const [column, type] of Object.entries({ plan_step_id: 'INTEGER', member_status: 'TEXT', member_note: "TEXT NOT NULL DEFAULT ''", write_scope: "TEXT NOT NULL DEFAULT '[]'", auto_complete: 'INTEGER NOT NULL DEFAULT 0',budget:"TEXT NOT NULL DEFAULT '{}'",budget_usage:"TEXT NOT NULL DEFAULT '{}'",priority:'INTEGER NOT NULL DEFAULT 0' })) {
         if (!connection.pragma('table_info(crew_tasks)').some(entry => entry.name === column))
           connection.exec(`ALTER TABLE crew_tasks ADD COLUMN ${column} ${type}`);

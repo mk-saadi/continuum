@@ -147,7 +147,6 @@ export function WorkspacePlanCard({ sessionId }) {
 	const inProgress = steps.filter((step) => step.status === "in_progress").length;
 	const blocked = steps.filter((step) => step.status === "blocked").length;
 	const pending = steps.filter((step) => step.status === "pending").length;
-	const allComplete = total > 0 && completed === total;
 	// SQLite timestamps are UTC and lack an explicit timezone suffix.
 	const updatedDate = plan?.updatedAt ? new Date(/(?:Z|[+-]\d{2}:?\d{2})$/.test(plan.updatedAt)
 		? plan.updatedAt : `${plan.updatedAt.replace(" ", "T")}Z`) : null;
@@ -231,7 +230,15 @@ export function WorkspacePlanCard({ sessionId }) {
 						{blocked ? ` · ${blocked} blocked` : ""}
 						{pending ? ` · ${pending} pending` : ""}
 					</p>
-					{total > 0 ? (
+					{plan.coverage?.total > 0 && (
+                      <details data-plan-requirements="" className="mt-2 text-[10px] text-[var(--text-muted)]">
+                        <summary className="cursor-pointer">Requirements: {plan.coverage.verified} verified · {plan.coverage.reported} reported{!plan.coverage.complete ? ` · ${plan.coverage.unmet.length} unfinished` : ''}</summary>
+                        <ul className="mt-1 space-y-1">
+                          {plan.requirements.map(item => <li key={item.id} data-requirement-status={item.status} className={['skipped','blocked','not_exercised','unmapped'].includes(item.status) ? 'text-amber-500' : ''}>{item.id} · {item.status.replaceAll('_',' ')}: {item.text}{item.note ? ` — ${item.note}` : ''}</li>)}
+                        </ul>
+                      </details>
+                    )}
+                    {total > 0 ? (
 						<div
 							role="progressbar"
 							aria-label="Plan progress"

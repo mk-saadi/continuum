@@ -37,3 +37,25 @@ test('genuine user steering can enable immediate stop-on-failure mid-run',async(
     executeTool:async({name})=>{executed++;return name==='update_plan'?refusal:{success:true};}});
   assert.equal(executed,2);assert.equal(requests,2);
 });
+
+test('runtime requirement audit contradicts an unsupported all-passed answer without another generation',async()=>{
+  let requests=0;const outcomes=[];
+  const coverage={total:3,verified:1,reported:0,skipped:1,complete:false,unmet:[{id:'r2',status:'skipped'},{id:'r3',status:'not_exercised'}]};
+  const text=await runMemoryChat({...base,projectId:'workspace',messages:[{role:'system',content:'Rules.'},{role:'user',content:'@crew Test everything.'}],
+    getTaskState:()=>({planCoverage:coverage}),onTaskIncomplete:value=>outcomes.push(value),
+    fetchImpl:async()=>{requests++;return reply([],'Everything passed and is complete.');}});
+  assert.equal(requests,1);assert.match(text,/INCOMPLETE: r2 \(skipped\), r3 \(not_exercised\)/);assert.match(text,/Skipped and unexercised tests have not passed/);assert.equal(outcomes.at(-1).stopReason,'plan-requirements-unverified');
+});
+test('requirement audit preserves the user stop-on-failure reason',async()=>{
+  const outcomes=[];
+  const text=await runMemoryChat({...base,projectId:'workspace',messages:[{role:'system',content:'Rules.'},{role:'user',content:'@crew Stop on any failed tool call.'}],
+    getTaskState:()=>({planCoverage:{total:1,verified:0,reported:0,complete:false,unmet:[{id:'r1',status:'not_exercised'}]}}),onTaskIncomplete:value=>outcomes.push(value),
+    fetchImpl:async()=>reply([call('failure','update_plan')]),executeTool:async()=>refusal});
+  assert.equal(outcomes.length,1);assert.equal(outcomes[0].stopReason,'user-stop-on-tool-failure');assert.match(text,/INCOMPLETE/);assert.match(text,/1 failed call/);
+});
+
+test('new duplicate and requirement validation guards remain failed calls in runtime facts',()=>{
+  const codes=['CREW_DUPLICATE_ASSIGNMENT','CREW_ASSIGNMENT_CONFLICT','PLAN_REQUIREMENTS_UNMAPPED','PLAN_REQUIREMENTS_REQUEST_CHANGED','PLAN_REQUIREMENTS_UNVERIFIED','PLAN_WORKSPACE_NOT_FRESH'];
+  const counts=policy.facts(codes.map(code=>({type:'tool_call',status:'error',toolName:'manage_crew',result:{success:false,code,error:'Refused invalid transition.'}})));
+  assert.equal(counts.failed_calls,codes.length);assert.equal(counts.validation_refusals,codes.length);
+});

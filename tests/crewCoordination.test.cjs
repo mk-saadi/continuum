@@ -61,7 +61,7 @@ test('proposal approval validates the main plan and remains atomic on errors',()
   assert.equal(op(other.id,'approve_proposal',{proposal_id:proposed.proposal_id,plan_step_id:other.step}).code,'CREW_PROPOSAL_NOT_FOUND');
   const entry=op(f.id,'append_board',{entry:'Private to this Crew.'}).entry_id;
   assert.equal(op(other.id,'edit_board',{entry_id:entry,entry:'foreign overwrite'}).code,'CREW_ENTRY_NOT_FOUND');
-  assert.equal(op(f.id,'approve_proposal',{proposal_id:proposed.proposal_id,plan_step_id:f.step,auto_complete:true}).code,'CREW_CHECKS_REQUIRED');
+  assert.equal(op(f.id,'approve_proposal',{proposal_id:proposed.proposal_id,plan_step_id:f.step,dependencies:[],auto_complete:true}).code,'CREW_CHECKS_REQUIRED');
   assert.equal(crew.inspect(f.id).proposals.pending,1);assert.equal(crew.inspect(f.id).total_tasks,count);
 });
 test('proposal validation and limits cannot bypass scope rules or grow prompt state without bounds',()=>{

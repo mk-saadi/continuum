@@ -14,6 +14,10 @@ The main agent and Crew use this same plan. Each new Crew assignment links to an
 
 A step cannot be marked completed while linked assignments remain unfinished or have stale/unpassed verification. Saved inconsistent completion is displayed as blocked until the lead reconciles it. Other requirements, such as a final combined test, still need actual evidence: a plan checkbox is not a test result.
 
+The plan also retains the original request clauses as requirements (`r1`, `r2`, and so on). Before dispatch, the lead maps every requirement to existing step IDs with `update_plan requirements`. The source text cannot be removed or rewritten through these updates. Known workflow checks—such as dependency waiting, independent review, a delivered message/reply, and safe resume—use runtime observations. Other criteria are labelled **reported**, not machine-verified. The card distinguishes skipped, unmapped and unexercised requirements, and the final response includes an authoritative coverage summary. These gaps cannot be turned into completed steps or a successful overall result. This checklist adds no model calls or separate task graph.
+
+For a delivery or review step covering several assignments, the lead records their IDs in `crew_task_ids`, including work linked to other steps. Every referenced assignment must finish verification before that step completes. During unfinished Crew edits, an unlinked completion must declare its scope; an explicit empty list is for genuinely independent work. Manually copying a file or fixing it directly does not replace the assignment's integration and review evidence.
+
 Ask the agent to update the existing plan as work changes. Starting a different objective requires an explicit plan transition; unfinished work is not silently replaced. Plan changes are revision-checked, and prior plan history is retained. The agent can inspect plans from other chats in the same Workspace without editing those chats' plans. This progress plan is separate from [scheduled tasks](scheduled-tasks.md), which arrange future execution.
 
 For delegated work, see [Crew and subagents](agents-and-skills.md#crew).

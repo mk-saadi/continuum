@@ -1,4 +1,5 @@
 const messages = {
+  'plan-requirements-unverified': 'Some requested requirements are skipped, unmapped or unverified. The task is unfinished.',
   'user-cancelled': 'You stopped this run.',
   'application-restarted': 'The app closed before this run finished.',
   'chat-closed': 'The chat closed before this run finished.',
@@ -42,6 +43,7 @@ const messages = {
   'assignment_output_budget':'This assignment reached its output token budget.',
   'assignment_provider_budget_violation':'The provider exceeded this assignment’s reserved output allowance.',
   'provider_error': 'The model provider returned an error before the run finished.',
+  'engine_unavailable': 'The saved local engine stopped or changed. Load the same model, then explicitly resume; retained work and budgets are preserved.',
   'input_budget': 'The sub-agent reached its input token budget.',
   'output_budget': 'The sub-agent reached its output token budget.',
   'malformed_response': 'The model returned an incomplete or invalid response.',

@@ -292,6 +292,7 @@ function changes(sessionId,taskId,{offset=0}={}) {
 }
 function integrate(...args){return require('./recoveryMaintenanceGate').run(()=>integrateAssignment(...args));}
 async function integrateAssignment(sessionId,taskId,signal) {
+  require('./crew').assertDependencies(sessionId,taskId);
   const task=assignment(sessionId,taskId),saved=record(taskId);
   const state=require('./crew').inspect(sessionId,{task_id:taskId}).tasks[0];
   if(state.worker_status==='completed'&&saved?.state==='ready')require('./crewQuality').assertIntegratable(sessionId,taskId);

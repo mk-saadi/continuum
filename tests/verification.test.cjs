@@ -204,3 +204,20 @@ test('R4 runner startup errors remain execution errors rather than assertion fai
   assert.match(result.reason, /could not run/);
  }
 });
+
+test('native verification never labels skipped, TODO, partial-skip or zero-test suites passed',async()=>{
+  const variants={
+    skipped:"const t=require('node:test'); t.skip('unperformed',()=>{});",
+    todo:"const t=require('node:test'); t.todo('unimplemented');",
+    partial:"const t=require('node:test'); t('runs',()=>{});t.skip('unperformed',()=>{});",
+    empty:"require('node:test').run({files:[]}).compose(require('node:test/reporters').tap).pipe(process.stdout);",
+    passed:"require('node:test')('runs',()=>{});"
+  };
+  for(const [kind,content] of Object.entries(variants)){
+    fs.writeFileSync(path.join(workspace,kind+'.test.cjs'),content);
+    const result=await run({command:'env -u NODE_TEST_CONTEXT node '+(kind==='empty'?'':'--test ')+kind+'.test.cjs'});
+    assert.equal(result.exitCode,0);assert.equal(result.executionStatus,'completed');
+    assert.equal(result.verificationStatus,kind==='passed'?'passed':'inconclusive',JSON.stringify({kind,...result}));
+    if(kind!=='passed')assert.notEqual(result.status,'passed',kind);
+  }
+});

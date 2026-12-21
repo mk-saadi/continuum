@@ -266,6 +266,8 @@ async function drive(record) {
       // from the saved runtime limits and released in the finally below.
       const deadline = armExecutionDeadline(session, resolveRuntimeLimits(getBudgetSettings()));
       try {
+        record.options.engine = require('./modelSelection').refreshSavedEngine(record.options.engine);
+        if (session.continuationOptions) session.continuationOptions.engine = {...record.options.engine};
         const result = await runInvestigationExecution({
           session,
           engine: record.options.engine,
@@ -764,7 +766,7 @@ function recoverChild(childId, {
   if (options.kind && options.kind !== 'investigation') {
     throw new Error(`Child ${childId} is a ${options.kind} child and is not continuable.`);
   }
-  const childEngine = engine ?? options.engine ?? null;
+  const childEngine = require('./modelSelection').refreshSavedEngine(engine ?? options.engine ?? null);
   if (!childEngine) {
     throw new Error(`Child ${childId} has no recorded model configuration and cannot be recovered without one.`);
   }
@@ -838,7 +840,7 @@ async function runMemberTurn(childId, message, { parentSessionId, signal, resume
     const assignment=identity&&session.crewAssignmentId&&require('../crew').inspect(parentSessionId,{task_id:session.crewAssignmentId}).tasks.find(task=>task.child_session_id===childId&&task.owner===identity.name&&task.assignment_status==='running');
     const saved=records.get(childId);
     if(!assignment||!saved||saved.driving||saved.scheduled||session.inbox.length)throw new Error('Crew recovery requires the owning active assignment and a settled member.');
-    if(!['completed','interrupted','cancelled'].includes(session.status))throw new Error(`Crew member stopped as ${session.status}; explicit recovery is required.`);
+    if(!['completed','interrupted','cancelled'].includes(session.status)&&!(session.stopReason==='engine_unavailable'&&continuationState.evaluateContinuation(session).eligible))throw new Error(`Crew member stopped as ${session.status}; explicit recovery is required.`);
     prepareContinuation(session);
     saved.pendingContinuation=false;session.pendingContinuation=false;
   }

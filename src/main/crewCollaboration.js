@@ -5,7 +5,7 @@ const { db } = require('./db');
 const { EventEmitter } = require('node:events');
 const events = new EventEmitter();
 const runtimes = new Map(), identities = new WeakMap();
-const settling = new Map();
+const settling = new Map(), waitingLeads=new Map();
 function crew() { return require('./crew'); }
 function context(sessionId) { return crew().collaborationContext(sessionId); }
 function memberFor(state, name) {
@@ -72,29 +72,39 @@ function childTool(session, args) {
       return result.messages?.length===0?{...result,next_action:'No matching messages. To wait for future mail, call manage_crew wait_for_message; do not poll.',recovery_call:{tool:'manage_crew',arguments:{operation:'wait_for_message'}}}:result;
     }
     if (args.operation !== 'message') throw new Error('Members may only report their own assignment, inspect, read messages, message, or wait for messages.');
-    return message(identity.sessionId, identity.name, args.recipient, args.message);
+    return message(identity.sessionId, identity.name, args.recipient, args.message,args.reply_to);
   } catch (error) { return {success:false,error:error.message}; }
 }
-function message(sessionId, sender, recipient, body) {
+function message(sessionId, sender, recipient, body, replyTo) {
   const state = context(sessionId);
   if (recipient !== 'lead') memberFor(state, recipient);
   if (typeof body !== 'string' || !body.trim() || body.length > 2000 || body.includes('\0'))
     throw new Error('message must contain 1–2000 characters.');
   if (db.prepare('SELECT count(*) n FROM crew_messages WHERE crew_id=? AND run_id=?').get(state.crew.id,state.run.runId).n >= 100)
     throw new Error('Crew message limit reached (100 per request). Report remaining work to the lead.');
-  const result = db.prepare('INSERT INTO crew_messages(crew_id,run_id,sender,recipient,body,status) VALUES(?,?,?,?,?,?)')
-    .run(state.crew.id,state.run.runId,sender,recipient,body.trim(),recipient === 'lead' ? 'delivered' : 'queued');
+  if(replyTo!==undefined&&!db.prepare('SELECT 1 FROM crew_messages WHERE crew_id=? AND id=? AND sender=? AND recipient=?').get(state.crew.id,replyTo,recipient,sender))throw new Error('reply_to must identify a message from this recipient to you in this Crew.');
+  if(replyTo===undefined&&sender==='lead')replyTo=db.prepare("SELECT m.id FROM crew_messages m WHERE m.crew_id=? AND m.sender=? AND m.recipient='lead' AND m.status='delivered' AND NOT EXISTS(SELECT 1 FROM crew_messages r WHERE r.crew_id=m.crew_id AND r.reply_to=m.id) ORDER BY m.id DESC LIMIT 1").get(state.crew.id,recipient)?.id;
+  const result = db.prepare('INSERT INTO crew_messages(crew_id,run_id,sender,recipient,body,status,reply_to) VALUES(?,?,?,?,?,?,?)')
+    .run(state.crew.id,state.run.runId,sender,recipient,body.trim(),recipient === 'lead' ? 'delivered' : 'queued',replyTo??null);
+  if(recipient==='lead'&&sender!=='lead')require('./planRequirements').record(sessionId,'member_message',null,{message_id:Number(result.lastInsertRowid),sender});
   changed(sessionId);
   return {success:true,message_id:Number(result.lastInsertRowid),status:recipient === 'lead' ? 'delivered' : 'queued'};
 }
 function dispatch(sessionId, taskId, name) {
+  require('./planRequirements').assertMapped(sessionId);
   const state = context(sessionId); const member = memberFor(state,name);
   const task = db.prepare('SELECT * FROM crew_tasks WHERE crew_id=? AND id=?').get(state.crew.id,taskId);
-  if (!task || task.status !== 'pending') throw new Error('Dispatch requires a pending task in this Crew. Do not claim it first.');
+  if(!task)throw Object.assign(new Error('No assignment with this exact ID belongs to this Crew. Read next_tasks or inspect task_status="pending"; never invent an ID.'),{code:'CREW_TASK_NOT_FOUND'});
+  const existing=db.prepare('SELECT status,member FROM crew_dispatches WHERE task_id=?').get(taskId);
+  if(existing&&existing.member!==name)throw Object.assign(new Error('This assignment is already dispatched to '+existing.member+'. Reuse its current execution instead of moving or duplicating it.'),{code:'CREW_ASSIGNMENT_CONFLICT'});
+  if(task.status==='completed'||existing&&task.status!=='blocked')return {success:true,crew_id:state.crew.id,queued_task_id:taskId,already_dispatched:Boolean(existing),already_completed:task.status==='completed',next_action:'No new execution was started. Use wait for active work or inspect the returned ID.'};
+  if(task.status!=='pending')throw Object.assign(new Error('This assignment is blocked. Inspect its evidence and use its recovery path; dispatch cannot reset it.'),{code:'CREW_ASSIGNMENT_BLOCKED'});
   if(member.profile==='workspace_worker'){const scopes=JSON.parse(task.write_scope);if(!scopes.length)throw Object.assign(new Error('Editing assignments require write_scope before dispatch.'),{code:'CREW_SCOPE_REQUIRED'});require('./crewWorkspace').assertAvailable(sessionId,taskId,scopes);}
   if (db.prepare('SELECT 1 FROM crew_dispatches WHERE task_id=?').get(taskId)) throw new Error('Task already queued; inspect it instead of dispatching twice.');
   if (!runtimes.has(sessionId)) throw new Error('Crew execution context unavailable; dispatch from the owning Workspace request.');
   db.prepare('INSERT INTO crew_dispatches(task_id,run_id,member) VALUES(?,?,?)').run(taskId,state.run.runId,name);
+  const dependencies=JSON.parse(task.dependencies);
+  if(dependencies.some(id=>db.prepare('SELECT status FROM crew_tasks WHERE id=?').get(id)?.status!=='completed'))require('./planRequirements').record(sessionId,'dependency_wait',taskId,{dependencies});
   changed(sessionId);
   return {success:true,queued_task_id:taskId,...crew().inspect(sessionId)};
 }
@@ -107,7 +117,8 @@ function resume(sessionId, taskId) {
   const dispatch=db.prepare('SELECT * FROM crew_dispatches WHERE task_id=?').get(taskId);
   if(dispatch)memberFor(state,dispatch.member);
   if(dispatch?.run_id===state.run.runId&&['pending','running'].includes(task.status)&&['queued','recovering','running','settled','sleeping'].includes(dispatch.status))return {success:true,resumed_task_id:taskId,already_active:true,next_action:'This assignment is already active. Use wait, then inspect its current stage.'};
-  if(task.status!=='blocked'||!dispatch||!(dispatch.status==='interrupted'||/^Parent request ended/.test(task.evidence)))fail('CREW_INVALID_STATE','Resume only assignments interrupted by their parent request. Cancelled or failed work is not automatically retried. Inspect its budget limits, measured usage and reservations; preserve retained changes and do not create replacement work to bypass a user budget.');
+  const stoppedChild=task.child_session_id&&(require('./subagents/sessionManager').getSession(task.child_session_id)??db.prepare('SELECT stop_reason AS stopReason FROM subagent_runs WHERE child_session_id=?').get(task.child_session_id));
+  if(task.status!=='blocked'||!dispatch||!(dispatch.status==='interrupted'||/^Parent request ended/.test(task.evidence)||stoppedChild?.stopReason==='engine_unavailable'))fail('CREW_INVALID_STATE','Resume only parent-interrupted assignments or an engine_unavailable stop after loading the same saved model. Cancelled or other failed work is not automatically retried. Preserve its private copy and remaining budgets.');
   if(runtime.restoring){runtime.requestedResumes.add(taskId);return {success:true,resumed_task_id:taskId,state:'waiting_for_settlement',next_action:'Resume is queued until the previous request settles. Use wait.'};}
   if(runtime.jobs.has(task.owner)||require('./crewQuality').busy(sessionId))fail('CREW_CHILD_ACTIVE','Wait for active member and verification work to settle.');
   const copy=require('./crewWorkspace').record(taskId);
@@ -115,6 +126,9 @@ function resume(sessionId, taskId) {
   if(copy?.state==='ready')require('./crewWorkspace').assertAvailable(sessionId,taskId,JSON.parse(task.write_scope));
   const outcome=db.prepare('SELECT outcome FROM crew_assignment_outcomes WHERE task_id=?').get(taskId)?.outcome;
   const successful=outcome==='completed'&&task.result!==null;
+  const beforeChild=task.child_session_id&&(require('./subagents/sessionManager').getSession(task.child_session_id)??db.prepare('SELECT continuation_json FROM subagent_runs WHERE child_session_id=?').get(task.child_session_id));
+  const savedEngine=beforeChild?.continuationOptions?.engine??JSON.parse(beforeChild?.continuation_json??'null')?.options?.engine;
+  require('./planRequirements').record(sessionId,'resume_requested',taskId,{child_id:task.child_session_id,copy:copy?.root_path??null,limits:task.budget,usage:JSON.parse(task.budget_usage),engine:savedEngine?.runtimeIdentity??null,run_id:state.run.runId,private_write:Boolean(db.prepare("SELECT 1 FROM workspace_plan_events WHERE session_id=? AND task_id=? AND kind='write' AND json_extract(detail,'$.scope')='private' LIMIT 1").get(sessionId,taskId))});
   db.transaction(()=>{
     db.prepare("UPDATE crew_tasks SET status=?,evidence='' WHERE id=?").run(task.child_session_id?'running':'pending',taskId);
     db.prepare('UPDATE crew_dispatches SET run_id=?,status=? WHERE task_id=?').run(state.run.runId,successful?'settled':task.child_session_id?'recovering':'queued',taskId);
@@ -125,6 +139,7 @@ function resume(sessionId, taskId) {
       db.prepare("UPDATE crew_quality SET state='working',fingerprint=NULL WHERE task_id=?").run(taskId);
     }
   }).immediate();
+  state.run.resumedPlan=true;
   changed(sessionId);
   return {success:true,resumed_task_id:taskId,next_action:'Use wait. The saved assignment and private copy are retained; budgets and permissions are not renewed.'};
 }
@@ -146,6 +161,7 @@ function pump(sessionId, runtime) {
     if(!db.prepare('SELECT 1 FROM workspace_plan_steps WHERE session_id=? AND id=?').get(sessionId,task.plan_step_id)){runtime.error='Automatic completion needs a valid main-plan step link. Use link_task to repair the link.';continue;}
     const completed=crew().execute(sessionId,{operation:'complete',task_id:item.id,evidence:`Automatically completed after configured acceptance checks${task.quality.review_required?' and independent merged review':''} passed. Checker: ${task.quality.check_child_session_id??'recorded checks'}; reviewer: ${task.quality.reviewer_child_session_id??'not required'}.`});
     if(!completed.success)runtime.error=`Automatic completion blocked: ${completed.error}`;
+    else require('./planRequirements').record(sessionId,'auto_completed',item.id);
   }
   const recovering=db.prepare("SELECT d.task_id,d.member,t.description FROM crew_dispatches d JOIN crew_tasks t ON t.id=d.task_id WHERE t.crew_id=? AND d.run_id=? AND d.status='recovering' AND t.status='running'").all(state.crew.id,runtime.runId);
   for(const item of recovering){
@@ -165,7 +181,7 @@ function pump(sessionId, runtime) {
     const claim=crew().execute(sessionId,{operation:'claim',task_id:item.task_id,name:item.member});
     if (!claim.success) {
       if (claim.code === 'CREW_SCOPE_CONFLICT') db.prepare('UPDATE crew_tasks SET evidence=? WHERE id=?').run(claim.error,item.task_id);
-      if (['CREW_PLAN_STEP_REQUIRED','CREW_SCOPE_REQUIRED','CREW_INVALID_SCOPE'].includes(claim.code)) {
+      if (['CREW_PLAN_STEP_REQUIRED','CREW_SCOPE_REQUIRED','CREW_INVALID_SCOPE','PLAN_REQUIREMENTS_UNMAPPED','PLAN_REQUIREMENTS_REQUEST_CHANGED','PLAN_WORKSPACE_NOT_FRESH'].includes(claim.code)) {
         db.prepare("UPDATE crew_tasks SET status='blocked',evidence=? WHERE id=?").run(claim.error,item.task_id);
         db.prepare("UPDATE crew_dispatches SET status='blocked' WHERE task_id=?").run(item.task_id);
         require('./workspacePlan').notifyCrewProgress(sessionId);
@@ -174,6 +190,7 @@ function pump(sessionId, runtime) {
       continue;
     }
     db.prepare("UPDATE crew_dispatches SET status='running' WHERE task_id=?").run(item.task_id);
+    if(JSON.parse(db.prepare('SELECT dependencies FROM crew_tasks WHERE id=?').get(item.task_id).dependencies).length)require('./planRequirements').record(sessionId,'dependent_started',item.task_id);
     launch(sessionId,runtime,item.member,{taskId:item.task_id,instruction:`Crew assignment ${item.task_id}: ${item.description}`});
   }
   for (const member of db.prepare('SELECT name FROM crew_members WHERE crew_id=? AND retired=0').all(state.crew.id)) {
@@ -211,6 +228,7 @@ function launch(sessionId,runtime,name,job) {
     return;
   }
   if(job.mailId)runtime.wakes.set(name,wakes+1);
+  if(job.taskId)require('./planRequirements').record(sessionId,'assignment_started',job.taskId,{member:name});
   const controller=new AbortController();
   const handle=crew().workerContext(sessionId,job.taskId??`member:${name}`,controller);
   const signal=AbortSignal.any([handle.signal,controller.signal]);
@@ -221,18 +239,33 @@ function launch(sessionId,runtime,name,job) {
     if(job.taskId) db.prepare('INSERT INTO crew_assignment_outcomes(task_id,outcome) SELECT id,? FROM crew_tasks WHERE id=? ON CONFLICT(task_id) DO UPDATE SET outcome=excluded.outcome').run(sleeping?'waiting_for_message':'completed',job.taskId);
     if(job.taskId && sleeping) db.prepare("UPDATE crew_dispatches SET status='sleeping' WHERE task_id=? AND status='running'").run(job.taskId);
     else if(job.taskId) crew().recordResult(sessionId,job.taskId,result);
-    if(job.mailId) db.prepare("UPDATE crew_messages SET status='delivered',result=? WHERE id=?").run(String(result).slice(0,4000),job.mailId);
+    if(job.taskId&&!sleeping&&job.recovering){
+      const previous=db.prepare("SELECT detail FROM workspace_plan_events WHERE session_id=? AND kind='resume_requested' AND task_id=? ORDER BY id DESC LIMIT 1").get(sessionId,job.taskId);
+      const before=JSON.parse(previous?.detail??'{}'),task=db.prepare('SELECT * FROM crew_tasks WHERE id=?').get(job.taskId),usage=JSON.parse(task.budget_usage),child=saved&&require('./subagents/sessionManager').getSession(saved.child_session_id);
+      const floor=(value,field,reserved)=>Math.max(0,(value?.[field]??0)-(value?.[reserved]??0));
+      require('./planRequirements').record(sessionId,'resume_finished',job.taskId,{private_write:Boolean(before.private_write&&before.run_id===context(sessionId).run.runId),same_child:before.run_id===context(sessionId).run.runId&&before.child_id===task.child_session_id,same_copy:before.copy===(require('./crewWorkspace').record(job.taskId)?.root_path??null),same_limits:before.limits===task.budget,
+        usage_retained:['turns','tool_calls'].every(key=>(usage[key]??0)>=(before.usage?.[key]??0))&&floor(usage,'input_tokens','estimated_input')>=floor(before.usage,'input_tokens','estimated_input')&&floor(usage,'output_tokens','reserved_output')>=floor(before.usage,'output_tokens','reserved_output'),
+        engine_changed:Boolean(before.engine&&child?.continuationOptions?.engine?.runtimeIdentity&&before.engine!==child.continuationOptions.engine.runtimeIdentity)});
+    }
+    if(job.mailId){
+      db.prepare("UPDATE crew_messages SET status='delivered',result=? WHERE id=?").run(String(result).slice(0,4000),job.mailId);
+      const mail=db.prepare('SELECT sender,reply_to FROM crew_messages WHERE id=?').get(job.mailId);
+      if(mail?.sender==='lead'&&mail.reply_to)require('./planRequirements').record(sessionId,'lead_reply_delivered',job.taskId??null,{message_id:job.mailId,in_reply_to:mail.reply_to});
+    }
   }).catch(error=>{
     if(runtimes.get(sessionId)!==runtime)return;
+    const detail=require('../lib/secretRedaction.cjs').redactSecrets(`${error?.code?error.code+': ':''}${error?.message??error}`).slice(0,4000);
     if(job.taskId) {
+      if(error.code==='LOCAL_ENGINE_UNAVAILABLE')db.prepare("UPDATE crew_dispatches SET status='interrupted' WHERE task_id=?").run(job.taskId);
       db.prepare("INSERT INTO crew_assignment_outcomes(task_id,outcome) SELECT id,'failed' FROM crew_tasks WHERE id=? ON CONFLICT(task_id) DO UPDATE SET outcome='failed'").run(job.taskId);
-      crew().recordResult(sessionId,job.taskId,`Member stopped: ${error.message}`);
-      require('./crewQuality').workerFailed(job.taskId,error.message);
-      db.prepare("UPDATE crew_tasks SET status='blocked',evidence=? WHERE id=? AND status='running'").run(String(error.message).slice(0,4000),job.taskId);
+      crew().recordResult(sessionId,job.taskId,`Member stopped: ${detail}`);
+      require('./crewQuality').workerFailed(job.taskId,detail);
+      db.prepare("UPDATE crew_tasks SET status='blocked',evidence=? WHERE id=? AND status='running'").run(detail,job.taskId);
     }
-    if(job.mailId) db.prepare("UPDATE crew_messages SET status='blocked',result=? WHERE id=?").run(String(error.message).slice(0,4000),job.mailId);
+    if(job.mailId) db.prepare("UPDATE crew_messages SET status='blocked',result=? WHERE id=?").run(detail,job.mailId);
   }).finally(()=>{
     if(job.taskId&&runtimes.get(sessionId)===runtime) db.prepare("UPDATE crew_dispatches SET status='settled' WHERE task_id=? AND status='running'").run(job.taskId);
+    if(job.taskId)require('./planRequirements').record(sessionId,'assignment_settled',job.taskId);
     handle.release();runtime.jobs.delete(name);changed(sessionId);
   });
   runtime.jobs.set(name,promise);
@@ -321,8 +354,9 @@ function wait(sessionId,signal,{until='action'}={}) {
   if(!['action','event'].includes(until))throw Object.assign(new Error('wait until must be action or event.'),{code:'CREW_INVALID_ARGUMENT'});
   const runtime=runtimes.get(sessionId);if(!runtime)throw new Error('Configure Crew execution before waiting.');runtime.lastActions??=new Map();
   return new Promise((resolve,reject)=>{
-    let timer=null,scheduled=null,settled=false,blocked=false;
-    const cleanup=()=>{clearTimeout(timer);clearImmediate(scheduled);events.removeListener(sessionId,changedEvent);signal?.removeEventListener('abort',abort);};
+    let timer=null,scheduled=null,settled=false,blocked=false,registered=false;
+    const register=()=>{blocked=true;if(!registered){registered=true;waitingLeads.set(sessionId,(waitingLeads.get(sessionId)??0)+1);}};
+    const cleanup=()=>{if(registered){registered=false;const count=waitingLeads.get(sessionId)??1;if(count<=1)waitingLeads.delete(sessionId);else waitingLeads.set(sessionId,count-1);}clearTimeout(timer);clearImmediate(scheduled);events.removeListener(sessionId,changedEvent);signal?.removeEventListener('abort',abort);};
     const finish=(reason,actions=[])=>{if(settled)return;settled=true;cleanup();try{
       for(const action of actions)runtime.lastActions.set(action.kind+':'+(action.task_id??action.proposal_id??action.message_id??''),JSON.stringify(action));
       const snapshot=waitSnapshot(sessionId,reason);snapshot.wait_state.blocking=blocked;snapshot.wait_state.until=until;
@@ -339,14 +373,14 @@ function wait(sessionId,signal,{until='action'}={}) {
       const fresh=actions.filter(action=>runtime.lastActions.get(action.kind+':'+(action.task_id??action.proposal_id??action.message_id??''))!==JSON.stringify(action));
       if(fresh.length)return finish('action',fresh.slice(0,10));
       if(!waitingWork(sessionId).productive)return finish('idle');
-      blocked=true;
+      register();
     }catch(error){settled=true;cleanup();reject(error);}};
     const changedEvent=()=>{if(!scheduled)scheduled=setImmediate(evaluate);};
     events.on(sessionId,changedEvent);signal?.addEventListener('abort',abort,{once:true});
     if(signal?.aborted)return abort();
     if(until==='event'){
       timer=setTimeout(()=>finish('timeout'),30000);
-      if(!waitingWork(sessionId).productive)finish('idle');else blocked=true;
+      if(!waitingWork(sessionId).productive)finish('idle');else {register();}
     }else evaluate();
   });
 }
@@ -423,4 +457,4 @@ function waitSnapshot(sessionId,reason) {
 }
 function memberBusy(sessionId,name){return runtimes.get(sessionId)?.jobs.has(name)===true;}
 function isSettling(sessionId){return settling.has(sessionId);}
-module.exports={isSettling,memberBusy,readMessages,waitSnapshot,cancelQueued,configure,bind,memberIdentity,childTool,message,dispatch,resume,changed,wait,end,snapshot};
+module.exports={waitingSessions:()=>[...waitingLeads.keys()],isSettling,memberBusy,readMessages,waitSnapshot,cancelQueued,configure,bind,memberIdentity,childTool,message,dispatch,resume,changed,wait,end,snapshot};

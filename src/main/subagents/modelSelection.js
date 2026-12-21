@@ -24,7 +24,9 @@
 // (./index.js run*/start*), and the resolved descriptor is what continuation
 // stores (./continuationManager.js). Foreground, background, sendMessage,
 // interrupt and resume therefore all keep the model the child started with:
-// changing the setting affects the next spawn, never a live child.
+// changing the setting affects the next spawn, never a live child. Explicit
+// continuation refreshes a local server identity/port for that same model; it
+// never routes a saved child to whichever different model is now active.
 //
 // Model choice never touches permissions. Whatever engine resolves here, the
 // child still runs ./agentLoop.js's read-only allowlist under permissionMode
@@ -37,8 +39,10 @@ const SELECTION_KEY = 'subagentModel';
 // (../ipcHandlers.js registerIpcHandlers); without one (tests, headless use)
 // a local selection simply reports that the local model server is not running.
 let engineConfigProvider = () => null;
+let engineRegistryConfigured = false;
 
 function setEngineConfigProvider(provider) {
+  engineRegistryConfigured = typeof provider === 'function';
   engineConfigProvider = typeof provider === 'function' ? provider : () => null;
 }
 
@@ -46,6 +50,18 @@ function currentLocalEngineConfig(engine) {
   const config = engineConfigProvider(engine?.modelId);
   if (!config || (config.modelPath && config.modelPath !== engine?.modelId) || (config.port && engine?.port && config.port !== engine.port)) return null;
   return config;
+}
+// Continuation pins the model, not a dead server process. Refresh transport
+// identity only at an explicit continuation boundary, never during inference.
+function refreshSavedEngine(engine) {
+  if (!engine || providerIdOf(engine) !== 'local') return engine;
+  const config = engineConfigProvider(engine.modelId);
+  if (!config && !engineRegistryConfigured) return engine; // Headless transport seam.
+  if (!config || config.modelPath !== engine.modelId || !Number.isInteger(config.port) || config.port<1 || config.port>65535)
+    throw Object.assign(new Error('The saved worker model is not loaded. Load that same model before resuming; the worker will not switch models.'), {code:'LOCAL_ENGINE_UNAVAILABLE'});
+  return {...engine, ...buildChatEngine({cloud:false,config,modelId:engine.modelId}),
+    contextLength:effectiveContextLength(config) ?? engine.contextLength,
+    runtimeIdentity:config.runtimeIdentity ?? null};
 }
 function effectiveContextLength(config) {
   const values = [config.capabilities?.contextLength, config.activeModelConfig?.contextLength].filter(n => Number.isSafeInteger(n) && n > 0);
@@ -215,4 +231,4 @@ function saveApprovalReviewerModel(value) {
 
 module.exports = { getRoleModels, saveRoleModel, roleSelection, getSubagentModel, saveSubagentModel, normalizeSubagentModel,
   resolveChildEngine, resolveEngineSelection, getApprovalReviewerModel, saveApprovalReviewerModel,
-  setEngineConfigProvider, providerIdOf, buildChatEngine, currentLocalEngineConfig, effectiveContextLength };
+  setEngineConfigProvider, providerIdOf, buildChatEngine, currentLocalEngineConfig, effectiveContextLength, refreshSavedEngine };

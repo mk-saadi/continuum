@@ -139,6 +139,7 @@ function evaluateContinuation(session, { pendingContinuation = false } = {}) {
       return recovery('unsafe_boundary',
         'A tool operation may have been left in flight; the transcript is not safe to replay.');
     }
+    if(stopReason==='engine_unavailable')return result({eligibility:ELIGIBILITY.NEEDS_EXPLICIT_ACTION,reason:'engine_unavailable',detail:'Load the same saved model, then explicitly resume with fresh permissions. Usage and budgets are retained.'});
     if (isBudgetStopReason(stopReason)) {
       return result({ eligibility: ELIGIBILITY.NEEDS_RENEWAL, reason: 'budget_exhausted',
         detail: `Stopped at the configured ${stopReason}; an explicit renewal is required to continue.` });

@@ -33,11 +33,15 @@ function mayMaskExit(command) {
   const syntax = String(command || '').replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, 'WORD');
   return /\||&&|;|\n|&|\$\(|`/.test(syntax);
 }
+function unperformed(evidence) {
+  return Boolean(evidence?.detected && ((evidence.totals?.skipped??0)>0 || (evidence.totals?.todo??0)>0 || evidence.complete && evidence.totals?.tests===0));
+}
 function verificationConcern(result, command) {
   if (result?.success === false || ['failed', 'inconclusive', 'error', 'execution_error', 'cancelled', 'timed_out'].includes(result?.status)) return result.status === 'inconclusive' ? 'inconclusive' : 'failed';
   const evidence = result?.testEvidence ?? inspectTap(result?.stdout, result?.output_truncated);
   if (evidence.failures > 0) return 'failed';
+  if (unperformed(evidence)) return 'inconclusive';
   if (result?.exitCode === 0 && ((evidence.detected && !evidence.complete) || (mayMaskExit(command) && !evidence.complete))) return 'inconclusive';
   return null;
 }
-module.exports = { inspectTap, mayMaskExit, verificationConcern };
+module.exports = { inspectTap, mayMaskExit, verificationConcern, unperformed };

@@ -333,9 +333,10 @@ async function runInvestigationExecution({ session, task, rootPath, engine, sign
   let ceiling = state.budgets.perRequestCeiling;
   let incompleteRetries = 0, overflowCorrections = 0, overflowPending = false;
   let stopReason = null;
+  let failureDetail = null;
   let finalizing = false;
   const findings = () => session.rawContext.filter(m => m.role === 'tool' && !/^Error:|^\[Tool skipped/.test(m.content ?? ''));
-  const fallback = () => findings().slice(-6).map(m => `Tool evidence (${m.tool_call_id}): ${m.content.slice(0, 700)}`).join('\n\n');
+  const fallback = () => messages.filter(m=>m.role==='tool'&&!/^Error:|^\[Tool skipped/.test(m.content??'')).slice(-6).map(m => `Tool evidence (${m.tool_call_id}): ${m.content.slice(0, 700)}`).join('\n\n');
   const finish = (output, reason = 'completed', hasFindings = !!output?.trim(), detail = null, completionClass = null) => {
     const result = budget.outcome(state, { output: output || fallback(),
       stopReason: reason, findings: hasFindings || findings().length > 0, detail, completionClass });
@@ -417,12 +418,13 @@ async function runInvestigationExecution({ session, task, rootPath, engine, sign
       }
       if (error?.name === 'AbortError' || error?.code === 'ABORT_ERR') throw error;
       const reason = budget.reasonOf(error);
-      if(session.crewVerdictFormatting)return finish('',reason,false);
+      failureDetail = require('../../lib/secretRedaction.cjs').redactSecrets(`${error?.code ? String(error.code).slice(0,100)+': ' : ''}${String(error?.message ?? error).slice(0,1900)}`);
+      if(session.crewVerdictFormatting)return finish('',reason,false,failureDetail);
       if (finalizing) state.finalizationStopReason = reason;
-      if (!finalizing && findings().length && !['provider_budget_violation', 'context_exhausted', 'compaction_failed', 'provider_error'].includes(reason)) {
+      if (!finalizing && findings().length && !['provider_budget_violation', 'context_exhausted', 'compaction_failed', 'provider_error', 'runtime_error', 'engine_unavailable'].includes(reason)) {
         stopReason = reason; continue;
       }
-      return finish('', stopReason ?? reason, false);
+      return finish('', stopReason ?? reason, false, failureDetail);
     }
     signal?.throwIfAborted();
     // A deadline that elapsed while the request was in flight wins over a late

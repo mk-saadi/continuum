@@ -73,6 +73,11 @@ function execute(sessionId,args,member=null){
       return {success:true,proposal_id:row.id,status:'rejected'};
     }
     const value=proposal(row);
+    const planStep=args.plan_step_id??value.plan_step_id;
+    if(planStep==null)fail('CREW_PLAN_STEP_REQUIRED','Approve with an existing plan_step_id from this chat.');
+    step(sessionId,planStep);
+    if(!value.dependencies.length&&args.dependencies===undefined)fail('CREW_DEPENDENCIES_REQUIRED','Approve with explicit dependencies: prerequisite task IDs, or [] only for independent work. Prose descriptions do not create graph edges.');
+    if(args.dependencies!==undefined&&(!Array.isArray(args.dependencies)||value.dependencies.some(id=>!args.dependencies.includes(id))))fail('CREW_INVALID_DEPENDENCIES','Approval must retain every proposed prerequisite. Add required task IDs; do not silently drop dependencies.');
     const accepted=crew.execute(sessionId,{operation:'add_task',description:value.description,plan_step_id:args.plan_step_id??value.plan_step_id,dependencies:args.dependencies??value.dependencies,write_scope:value.write_scope,acceptance_checks:args.acceptance_checks??value.acceptance_checks,repair_limit:value.repair_limit,auto_complete:args.auto_complete,budget:args.budget,priority:args.priority});
     if(!accepted.success)fail(accepted.code,accepted.error);
     db.prepare("UPDATE crew_task_proposals SET status='approved',task_id=? WHERE id=?").run(accepted.created_task_id,row.id);

@@ -66,7 +66,7 @@ test('personas and roles are frozen per member; tools, models and lifetime limit
     assert.equal(op(f.id,'complete',{task_id:first,evidence:'Read the requested file.'}).success,true);
     assert.equal(op(f.id,'retire_member',{name:'auditor'}).success,true);assert.equal(op(f.id,'message',{recipient:'auditor',message:'late mail'}).success,false);
     assert.equal(op(f.id,'reactivate_member',{name:'auditor'}).success,true);
-    const second=task(f);op(f.id,'dispatch',{task_id:second,name:'auditor'});await until(()=>crew.inspect(f.id,{task_id:second}).tasks[0].assignment_status==='settled');
+    const second=task(f,'Inspect the value after role reactivation.');op(f.id,'dispatch',{task_id:second,name:'auditor'});await until(()=>crew.inspect(f.id,{task_id:second}).tasks[0].assignment_status==='settled');
     assert.equal(crew.inspect(f.id,{task_id:second}).tasks[0].child_session_id,childId);assert.equal(child.budgetState.toolCalls,2);assert.equal(requests.length,4);assert.equal(requests.at(-1).messages.filter(row=>row.crewRolePolicy).length,1);
     const persisted=require('../src/main/subagents/persistence').readPersistedContinuation(childId);assert.equal(persisted.continuation.options.crewRole.limits.maxToolCalls,3);
     const state=require('../src/main/subagents/continuationState');const restored=state.deserializeBudgetState(state.serializeBudgetState(child.budgetState));assert.throws(()=>require('../src/main/subagents/executionBudget').renewBudget(restored,{maxTurns:7}),/role/);
@@ -75,7 +75,7 @@ test('personas and roles are frozen per member; tools, models and lifetime limit
 test('larger teams use the existing inference lane capacity instead of creating new slots',async()=>{
   const f=fixture();let active=0,peak=0,requests=0;
   collab.configure(f.id,{engine:{provider:'local',port:9,modelId:'capacity-model',contextLength:32768,maxConcurrency:1},rootPath:f.root,executionContext:f.context,fetchImpl:async()=>{active++;peak=Math.max(peak,active);requests++;await new Promise(resolve=>setTimeout(resolve,5));active--;return response('Inspected the requested scope.');}});
-  const work=[];for(let n=0;n<12;n++){op(f.id,'add_member',{name:'worker-'+n});const id=task(f);work.push(id);assert.equal(op(f.id,'dispatch',{task_id:id,name:'worker-'+n}).success,true);}
+  const work=[];for(let n=0;n<12;n++){op(f.id,'add_member',{name:'worker-'+n});const id=task(f,'Inspect the value for capacity lane '+n);work.push(id);assert.equal(op(f.id,'dispatch',{task_id:id,name:'worker-'+n}).success,true);}
   await until(()=>work.every(id=>crew.inspect(f.id,{task_id:id}).tasks[0].assignment_status==='settled'));
   assert.equal(requests,12);assert.equal(peak,1);
 });

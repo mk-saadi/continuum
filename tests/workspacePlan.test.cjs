@@ -521,7 +521,7 @@ test('the update_plan schema tells the model exactly what to pass', () => {
   assert.match(text, /current_plan supplies valid IDs and revision/);
   assert.match(text, /Never repeat an unchanged rejected call/);
   assert.match(text, /Updates require nonempty steps/);
-  assert.ok(JSON.stringify(tool).length < 2600);
+  assert.ok(JSON.stringify(tool).length < 3400);
   const step = tool.parameters.properties.steps.items.properties;
   assert.match(step.id.description, /update only; omit for new steps/);
   assert.match(tool.parameters.properties.steps.description, /Create:.*without IDs/);
