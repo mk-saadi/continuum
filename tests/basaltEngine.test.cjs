@@ -59,8 +59,31 @@ test('adaptive expert interval survives saved configuration and reaches the engi
   }
 });
 
-function pack(file, { version = 2, badBounds = false, template = '', protocol = null, extraSection = 'vision/mmproj' } = {}) {
-  const meta = Buffer.from(JSON.stringify({ name: 'Stale converter name', gguf_kv: { 'general.name': 'Correct model', 'general.architecture': 'qwen4exp', 'qwen4exp.context_length': 1048576, 'qwen4exp.nextn_predict_layers': 1, 'tokenizer.chat_protocol': protocol, 'tokenizer.chat_template': template } }));
+test('Muse launch excludes Qwen-only flags even with remembered advanced options', () => {
+  const model = { modelPath: '/models/muse.basalt', architecture: 'museglimmer', hasDraft: true };
+  const fields = require('../src/lib/basaltAdvancedFields.json');
+  const unsupported = require('../src/lib/basaltMuseUnsupportedFields.json');
+  const config = { basaltGpu: '0,1', basaltGpuMode: 'peer', parallel: 2,
+    basaltDraftTokens: 16, basaltVision: 'dynamic', basaltKv: 'int8', basaltExpertCache: 7000 };
+  for (const field of fields) {
+    config[field.key] = field.kind === 'number' ? Math.max(field.min, 1)
+      : field.kind === 'select' ? field.options[0]
+      : field.key === 'basaltPrefill' ? 'auto:16384'
+      : field.key === 'basaltGpuShare' ? '3,1' : '/tmp/basalt-option';
+  }
+  const args = basalt.buildBasaltArgs(model, config, 8080);
+  for (const flag of ['adapt-every', 'mmap-experts', 'resident-experts', 'expert-cache']) assert.ok(!args.includes(`--${flag}`), flag);
+  for (const field of fields) assert.equal(args.includes(`--${field.flag}`), !unsupported.includes(field.key), field.flag);
+  for (const [flag, value] of [['gpu-mode', 'split'], ['spec', '16'], ['vision', 'dynamic'], ['kv', 'int8']])
+    assert.equal(args[args.indexOf(`--${flag}`) + 1], value);
+  for (const flag of ['prompt-cache', 'checkpoint-pool-mib', 'ram-reserve-mib', 'vram-reserve-mib']) assert.ok(args.includes(`--${flag}`));
+  const defaults = basalt.buildBasaltArgs(model, {}, 8080);
+  assert.ok(!defaults.includes('--adapt-every'));
+  assert.ok(!defaults.includes('--mmap-experts'));
+});
+
+function pack(file, { version = 2, badBounds = false, template = '', protocol = null, extraSection = 'vision/mmproj', architecture = 'qwen4exp', tensors = {}, drafter = null } = {}) {
+  const meta = Buffer.from(JSON.stringify({ name: 'Stale converter name', tensors, drafter, gguf_kv: { 'general.name': 'Correct model', 'general.architecture': architecture, 'qwen4exp.context_length': 1048576, 'qwen4exp.nextn_predict_layers': 1, 'tokenizer.chat_protocol': protocol, 'tokenizer.chat_template': template } }));
   const header = Buffer.alloc(65536);
   header.write('BASALTMF'); header.writeUInt32LE(version, 8); header.writeUInt32LE(2, 12);
   header.writeBigUInt64LE(BigInt(header.length + meta.length), 16);
@@ -78,6 +101,37 @@ test('scanner reads Basalt v2 metadata, detects embedded vision and does not inf
   assert.equal(models[0].hasVisionProjector, true); assert.equal(models[0].mtpLayers, 0);
   pack(file, { version: 1 }); await assert.rejects(basalt.readBasaltMetadata(file, fs.statSync(file)), /version 2/);
   pack(file, { badBounds: true }); await assert.rejects(basalt.readBasaltMetadata(file, fs.statSync(file)), /bounds/);
+});
+
+test('Muse Glimmer detects native vision and DFlash tensors independently through scanning and launch', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'basalt-muse-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'muse.basalt');
+  const vision = { 'v.patch_embd': { section: 'gguf', bytes: 16 } };
+  const draft = { 'dflash.fc.0.weight': { section: 'gguf', bytes: 16 } };
+  for (const [tensors, image, hasDraft] of [
+    [{ ...vision, ...draft }, true, true], [vision, true, false], [draft, false, true], [{}, false, false],
+    [{ 'v.patch_embd': { section: 'missing', bytes: 16 }, 'dflash.fc.0.weight': { section: 'gguf', bytes: 0 } }, false, false],
+  ]) {
+    pack(file, { architecture: 'museglimmer', extraSection: 'gguf', tensors, drafter: { dir: 'assistant' } });
+    const [model] = await require('../src/main/modelScanner').scanDirectoryForModels(dir);
+    assert.equal(model.hasVision, image);
+    assert.equal(model.isVision, image);
+    assert.equal(model.hasVisionProjector, image);
+    assert.equal(model.declaredCapabilities.image, image);
+    assert.equal(model.hasDraft, hasDraft);
+    assert.equal(model.mtpLayers, hasDraft ? 1 : 0);
+    if (hasDraft) {
+      const args = basalt.buildBasaltArgs(model, { basaltDraftTokens: 16, basaltVision: image ? 'dynamic' : 'off' }, 8080);
+      assert.equal(args[args.indexOf('--spec') + 1], '16');
+      assert.equal(args[args.indexOf('--vision') + 1], image ? 'dynamic' : 'off');
+    } else assert.throws(() => basalt.buildBasaltArgs(model, { basaltDraftTokens: 16 }, 8080), /no draft/);
+  }
+  // These prefixes belong to Muse's native format, not every architecture.
+  pack(file, { extraSection: 'gguf', tensors: { ...vision, ...draft } });
+  const other = await basalt.readBasaltMetadata(file, fs.statSync(file));
+  assert.equal(other.hasVision, false);
+  assert.equal(other.hasDraft, false);
 });
 
 test('Qwen4 membership declaration exposes selectable efforts through Basalt scanning and request mapping', async t => {

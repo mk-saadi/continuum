@@ -4,6 +4,7 @@ import { LuCpu, LuHardDrive, LuLayers, LuPlay, LuSlidersHorizontal, LuSparkles, 
 import Tooltip from './Tooltip';
 import advancedFields from '../lib/basaltAdvancedFields.json';
 import defaults from '../lib/defaultBasaltLoadConfig.json';
+import museUnsupportedFields from '../lib/basaltMuseUnsupportedFields.json';
 
 const cardClass = 'model-settings-section sk-surface-panel material-fill sk-fill min-w-0 p-3';
 function Section({ Icon, title, description, children, wide = false }) {
@@ -17,6 +18,8 @@ function Section({ Icon, title, description, children, wide = false }) {
 }
 
 export default function BasaltModelSettingsModal({ model, onClose, onLoaded }) {
+  const muse = model.architecture === 'museglimmer';
+  const visibleAdvancedFields = advancedFields.filter(field => !muse || !museUnsupportedFields.includes(field.key));
   const dialog = useRef(null);
   const [config, setConfig] = useState(null), [remember, setRemember] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState('');
   useEffect(() => {
@@ -62,7 +65,7 @@ export default function BasaltModelSettingsModal({ model, onClose, onLoaded }) {
           <Section Icon={LuCpu} title="Context & GPU" description="Choose conversation capacity and where the model runs." wide>
           {number('contextLength', 'Context length', 256, 2097152, 'Maximum tokens per conversation. Larger contexts need more memory.')}
           <TextField label="GPU numbers" required value={config.basaltGpu} onChange={e => update('basaltGpu', e.target.value)} hint="Numbers from the system GPU inventory, for example 0 or 0,1." />
-          <SelectField label="Multiple GPU mode" disabled={!config.basaltGpu.includes(',')} value={config.basaltGpuMode} onChange={e => update('basaltGpuMode', e.target.value)}>{['peer', 'split', 'tensor', 'pool'].map(v => <option key={v} value={v}>{v}</option>)}</SelectField>
+          <SelectField label="Multiple GPU mode" disabled={!config.basaltGpu.includes(',')} value={muse ? 'split' : config.basaltGpuMode} onChange={e => update('basaltGpuMode', e.target.value)}>{(muse ? ['split'] : ['peer', 'split', 'tensor', 'pool']).map(v => <option key={v} value={v}>{v}</option>)}</SelectField>
           </Section>
           <Section Icon={LuCpu} title="Processing" description="Control simultaneous predictions and CPU usage." wide>
           {number('parallel', 'Concurrent predictions', 1, 64, 'Limit concurrent requests. Each slot can reach the context length; memory admission is controlled by Basalt.')}
@@ -75,11 +78,11 @@ export default function BasaltModelSettingsModal({ model, onClose, onLoaded }) {
           {optionalNumber('basaltDraftTokens', 'Speculative window (tokens)', 0, 64, (model.mtpLayers || model.hasDraft) ? 'Empty uses the pack default. 0 or 1 disables speculation; larger values include the accepted token and drafts.' : 'No draft component detected. Keep 0 or 1 to disable speculation.')}
           <SelectField label="Vision" value={config.basaltVision} disabled={!model.hasVisionProjector} onChange={e => update('basaltVision', e.target.value)} hint={model.hasVisionProjector ? 'Vision uses additional memory. Off keeps this load text only.' : 'This pack has no embedded vision projector.'}><option value="off">Off</option><option value="cpu">CPU</option><option value="dynamic">Dynamic GPU</option></SelectField>
           </Section>
-          <Section Icon={LuHardDrive} title="Expert memory" description="Control expert placement and memory reserves." wide>
-          <SelectField label="Expert memory" value={config.basaltExpertMemory} onChange={e => update('basaltExpertMemory', e.target.value)} hint="Memory mapping avoids pinning all experts in RAM; disk reads may reduce speed."><option value="mmap">Memory mapped</option><option value="resident">Resident in RAM</option></SelectField>
-          {number('basaltAdaptEvery', 'Adaptive expert tier interval', 0, 2147483647, '0 disables adaptation and keeps GPU experts fixed, matching your terminal script. A positive number adapts expert placement every N decode windows; 1 adapts every window.')}
+          <Section Icon={LuHardDrive} title={muse ? "Memory reserves" : "Expert memory"} description={muse ? "Leave memory available for the desktop and runtime." : "Control expert placement and memory reserves."} wide>
+          {!muse && <SelectField label="Expert memory" value={config.basaltExpertMemory} onChange={e => update('basaltExpertMemory', e.target.value)} hint="Memory mapping avoids pinning all experts in RAM; disk reads may reduce speed."><option value="mmap">Memory mapped</option><option value="resident">Resident in RAM</option></SelectField>}
+          {!muse && number('basaltAdaptEvery', 'Adaptive expert tier interval', 0, 2147483647, '0 disables adaptation and keeps GPU experts fixed, matching your terminal script. A positive number adapts expert placement every N decode windows; 1 adapts every window.')}
           {number('basaltVramReserveMiB', 'GPU reserve (MiB)', 256, 1048576)}
-          <NumberField label="GPU expert cache count" min={1} max={2147483647} step={1} placeholder="Automatic" value={config.basaltExpertCache ?? ''} onChange={e => update('basaltExpertCache', e.target.value === '' ? null : Number(e.target.value))} hint="Leave empty for automatic. A smaller count leaves more GPU memory for long prompts and other runtime buffers." />
+          {!muse && <NumberField label="GPU expert cache count" min={1} max={2147483647} step={1} placeholder="Automatic" value={config.basaltExpertCache ?? ''} onChange={e => update('basaltExpertCache', e.target.value === '' ? null : Number(e.target.value))} hint="Leave empty for automatic. A smaller count leaves more GPU memory for long prompts and other runtime buffers." />}
           {number('basaltRamReserveMiB', 'RAM reserve (MiB)', 0, 1048576)}
           </Section>
           <Section Icon={LuLayers} title="Prompt cache" description="Host prompt snapshots and context checkpoints." wide>
@@ -90,7 +93,7 @@ export default function BasaltModelSettingsModal({ model, onClose, onLoaded }) {
             <summary className="cursor-pointer py-2 text-xs font-semibold">Advanced Basalt settings</summary>
             <p className="mb-3 text-[11px] text-[var(--text-muted)]">Empty fields use engine defaults. Model-specific options require support from the selected pack and installed engine.</p>
             <div className="grid gap-3 sm:grid-cols-2">
-              {[...new Set(advancedFields.map(field => field.group))].map(group => <Section key={group} Icon={LuSlidersHorizontal} title={group} wide>{advancedFields.filter(field => field.group === group).map(field => <React.Fragment key={field.key}>{advancedField(field)}</React.Fragment>)}</Section>)}
+              {[...new Set(visibleAdvancedFields.map(field => field.group))].map(group => <Section key={group} Icon={LuSlidersHorizontal} title={group} wide>{visibleAdvancedFields.filter(field => field.group === group).map(field => <React.Fragment key={field.key}>{advancedField(field)}</React.Fragment>)}</Section>)}
             </div>
           </details>
         </fieldset>}

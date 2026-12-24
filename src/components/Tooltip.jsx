@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import React, { createContext, useContext, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import "../styles/floating-text-surface.css";
 import { fixedPortalPosition } from "../lib/portalCoordinates.mjs";
@@ -30,6 +30,8 @@ function mergeRefs(...refs) {
 // - delay: hover-intent delay in ms before showing (default 350). 0 shows immediately.
 // - offset: gap in px between trigger and tooltip (default 8).
 // - disabled: never show.
+export const TooltipDisabledContext = createContext(false);
+
 export default function Tooltip({
 	content,
 	children,
@@ -38,6 +40,8 @@ export default function Tooltip({
 	offset = 8,
 	disabled = false,
 }) {
+    const scopeDisabled = useContext(TooltipDisabledContext);
+    disabled = disabled || scopeDisabled;
 	const tooltipId = useId();
 	const triggerRef = useRef(null);
 	const nodeRef = useRef(null);
@@ -139,6 +143,8 @@ export default function Tooltip({
 			document.removeEventListener("keydown", onKeyDown);
 		};
 	}, [open, hide]);
+
+    if (disabled) return React.isValidElement(children) ? React.cloneElement(children, { title: undefined }) : children;
 
 	let trigger = children;
 	if (React.isValidElement(children)) {

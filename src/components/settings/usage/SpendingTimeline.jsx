@@ -1,14 +1,5 @@
 import React from 'react';
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Legend,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
+import NativeChart from '../../charts/NativeChart';
 import { formatSignedUsd, formatUsd } from '../../../lib/costFormat.mjs';
 import { axisCost, periodLabel, shortPeriodLabel } from './usageDashboardFormat.mjs';
 
@@ -68,35 +59,16 @@ export default function SpendingTimeline({ nested = false, data = [], groupBy = 
           <span><span className="mr-1 inline-block size-2.5 ui-radius-small bg-[#34b27b]" />Provider-reported</span>
         </div>
       </figcaption>
-      <div className="material-flat sk-list h-56 w-full p-2" role="img" aria-label={`Spending chart. ${hasPriced ? 'Priced spend is shown.' : 'No turn in this period has price evidence.'}`}>
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={chartData} margin={{ top: 8, right: 8, bottom: 0, left: 0 }} barCategoryGap="18%">
-            <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" vertical={false} />
-            <XAxis
-              dataKey="period"
-              tick={{ fill: 'var(--text-muted)', fontSize: 10 }}
-              tickFormatter={shortPeriodLabel}
-              interval="preserveStartEnd"
-              minTickGap={16}
-              axisLine={{ stroke: 'var(--border)' }}
-              tickLine={false}
-            />
-            <YAxis
-              tick={{ fill: 'var(--text-muted)', fontSize: 10 }}
-              tickFormatter={axisCost}
-              width={58}
-              axisLine={false}
-              tickLine={false}
-            />
-            <Tooltip content={<TimelineTooltip />} cursor={{ fill: 'var(--surface-hover)' }} />
-            <Legend wrapperStyle={{ display: 'none' }} />
-            <Bar dataKey="estimatedCost" name="Estimated" stackId="spend" fill="#5b9bff" isAnimationActive={false} radius={[2, 2, 0, 0]} />
-            <Bar dataKey="providerReported" name="Provider-reported" stackId="spend" fill="#34b27b" isAnimationActive={false} radius={[2, 2, 0, 0]} />
-          </BarChart>
-        </ResponsiveContainer>
+      <div className="material-flat sk-list w-full p-2" role="group" aria-label={`Spending chart. ${hasPriced ? 'Priced spend is shown.' : 'No turn in this period has price evidence.'}`}>
+        <NativeChart height={208} chart={{ type: 'bar', title, xAxisKey: 'period', rows: chartData, stacked: true,
+          series: [
+            { key: 'estimatedCost', label: 'Rate-based estimate', color: '#5b9bff' },
+            { key: 'providerReported', label: 'Provider-reported', color: '#34b27b' },
+          ], valueFormat: axisCost, labelFormat: shortPeriodLabel }}
+          tooltipContent={index => <TimelineTooltip active payload={[{ payload: chartData[index] }]} />} />
       </div>
       {!hasPriced ? <p className="mt-2 text-[11px] text-[var(--text-muted)]">This period has usage but no price evidence. Its cost is unknown, not zero.</p> : null}
-      <table className="sr-only">
+      <div className="sr-only"><table>
         <caption>{title}</caption>
         <thead><tr><th>Period</th><th>Estimated</th><th>Provider-reported</th><th>Total tokens</th></tr></thead>
         <tbody>
@@ -109,7 +81,7 @@ export default function SpendingTimeline({ nested = false, data = [], groupBy = 
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></div>
     </figure>
   );
 }

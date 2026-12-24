@@ -18,8 +18,8 @@
 .browser-pane-surface { flex: 1; min-height: 0; background: #303236; color: #e0e0e0; }
 .browser-pane-surface p, .browser-pane-notice { padding: 16px; font-size: 13px; }
 .browser-pane-controls { display: flex; flex-wrap: nowrap; align-items: center; gap: 4px; padding: 6px 10px; font-size: 11px; border-bottom: 1px solid var(--border); }
-.browser-pane-controls button, .browser-pane-controls select { padding: 4px 7px; border-radius: 6px; background: var(--bg-primary); }
-.browser-pane-controls input { width: 48px; min-width: 0; padding: 3px; background: var(--bg-primary); color: var(--text-primary); border: 1px solid var(--border); }
+
+
 .browser-pane-background { position: fixed; bottom: 12px; right: 14px; z-index: 40; padding: 6px 12px; border-radius: 12px; background: var(--bg-secondary, #303236); color: var(--text-primary); border: 1px solid var(--border); font-size: 12px; }
 .browser-pane[hidden] { display: none; }
 .browser-live-card-wrap { width: min(100%, 390px); margin: 16px 0; }
@@ -63,14 +63,14 @@
 .browser-pane-tab-strip::-webkit-scrollbar { display: none; }
 
 .browser-pane-surface:has(.work-panel-home) { overflow:auto; background:var(--bg-primary); }
-.work-panel-home { padding:28px 22px; max-width:1000px; margin:auto; }
-.work-panel-home h2 { font-size:20px; margin:0 0 6px; }
-.work-panel-home h3 { font-size:14px; margin:28px 0 14px; }
+.work-panel-home { padding:20px; max-width:1000px; margin:auto; }
+.work-panel-home h2 { font-size:16px; margin:0 0 6px; }
+.work-panel-home h3 { font-size:13px; margin:22px 0 10px; }
 .work-panel-home p { padding:0; }
 .work-panel-muted { color:var(--text-muted, #9299a4); font-size:12px; }
 .work-panel-tools,.work-panel-sites { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; }
-.work-panel-tools { margin-top:24px; }
-.work-panel-tools button,.work-panel-sites button { display:flex; align-items:center; gap:10px; padding:14px; border:1px solid var(--border); border-radius:10px; background:var(--bg-secondary); text-align:left; font-size:13px; min-width:0; }
+.work-panel-tools { margin-top:18px; }
+.work-panel-tools button,.work-panel-sites button { display:flex; align-items:center; gap:10px; padding:11px; border:1px solid var(--border); border-radius:10px; background:var(--bg-secondary); text-align:left; font-size:13px; min-width:0; }
 .work-panel-tools button:disabled { opacity:.5; cursor:default; }
 .work-panel-home small { display:block; font-size:10px; color:var(--text-muted); }
 .work-panel-sites span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -192,3 +192,70 @@ html[data-style="skeu"] .work-side-chat .work-side-command { background:var(--sk
 .work-side-chat > .work-side-handoff,
 .work-side-chat > .pending-interactions,
 .work-side-chat > .work-side-scroll-bottom { width:100%; max-width:720px; margin-inline:auto; box-sizing:border-box; }
+
+
+
+/* Compact Work chrome: tabs/actions share one row, navigation wraps below. */
+.browser-pane-chrome { display:grid; grid-template-columns:minmax(0,1fr) auto; flex-shrink:0; border-bottom:1px solid var(--border); background:var(--surface,var(--bg-primary)); }
+.browser-pane-chrome .browser-pane-tabs { grid-column:1; grid-row:1; height:38px; padding:4px 7px; gap:6px; border:0; overflow:hidden; }
+.browser-pane-chrome .browser-pane-tab-strip { flex:1; gap:4px; }
+.browser-pane-chrome .browser-pane-tab { display:flex; align-items:center; flex:0 0 auto; min-width:64px; max-width:150px; height:28px; border:1px solid transparent; border-radius:var(--ui-radius-control); color:var(--text-muted); }
+.browser-pane-chrome .browser-pane-tab[data-active="true"] { background:var(--surface-raised,var(--surface-hover)); border-color:var(--border); color:var(--text-primary); }
+.browser-pane-chrome .browser-pane-tab button { padding:0; }
+.browser-pane-chrome .browser-pane-tab-label { display:flex; align-items:center; gap:7px; min-width:0; padding:0 7px !important; height:100%; }
+.browser-pane-tab-label > span:last-child { overflow:hidden; text-overflow:ellipsis; }
+.browser-pane-chrome .browser-pane-tab-close { display:grid; place-items:center; width:20px; height:20px; margin-right:3px; border-radius:4px; flex-shrink:0; }
+.browser-pane-tab-close:hover { background:var(--surface-hover); }
+.browser-pane-chrome .browser-pane-button { width:28px; height:28px; min-width:28px; min-height:0; padding:0; border-radius:var(--ui-radius-control); color:var(--text-muted); }
+.browser-pane-chrome .browser-pane-button:hover { color:var(--text-primary); }
+.browser-pane-chrome .browser-pane-button:is([aria-pressed="true"],[aria-expanded="true"]) { color:var(--accent); }
+.browser-pane-chrome button:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+.browser-pane-chrome .browser-pane-actions { grid-column:2; grid-row:1; margin:0; gap:1px; padding:4px 5px; border-left:1px solid var(--border); }
+.browser-pane-chrome .browser-pane-navigation { grid-column:1 / -1; grid-row:2; height:36px; padding:0 7px 6px; gap:3px; }
+.browser-pane-chrome.is-wide { grid-template-columns:minmax(160px,.7fr) minmax(220px,1fr) auto; }
+.browser-pane-chrome.is-wide .browser-pane-navigation { grid-column:2; grid-row:1; height:38px; padding:4px; }
+.browser-pane-chrome.is-wide .browser-pane-actions { grid-column:3; }
+/* Floating chrome never participates in the website surface layout. */
+.browser-pane-chrome { position:relative; z-index:3; }
+.browser-view-popover { position:absolute; top:calc(100% + 5px); right:7px; z-index:40; width:min(280px,calc(100vw - 24px)); padding:12px; font-size:12px; }
+.browser-pane-chrome .browser-pane-controls { display:flex; flex-direction:column; align-items:stretch; gap:12px; white-space:normal; }
+.browser-pane-surface { position:relative; }
+.browser-overlay-preview { position:absolute; inset:0; width:100%; height:100%; object-fit:fill; pointer-events:none; }
+.browser-work-menu { flex-shrink:0; }
+.browser-work-menu > div { display:flex; }
+.browser-work-menu button { width:28px; height:28px; min-width:0; min-height:0; padding:0; }
+html[data-appearance="flat"] .browser-pane-chrome .browser-pane-button { border:0; background:transparent; box-shadow:none; }
+html[data-appearance="skeu"] .browser-pane-chrome .browser-pane-tab[data-active="true"] { background:linear-gradient(var(--sk-top),var(--sk-bottom)); border-color:var(--sk-edge); box-shadow:var(--sk-panel-shadow); }
+.browser-view-heading,.browser-view-zoom { display:flex; align-items:center; justify-content:space-between; }
+.browser-view-heading > button { color:var(--accent); cursor:pointer; }
+.browser-view-presets { display:flex; gap:3px; padding:3px; background:var(--input,var(--bg-primary)); border-radius:var(--ui-radius-control); }
+.browser-view-presets button { flex:1; padding:5px 3px; cursor:pointer; }
+.browser-view-presets button[aria-pressed="true"] { color:var(--accent); background:var(--surface-hover); }
+.browser-view-dimensions { display:flex; align-items:end; gap:6px; }
+.browser-view-dimensions > div { flex:1; min-width:0; }
+.browser-view-dimensions > span { align-self:center; padding-top:16px; }
+.browser-view-dimensions .text-field-frame { min-height:28px; }
+.browser-view-dimensions input { width:100%; min-width:0; }
+.browser-view-zoom { padding-top:8px; border-top:1px solid var(--border); }
+.browser-view-zoom > div { display:flex; gap:3px; }
+.browser-view-zoom button { cursor:pointer; }
+.browser-pane-controls[hidden] { display:none; }
+.browser-pane { container-type:inline-size; container-name:work-panel; }
+.browser-pane-chrome .browser-forward:disabled { display:none; }
+@container work-panel (max-width:680px) {
+  .browser-pane-chrome.is-wide { grid-template-columns:minmax(0,1fr) auto; }
+  .browser-pane-chrome.is-wide .browser-pane-navigation { grid-column:1 / -1; grid-row:2; height:36px; padding:0 7px 6px; }
+  .browser-pane-chrome.is-wide .browser-pane-actions { grid-column:2; }
+}
+.browser-pane-chrome, .browser-pane-chrome * { box-sizing:border-box; }
+
+.browser-view-popover .browser-pane-button { border-radius:var(--ui-radius-control); }
+
+html[data-appearance="flat"] .browser-pane-chrome .browser-pane-button:is(:hover,[aria-pressed="true"],[aria-expanded="true"]) { background:var(--surface-hover); }
+.browser-view-zoom button { min-width:28px; height:28px; padding:3px 6px; border-radius:var(--ui-radius-control); }
+.browser-view-zoom .browser-zoom-reset { width:auto; min-width:44px; height:28px; font-size:12px; }
+
+/* URL uses the unmodified shared TextField, including its focus treatment. */
+.browser-pane-chrome .browser-pane-navigation { height:40px; padding:4px 7px; }
+.browser-pane-chrome.is-wide .browser-pane-navigation { height:38px; padding:3px 4px; }
+@container work-panel (max-width:680px) { .browser-pane-chrome.is-wide .browser-pane-navigation { height:40px; padding:4px 7px; } }

@@ -247,9 +247,19 @@ function createBrowserPane({ window, WebContentsView, session, openExternal, res
       if (tabs.get(tab.id) === tab && !tab.viewport) require('./browserAutomation').fitPage(tab).catch(() => {});
     }, 100);
   }
-  function background(tab) {
+  function background(tab, overlay = false) {
     if (!tab.view) return;
     tab.presented = false; tab.shield?.setVisible(false);
+    if (overlay) {
+      // A transient HTML menu must not send the page through hide/wake or
+      // change its viewport. Keep its compositor alive at identical size.
+      clearTimeout(tab.sleepTimer); tab.sleepTimer = null;
+      const size = window.getContentBounds(), old = tab.view.getBounds();
+      const parked = { ...old, x: size.width + 1, y: 0 };
+      if (JSON.stringify(old) !== JSON.stringify(parked)) tab.view.setBounds(parked);
+      if (!tab.view.getVisible()) tab.view.setVisible(true);
+      return;
+    }
     scheduleSleep(tab);
     if (tab.agentActive || tab.previewCapturing) {
       // Keep an active background page renderable outside the clipped window.
@@ -260,7 +270,7 @@ function createBrowserPane({ window, WebContentsView, session, openExternal, res
       if (!tab.view.getVisible()) tab.view.setVisible(true);
     } else if (tab.view.getVisible()) tab.view.setVisible(false);
   }
-  function present({ id, selectedId, sessionId, bounds, hidden = false }) {
+  function present({ id, selectedId, sessionId, bounds, hidden = false, overlay = false }) {
     restore();
     const selection = selectedId || (!hidden ? id : null);
     if (selection) {
@@ -275,10 +285,10 @@ function createBrowserPane({ window, WebContentsView, session, openExternal, res
       if (bounds && !['x','y','width','height'].every(key=>Number.isFinite(bounds[key]))) throw new Error('Invalid browser bounds.');
       if (!bounds || bounds.width <= 0 || bounds.height <= 0) hidden = true;
     }
-    const nextKey = JSON.stringify([hidden ? null : id, hidden, hidden ? null : bounds, window.webContents.getZoomFactor(), tabs.get(id)?.viewport, tabs.get(id)?.error]);
+    const nextKey = JSON.stringify([hidden ? null : id, hidden, overlay, hidden ? null : bounds, window.webContents.getZoomFactor(), tabs.get(id)?.viewport, tabs.get(id)?.error]);
     if (presentationKey === nextKey) return;
     presentationKey = nextKey;
-    for (const tab of tabs.values()) if (hidden || tab.id !== id) background(tab);
+    for (const tab of tabs.values()) if (hidden || tab.id !== id) background(tab, overlay && tab.id === selection);
     if (hidden || !id) return;
     const tab = owned(id);
     if (tab.error) return;
@@ -322,7 +332,7 @@ function createBrowserPane({ window, WebContentsView, session, openExternal, res
     }
     else if (action === 'viewport') {
       tab.autoHeight = false; tab.zoom = 1;
-      if (width === null) { tab.viewport = null; tab.metricsKey = null; tab.fitRoom = null; if (wc.debugger.isAttached()) wc.debugger.sendCommand('Emulation.clearDeviceMetricsOverride').catch(() => {}); }
+      if (width === null) { tab.viewport = null; tab.metricsKey = null; tab.fitRoom = null; tab.appliedLayout = null; }
       else { if (!Number.isInteger(width) || !Number.isInteger(height) || width < 240 || height < 240 || width > 2560 || height > 2560) throw new Error('Viewport dimensions must be integers from 240 to 2560.'); tab.fitScale = null; wc.setZoomFactor(1); tab.viewport = { width, height }; }
       tab.epoch++; tab.shot = null; tab.inspection = null;
       if (!tab.viewport) scheduleFit(tab);
@@ -391,11 +401,23 @@ function createBrowserPane({ window, WebContentsView, session, openExternal, res
     tab.queue = job;
     try { return await job; } finally { tab.pendingJobs--; }
   }
-  async function frame({ id, sessionId, force = false }) {
+  async function frame({ id, sessionId, force = false, overlayPreview = false }) {
     const tab = tabs.get(id);
     if (!tab) return null;
     if (tab.sessionId !== sessionId) throw new Error('This browser tab belongs to another chat.');
-    if (!tab.view || tab.presented || !tab.lastAgentAt) return null;
+    if (!tab.view) return null;
+    if (overlayPreview) {
+      if (!tab.presented) return null;
+      try {
+        // Device emulation can make capturePage() default to the logical
+        // viewport, larger than the displayed native view. Capture only the
+        // visible surface to avoid scaling the already-fitted page twice.
+        const { width, height } = tab.view.getBounds();
+        const image = await tab.view.webContents.capturePage({ x: 0, y: 0, width, height });
+        return image.isEmpty() ? null : { url: image.toDataURL() };
+      } catch { return null; }
+    }
+    if (tab.presented || !tab.lastAgentAt) return null;
     if (!tab.previewPromise) {
       tab.previewPromise = (async () => {
         const wc = tab.view.webContents;

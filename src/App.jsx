@@ -528,12 +528,10 @@ const TabPane = memo(function TabPane({
 		>
 			<PageChrome utilityPage={utilityPage} host={headerHost}>
 			<BrowserHeader active={active && !utilityPage}>
-			<Header
-                pageTitle={utilityPage === "models" ? "Models" : utilityPage === "tasks" ? "Tasks" : utilityPage === "engine" ? "Local engine" : "Chat"}
-				palace={palace}
-				workspace={utilityPage ? null : view === "tasks" && workspaceHeader ? { ...workspaceHeader, name: null } : workspaceHeader}
+            <Header
+                active={active || Boolean(utilityPage)}
                 sidebarsDisabled={Boolean(utilityPage) || view === "projects" || view === "tasks"}
-			/>
+            />
             </BrowserHeader>
 			<SettingsModalSlot
 				active={active || Boolean(utilityPage)}
@@ -555,6 +553,7 @@ const TabPane = memo(function TabPane({
 			)}
 			<BrowserDock active={active && !utilityPage} modelControls={modelControls}>
 			<ChatInterface
+                workspaceNavigation={workspaceHeader}
                 modelControls={modelControls}
                 onNavigateChat={openSessionTab}
 				navigationTarget={tab.navigationTarget}

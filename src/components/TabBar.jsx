@@ -134,6 +134,7 @@ export default function TabBar({ projects = [] }) {
 	}, [activeTab?.projectId, activeTab?.modelId, activeTabId, tabs, activateTab, openTab, closeTab, closeAllTabs, cycleTab, utilityPage]);
 	return (
         <div className="app-tabbar material-tabbar sk-toolbar flex h-8 shrink-0 min-w-0">
+          <div id="titlebar-left-controls" className="titlebar-panel-controls" />
           <div className="app-tabbar-utilities flex shrink-0 items-center border-r border-[var(--border)] px-2" aria-label="App pages">
             <SelectField
               aria-label="App pages"

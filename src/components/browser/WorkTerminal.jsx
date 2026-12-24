@@ -54,7 +54,7 @@ export default function WorkTerminal({tab,active,onError}) {
   const start=()=>window.workTerminal.start({id:tab.id,sessionId:tab.sessionId}).then(()=>{terminalRef.current?.write('\r\n');terminalRef.current?.focus();}).catch(onError);
   return <div className="work-terminal" data-work-terminal onKeyDown={event=>event.stopPropagation()}>
     <div className="work-terminal-toolbar">
-      <span title={tab.cwd}>{tab.cwd}</span>
+      <span>{tab.cwd}</span>
       <button onClick={()=>window.workTerminal.export({id:tab.id,sessionId:tab.sessionId}).catch(onError)}>Save output</button>
     </div>
     {tab.status!=='running'&&<div className="work-terminal-status" role="status">{tab.status==='restored'?'Shell is ready to start.':'Shell exited'+(tab.exitCode!==null?` (${tab.exitCode})`:'')+'.'} <button onClick={start}>Start shell</button></div>}

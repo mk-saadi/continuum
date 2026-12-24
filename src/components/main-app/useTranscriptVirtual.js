@@ -22,8 +22,8 @@ import {
 //      captures the top visible row and restores its content offset from prefix
 //      sums, so prepended rows never shift the reader.
 //   2. A scroll-driven range change measures the rows that just mounted and
-//      compensates for the difference between their estimate and their real
-//      height, so content under the viewport never shifts.
+//      updates the measurement cache. Native scroll anchoring preserves the
+//      viewport while the estimated spacer geometry is replaced.
 //   3. Continuous height changes (streaming, images, a resized transcript) are
 //      left to the browser's native scroll anchoring, which keeps the anchor row
 //      stable before paint; this hook only records the new heights.
@@ -320,13 +320,11 @@ export function useTranscriptVirtual({
 
 		if (node && previous && sameWindow && !skipCompensationRef.current) {
 			if (current.first < previous.first || current.last > previous.last) {
-				// Rows that just mounted substitute their real height for the
-				// estimate used while they were unmounted. Any such row that sits
-				// entirely above the viewport pushes everything below it, so shift
-				// the scroll position by the height it gained or lost. Rows at or
-				// below the viewport need no shift.
-				const containerTop = node.getBoundingClientRect().top;
-				let compensation = 0;
+				// Record new row sizes without an eager scroll correction. The DOM
+				// already contains these rows at their real height; the following
+				// cache update changes the spacers, and native scroll anchoring
+				// preserves the visible content. Applying the height difference
+				// here as well makes tall chart rows push the reader down twice.
 				let measured = false;
 				for (let index = current.first; index <= current.last; index += 1) {
 					if (index >= previous.first && index <= previous.last) continue;
@@ -335,12 +333,8 @@ export function useTranscriptVirtual({
 					const rect = element.getBoundingClientRect();
 					const real = rect.height;
 					if (!Number.isFinite(real)) continue;
-					const estimated =
-						index < previous.sizes.length ? previous.sizes[index] : previous.estimate;
-					if (rect.bottom - containerTop <= 0.5) compensation += real - estimated;
 					if (recordHeight(keys[index], real)) measured = true;
 				}
-				if (compensation !== 0) node.scrollTop += compensation;
 				if (measured) setHeightsVersion((version) => version + 1);
 			}
 		}

@@ -1,13 +1,5 @@
 import React from 'react';
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
+import NativeChart from '../charts/NativeChart';
 import { tokenChartSegments } from '../../lib/tokenChart.mjs';
 import { formatUsd } from '../../lib/costFormat.mjs';
 
@@ -74,39 +66,17 @@ export default function TokenChart({ data = [], groupBy = 'month' }) {
         <span><span className="mr-1 inline-block size-2.5 ui-radius-small bg-[#f59e0b]" />Completion tokens</span>
       </div>
     </figcaption>
-    <div className="material-flat sk-list h-56 w-full p-2" role="img" aria-label={`Token usage chart. Scale: ${number(maximum)} tokens.`}>
-      <ResponsiveContainer width="100%" height="100%">
-        {/* throttleDelay: a numeric value makes Recharts use setTimeout instead of its
-            default requestAnimationFrame throttling, which never fires in hidden
-            (headless) windows. 16ms keeps the same per-frame cadence in normal use. */}
-        <BarChart data={chartData} margin={{ top: 8, right: 8, bottom: 0, left: 0 }} barCategoryGap="18%" throttleDelay={16}>
-          <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" vertical={false} />
-          <XAxis
-            dataKey="period"
-            tick={{ fill: 'var(--text-muted)', fontSize: 10 }}
-            tickFormatter={value => groupBy === 'month' ? String(value).slice(0, 7) : value}
-            interval="preserveStartEnd"
-            minTickGap={16}
-            axisLine={{ stroke: 'var(--border)' }}
-            tickLine={false}
-          />
-          <YAxis
-            tick={{ fill: 'var(--text-muted)', fontSize: 10 }}
-            tickFormatter={value => value >= 1e6 ? `${(value / 1e6).toLocaleString()}M` : value >= 1e3 ? `${(value / 1e3).toLocaleString()}k` : String(value)}
-            width={58}
-            axisLine={false}
-            tickLine={false}
-          />
-          <Tooltip content={<TokenTooltip />} cursor={{ fill: 'var(--surface-hover)' }} />
-          <Bar dataKey="cachedInput" name="Cached input" stackId="tokens" fill="#818cf8" isAnimationActive={false} radius={[2, 2, 0, 0]} />
-          <Bar dataKey="uncachedInput" name="Uncached input" stackId="tokens" fill="#5b9bff" isAnimationActive={false} radius={[2, 2, 0, 0]} />
-          <Bar dataKey="unknownInput" name="Input breakdown unknown" stackId="tokens" fill="#94a3b8" isAnimationActive={false} />
-          <Bar dataKey="cacheWrite" name="Cache write" stackId="tokens" fill="#34b27b" isAnimationActive={false} radius={[2, 2, 0, 0]} />
-          <Bar dataKey="completionTokens" name="Completion tokens" stackId="tokens" fill="#f59e0b" isAnimationActive={false} radius={[2, 2, 0, 0]} />
-        </BarChart>
-      </ResponsiveContainer>
+    <div className="material-flat sk-list w-full p-2" role="group" aria-label={`Token usage chart. Scale: ${number(maximum)} tokens.`}>
+      <NativeChart height={208} chart={{ type: 'bar', title: 'Token consumption history', xAxisKey: 'label', rows: chartData, stacked: true,
+        series: [
+          { key: 'cachedInput', label: 'Cached input', color: '#818cf8' },
+          { key: 'uncachedInput', label: 'Uncached input', color: '#5b9bff' },
+          { key: 'unknownInput', label: 'Input breakdown unknown', color: '#94a3b8' },
+          { key: 'cacheWrite', label: 'Cache write', color: '#34b27b' },
+          { key: 'completionTokens', label: 'Completion tokens', color: '#f59e0b' },
+        ] }} tooltipContent={index => <TokenTooltip active payload={[{ payload: chartData[index] }]} />} />
     </div>
-    <table className="sr-only">
+    <div className="sr-only"><table>
       <caption>Token usage over time</caption>
       <thead><tr><th scope="col">Period</th><th scope="col">Gross input</th><th scope="col">Cached input</th><th scope="col">Uncached input</th><th scope="col">Cache write</th><th scope="col">Completion</th><th scope="col">Total</th></tr></thead>
       <tbody>
@@ -122,6 +92,6 @@ export default function TokenChart({ data = [], groupBy = 'month' }) {
           </tr>
         ))}
       </tbody>
-    </table>
+    </table></div>
   </figure>;
 }

@@ -23,17 +23,143 @@ html[data-theme-mode="dark"] .interactive-chart {
   --chart-positive: #34d399;
   --chart-negative: #fb7185;
 }
-.chart-plot { height: 320px; }
-.chart-plot-radial { height: clamp(340px, 45vw, 440px); }
-.interactive-chart .recharts-polar-angle-axis-tick text { fill: var(--text-secondary); font-size: 12px; }
-.interactive-chart .recharts-polar-radius-axis-tick text { fill: var(--text-secondary); }
-/* Keep chart keyboard interaction, without rings around SVG shapes/canvas.
-   Legend buttons sit outside the plot and retain their own focus treatment. */
-.interactive-chart .chart-plot:is(:focus, :focus-visible),
-.interactive-chart .chart-plot :is(:focus, :focus-visible) {
-  outline: none !important;
+/* Continuum SVG renderer. Geometry is shared; surfaces inherit Flat/Skeu tokens.
+   No OpenGhost glass, spring animation, entrance effects, or global styles. */
+.native-chart {
+  --chart-series-1: #2563eb;
+  --chart-series-2: #d97706;
+  --chart-series-3: #0d9488;
+  --chart-series-4: #9333ea;
+  --chart-series-5: #db2777;
+  --chart-series-6: #65a30d;
+  --chart-series-7: #dc2626;
+  --chart-series-8: #0891b2;
+  --chart-positive: #059669;
+  --chart-negative: #dc2626;
+  position: relative;
+  min-width: 0;
+  color: var(--text-primary);
+  font-family: inherit;
 }
-@media (max-width: 480px) {
-  .chart-plot { height: 280px; }
-  .chart-plot-radial { height: 340px; }
+html[data-theme-mode="dark"] .native-chart {
+  --chart-series-1: #60a5fa;
+  --chart-series-2: #fbbf24;
+  --chart-series-3: #2dd4bf;
+  --chart-series-4: #c084fc;
+  --chart-series-5: #f472b6;
+  --chart-series-6: #a3e635;
+  --chart-series-7: #fb7185;
+  --chart-series-8: #22d3ee;
+  --chart-positive: #34d399;
+  --chart-negative: #fb7185;
 }
+.chart-scroll, .chart-table-scroll { overflow-x: auto; max-width: 100%; }
+.native-chart .chart-svg { display: block; width: 100%; height: auto; overflow: visible; font-family: inherit; }
+.native-chart .chart-svg:focus-visible { outline: 2px solid var(--accent, #2563eb); outline-offset: -2px; }
+.native-chart .chart-svg text { fill: var(--text-primary); font-size: 12px; font-weight: 450; }
+.native-chart .chart-svg .dg-tick text, .native-chart .chart-svg text.dg-tick,
+.native-chart .chart-svg .dg-unit text, .native-chart .chart-svg .dg-task-meta text,
+.native-chart .chart-svg .dg-sankey-value text, .native-chart .chart-svg .dg-center-label text { fill: var(--text-muted); font-size: 11px; }
+.native-chart .chart-svg .dg-grid, .native-chart .chart-svg .dg-sep { stroke: var(--border); stroke-width: 1; }
+.native-chart .chart-svg .dg-grid.is-faint { opacity: 0.5; }
+.native-chart .chart-svg .dg-grid.is-zero { stroke: var(--text-muted); opacity: 0.45; }
+.native-chart .chart-line { fill: none; stroke: var(--series-color); stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+.native-chart .chart-bar, .native-chart .chart-dot, .native-chart .dg-ledger-bar,
+.native-chart .dg-task, .native-chart .dg-sankey-node { fill: var(--series-color); }
+.native-chart .chart-dot { stroke: var(--surface, white); stroke-width: 1.4; }
+.native-chart .chart-bar.is-hot, .native-chart .chart-dot.is-hot { filter: brightness(1.12); }
+.native-chart .chart-crosshair { stroke: var(--text-muted); stroke-width: 1; opacity: 0.4; pointer-events: none; }
+.native-chart .chart-candle { fill: var(--chart-positive); stroke: var(--chart-positive); opacity: 0.55; }
+.native-chart .chart-candle.is-down { fill: var(--chart-negative); stroke: var(--chart-negative); }
+.native-chart .chart-candle.is-hot { opacity: 1; }
+.native-chart .dg-vol { fill: var(--chart-positive); opacity: 0.25; }
+.native-chart .dg-vol.is-down { fill: var(--chart-negative); }
+.native-chart .dg-last { stroke: var(--chart-positive); stroke-dasharray: 2 3; }
+.native-chart .dg-last.is-down { stroke: var(--chart-negative); }
+.native-chart .dg-price text { font-size: 24px; font-weight: 650; }
+.native-chart .dg-change text, .native-chart .chart-tooltip .is-up { fill: var(--chart-positive); color: var(--chart-positive); }
+.native-chart .dg-change.is-down text, .native-chart .chart-tooltip .is-down { fill: var(--chart-negative); color: var(--chart-negative); }
+.native-chart .dg-last-tag .chart-price-tag { fill: var(--chart-positive); }
+.native-chart .dg-last-tag.is-down .chart-price-tag { fill: var(--chart-negative); }
+.native-chart .dg-last-tag text { fill: white; font-size: 11px; font-weight: 650; }
+.native-chart .dg-value text, .native-chart .dg-end text { font-size: 11px; font-weight: 600; }
+.native-chart .chart-arc { fill: none; stroke: var(--series-color); }
+.native-chart .chart-arc.is-hot { stroke-width: 14px; }
+.native-chart .chart-pie-swatch { fill: var(--series-color); }
+.native-chart .chart-pie-row { cursor: pointer; }
+.native-chart .chart-pie-row-bg { fill: transparent; }
+.native-chart .chart-pie-row.is-hot .chart-pie-row-bg,
+.native-chart .chart-pie-row:focus-visible .chart-pie-row-bg { fill: var(--surface-hover, #eee); }
+.native-chart .chart-pie-row.is-hidden { opacity: 0.4; }
+.native-chart .chart-pie-value { font-weight: 650; }
+.native-chart .dg-center-value text { font-size: 18px; font-weight: 650; }
+.native-chart .chart-ribbon { fill: var(--series-color); opacity: 0.22; }
+.native-chart .chart-ribbon.is-hot { opacity: 0.4; }
+.native-chart :is(.dg-sankey-name, .dg-sankey-value) text { stroke: none; text-shadow: none; filter: none; }
+.native-chart .dg-eyebrow text { fill: var(--text-muted); font-size: 10.5px; font-weight: 650; letter-spacing: 0.6px; }
+.native-chart .dg-task { opacity: 0.65; }
+.native-chart .dg-task.is-hot, .native-chart .dg-task.is-active { opacity: 1; }
+.native-chart .dg-task.is-done { opacity: 0.35; }
+.native-chart .dg-task.is-crit { fill: var(--chart-negative); }
+.native-chart .dg-today { stroke: var(--chart-negative); stroke-dasharray: 3 3; }
+.native-chart .dg-today-tag text { fill: var(--chart-negative); font-size: 10px; }
+.native-chart .dg-radar-grid { fill: none; stroke: var(--border); stroke-width: 1; }
+.native-chart .dg-radar-curve { fill: var(--series-color); fill-opacity: 0.07; stroke: var(--series-color); stroke-width: 1.8; }
+.native-chart .dg-radar-axis text { font-size: 12px; font-weight: 500; }
+.native-chart .dg-radar-scale text { fill: var(--text-muted); font-size: 10px; paint-order: stroke; stroke: var(--surface, white); stroke-width: 3px; }
+.native-chart .chart-tooltip {
+  position: fixed; z-index: 5; width: max-content; max-width: min(300px, 100%);
+  padding: 8px 10px; pointer-events: none; border: 1px solid var(--border);
+  border-radius: var(--ui-radius-control, 4px); background: var(--surface-raised, var(--surface, white));
+  color: var(--text-primary); font-size: 11px; line-height: 1.6;
+}
+.native-chart .chart-tooltip > strong { display: block; margin-bottom: 3px; }
+.native-chart .chart-tooltip-row { display: flex; align-items: center; gap: 8px; }
+.native-chart .chart-tooltip i, .chart-legend i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; flex: 0 0 auto; }
+.native-chart .chart-tooltip b { margin-left: auto; font-variant-numeric: tabular-nums; }
+.chart-caption { font-size: 13px; font-weight: 600; text-align: left; margin-bottom: 10px; }
+.chart-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-bottom: 8px; }
+.chart-legend button { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: var(--text-secondary); padding: 2px 0; cursor: pointer; }
+.chart-legend button[aria-pressed="false"] { opacity: 0.4; }
+.chart-legend button:hover { color: var(--text-primary); }
+.chart-data { font-size: 11px; color: var(--text-muted); margin-top: 8px; }
+.chart-data summary { cursor: pointer; width: fit-content; }
+.chart-data table { border-collapse: collapse; font-variant-numeric: tabular-nums; margin-top: 8px; min-width: 100%; }
+.chart-data :is(th,td) { padding: 5px 10px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
+.chart-empty, .chart-error { padding: 24px 12px; text-align: center; color: var(--text-muted); font-size: 12px; }
+/* Closed disclosure content must not contribute intrinsic table overflow. */
+.chart-data:not([open]) > .chart-table-scroll { display: none; }
+.native-chart .chart-svg:focus, .native-chart .chart-svg:focus-visible { outline: none; }
+.native-chart .chart-svg .chart-pie-value { font-weight: 650; }
+.native-chart .chart-tooltip { overflow-wrap: anywhere; }
+
+html[data-theme-mode="dark"] .native-chart .chart-candle { opacity: 0.8; }
+html[data-theme-mode="dark"] .native-chart .chart-candle.is-hot { opacity: 1; }
+
+.native-chart.chart-tooltip-layer { position: fixed; inset: 0; z-index: 1000; pointer-events: none; }
+.native-chart .chart-svg .chart-pie-row text { font-size: 11.5px; }
+.native-chart .chart-svg .dg-center-label text { font-size: 10.5px; }
+.chart-data .chart-table-scroll { max-height: min(320px, 40vh); overflow: auto; overscroll-behavior: auto; }
+.chart-data thead { position: sticky; top: 0; background: var(--surface); }
+
+/* OpenGhost graph geometry, rendered with Continuum's surfaces and typography. */
+.interactive-flow { min-width: 0; }
+.native-chart .flow-shape { fill: var(--surface-raised, var(--surface)); stroke: var(--border); stroke-width: 1; }
+.native-chart .flow-node.is-key .flow-shape { fill: color-mix(in srgb, var(--accent) 6%, var(--surface)); stroke: color-mix(in srgb, var(--accent) 55%, var(--border)); }
+.native-chart .flow-node.is-hot .flow-shape, .native-chart .flow-node:focus-visible .flow-shape { stroke: var(--accent); }
+.native-chart .flow-node:focus { outline: none; }
+.native-chart .chart-svg .flow-node-title { font-size: 12.5px; font-weight: 650; }
+.native-chart .chart-svg .flow-node-text { font-size: 12.5px; font-weight: 500; }
+.native-chart .chart-svg .flow-node-detail { font-size: 11.5px; font-weight: 450; fill: var(--text-secondary); }
+.native-chart .flow-shape-detail { fill: none; stroke: var(--border); stroke-width: 1; }
+.native-chart .flow-edge { color: var(--text-muted); opacity: .65; }
+.native-chart .flow-edge-line { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.native-chart .flow-arrow-head { fill: currentColor; }
+.native-chart .flow-edge.is-dashed .flow-edge-line { stroke-dasharray: 5 4; }
+.native-chart .flow-edge.is-thick .flow-edge-line { stroke-width: 2.5; }
+.native-chart .flow-edge.is-lit { color: var(--accent); opacity: 1; }
+.native-chart .flow-edge.is-faded { opacity: .15; }
+.native-chart .flow-cluster rect { fill: color-mix(in srgb, var(--surface-raised) 40%, transparent); stroke: var(--border); stroke-width: 1; }
+.native-chart .chart-svg .flow-cluster text { fill: var(--text-muted); font-size: 10.5px; font-weight: 650; letter-spacing: .6px; text-transform: uppercase; }
+.native-chart .flow-label-bg { fill: var(--surface); }
+.native-chart .chart-svg .dg-edge-label text { font-size: 11px; fill: var(--text-secondary); }

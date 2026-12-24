@@ -31,7 +31,7 @@ export default function WorkPanelHome({sessionId, tabs, onBrowse, onTerminal, on
       <button disabled={!sessionId} onClick={onSideChat}><LuMessageCirclePlus/> Side chat</button>
     </div>
     <h3>Recent sites</h3>
-    {recent.length ? <div className="work-panel-sites">{recent.slice(0,12).map(site => <button key={site.url} onClick={() => onBrowse(site.url)} title={site.url}><FiGlobe/><span>{site.title || new URL(site.url).hostname}<small>{new URL(site.url).hostname}{site.count > 1 ? ` · ${site.count} visits` : ''}</small></span></button>)}</div> : <p className="work-panel-muted">Sites you visit in this chat will appear here.</p>}
+    {recent.length ? <div className="work-panel-sites">{recent.slice(0,12).map(site => <button key={site.url} onClick={() => onBrowse(site.url)}><FiGlobe/><span>{site.title || new URL(site.url).hostname}<small>{new URL(site.url).hostname}{site.count > 1 ? ` · ${site.count} visits` : ''}</small></span></button>)}</div> : <p className="work-panel-muted">Sites you visit in this chat will appear here.</p>}
     <h3>Chat files</h3>
     <AttachmentPreview attachments={files}/>
     {!files.length && <p className="work-panel-muted">Attachments and saved generated media will appear here.</p>}

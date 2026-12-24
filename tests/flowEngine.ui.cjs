@@ -1,0 +1,47 @@
+const {app,BrowserWindow}=require('electron');
+const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os'),assert=require('node:assert/strict'),esbuild=require('esbuild');
+app.disableHardwareAcceleration();
+const dir=require('node:fs').mkdtempSync(path.join(os.tmpdir(),'continuum-flow-2026-12-22-'));
+app.setPath('userData',path.join(dir,'profile'));app.setPath('sessionData',path.join(dir,'session'));
+let win;
+app.whenReady().then(async()=>{
+ console.log('Flow fixture:',dir);
+ await esbuild.build({entryPoints:[path.join(__dirname,'fixtures/flows.jsx')],bundle:true,loader:{'.png':'file'},outfile:path.join(dir,'fixture.js'),define:{'process.env.NODE_ENV':'"test"'}});
+ const assets=path.join(__dirname,'../dist/assets'),url=require('node:url').pathToFileURL(assets+'/').href;
+ const css=(await Promise.all((await fs.readdir(assets)).filter(n=>n.endsWith('.css')).map(n=>fs.readFile(path.join(assets,n),'utf8')))).join('\n').replace(/url\(\.\//g,'url('+url);
+ await fs.writeFile(path.join(dir,'app.css'),css);
+ await fs.writeFile(path.join(dir,'index.html'),'<html data-theme="light" data-theme-mode="light" data-appearance="flat"><head><link rel="stylesheet" href="app.css"><link rel="stylesheet" href="fixture.css"><style>body{margin:0;background:var(--bg-primary);color:var(--text-primary);font-family:system-ui,sans-serif;overflow:auto!important}#root{height:auto}</style></head><body><div id="root"></div><script src="fixture.js"></script></body></html>');
+ win=new BrowserWindow({show:false,width:1200,height:900,webPreferences:{sandbox:true,offscreen:true,backgroundThrottling:false}});
+ const errors=[];win.webContents.on('console-message',(_,...args)=>{const message=typeof args[0]==='object'?args[0].message:args[1];if(/Error|failed|NaN|Infinity/.test(message))errors.push(message)});
+ await win.loadFile(path.join(dir,'index.html'));
+ const js=async code=>{const r=await win.webContents.executeJavaScript('(async()=>{try{return{value:await eval('+JSON.stringify(code)+')}}catch(e){return{error:String(e.stack)}}})()');if(r?.error)throw Error(r.error);return r?.value;};
+ const pause=()=>new Promise(r=>setTimeout(r,100)),checks=[];
+ const check=async(name,code)=>{assert.ok(await js(code),name);checks.push(name);};await pause();
+ await check('all five diagrams use the imported renderer',`document.querySelectorAll('[data-flow-engine="openghost"] svg').length===5&&!document.querySelector('[role="alert"]')`);
+ await check('legacy split/merge keeps five nodes and six arrows',`document.querySelectorAll('#flow-legacy .flow-node').length===5&&document.querySelectorAll('#flow-legacy .flow-edge').length===6`);
+ await check('groups, labels and decision shapes render',`document.querySelectorAll('#flow-grouped .flow-cluster').length===1&&document.querySelectorAll('#flow-grouped .dg-edge-label').length===2&&!!document.querySelector('#flow-cycle [data-flow-node="review"] path.flow-shape')`);
+ await check('return edge survives and is dashed',`!!document.querySelector('#flow-cycle [data-from="review"][data-to="work"].is-dashed')`);
+ await check('real json:flow Markdown fence uses the new engine',`document.querySelectorAll('#flow-markdown .flow-node').length===5`);
+ await check('SVG paths have valid cubic geometry and arrowheads',`[...document.querySelectorAll('.flow-edge-line')].every(p=>/^M.*C/.test(p.getAttribute('d'))&&!/NaN|Infinity/.test(p.getAttribute('d')))&&document.querySelectorAll('.flow-arrow-head').length===document.querySelectorAll('.flow-edge-line').length`);
+ await js(`document.querySelector('#flow-grouped [data-flow-node="process"] rect').dispatchEvent(new PointerEvent('pointermove',{bubbles:true}))`);await pause();
+ await check('hover highlights connected incoming and outgoing arrows only',`document.querySelectorAll('#flow-grouped .flow-edge.is-lit').length===2&&document.querySelectorAll('#flow-grouped .flow-edge.is-faded').length===2`);
+ await js(`document.querySelector('#flow-cycle [data-flow-node="review"]').focus();document.querySelector('#flow-cycle [data-flow-node="review"]').dispatchEvent(new FocusEvent('focusin',{bubbles:true}))`);await pause();
+ await check('keyboard focus highlights graph connections',`document.querySelectorAll('#flow-cycle .flow-edge.is-lit').length===3`);
+ const before=await js(`document.querySelector('#flow-grouped .flow-edge-line').getAttribute('d')`);
+ for(const appearance of ['flat','skeu'])for(const theme of ['light','dark']){
+  await js(`document.activeElement.blur();document.documentElement.dataset.appearance='${appearance}';document.documentElement.dataset.theme='${theme}';document.documentElement.dataset.themeMode='${theme}';scrollTo(0,0)`);await pause();
+  await check(`${appearance}/${theme} stays within page width`,`document.documentElement.scrollWidth<=innerWidth+1`);
+  if(!win.webContents.debugger.isAttached())win.webContents.debugger.attach('1.3');
+  const size=await js('({width:innerWidth,height:document.documentElement.scrollHeight})');
+  const {data}=await win.webContents.debugger.sendCommand('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,clip:{x:0,y:0,width:size.width,height:size.height,scale:1}});
+  await fs.writeFile(path.join(dir,`${appearance}-${theme}.png`),Buffer.from(data,'base64'));
+ }
+ win.setContentSize(380,900);await pause();await pause();
+ await check('narrow layout stays horizontally contained',`document.documentElement.scrollWidth<=innerWidth+1`);
+ const after=await js(`document.querySelector('#flow-grouped .flow-edge-line').getAttribute('d')`);
+ assert.notEqual(before,after,'arrow curves reroute when the available space changes');checks.push('arrow curves reroute on resize');
+ await check('node text is not enlarged to fill the chat',`[...document.querySelectorAll('.flow-node-text,.flow-node-title')].every(t=>parseFloat(getComputedStyle(t).fontSize)*Math.abs(t.getScreenCTM().a)<=14)`);
+ assert.deepEqual(errors,[]);
+ await fs.writeFile(path.join(dir,'report.json'),JSON.stringify({checks,errors},null,2));console.log(JSON.stringify({output:dir,checks:checks.length,errors}));
+ win.destroy();app.exit(0);
+}).catch(e=>{console.error(e);win?.destroy();app.exit(1)});

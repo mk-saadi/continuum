@@ -1,12 +1,14 @@
 import React, { useState, useEffect } from "react";
 import { WorkspaceFiles } from "./WorkspaceFiles.jsx";
-import { FiFolder, FiGrid, FiMessageSquare, FiStar } from "react-icons/fi";
+import { FiFolder, FiGrid, FiMessageSquare, FiStar, FiSettings, FiHome } from "react-icons/fi";
+import { useModalActions } from "../context/UIStateContext.jsx";
 import ChatHistory from "./ChatHistory";
 import { mapSessionGroups, sessionsForProject, sessionsWithoutProject } from "../lib/sidebarHistory.mjs";
 import "./projects.css";
 
 export default function Sidebar({
 	projects = [],
+    workspaceNavigation,
 	view = "chat",
 	activeProjectId,
 	onProjects,
@@ -24,6 +26,14 @@ export default function Sidebar({
 	explorerActive = true,
 	...history
 }) {
+	const modals = useModalActions();
+    const settings = <button type="button" className="sidebar-settings-button" aria-label="Open settings" onClick={() => modals?.openSettings()}><FiSettings aria-hidden="true" /> Settings</button>;
+    const workspaceControls = workspaceNavigation && (
+        <div className="flex shrink-0 items-center gap-2 border-b border-[var(--border)] p-2">
+            <button type="button" className="titlebar-panel-button" aria-label="Workspace Home" title="Workspace Home" onClick={workspaceNavigation.onOpenHome}><FiHome /></button>
+            {workspaceNavigation.name && <button type="button" className="min-w-0 truncate text-xs" onClick={workspaceNavigation.onOpenWorkspace} aria-label="Open workspace">{workspaceNavigation.name}</button>}
+        </div>
+    );
 	const [section, setSection] = useState("chats");
 	useEffect(() => setSection("chats"), [chatProjectId]);
 	const globalGroups = mapSessionGroups(history.groups, sessionsWithoutProject).map(group => ({ ...group, totalCount: group.countsByProject?.[""] ?? group.sessions.length }));
@@ -88,6 +98,7 @@ export default function Sidebar({
 						</button>
 					</div>
 				</details>
+                {settings}
 			</aside>
 		);
 	}
@@ -100,6 +111,7 @@ export default function Sidebar({
 			aria-label="Workspace navigation"
 			className="app-navigation flex h-full w-full shrink-0 flex-col border-r border-[var(--border)] bg-[var(--surface)] text-[var(--text-primary)]"
 		>
+			{workspaceControls}
 			<div className="ui-tab-strip left-sidebar-tabs flex shrink-0 gap-1 p-2" aria-label="Workspace sidebar views">
                 {[['chats', 'Chats', FiMessageSquare], ['files', 'Files', FiFolder]].map(([id, label, Icon]) =>
                     <button key={id} type="button" aria-label={label} title={label} aria-pressed={section === id} onClick={() => setSection(id)}
@@ -122,6 +134,7 @@ export default function Sidebar({
 				/>
 			</div>
             </>}
+            {settings}
 		</aside>
 	);
 }

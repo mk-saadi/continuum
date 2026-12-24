@@ -1,10 +1,10 @@
 import { useViewActive } from "../context/ViewActivity.jsx";
-import React, { useEffect, useId, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import './engineDashboard.css';
 import { SelectField } from './FormControls';
 import { SettingsButton } from './settings/SettingsSection';
 import { headerModelName } from '../lib/headerModelName.mjs';
-import { AreaChart, Area, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import NativeChart from './charts/NativeChart';
 
 import { engineModelColor as modelColor } from '../lib/engineModelColors.mjs';
 
@@ -56,25 +56,12 @@ function uptime(loadedAt, now) {
 }
 function SpeedHistory({ points, color, label, currentSpeed, heading }) {
   const [hovered, setHovered] = useState(null);
-  const gradientId = `engine-speed-fill-${useId().replace(/:/g, '')}`;
+  const chart = useMemo(() => ({ type: 'area', title: label, xAxisKey: 'time', rows: points,
+    series: [{ key: 'speed', label, color }] }), [points, color, label]);
+  const inspect = useCallback(index => setHovered(index === null ? null : points[index]), [points]);
   return <><h3>{heading}</h3><strong style={{ color }}>{hovered ? `${hovered.speed.toFixed(1)} tok/s · ${new Date(hovered.time).toLocaleTimeString()}` : currentSpeed}</strong>
-    <div className="engine-speed-history" onMouseLeave={() => setHovered(null)} onBlur={() => setHovered(null)} data-empty={points.length === 0} role="img" aria-label={`${label}: ${points.length} recent timing samples`}>
-    {points.length > 0 ? <ResponsiveContainer width="100%" height={84}>
-      <AreaChart data={points} onMouseMove={state => {
-        const point = state?.isTooltipActive ? points[state.activeTooltipIndex] : null;
-        setHovered(point ?? null);
-      }} onMouseLeave={() => setHovered(null)} margin={{ top: 7, right: 5, bottom: 3, left: 5 }}>
-        <defs><linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={color} stopOpacity={0.5} />
-          <stop offset="100%" stopColor={color} stopOpacity={0} />
-        </linearGradient></defs>
-        {/* Samples are adjacent regardless of idle time; timestamps remain hover metadata. */}
-        <XAxis type="category" hide />
-        <YAxis domain={[0, 'auto']} hide />
-        <Tooltip cursor={false} content={() => null} />
-        <Area type="monotone" dataKey="speed" stroke={color} fill={`url(#${gradientId})`} fillOpacity={1} strokeWidth={2} dot={points.length === 1 ? { r: 3 } : false} activeDot={{ r: 3, fill: color, stroke: 'var(--surface)', strokeWidth: 1 }} isAnimationActive={false} />
-      </AreaChart>
-    </ResponsiveContainer> : <p>Awaiting timing samples</p>}
+    <div className="engine-speed-history" onMouseLeave={() => setHovered(null)} onBlur={() => setHovered(null)} data-empty={points.length === 0} role="group" aria-label={`${label}: ${points.length} recent timing samples`}>
+    {points.length > 0 ? <NativeChart chart={chart} compact height={84} onInspect={inspect} /> : <p>Awaiting timing samples</p>}
   </div></>;
 }
 export default function EngineDashboard({ engines = [], active = true, onUnload, unloading = false }) {

@@ -1,3 +1,4 @@
+import ContextUsage from "../ContextUsage.jsx";
 import { restartRecoveryState } from '../../lib/restartRecovery.mjs';
 import { prepareRecoveryModel } from '../../lib/prepareRecoveryModel.mjs';
 import RecoveryModelSwitch from '../chat/RecoveryModelSwitch.jsx';
@@ -173,6 +174,7 @@ export function ChatInterface({
 	renderWorkspace,
 	selectedModel,
     modelControls,
+    workspaceNavigation,
 	baseUrl,
 	activeChatProvider = { type: "local" },
 	engineRunning,
@@ -2307,6 +2309,7 @@ export function ChatInterface({
 					{(isSidebarOpen) => (
 						<ResizableSidebar open={isLeftSidebarVisible({ tabActive, pageVisible, view, open: isSidebarOpen })}>
 							<ViewActivity active={isLeftSidebarVisible({ tabActive, pageVisible, view, open: isSidebarOpen })}><Sidebar
+                                workspaceNavigation={workspaceNavigation}
 								projects={projects}
 								view={view}
 								activeProjectId={activeProjectId}
@@ -3126,6 +3129,7 @@ export function ChatInterface({
 								gitActive={presentationActive}
 								onComposingChange={handleComposingChange}
 								modernComposer
+                                beforeSend={<ContextUsage palace={palace} />}
 								modelId={selectedModel}
 								permissionMode={permissionMode}
 								permissionModes={availablePermissionModes(project)}

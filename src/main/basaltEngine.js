@@ -2,6 +2,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const ADVANCED_FIELDS = require('../lib/basaltAdvancedFields.json');
+const MUSE_UNSUPPORTED_FIELDS = require('../lib/basaltMuseUnsupportedFields.json');
 const DEFAULTS = Object.freeze(require('../lib/defaultBasaltLoadConfig.json'));
 
 function engineForModel(modelPath) { return /\.basalt$/i.test(modelPath) ? 'basalt' : 'llama.cpp'; }
@@ -64,28 +65,30 @@ function resolveInstalledEngine(kind, configured = '', env = process.env) {
 
 function buildBasaltArgs(model, input, port) {
   const c = normalizeBasaltConfig(input);
+  const muse = model?.architecture === 'museglimmer';
   if (c.basaltDraftTokens > 1 && !(model?.mtpLayers || model?.hasDraft)) throw new Error('This Basalt pack has no draft components. Set the speculative window to 0 or 1.');
   if (c.basaltKv !== 'auto' && model?.supportedKvFormats && !model.supportedKvFormats.includes(c.basaltKv)) throw new Error('This Basalt model does not support the selected KV cache precision.');
   if (!model?.modelPath || model.modelPath.includes('\0') || !/\.basalt$/i.test(model.modelPath)) throw new Error('Select a .basalt model pack.');
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid server port.');
   const args = ['serve', '--model', model.modelPath, '--alias', model.modelPath, '--host', '127.0.0.1', '--port', String(port),
     '--max-context', String(c.contextLength), '--max-running', String(c.parallel), '--gpu', c.basaltGpu,
-    '--adapt-every', String(c.basaltAdaptEvery),
     '--prompt-cache', String(c.contextCheckpoints), '--checkpoint-pool-mib', String(c.promptCacheMiB),
     '--ram-reserve-mib', String(c.basaltRamReserveMiB), '--vram-reserve-mib', String(c.basaltVramReserveMiB),
     '--vision', c.basaltVision];
+  if (!muse) args.push('--adapt-every', String(c.basaltAdaptEvery));
   if (c.basaltKv !== 'auto') args.push('--kv', c.basaltKv);
   if (c.threads !== null) args.push('--pool-workers', String(c.threads));
   if (c.basaltDraftTokens !== null) args.push('--spec', String(c.basaltDraftTokens));
   for (const field of ADVANCED_FIELDS) {
+    if (muse && MUSE_UNSUPPORTED_FIELDS.includes(field.key)) continue;
     const value = c[field.key];
     if (value === null) continue;
     if (field.key === 'basaltVramElastic') { if (value === 'on') args.push('--vram-elastic'); }
     else args.push(`--${field.flag}`, String(value));
   }
-  if (c.basaltGpu.includes(',')) args.push('--gpu-mode', c.basaltGpuMode);
-  if (c.basaltExpertCache !== null) args.push('--expert-cache', String(c.basaltExpertCache));
-  args.push(c.basaltExpertMemory === 'mmap' ? '--mmap-experts' : '--resident-experts');
+  if (c.basaltGpu.includes(',')) args.push('--gpu-mode', muse ? 'split' : c.basaltGpuMode);
+  if (!muse && c.basaltExpertCache !== null) args.push('--expert-cache', String(c.basaltExpertCache));
+  if (!muse) args.push(c.basaltExpertMemory === 'mmap' ? '--mmap-experts' : '--resident-experts');
   return args;
 }
 
@@ -148,16 +151,23 @@ async function readBasaltMetadata(filePath, stats) {
     // Basalt selects its built-in Qwen4 encoder from the pack protocol even without a Jinja template.
     const builtInQwen4 = ['qwen4exp', 'qwen35', 'qwen35moe'].includes(arch) && kv['tokenizer.chat_protocol'] === 'qwen4';
     const positive = key => Number.isSafeInteger(kv[`${arch}.${key}`]) && kv[`${arch}.${key}`] > 0 ? kv[`${arch}.${key}`] : null;
-    const mtp = [...sections.keys()].some(name => /^(mtp|dspark|dfly2|dflash2)(?:\/|$)/.test(name));
+    // Muse Glimmer stores its native vision tower and DFlash drafter as tensors
+    // inside gguf, rather than the separate component sections used by other packs.
+    const museTensors = arch === 'museglimmer' && meta.tensors && typeof meta.tensors === 'object'
+      ? Object.entries(meta.tensors) : [];
+    const hasMuseTensor = prefix => museTensors.some(([name, tensor]) =>
+      name.startsWith(prefix) && tensor?.section === 'gguf' && sections.has('gguf') && tensor.bytes > 0);
+    const mtp = [...sections.keys()].some(name => /^(mtp|dspark|dfly2|dflash2)(?:\/|$)/.test(name)) || hasMuseTensor('dflash.');
+    const hasVision = sections.has('vision/mmproj') || hasMuseTensor('v.');
     return { engine: 'basalt', format: 'basalt', metadataStatus: 'parsed', architecture: arch ?? null,
       generalName: kv['general.name'] ?? meta.name ?? path.basename(filePath), chatTemplate: template,
       contextLength: positive('context_length'), layerCount: positive('block_count'), expertCount: positive('expert_count'), activeExpertCount: positive('expert_used_count'),
       isMoe: !!positive('expert_count'), hasDraft: mtp, supportedKvFormats: arch === 'qwen4exp' ? ['fp16', 'int8', 'q4_0', 'nvfp4', 'k8v4', 'k8v5'] : null, mtpLayers: mtp ? positive('nextn_predict_layers') ?? 1 : 0,
-      hasVision: sections.has('vision/mmproj'), isVision: sections.has('vision/mmproj'), hasVisionProjector: sections.has('vision/mmproj'),
+      hasVision, isVision: hasVision, hasVisionProjector: hasVision,
       hasTools: /<tools>|tool_calls|tool_call/.test(template), hasReasoning: builtInQwen4 || /think|reasoning/.test(template),
       supportsReasoningEffort: builtInQwen4 || /reasoning_effort/.test(template), supportsReasoningBudget: builtInQwen4 || /think/.test(template), supportsDisableReasoning: builtInQwen4 || /enable_thinking|reasoning_effort/.test(template),
       reasoningEfforts: builtInQwen4 ? ['xhigh', 'high', 'low', 'off'] : require('./templateReasoningEfforts').templateReasoningEfforts(template),
-      declaredCapabilities: { source: 'pack', image: sections.has('vision/mmproj'), audio: null, video: null },
+      declaredCapabilities: { source: 'pack', image: hasVision, audio: null, video: null },
       fileIdentity: { size: stats.size, mtimeMs: stats.mtimeMs }, sizeFormatted: `${(stats.size / 1024 ** 3).toFixed(2)} GB`,
       quantization: path.basename(filePath).match(/(?:IQ\d+_[A-Z0-9_]+|Q\d+_[A-Z0-9_]+|NVFP4|BF16|F16)(?=[.-]|$)/i)?.[0]?.toUpperCase() ?? null,
       projectorCandidates: [], mmprojPath: null };

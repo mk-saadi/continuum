@@ -29,7 +29,7 @@ function MessageHeading({message,models}) {
   const assistant=message.role==='assistant',label=assistant?assistantLabel({...message,modelName:modelLabel(message.model_name||message.modelName||message.modelId||message.model_id,models)}):'You';
   const date=message.created_at||message.createdAt||message.timestamp;
   const time=date?new Date(date):null;
-  return <header className="work-side-message-heading"><>{assistant&&<div className="work-side-avatar is-agent" aria-hidden="true">{Array.from(label.trim())[0]?.toLocaleUpperCase()||'A'}</div>}</><strong title={assistant?message.modelId||message.model_id:undefined}>{label}</strong>{time&&!Number.isNaN(time.getTime())&&<time dateTime={time.toISOString()}>{time.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</time>}</header>;
+  return <header className="work-side-message-heading"><>{assistant&&<div className="work-side-avatar is-agent" aria-hidden="true">{Array.from(label.trim())[0]?.toLocaleUpperCase()||'A'}</div>}</><strong>{label}</strong>{time&&!Number.isNaN(time.getTime())&&<time dateTime={time.toISOString()}>{time.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</time>}</header>;
 }
 function ApprovalCard({approval,onDecision,onError}) {
   const [busy,setBusy]=useState(false);

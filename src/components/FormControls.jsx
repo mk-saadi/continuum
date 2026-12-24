@@ -153,6 +153,7 @@ function flattenSelectOptions(children) {
 
 export const SelectField = forwardRef(function SelectField(
 	{
+        onOpenChange,
 		label,
 		hint,
 		id: suppliedId,
@@ -181,6 +182,7 @@ export const SelectField = forwardRef(function SelectField(
 	const generatedId = useId();
 	const id = suppliedId || generatedId;
 	const [isOpen, setIsOpen] = useState(false);
+    useEffect(() => { onOpenChange?.(isOpen); }, [isOpen, onOpenChange]);
 
 	const triggerRef = useRef(null);
 	const menuRef = useRef(null);

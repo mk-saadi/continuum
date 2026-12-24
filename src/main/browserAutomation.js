@@ -33,6 +33,7 @@ async function presentation(tab) {
     let scale = tab.autoHeight || tab.zoom !== 1 ? Math.min(1, room.width / width) : Math.min(1, room.width / width, room.height / tab.viewport.height);
     let height = tab.autoHeight || tab.zoom !== 1 ? Math.round(room.height / scale) : tab.viewport.height;
     await viewport(tab, width, height, scale);
+    if (!tab.viewport) return;
     if (tab.autoHeight || tab.zoom !== 1) {
       for (let i = 0; i < 3; i++) {
         await wait(35);
@@ -50,6 +51,8 @@ async function presentation(tab) {
 // Fit minimum-width desktop layouts into the native surface. Explicit metrics
 // avoid Chromium retaining the old emulated layout after clearing an override.
 async function fitPage(tab) {
+  // Finish any older fixed-viewport write before installing fit metrics.
+  if (tab.layoutPromise) await tab.layoutPromise;
   if (tab.viewport) return;
   if (tab.fitPromise) { await tab.fitPromise; if (tab.fitRoom !== tab.view.getBounds().width || tab.fitHeight !== tab.view.getBounds().height) return fitPage(tab); return; }
   const wc = tab.view.webContents;

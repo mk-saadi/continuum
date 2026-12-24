@@ -1,5 +1,5 @@
 // Real BrowserPane React UI + Electron bridge, with a minimal chat context fixture.
-const { app, BrowserWindow } = require('electron');
+const { app, BrowserWindow, nativeImage } = require('electron');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -10,7 +10,7 @@ app.setPath('userData', path.join(directory, 'profile'));
 setTimeout(() => { console.error('UI fixture deadline exceeded'); app.exit(1); }, 30000).unref();
 app.whenReady().then(async () => {
   const root = path.resolve(__dirname, '..');
-  await require('esbuild').build({ stdin: { contents: `import React from 'react'; import {createRoot} from 'react-dom/client'; import BrowserPane, {BrowserDock,BrowserHeader} from './src/components/browser/BrowserPane.jsx'; import BrowserLiveCard from './src/components/browser/BrowserLiveCard.jsx'; createRoot(document.getElementById('root')).render(<BrowserPane docked><div style={{display:"flex",flexDirection:"column",height:"100dvh"}}><header id="fixture-chrome" style={{height:50,flexShrink:0}}><button id="toggle" onClick={()=>window.dispatchEvent(new Event('continuum:toggle-browser'))}>Browser</button><p>App tabs</p></header><BrowserHeader><header id="fixture-chat-header" style={{height:50,flexShrink:0}}>Chat header</header></BrowserHeader><BrowserDock active={true}><BrowserLiveCard sessionId="chat-a" running={true} active={true}/><dialog id="modal">Activity</dialog></BrowserDock></div></BrowserPane>);`, resolveDir: root, loader: 'jsx' }, bundle: true, loader: { '.png': 'dataurl' }, outfile: path.join(directory, 'fixture.js'),
+  await require('esbuild').build({ stdin: { contents: `import React from 'react'; import {setAppearance} from './src/lib/appearance.mjs'; window.fixtureAppearance=setAppearance; import {createRoot} from 'react-dom/client'; import BrowserPane, {BrowserDock,BrowserHeader} from './src/components/browser/BrowserPane.jsx'; import BrowserLiveCard from './src/components/browser/BrowserLiveCard.jsx'; createRoot(document.getElementById('root')).render(<BrowserPane docked><div style={{display:"flex",flexDirection:"column",height:"100dvh"}}><header id="fixture-chrome" style={{height:50,flexShrink:0}}><button id="toggle" onClick={()=>window.dispatchEvent(new Event('continuum:toggle-browser'))}>Browser</button><p>App tabs</p></header><BrowserHeader><header id="fixture-chat-header" style={{height:50,flexShrink:0}}>Chat header</header></BrowserHeader><BrowserDock active={true}><BrowserLiveCard sessionId="chat-a" running={true} active={true}/><dialog id="modal">Activity</dialog></BrowserDock></div></BrowserPane>);`, resolveDir: root, loader: 'jsx' }, bundle: true, loader: { '.png': 'dataurl' }, outfile: path.join(directory, 'fixture.js'),
     plugins: [{ name: 'fixture-chat-context', setup(build) {
       build.onResolve({ filter: /TabContext\.jsx$/ }, () => ({ path: 'chat-context', namespace: 'fixture' }));
       build.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({ contents: `import {useState,useEffect} from 'react'; export function useTabs(){ const [id,setId]=useState('chat-a'); useEffect(()=>{const change=e=>setId(e.detail); window.addEventListener('fixture:chat',change); return ()=>window.removeEventListener('fixture:chat',change);},[]);return {activeTab:{view:'chat',sessionId:id}};}`, resolveDir: root }));
@@ -18,11 +18,12 @@ app.whenReady().then(async () => {
   fs.writeFileSync(path.join(directory, 'preload.cjs'), `const {contextBridge,ipcRenderer}=require('electron'); contextBridge.exposeInMainWorld('continuumBrowser',{...Object.fromEntries(['create','present','close','action','list','frame','shortcuts','layout','history'].map(name=>[name,input=>ipcRenderer.invoke('browser-pane:'+name,input)])),subscribe:callback=>{const change=(_,data)=>callback({type:'changed',...data}), open=(_,data)=>callback({type:'open',...data}), shortcut=(_,data)=>callback({type:'shortcut',...data});ipcRenderer.on('browser-pane:changed',change);ipcRenderer.on('browser-pane:open',open);ipcRenderer.on('browser-pane:shortcut',shortcut);return ()=>{ipcRenderer.removeListener('browser-pane:changed',change);ipcRenderer.removeListener('browser-pane:open',open);ipcRenderer.removeListener('browser-pane:shortcut',shortcut);};}});`);
   const server = http.createServer((req, res) => {
     if (req.url === '/fixture.js') { res.setHeader('Content-Type', 'text/javascript'); return res.end(fs.readFileSync(path.join(directory, 'fixture.js'))); }
+    if (req.url === '/app.css') { res.setHeader('Content-Type','text/css'); return res.end(fs.readdirSync(path.join(root,'dist/assets')).filter(name=>name.endsWith('.css')).map(name=>fs.readFileSync(path.join(root,'dist/assets',name),'utf8')).join('\n')); }
     if (req.url === '/fixture.css') { res.setHeader('Content-Type', 'text/css'); return res.end(fs.readFileSync(path.join(directory, 'fixture.css'))); }
     if (req.url === '/fixture-download') { res.setHeader('Content-Disposition','attachment; filename=fixture.txt'); return res.end('fixture download'); }
     if (req.url === '/slowproject') return setTimeout(()=>res.end('<h1>Slow</h1>'),1500);
     if (req.url === '/project') { res.setHeader('Content-Type', 'text/html'); return res.end('<title>Local project</title><h1>Project</h1><input aria-label="Name">'); }
-    res.setHeader('Content-Type', 'text/html'); res.end('<html><style>:root{--text-primary:#eee;--bg-primary:#19232c;--bg-secondary:#273541;--border:#586574;--accent:#d6b16b}body{margin:0;background:#19232c;color:#eee}button,input,select{color:inherit}button{cursor:pointer}</style><link rel="stylesheet" href="/fixture.css"><div id="root"></div><script src="/fixture.js"></script></html>');
+    res.setHeader('Content-Type', 'text/html'); res.end('<html data-theme="dark" data-appearance="flat"><link rel="stylesheet" href="/app.css"><style>:root{--text-primary:#eee;--bg-primary:#19232c;--bg-secondary:#273541;--border:#586574;--accent:#d6b16b}body{margin:0;background:#19232c;color:#eee}button,input,select{color:inherit}button{cursor:pointer}</style><link rel="stylesheet" href="/fixture.css"><div id="root"></div><script src="/fixture.js"></script></html>');
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const url = `http://127.0.0.1:${server.address().port}`;
@@ -47,7 +48,58 @@ app.whenReady().then(async () => {
     await js('document.querySelector("form").dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}))');
     await until('document.querySelector("[role=tab]")?.textContent.includes("Local project")', 'Manual browsing did not load');
     assert.equal(await js('getComputedStyle(document.querySelector("#browser-controls")).display'), 'none', 'Browser controls must start hidden');
+    assert.equal(await js('document.querySelectorAll(".browser-pane button[title]").length'),0,'Work panel buttons have no native titles');
+    assert.equal(await js(`document.querySelector('[aria-label="Address or search"]').closest('.text-field-frame').classList.contains('material-well')`),true,'URL uses shared TextField material');
+    await js(`document.querySelector('[aria-label="Address or search"]').focus()`);
+    assert.equal(await js(`getComputedStyle(document.querySelector('[aria-label="Address or search"]')).outlineStyle`),'none','URL has no added focus outline');
+    await js(`document.querySelector('button[aria-label^="Work panel menu"]').dispatchEvent(new MouseEvent('mouseover',{bubbles:true}))`);
+    await new Promise(resolve=>setTimeout(resolve,400));
+    assert.equal(await js('document.querySelectorAll("[role=tooltip]").length'),0,'Work panel hover tooltips suppressed');
+    // A fixed marker detects double-scaling of the native emulated viewport.
+    const markedView = win.contentView.children.find(view=>view.webContents?.getURL()===url+'/project');
+    await markedView.webContents.executeJavaScript(`document.body.insertAdjacentHTML('beforeend','<div id="capture-marker" style="position:fixed;left:200px;top:100px;width:80px;height:60px;background:rgb(255,0,0);z-index:99999"></div>')`);
+    await new Promise(resolve=>setTimeout(resolve,120));
+    const capture = await service.frame({id:service.list({sessionId:'chat-a'})[0].id,sessionId:'chat-a',overlayPreview:true});
+    const captured = nativeImage.createFromDataURL(capture.url);
+    const captureSize = captured.getSize(), nativeSize = markedView.getBounds();
+    const layoutWidth = await markedView.webContents.executeJavaScript('innerWidth');
+    assert.equal(captureSize.width,nativeSize.width,'Backdrop must capture visible width, not logical emulated width');
+    assert.equal(captureSize.height,nativeSize.height,'Backdrop must capture visible height');
+    const pixels = captured.toBitmap(); let minRedX=Infinity,maxRedX=-1;
+    for(let y=0;y<captureSize.height;y++) for(let x=0;x<captureSize.width;x++) {
+      const i=(y*captureSize.width+x)*4;
+      if(pixels[i+2]>240 && pixels[i+1]<15 && pixels[i]<15){minRedX=Math.min(minRedX,x);maxRedX=Math.max(maxRedX,x);}
+    }
+    const displayScale=nativeSize.width/layoutWidth;
+    assert.ok(Math.abs(minRedX-200*displayScale)<3, 'Backdrop preserves marker position: '+minRedX+' expected '+200*displayScale);
+    assert.ok(Math.abs(maxRedX-minRedX+1-80*displayScale)<3, 'Backdrop preserves marker size');
+    await markedView.webContents.executeJavaScript(`window.dropdownEvents={resize:0,visibility:0};addEventListener('resize',()=>dropdownEvents.resize++);document.addEventListener('visibilitychange',()=>dropdownEvents.visibility++);`);
+    const surfaceBefore = await js('document.querySelector(".browser-pane-surface").getBoundingClientRect().top');
     await js(`document.querySelector('[aria-label="Toggle browser controls"]').click()`);
+    assert.ok(await js('document.querySelector(".browser-pane-tabs").getBoundingClientRect().height<=40'), 'Compact tab row');
+    assert.equal(await js('document.querySelector(".browser-pane-surface").getBoundingClientRect().top'),surfaceBefore,'Floating controls must not move website');
+    await until('!!document.querySelector(".browser-overlay-preview")','Native website preview missing behind floating controls');
+    await until('!!document.querySelector(".browser-overlay-preview")?.complete','Backdrop is decoded');
+    await new Promise(resolve=>setTimeout(resolve,100));
+    assert.equal(markedView.getVisible(),true,'Dropdown must not hide/wake the native compositor');
+    assert.equal(markedView.getBounds().width,nativeSize.width,'Dropdown keeps native viewport width');
+    assert.equal(markedView.getBounds().height,nativeSize.height,'Dropdown keeps native viewport height');
+    for (const appearance of ['flat','skeu']) {
+      await js(`fixtureAppearance(${JSON.stringify(appearance)})`);
+      assert.equal(await js('document.querySelector(".browser-pane-surface").getBoundingClientRect().top'),surfaceBefore,appearance+' popup keeps website geometry');
+      fs.writeFileSync('/tmp/continuum-work-panel-'+appearance+'.png',(await win.webContents.capturePage()).toPNG());
+    }
+    await js(`fixtureAppearance('flat')`);
+    assert.equal(await js('document.querySelectorAll(".browser-tab-dot").length'),0,'Browser tab dots removed');
+    await js(`document.querySelector('[aria-label="Toggle browser controls"]').click()`);
+    await until('!document.querySelector(".browser-overlay-preview")','Backdrop did not clear after native restoration');
+    await js(`document.querySelector('button[aria-label^="Work panel menu"]').click()`);
+    await until('!!document.querySelector(".select-field-menu") && !!document.querySelector(".browser-overlay-preview")?.complete','Menu backdrop did not mount');
+    await js(`document.querySelector('button[aria-label^="Work panel menu"]').click()`);
+    await until('!document.querySelector(".browser-overlay-preview")','Menu backdrop did not clear');
+    const dropdownEvents=await markedView.webContents.executeJavaScript('dropdownEvents');
+    assert.equal(dropdownEvents.visibility,0,'Opening/closing controls must not change page visibility');
+    assert.equal(dropdownEvents.resize,0,'Opening/closing controls must not resize the website');
     // Dock remount/reload may briefly have no layout rectangle. Both bridge
     // sides must hide the native website, then recover when measurement returns.
     await js(`window.fixtureNoSurface=true; const nativeRect=HTMLElement.prototype.getBoundingClientRect; HTMLElement.prototype.getBoundingClientRect=function(){return window.fixtureNoSurface&&this.classList.contains('browser-pane-surface')?undefined:nativeRect.call(this)};window.dispatchEvent(new Event('resize'));`);
@@ -138,13 +190,15 @@ app.whenReady().then(async () => {
     const guests = win.contentView.children.filter(v=>v.webContents && v.webContents!==win.webContents);
     const page = guests.find(v=>v.getVisible() && v.webContents.getURL()===url+'/project');
     assert.ok(!guests.some(v=>v.getVisible() && v.webContents.getURL().startsWith('data:')), 'Idle tab must not show takeover shield');
-    assert.equal(await js('document.querySelector(".browser-pane-controls button").hidden'),true,'Idle toolbar must hide takeover');
+    assert.equal(await js(`!!document.querySelector('[aria-label="Take control"]')`),false,'Idle toolbar must hide takeover');
     win.setSize(1920,1080);
+    fs.writeFileSync('/tmp/continuum-work-panel-compact.png',(await win.webContents.capturePage()).toPNG());
     await js(`document.querySelector('[aria-label="Expand work panel"]').click()`);
     await until('document.querySelector(".browser-pane-surface").getBoundingClientRect().width>1800','Expanded browser did not resize');
     assert.ok(await js('document.querySelector("aside").getBoundingClientRect().top===document.querySelector("#fixture-chrome").getBoundingClientRect().bottom && document.querySelector("#fixture-chrome").getBoundingClientRect().width===innerWidth'), 'Expanded browser must preserve app chrome and reclaim chat header height');
     assert.ok(await js('document.querySelector(".browser-chat-header").hidden'), 'Expanded browser must hide chat header');
     assert.ok(await js('Math.abs(document.querySelector(".browser-pane-actions").getBoundingClientRect().right-document.querySelector("aside").getBoundingClientRect().right)<12'), 'Expanded controls must align to right edge');
+    assert.ok(await js('Math.abs(document.querySelector("#browser-navigation").getBoundingClientRect().top-document.querySelector(".browser-pane-tabs").getBoundingClientRect().top)<2'), 'Expanded URL and tabs share one row');
     await new Promise(r=>setTimeout(r,150));
     await service.agent({operation:'inspect',tab_id:id},{sessionId:'chat-a'});
     const expanded = await page.webContents.executeJavaScript('({width:innerWidth,height:innerHeight})');
@@ -189,10 +243,23 @@ app.whenReady().then(async () => {
     page.webContents.sendInputEvent({type:'keyUp',keyCode:'-',modifiers:['control']});
     await until('document.querySelector(".browser-zoom-reset")?.textContent==="110%"','Ctrl minus zoom failed');
     assert.equal(await js('(()=>{const e=document.querySelector(".browser-pane-controls");return getComputedStyle(e).flexWrap})()'),'nowrap');
+    await js(`if(document.querySelector('[aria-label="Toggle browser controls"]').getAttribute('aria-expanded')!=='true')document.querySelector('[aria-label="Toggle browser controls"]').click()`);
     await js(`document.querySelector('[aria-label="Toggle browser controls"]').click()`);
     await until('getComputedStyle(document.querySelector("#browser-controls")).display==="none"','Control row toggle did not hide controls');
     await js(`document.querySelector('[aria-label="Toggle browser controls"]').click()`);
     await until('getComputedStyle(document.querySelector("#browser-controls")).display!=="none"','Control row toggle did not restore controls');
+    await js(`document.querySelector('button[aria-label="Website viewport"]').click()`);
+    await until(`!![...document.querySelectorAll('[role="option"]')].find(button=>button.textContent.includes('Mobile'))`,'Viewport select did not open');
+    await js(`[...document.querySelectorAll('[role="option"]')].find(button=>button.textContent.includes('Mobile')).click()`);
+    await until(`document.querySelector('[aria-label="Viewport width"]').value==='390'`,'Mobile preset did not apply');
+    await js(`document.querySelector('.browser-view-heading button').click()`);
+    assert.equal(await js('!!document.querySelector(".browser-view-badge")'),false,'No viewport reset beside URL');
+    await js(`document.querySelector('button[aria-label^="Work panel menu"]').click()`);
+    await js(`[...document.querySelectorAll('[role="option"]')].find(button=>/address bar/.test(button.textContent)).click()`);
+    assert.equal(await js('document.querySelector("#browser-navigation").hidden'),true);
+    await js(`document.querySelector('button[aria-label^="Work panel menu"]').click()`);
+    await js(`[...document.querySelectorAll('[role="option"]')].find(button=>/address bar/.test(button.textContent)).click()`);
+    assert.equal(await js('document.querySelector("#browser-navigation").hidden'),false);
     await js(`const permission=document.createElement('div');permission.id='fixture-permission';permission.setAttribute('role','alertdialog');permission.textContent='Allow browser?';document.body.append(permission);`);
     await new Promise(r=>setTimeout(r,100));
     assert.ok(win.contentView.children.filter(v=>v.webContents && v.webContents!==win.webContents).every(v=>!v.getVisible()),'Permission alertdialog must not be covered by website');

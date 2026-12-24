@@ -21,6 +21,7 @@ const ChatInputBar = memo(
 	forwardRef(function ChatInputBar(
 		{
 			modernComposer = false,
+            beforeSend = null,
             draftState = null,
             settingsApi,
             messageLabel = "Message",
@@ -266,7 +267,8 @@ const ChatInputBar = memo(
 						/>
 						)}
 
-						{streaming ? (
+						{beforeSend}
+                        {streaming ? (
 							<>
 								<Tooltip content={
 										steeringBusy

@@ -73,7 +73,8 @@
 			"preload.js",
 			"src/lib/**/*.mjs",
 			"src/lib/**/*.cjs",
-			"src/lib/**/*.json"
+			"src/lib/**/*.json",
+			"src/lib/charts/vendor/LICENSE.OpenGhost"
 		],
 		"asarUnpack": [
 			"APP_GUIDE.md",
@@ -145,7 +146,6 @@
 		"react-markdown": "^10.1.0",
 		"react-syntax-highlighter": "^16.1.1",
 		"react-toast-master": "^3.0.2",
-		"recharts": "^3.10.1",
 		"rehype-raw": "^7.0.0",
 		"rehype-sanitize": "^6.0.0",
 		"remark-gfm": "^4.0.1",
