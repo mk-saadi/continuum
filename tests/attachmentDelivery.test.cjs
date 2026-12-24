@@ -50,7 +50,7 @@ test('original storage, reopening, ownership, legacy JPEG and local outgoing ima
         outgoing = JSON.parse(options.body); return response();
       });
       await chat(messages, local);
-      const part = outgoing.messages.at(-1).content.find(part => part.type === 'image_url');
+      const part = outgoing.messages.findLast(message => message.role === 'user' && Array.isArray(message.content)).content.find(part => part.type === 'image_url');
       const sent = await sharp(imageBytes(part)).metadata();
       assert.deepEqual([sent.width, sent.height], [fixture.displayWidth || fixture.width, fixture.displayHeight || fixture.height]);
       if (fixture.name === 'oriented.jpg' || fixture.mime === 'image/webp') {
@@ -94,7 +94,7 @@ test('production builder, sanitizer and cloud adapter deliver original images an
   for (const attachments of [[images[0]], [media[0]], [media[1]], [...images, ...media]]) {
     const messages = prepareChatMessages({ sessionId: 'mixed-' + sent, modelId: 'fixture', userText: 'Inspect fixtures', attachments });
     await chat(messages, adapter, true);
-    const content = body.messages.at(-1).content;
+    const content = body.messages.findLast(message => Array.isArray(message.content)).content;
     assert.ok(Array.isArray(content));
     assert.ok(content.filter(part => part.type === 'text').every(part => !/base64,/.test(part.text)));
     for (const attachment of attachments) {
@@ -113,8 +113,9 @@ test('production builder, sanitizer and cloud adapter deliver original images an
       if (url.endsWith('/props')) return Response.json({ modalities: { vision: true, audio: true, video: true } });
       localBody = JSON.parse(options.body); return response();
     }));
-    assert.ok(Array.isArray(localBody.messages.at(-1).content));
-    if (attachments.includes(media[1])) assert.deepEqual(Buffer.from(localBody.messages.at(-1).content.find(part => part.type === 'input_video').input_video.data, 'base64'), fs.readFileSync(video));
+    const localContent = localBody.messages.findLast(message => Array.isArray(message.content)).content;
+    assert.ok(Array.isArray(localContent));
+    if (attachments.includes(media[1])) assert.deepEqual(Buffer.from(localContent.find(part => part.type === 'input_video').input_video.data, 'base64'), fs.readFileSync(video));
   }
   const messages = prepareChatMessages({ sessionId: 'unsupported', modelId: 'fixture', userText: 'Inspect', attachments: [...images, ...media] });
   const before = sent;

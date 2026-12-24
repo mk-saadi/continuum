@@ -177,7 +177,7 @@ test("cache capabilities resolve per provider family and model route", () => {
 	assert.equal(direct.family, "anthropic");
 	assert.equal(direct.mode, "explicit");
 	assert.equal(direct.explicitBreakpoints, true);
-	assert.equal(direct.breakpoint, "first-system-block");
+	assert.equal(direct.breakpoint, "stable-prefix-and-history-blocks");
 	assert.deepEqual(direct.requestFields, {});
 	assert.equal(direct.reportsWrites, true);
 
@@ -197,6 +197,31 @@ test("cache capabilities resolve per provider family and model route", () => {
 	const unknown = promptCaching.cacheCapability({ apiType: "openai", baseUrl: "https://custom.example/v1", modelId: "mystery" });
 	assert.equal(unknown.mode, "unknown");
 	assert.deepEqual(unknown.requestFields, {});
+});
+
+test("official OpenAI requests carry a stable prompt_cache_key across turns and tool rounds", async () => {
+	const OPENAI = { id: "official-openai", name: "OpenAI", baseUrl: "https://api.openai.com/v1", apiType: "openai" };
+	save(OPENAI, "gpt-5.2");
+	const { adapter, bodies } = captureBody({ type: "cloud", provider: "official-openai", model: "gpt-5.2" });
+	const first = { messages: [{ role: "system", content: "Stable rules" }, { role: "user", content: "First question" }] };
+	await adapter("", { body: JSON.stringify(first) });
+	await adapter("", { body: JSON.stringify({ messages: [
+		...first.messages,
+		{ role: "assistant", content: null, tool_calls: [{ id: "call-1", type: "function", function: { name: "read", arguments: "{}" } }] },
+		{ role: "tool", tool_call_id: "call-1", content: "result" },
+		{ role: "user", content: "Follow up" },
+	] }) });
+	const key = bodies[0].prompt_cache_key;
+	assert.match(key, /^continuum-[a-f0-9]{40}$/);
+	assert.equal(bodies[1].prompt_cache_key, key);
+	assert.equal(Object.hasOwn(bodies[0], "_continuumDynamicTailMessageIndexes"), false);
+});
+
+test("non-OpenAI endpoints do not receive prompt_cache_key", async () => {
+	save(OPENROUTER, "openai/gpt-5.2");
+	const { adapter, bodies } = captureBody({ type: "cloud", provider: "router", model: "openai/gpt-5.2" });
+	await adapter("", { body: JSON.stringify({ messages: [{ role: "system", content: "Stable rules" }, { role: "user", content: "Hello" }] }) });
+	assert.equal(Object.hasOwn(bodies[0], "prompt_cache_key"), false);
 });
 
 test("unsupported and unknown models never receive an invented cache field", async () => {
@@ -302,8 +327,9 @@ test("Anthropic thinking and cache control coexist without duplication", async (
 	assert.deepEqual(body.system[0].cache_control, EPHEMERAL);
 	assert.equal(Object.hasOwn(body, "cache_control"), false);
 	assert.ok(body.max_tokens > 2048);
-	// Exactly one cache_control in the whole body, on the stable system block.
-	assert.equal(JSON.stringify(body).split('"cache_control"').length - 1, 1);
+	// Explicit cache controls: the stable system block plus the durable history block.
+	assert.equal(JSON.stringify(body).split('"cache_control"').length - 1, 2);
+	assert.deepEqual(body.messages.at(-1).content.at(-1).cache_control, EPHEMERAL);
 });
 
 test("OpenRouter reasoning is preserved while automatic caching adds no field", async () => {

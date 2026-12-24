@@ -6,6 +6,8 @@
 const { nodeHttpFetch } = require("./nodeHttpFetch");
 const reasoningControls = require("../lib/reasoningControls.cjs");
 const promptCaching = require("../lib/promptCaching.cjs");
+const { createHash } = require("node:crypto");
+const { isDynamicTailMessage, markDynamicTail } = require("../lib/systemMessages.cjs");
 
 const DEFAULT_BASE_URL = "https://api.openai.com/v1";
 const DEFAULT_MEDIA_SETTINGS = Object.freeze({ default_image_provider_id: "", default_video_provider_id: "" });
@@ -393,6 +395,7 @@ function anthropicPayload(payload, model) {
 	const messages = [],
 		system = [];
 	for (const message of payload.messages) {
+		const dynamicTail = isDynamicTailMessage(message);
 		if (message.role === "system" || message.role === "developer") {
 			system.push(...anthropicBlocks(message.content));
 			continue;
@@ -415,6 +418,7 @@ function anthropicPayload(payload, model) {
 				name: call.function.name,
 				input: JSON.parse(call.function.arguments || "{}"),
 			});
+		if (dynamicTail) for (const block of content) markDynamicTail(block);
 		if (!content.length) continue;
 		if (messages.at(-1)?.role === role) messages.at(-1).content.push(...content);
 		else messages.push({ role, content });
@@ -436,6 +440,19 @@ function anthropicPayload(payload, model) {
 				}
 			: {}),
 	};
+}
+function contentTextForCacheKey(content) {
+	if (typeof content === "string") return content;
+	if (!Array.isArray(content)) return "";
+	return content.map(part => typeof part === "string" ? part : part?.type === "text" ? part.text || "" : "").join("");
+}
+function openAiPromptCacheKey(model, messages) {
+	const systemText = (messages || [])
+		.filter(message => message.role === "system" || message.role === "developer")
+		.map(message => contentTextForCacheKey(message.content)).join("\n");
+	const firstUser = (messages || []).find(message => message.role === "user");
+	const seed = `${model}\n${systemText}\n${contentTextForCacheKey(firstUser?.content)}`;
+	return `continuum-${createHash("sha256").update(seed).digest("hex").slice(0, 40)}`;
 }
 // `stream` selects the response shape: the main chat consumes the OpenAI-style
 // SSE stream as it arrives, while sub-agent requests are single non-streaming
@@ -470,6 +487,8 @@ function prepareCloudPayload(original, target, provider, stream = true) {
 					...(mapped.maxTokens > 0 ? { [outputField]: mapped.maxTokens } : {}),
 					...mapped.fields,
 					...cacheFields,
+					...(provider.apiType === "openai" && new URL(provider.baseUrl).hostname === "api.openai.com"
+						? { prompt_cache_key: openAiPromptCacheKey(target.model, original.messages) } : {}),
 				};
   return body;
 }
@@ -491,7 +510,15 @@ function createCloudFetch(target, { fetchImpl = nodeHttpFetch, stream = true, ge
             const policy = attachmentPolicy(applyOverrides(metadata?.capabilities, overrides), { apiType: provider.apiType, service: metadata?.providerName, overrides });
             assertCapabilities(policy.enabled, required);
         }
+		const dynamicTailIndexes = Array.isArray(original._continuumDynamicTailMessageIndexes)
+			? original._continuumDynamicTailMessageIndexes : null;
+		delete original._continuumDynamicTailMessageIndexes;
 		original.messages = await require('./imageAttachments').prepareMediaMessages(original.messages);
+		if (dynamicTailIndexes) {
+			for (const index of dynamicTailIndexes) {
+				if (original.messages?.[index]) markDynamicTail(original.messages[index]);
+			}
+		}
 		const anthropic = provider.apiType === "anthropic";
 		const body = prepareCloudPayload(original, target, provider, stream);
         const contextBudget = require('./contextBudget');

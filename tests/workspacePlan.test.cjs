@@ -302,7 +302,7 @@ test('new steps append and removals compact positions without renumbering ids', 
   assert.ok(!after.steps.some((step) => step.id === two.id));
 });
 
-test('the current plan precedes conversation context and survives compaction unchanged', async () => {
+test('the current plan trails conversation history and survives compaction unchanged', async () => {
   const id = workspaceSession();
   const created = plan.updatePlan(id, {
     action: 'create',
@@ -322,7 +322,8 @@ test('the current plan precedes conversation context and survives compaction unc
   const prompt = rebuildChatMessages({ sessionId: id, modelId: MODEL });
   const planBlocks = prompt.filter((message) => message.workspacePlan === true);
   assert.equal(planBlocks.length, 1);
-  assert.ok(prompt.indexOf(planBlocks[0]) < prompt.findIndex(message => message.role === 'user'));
+  const lastHistoryIndex = prompt.findLastIndex(message => message.role === 'user' || message.role === 'assistant' || message.role === 'tool');
+  assert.ok(prompt.indexOf(planBlocks[0]) > lastHistoryIndex, 'plan should be appended after conversation history for prefix-cache stability');
   assert.match(planBlocks[0].content, /\[completed\]/);
   assert.match(planBlocks[0].content, /\[in_progress\]/);
   assert.match(planBlocks[0].content, /\[blocked\]/);

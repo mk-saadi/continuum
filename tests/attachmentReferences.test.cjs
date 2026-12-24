@@ -321,7 +321,7 @@ test('referenced original images and mixed audio/video reach production cloud/lo
     outgoing=JSON.parse(options.body);return complete();
   });
   await runMemoryChat({baseUrl:'http://127.0.0.1:8999',modelId:'fixture',messages,fetchImpl:local});
-  let parts=outgoing.messages.at(-1).content;
+  let parts=outgoing.messages.findLast(message => Array.isArray(message.content)).content;
   assert.ok(Array.isArray(parts));assert.deepEqual(Buffer.from(parts.find(p=>p.type==='image_url').image_url.url.split(',')[1],'base64'),image.bytes);
   assert.deepEqual(Buffer.from(parts.find(p=>p.type==='input_audio').input_audio.data,'base64'),fs.readFileSync(wav));
   assert.deepEqual(Buffer.from(parts.find(p=>p.type==='input_video').input_video.data,'base64'),fs.readFileSync(video));
@@ -329,7 +329,7 @@ test('referenced original images and mixed audio/video reach production cloud/lo
   const target={type:'cloud',provider:'reference-router',model:'fixture'};
   const cloud=clouds.createCloudFetch(target,{getMetadata:async()=>[{providerId:target.provider,modelId:target.model,providerName:'OpenRouter',capabilities:{image:true,audio:true,video:true}}],fetchImpl:async(_url,options)=>{outgoing=JSON.parse(options.body);return complete();}});
   await runMemoryChat({baseUrl:'https://fixture.invalid',modelId:'fixture',messages,fetchImpl:cloud,cloud:true});
-  parts=outgoing.messages.at(-1).content;
+  parts=outgoing.messages.findLast(message => Array.isArray(message.content)).content;
   assert.deepEqual(Buffer.from(parts.find(p=>p.type==='video_url').video_url.url.split(',')[1],'base64'),fs.readFileSync(video));
   assert.ok(parts.filter(p=>p.type==='text').every(p=>!p.text.includes('base64,')));
   fs.writeFileSync(source,fixtures[1].bytes);

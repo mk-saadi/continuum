@@ -228,7 +228,8 @@ test("reasoning settings are preserved and do not duplicate cache controls", asy
 	});
 	assert.deepEqual(body.thinking, { type: "enabled", budget_tokens: 2048 });
 	assert.deepEqual(body.system[0].cache_control, EPHEMERAL);
-	assert.equal(countCacheControls(body), 1);
+	assert.equal(countCacheControls(body), 2);
+	assert.deepEqual(body.messages.at(-1).content.at(-1).cache_control, EPHEMERAL);
 	assert.ok(body.max_tokens > 2048);
 });
 
@@ -403,6 +404,35 @@ test("context compaction appends a summary without moving the breakpoint", async
 	assert.equal(before.body.system[0].text, after.body.system[0].text);
 	assert.deepEqual(before.body.system[0].cache_control, after.body.system[0].cache_control);
 	assert.equal(Object.hasOwn(after.body.system[1], "cache_control"), false);
+});
+
+test("dynamic session-tail blocks are excluded from Anthropic message cache breakpoints", async () => {
+	save(ANTHROPIC, "claude-sonnet-5");
+	const { sanitizeChatMessages } = await import("../src/lib/memoryChat.mjs");
+	const wire = sanitizeChatMessages([
+		{ role: "system", content: LONG_SYSTEM },
+		{ role: "user", content: "question" },
+		{ role: "assistant", content: null, tool_calls: [{ id: "a", type: "function", function: { name: "read", arguments: "{}" } }] },
+		{ role: "tool", tool_call_id: "a", content: "READ_RESULT" },
+		{ role: "system", sessionNotes: true, content: "Current dynamic tail" },
+	]);
+	const payload = {
+		model: "claude-sonnet-5",
+		messages: wire,
+		max_tokens: 100,
+		_continuumDynamicTailMessageIndexes: [wire.length - 1],
+	};
+	const { body } = await post(TARGET, payload);
+	assert.equal(Object.hasOwn(body, "_continuumDynamicTailMessageIndexes"), false);
+	assert.deepEqual(body.system[0].cache_control, EPHEMERAL);
+	const marked = body.messages.flatMap(message => message.content).filter(block => block.cache_control);
+	assert.equal(marked.length, 3);
+	const trailing = body.messages.at(-1).content;
+	const toolResult = trailing.find(block => block.type === "tool_result");
+	const dynamicText = trailing.find(block => block.type === "text");
+	assert.equal(toolResult.content[0].text, "READ_RESULT");
+	assert.deepEqual(toolResult.cache_control, EPHEMERAL);
+	assert.equal(Object.hasOwn(dynamicText, "cache_control"), false);
 });
 
 // ---------------------------------------------------------------------------

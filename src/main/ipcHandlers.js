@@ -59,7 +59,7 @@ const {
 } = require("./sessionManager");
 
 const mcpManager = require("./mcpManager");
-const { prepareChatMessages, memoryTools, getToolContext, buildSessionSystemPrompt, rebuildChatMessages } = require("./promptBuilder");
+const { prepareChatMessages, memoryTools, getToolContext, buildSessionSystemPrompt, buildSessionDynamicNotesMessage, rebuildChatMessages } = require("./promptBuilder");
 const { getPlan: getWorkspacePlan } = require("./workspacePlan");
 const { indexDocuments, retrieveContext } = require("./ragManager");
 const { processUploads } = require("./fileUploads");
@@ -941,7 +941,7 @@ function registerIpcHandlers({
                     // The protocol may only describe tools the model can actually call:
                     // it is advertised exactly when spawn_sub_agent survived filtering.
                     const delegationAvailable = tools.some(tool => tool.function.name === 'spawn_sub_agent');
-                    messages.splice(summaryIndex < 0 ? 1 : summaryIndex + 1, 0, buildSessionSystemPrompt({ sessionId, modelId, delegationAvailable, userText: currentUserText }));
+                    messages.splice(summaryIndex < 0 ? 1 : summaryIndex + 1, 0, buildSessionSystemPrompt({ sessionId, modelId, delegationAvailable, stableOnly: true }));
 				notify({ type: "context", pluginTokens, toolTokens });
                 const resolveAdvertisedIdentity = name => memoryTools.some(t => t.name === name)
                     ? { serverName: 'memory', toolName: name }
@@ -997,13 +997,10 @@ function registerIpcHandlers({
                         notify({ type: 'recovery', sessionId, recovery: { ...decision, state: 'decision', decisionId: id } });
                     }),
                     executionLimits: sender.scheduledBudget ?? null,
-                    refreshMemoryContext: history => buildSessionSystemPrompt({ sessionId, modelId,
-                        // Compact activation can expose delegation mid-run. Keep
-                        // orchestration guidance aligned with the current tools,
-                        // including after context compaction or permission changes.
-                        delegationAvailable: getToolContext([], memoryEnabled, sessionId,
-                            lspExecutionContext?.permissionMode ?? permissionMode, modelId).tools.some(tool => tool.function.name === 'spawn_sub_agent'),
-                        userText: require('./memoryRetrieval').activityQuery(currentUserText, history) }),
+                    refreshMemoryContext: history => buildSessionDynamicNotesMessage({
+                        sessionId, modelId,
+                        userText: require('./memoryRetrieval').activityQuery(currentUserText, history),
+                    }),
                     getTaskState: usageProjectId ? () => {
                         if (!require('./db').db.prepare('SELECT id FROM sessions WHERE id = ?').get(sessionId)) throw new Error('Task session deleted.');
                         const plan = getWorkspacePlan(sessionId);

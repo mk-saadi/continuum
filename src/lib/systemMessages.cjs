@@ -5,16 +5,59 @@
 // system turn, so every prompt sent to /apply-template (or the model) must go
 // through this first. Kept in CommonJS so both src/main/*.js and
 // src/lib/*.mjs can consume it without duplicating the logic.
-function mergeSystemMessages(messages) {
-  const system = messages.filter(message => message.role === 'system');
-  if (!system.length) return messages;
-  return [
-    { role: 'system', content: system.map(message => message.content ?? '').join('\n\n') },
-    ...messages.filter(message => message.role !== 'system'),
-  ];
+//
+// Only the leading contiguous system turn is merged and kept at the front.
+// Runtime system notices that appear later (tool guidance, plan milestones,
+// transient session notes) stay in chronological order and are delivered as
+// user-role context notes. Hoisting them into message 0 used to rewrite the
+// very first token block on every turn and destroyed provider/local prefix
+// cache reuse.
+const DYNAMIC_TAIL = Symbol.for('continuum.dynamicTail');
+
+function markDynamicTail(message, value = true) {
+  if (!message || typeof message !== 'object' || !value) return message;
+  Object.defineProperty(message, DYNAMIC_TAIL, {
+    value: true,
+    enumerable: false,
+    configurable: true,
+  });
+  return message;
 }
 
-module.exports = { mergeSystemMessages };
+function isDynamicTailMessage(message) {
+  return Boolean(
+    message?.[DYNAMIC_TAIL] ||
+    message?.sessionNotes ||
+    message?.workspacePlan ||
+    message?.workspacePlanState ||
+    message?.workspaceExecutionEnvironment ||
+    message?.transientGuidance
+  );
+}
+
+function mergeSystemMessages(messages) {
+  if (!Array.isArray(messages)) return messages;
+  let index = 0;
+  const leading = [];
+  while (index < messages.length && messages[index]?.role === 'system') {
+    leading.push(messages[index]);
+    index++;
+  }
+  const merged = [];
+  if (leading.length) {
+    merged.push({ role: 'system', content: leading.map(message => message.content ?? '').join('\n\n') });
+  }
+  for (; index < messages.length; index++) {
+    const message = messages[index];
+    if (message?.role === 'system') {
+      const note = markDynamicTail({ role: 'user', content: message.content ?? '' }, isDynamicTailMessage(message));
+      merged.push(note);
+    } else {
+      merged.push(message);
+    }
+  }
+  return merged;
+}
 
 // Just-in-time guardrail reminders for Casual Chat. The static session prompt
 // carries only the safety core; these details are pushed as a system notice
@@ -32,4 +75,12 @@ const CASUAL_SUBAGENT_PATTERN_REMINDER = 'Sub-agent call shape: {"tool": "spawn_
 // Tool names whose first use in a turn triggers the file-ops reminder.
 const FILE_OPS_TOOL_NAMES = new Set(['execute_command', 'run_tests', 'edit_project_files', 'str_replace_editor', 'write_project_file', 'write_file', 'edit_file', 'delete_file']);
 
-module.exports = { mergeSystemMessages, CASUAL_FILE_OPS_REMINDER, CASUAL_SUBAGENT_PATTERN_REMINDER, FILE_OPS_TOOL_NAMES };
+module.exports = {
+  mergeSystemMessages,
+  DYNAMIC_TAIL,
+  markDynamicTail,
+  isDynamicTailMessage,
+  CASUAL_FILE_OPS_REMINDER,
+  CASUAL_SUBAGENT_PATTERN_REMINDER,
+  FILE_OPS_TOOL_NAMES,
+};

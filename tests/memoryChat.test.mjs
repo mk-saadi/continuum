@@ -89,7 +89,9 @@ test('unknown tools are returned as errors, never dispatched', async () => {
         chunk({ tool_calls: [{ index: 0, id: 'bad', function: { name: 'shell', arguments: '{}' } }] }),
         chunk({}, 'tool_calls'),
       ]);
-      assert.equal(JSON.parse(JSON.parse(options.body).messages.at(-1).content).success, false);
+      const sent = JSON.parse(options.body).messages;
+      const toolReply = sent.find(message => message.role === 'tool' && message.tool_call_id === 'bad');
+      assert.equal(JSON.parse(toolReply.content).success, false);
       return stream([chunk({ content: 'Hello' }, 'stop')]);
     },
   });
@@ -442,10 +444,13 @@ test('retrieved document context is injected once without mutating input history
       const sent = JSON.parse(options.body).messages;
       assert.ok(sent[0].content.startsWith('Rules\n\n'));
       assert.equal(sent.filter(message => message.role === 'system').length, 1);
-      assert.match(sent[0].content, /Context from attached documents:/);
-      assert.match(sent[0].content, /Chunk 1: guide.pdf, segment 3/);
-      assert.match(sent[0].content, /alpha is first/);
-      assert.match(sent[0].content, /User Question: What is alpha/);
+      const documentContext = sent.find(message => String(message.content).includes('Context from attached documents:'));
+      assert.ok(documentContext, 'document context should stay in the request');
+      assert.ok(sent.indexOf(documentContext) > sent.findIndex(message => message.role === 'user' && message.content === 'What is alpha?'));
+      assert.match(documentContext.content, /Context from attached documents:/);
+      assert.match(documentContext.content, /Chunk 1: guide.pdf, segment 3/);
+      assert.match(documentContext.content, /alpha is first/);
+      assert.match(documentContext.content, /User Question: What is alpha/);
       return stream([chunk({ content: 'First.' }, 'stop')]);
     },
   });
@@ -531,7 +536,7 @@ test('tool failures, malformed arguments, and cancellation finalize the matching
   }
 });
 
-test('every tool round sends one leading system message without mutating session history', async () => {
+test('every tool round sends one leading system message and keeps later notices chronological', async () => {
   const messages = [
     { role: 'system', content: 'Base instructions' }, { role: 'user', content: 'Question' },
     { role: 'system', content: 'Memory' }, { role: 'system', content: 'Summary' },
@@ -540,12 +545,14 @@ test('every tool round sends one leading system message without mutating session
   await runMemoryChat({ ...base, messages, executeTool: async () => 'OK',
     fetchImpl: async (_url, options) => {
       const sent = JSON.parse(options.body).messages;
-      assert.deepEqual(sent[0], { role: 'system', content: 'Base instructions\n\nMemory\n\nSummary\n\n' + TOOL_BATCH_GUIDANCE });
+      assert.deepEqual(sent[0], { role: 'system', content: 'Base instructions\n\n' + TOOL_BATCH_GUIDANCE });
       assert.equal(sent.filter(message => message.role === 'system').length, 1);
       assert.deepEqual(sent[1], messages[1]);
+      assert.deepEqual(sent[2], { role: 'user', content: 'Memory' });
+      assert.deepEqual(sent[3], { role: 'user', content: 'Summary' });
       if (++round === 1) return stream([chunk({ tool_calls: [{ index: 0, id: 'call', function: { name: 'search_memory', arguments: '{}' } }] }, 'tool_calls')]);
-      assert.equal(sent[2].role, 'assistant');
-      assert.equal(sent[3].role, 'tool');
+      assert.ok(sent.some(message => message.role === 'assistant' && message.tool_calls?.[0]?.id === 'call'));
+      assert.ok(sent.some(message => message.role === 'tool' && message.tool_call_id === 'call'));
       return stream([chunk({ content: 'Done [TASK COMPLETE]' }, 'stop')]);
     },
   });
@@ -706,9 +713,9 @@ test('casual turns inject file-ops guardrails once on first relevant tool call',
     },
   });
   assert.equal(rounds, 3);
-  const reminders = requests[1].messages.filter(m => m.role === 'system' && String(m.content).includes(CASUAL_FILE_OPS_REMINDER));
+  const reminders = requests[1].messages.filter(m => m.role === 'user' && String(m.content).includes(CASUAL_FILE_OPS_REMINDER));
   assert.equal(reminders.length, 1);
-  assert.equal(requests[2].messages.filter(m => m.role === 'system' && String(m.content).includes(CASUAL_FILE_OPS_REMINDER)).length, 1);
+  assert.equal(requests[2].messages.filter(m => m.role === 'user' && String(m.content).includes(CASUAL_FILE_OPS_REMINDER)).length, 1);
 });
 
 test('casual sub-agent calls receive the pattern reminder; workspace never does', async () => {
@@ -727,9 +734,9 @@ test('casual sub-agent calls receive the pattern reminder; workspace never does'
     }).then(() => requests);
   };
   const casual = await run({});
-  assert.equal(casual[1].messages.filter(m => m.role === 'system' && String(m.content).includes(CASUAL_SUBAGENT_PATTERN_REMINDER)).length, 1);
+  assert.equal(casual[1].messages.filter(m => m.role === 'user' && String(m.content).includes(CASUAL_SUBAGENT_PATTERN_REMINDER)).length, 1);
   const workspace = await run({ projectId: 'proj-1' });
-  assert.ok(workspace[1].messages.every(m => !(m.role === 'system' && String(m.content).includes(CASUAL_SUBAGENT_PATTERN_REMINDER))));
+  assert.ok(workspace[1].messages.every(m => !(m.role === 'user' && String(m.content).includes(CASUAL_SUBAGENT_PATTERN_REMINDER))));
 });
 
 test('tool-free casual turns inject no reminders', async () => {
@@ -884,6 +891,59 @@ test('refreshes a single memory block at request boundaries after tool activity'
   assert.doesNotMatch(JSON.stringify(requests[0].messages), /mk-saadi/);
   assert.equal(JSON.stringify(requests[1].messages).split('Git author mk-saadi').length - 1, 1);
   assert.doesNotMatch(JSON.stringify(requests[1].messages), /No relevant facts|initial memory block/);
+});
+
+test('dynamic session notes and plan/environment blocks stay at the request tail without rewriting the stable prefix', async () => {
+  const requests = [];
+  let round = 0;
+  const environment = () => ({ role: 'system', workspaceExecutionEnvironment: true, content: `ENV round ${round}` });
+  const plan = () => ({ role: 'system', workspacePlanState: true, content: `PLAN round ${round}` });
+  await runMemoryChat({ ...base,
+    messages: [{ role: 'system', content: 'Stable base' }, { role: 'user', content: 'Question' }],
+    getExecutionEnvironment: environment,
+    getSessionPlanState: plan,
+    refreshMemoryContext: () => `MEM round ${round}`,
+    chatTools: [{ type: 'function', function: { name: 'git_status', description: 'status', parameters: { type: 'object' } } }],
+    executeTool: async () => 'clean',
+    fetchImpl: async (_url, request) => {
+      round++;
+      requests.push(JSON.parse(request.body));
+      return requests.length === 1
+        ? stream([chunk({ tool_calls: [{ index: 0, id: 'git-tail', function: { name: 'git_status', arguments: '{}' } }] }), chunk({}, 'tool_calls')])
+        : stream([chunk({ content: 'Done. [TASK COMPLETE]' }), chunk({}, 'stop')]);
+    },
+  });
+  assert.equal(requests.length, 2);
+  const r1 = requests[0].messages, r2 = requests[1].messages;
+  assert.deepEqual(r1[0], { role: 'system', content: 'Stable base\n\n' + TOOL_BATCH_GUIDANCE });
+  assert.deepEqual(r2[0], r1[0]);
+  assert.deepEqual(r2.slice(0, 2), r1.slice(0, 2));
+  assert.equal(r1.filter(message => message.role === 'system').length, 1);
+  assert.doesNotMatch(r1[0].content, /MEM round|PLAN round|ENV round/);
+  assert.deepEqual(r1.slice(2).map(message => [message.role, message.content]), [
+    ['user', 'PLAN round 0'], ['user', 'ENV round 0'], ['user', 'MEM round 0'],
+  ]);
+  assert.deepEqual(r2.slice(-3).map(message => [message.role, message.content]), [
+    ['user', 'PLAN round 1'], ['user', 'ENV round 1'], ['user', 'MEM round 1'],
+  ]);
+  assert.doesNotMatch(JSON.stringify(r2), /PLAN round 0|ENV round 0|MEM round 0/);
+});
+
+test('cloud requests serialize transient-tail indexes for cache-aware adapters without leaking into local requests', async () => {
+  const cloudRequests = [], localRequests = [];
+  const messages = [{ role: 'system', content: 'Stable base' }, { role: 'user', content: 'Question' }];
+  await runMemoryChat({ ...base, cloud: true, messages, refreshMemoryContext: () => 'MEM dynamic',
+    fetchImpl: async (_url, request) => {
+      cloudRequests.push(JSON.parse(request.body));
+      return stream([chunk({ content: 'Done. [TASK COMPLETE]' }, 'stop')]);
+    } });
+  await runMemoryChat({ ...base, messages, refreshMemoryContext: () => 'MEM dynamic',
+    fetchImpl: async (_url, request) => {
+      localRequests.push(JSON.parse(request.body));
+      return stream([chunk({ content: 'Done. [TASK COMPLETE]' }, 'stop')]);
+    } });
+  assert.deepEqual(cloudRequests[0]._continuumDynamicTailMessageIndexes, [2]);
+  assert.equal(Object.hasOwn(localRequests[0], '_continuumDynamicTailMessageIndexes'), false);
 });
 
 test('scheduled execution limits stop tool calls and turns in workspace mode', async () => {

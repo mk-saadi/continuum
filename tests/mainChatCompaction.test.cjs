@@ -215,7 +215,7 @@ test('ordinary follow-up retains saved text, tool arguments and results after da
   assert.equal(rebuilt.filter(m => m.role === 'assistant' && !m.tool_calls).map(m => m.content).join(''), 'Inspecting.Done.');
   const { sanitizeChatMessages, runMemoryChat } = await import('../src/lib/memoryChat.mjs');
   assert.doesNotThrow(() => sanitizeChatMessages(rebuilt));
-  assert.equal(rebuilt.at(-1).content, 'Continue from those results');
+  assert.equal(rebuilt.findLast(message => message.role === 'user').content, 'Continue from those results');
   await runMemoryChat({ baseUrl: 'http://fixture', modelId: 'model', messages: rebuilt,
     chatTools: [], cloud: true, samplingParams: { max_tokens: 256 },
     executeTool: () => { throw new Error('Historical calls must not execute'); },

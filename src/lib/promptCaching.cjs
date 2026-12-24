@@ -7,11 +7,12 @@
 // module turns the actual request target (API type, base URL and model ID) into
 // the cache-control fields that provider documents, and nothing more:
 //
-//   - Direct Anthropic Messages API: a single explicit `cache_control` marker
-//     on the first (stable) system block. The marker caches tools + that system
-//     block, so changing user turns and later per-turn system blocks cannot
-//     invalidate it. Automatic top-level caching is used only when no eligible
-//     stable boundary exists (it would otherwise land on the changing tail).
+//   - Direct Anthropic Messages API: explicit `cache_control` markers on the
+//     stable tools/system prefix and up to three durable conversation content
+//     blocks (within Anthropic's four-breakpoint limit). Transient tail blocks
+//     (memory, plan, environment, session notes) are excluded from message
+//     breakpoints so the cache ends at reusable history. Automatic top-level
+//     caching is used only when no eligible boundary exists.
 //     https://platform.claude.com/docs/en/build-with-claude/prompt-caching
 //   - OpenRouter: OpenAI, DeepSeek, Google (implicit), Grok, Moonshot, Groq and
 //     Z.AI cache automatically with no request field at all. Anthropic models
@@ -22,10 +23,11 @@
 //   - Any other OpenAI-compatible endpoint keeps its existing behavior; no
 //     cache field is invented for it.
 //
-// The 5-minute ephemeral TTL is the only cache policy used. No 1-hour TTL and
-// no second breakpoint are introduced.
+// The 5-minute ephemeral TTL is the only cache policy used. No 1-hour TTL is
+// introduced; explicit breakpoints stay within Anthropic's limit of four.
 
 const { providerFamily } = require('./reasoningControls.cjs');
+const { isDynamicTailMessage } = require('./systemMessages.cjs');
 
 // OpenRouter IDs for Claude are `anthropic/<model>` (and the `~anthropic/`
 // newest-alias form). Aliases are matched by prefix, never by a hard-coded
@@ -86,6 +88,10 @@ function countExplicitBreakpoints(body) {
   let count = 0;
   for (const block of asSystemBlocks(body?.system)) if (block?.cache_control) count++;
   for (const tool of body?.tools || []) if (tool?.cache_control) count++;
+  for (const message of body?.messages || []) {
+    if (!Array.isArray(message?.content)) continue;
+    for (const block of message.content) if (block?.cache_control) count++;
+  }
   return count;
 }
 
@@ -96,27 +102,70 @@ function prefixText(body, boundary) {
   return tools + blocks.map((block) => block.text || '').join('');
 }
 
+function contentText(content) {
+  if (typeof content === 'string') return content;
+  if (!Array.isArray(content)) return '';
+  return content.map((block) => {
+    if (typeof block === 'string') return block;
+    if (block?.type === 'text') return block.text || '';
+    if (block?.type === 'tool_result') return contentText(block.content);
+    if (block?.type === 'tool_use') return block.name + JSON.stringify(block.input ?? {});
+    if (block?.type === 'image') return '[image]';
+    return '';
+  }).join('');
+}
+
+function nonDynamicMessageBlocks(body) {
+  const refs = [];
+  for (let messageIndex = 0; messageIndex < (body?.messages || []).length; messageIndex++) {
+    const message = body.messages[messageIndex];
+    if (!Array.isArray(message?.content)) continue;
+    for (let blockIndex = 0; blockIndex < message.content.length; blockIndex++) {
+      const block = message.content[blockIndex];
+      if (!block || isDynamicTailMessage(block)) continue;
+      refs.push({ messageIndex, blockIndex, block });
+    }
+  }
+  return refs;
+}
+
+function tokensThroughMessageBlock(body, target, systemPrefixTokens) {
+  let text = '';
+  for (let messageIndex = 0; messageIndex <= target.messageIndex; messageIndex++) {
+    const message = body.messages?.[messageIndex];
+    if (!message) continue;
+    const limit = messageIndex === target.messageIndex && Array.isArray(message.content)
+      ? target.blockIndex + 1 : (Array.isArray(message.content) ? message.content.length : 1);
+    if (Array.isArray(message.content)) {
+      for (let blockIndex = 0; blockIndex < limit; blockIndex++) {
+        text += contentText([message.content[blockIndex]]);
+      }
+    } else if (messageIndex < target.messageIndex) {
+      text += contentText(message.content);
+    }
+  }
+  return systemPrefixTokens + estimateTokens(text);
+}
+
 /**
  * Decide how a direct Anthropic request should be cached.
  *
- * Continuum's prompt builder guarantees that the *first* system block is the
- * stable base instruction prefix (temporal anchor + base prompt). Later system
- * blocks carry per-turn context (briefs, checkpoints, summaries, work log,
- * plans, skills) that may change between requests. A breakpoint is therefore
- * placed on the first system block, not the last: the last system block is the
- * one most likely to change, and a cache write at a changing boundary is never
- * read back.
+ * Two kinds of stable boundaries are marked, within Anthropic's four-breakpoint
+ * limit:
+ *   1. the leading stable tools/system prefix, and
+ *   2. up to the last three non-transient message content blocks.
  *
- * If there is no usable system block, the last tool definition is the stable
- * boundary (tools precede system in Anthropic's cache hierarchy). If neither
- * exists, caching falls back to Anthropic's automatic top-level field.
+ * Continuum now places per-turn/per-round context (memory, skills, browser tab,
+ * plan, environment) at the tail as transient blocks. Those blocks are excluded
+ * from conversation breakpoints, so a cache entry ends exactly at durable
+ * history and stays reusable after the transient tail is replaced.
  *
- * @returns {{ strategy: 'explicit'|'automatic'|'preserve', kind: string|null,
- *   index: number, tokens: number, minimum: number }}
+ * If nothing crosses Anthropic's minimum cacheable prefix, caching falls back
+ * to the top-level automatic field.
  */
 function anthropicCachePlan(body, { modelId } = {}) {
   const minimum = minimumCacheableTokens(modelId);
-  const automatic = { strategy: 'automatic', kind: null, index: -1, tokens: 0, minimum };
+  const automatic = { strategy: 'automatic', kind: null, index: -1, tokens: 0, minimum, messageBreakpoints: [] };
   if (!body || typeof body !== 'object') return automatic;
 
   // Never add a second strategy on top of caller-provided explicit markers.
@@ -127,25 +176,51 @@ function anthropicCachePlan(body, { modelId } = {}) {
   const boundary = systemIndex >= 0
     ? { kind: 'system', index: systemIndex }
     : hasTools ? { kind: 'tools', index: body.tools.length - 1 } : null;
-  if (!boundary) return automatic;
+  const boundaryTokens = boundary ? estimateTokens(prefixText(body, boundary)) : 0;
 
-  const tokens = estimateTokens(prefixText(body, boundary));
-  if (tokens < minimum) {
+  // Prefix tokens up to a message block include tools + system + earlier
+  // message content. This mirrors Anthropic's ordered cache hierarchy.
+  const systemPrefixBytes = boundary
+    ? prefixText(body, { kind: boundary.kind, index: boundary.index })
+    : '';
+  const systemPrefixTokens = estimateTokens(systemPrefixBytes);
+  const messageBlocks = nonDynamicMessageBlocks(body);
+  const eligibleMessageBlocks = messageBlocks
+    .map((ref) => ({
+      ...ref,
+      tokens: tokensThroughMessageBlock(body, ref, systemPrefixTokens),
+    }))
+    .filter((ref) => ref.tokens >= minimum)
+    .slice(-3);
+
+  const eligibleBoundary = boundaryTokens >= minimum ? boundary : null;
+  if (!eligibleBoundary && !eligibleMessageBlocks.length) {
     // Too short to cache at a stable boundary. Automatic remains a safe
     // fallback: it is a no-op below the minimum and can still help a long,
     // growing message history.
-    return { ...automatic, kind: boundary.kind, index: boundary.index, tokens };
+    return { ...automatic, kind: boundary?.kind ?? null, index: boundary?.index ?? -1, tokens: boundaryTokens };
   }
-  return { strategy: 'explicit', ...boundary, tokens, minimum };
+
+  const lastTokens = eligibleMessageBlocks.length
+    ? eligibleMessageBlocks.at(-1).tokens : boundaryTokens;
+  return {
+    strategy: 'explicit',
+    kind: eligibleBoundary?.kind ?? 'messages',
+    index: eligibleBoundary?.index ?? -1,
+    tokens: lastTokens,
+    minimum,
+    messageBreakpoints: eligibleMessageBlocks.map(({ messageIndex, blockIndex }) => ({ messageIndex, blockIndex })),
+  };
 }
 
 /**
  * Apply the direct-Anthropic cache strategy to an already-built Messages body.
  *
- * Exactly one strategy is emitted: an explicit breakpoint on the stable prefix,
- * or the top-level automatic field, or (when the caller already marked blocks)
- * nothing at all. The top-level field is always removed first so a previous
- * automatic decision can never coexist with an explicit one.
+ * Exactly one strategy is emitted: explicit block breakpoints (stable
+ * tools/system prefix plus durable conversation blocks), the top-level
+ * automatic field, or nothing at all when caller markers already exist.
+ * The top-level field is always removed first so a previous automatic decision
+ * can never coexist with an explicit one.
  *
  * @param {object} body Anthropic Messages request body
  * @param {{ modelId?: string }} [options]
@@ -163,9 +238,25 @@ function applyAnthropicCaching(body, { modelId } = {}) {
     if (plan.kind === 'system') {
       next.system = asSystemBlocks(body.system).map((block, index) =>
         index === plan.index ? { ...block, cache_control: { ...EPHEMERAL } } : block);
-    } else {
+    } else if (plan.kind === 'tools') {
       next.tools = body.tools.map((tool, index) =>
         index === plan.index ? { ...tool, cache_control: { ...EPHEMERAL } } : tool);
+    }
+    if (plan.messageBreakpoints.length && Array.isArray(body.messages)) {
+      const byMessage = new Map();
+      for (const { messageIndex, blockIndex } of plan.messageBreakpoints) {
+        if (!byMessage.has(messageIndex)) byMessage.set(messageIndex, new Set());
+        byMessage.get(messageIndex).add(blockIndex);
+      }
+      next.messages = body.messages.map((message, messageIndex) => {
+        const blocks = byMessage.get(messageIndex);
+        if (!blocks || !Array.isArray(message.content)) return message;
+        return {
+          ...message,
+          content: message.content.map((block, blockIndex) =>
+            blocks.has(blockIndex) ? { ...block, cache_control: { ...EPHEMERAL } } : block),
+        };
+      });
     }
     return next;
   }
@@ -212,10 +303,10 @@ function cacheCapability({ apiType, baseUrl, modelId } = {}) {
       family, transport: 'anthropic', mode: 'explicit',
       requestFields: {},
       // The stable boundary is the first system block; tools are the fallback
-      // when no system block exists. Automatic is the fallback when there is
-      // no eligible stable prefix at all.
+      // when no system block exists. Durable message blocks extend the cache
+      // through history while excluding transient tail blocks.
       explicitBreakpoints: true,
-      breakpoint: 'first-system-block',
+      breakpoint: 'stable-prefix-and-history-blocks',
       automaticFallback: true,
       minCacheableTokens: minimumCacheableTokens(modelId),
       reportsReads: true, reportsWrites: true,

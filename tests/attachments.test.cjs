@@ -53,7 +53,7 @@ const { registerIpcHandlers } = require('../src/main/ipcHandlers');
   await assert.rejects(processUploads([{name: 'bad.png', dataUrl: 'data:image/png;base64,AAAA'}]), /could not be safely decoded/);
 
   const prompt = prepareChatMessages({sessionId: 'vision', modelId: 'model', userText: '', attachments});
-  const parts = prompt.at(-1).content;
+  const parts = prompt.findLast(message => message.role === 'user').content;
   assert.equal(parts[0].type, 'text');
   assert.match(parts[0].text, /Attached File: notes.txt/); assert.match(parts[0].text, /plan.md/);
   assert.match(parts[0].text, /Attachment text/);
@@ -78,8 +78,9 @@ const { registerIpcHandlers } = require('../src/main/ipcHandlers');
   assert.equal(sessions.loadSession('vision').messages.length, 1);
 
   const plain = prepareChatMessages({sessionId: 'text', modelId: 'model', userText: 'Read this', attachments: [attachments[1]]});
-  assert.equal(typeof plain.at(-1).content, 'string');
-  assert.match(plain.at(-1).content, /Attached File: notes.txt[\s\S]*Attachment text[\s\S]*User Prompt: Read this/);
+  const plainMessage = plain.findLast(message => message.role === 'user').content;
+  assert.equal(typeof plainMessage, 'string');
+  assert.match(plainMessage, /Attached File: notes.txt[\s\S]*Attachment text[\s\S]*User Prompt: Read this/);
   assert.throws(() => sessions.saveMessage('text', 'user', 'bad', [{file_path: text, mime_type: 'text/plain'}]), /Invalid managed/);
   assert.throws(() => sessions.saveMessage('text', 'user', 'bad', [{...attachments[0], mime_type: 'text/plain'}]), /Invalid managed/);
   assert.equal(sessions.loadSession('text').messages.length, 1);
