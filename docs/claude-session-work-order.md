@@ -137,7 +137,7 @@ For each: read the module end-to-end, check for correctness bugs and dead paths,
 2. **Any catalog/permission change must audit `baseSystemPrompt.js` in the same change** — the system prompt references tool names heavily (Git protocol, sub-agent protocol, memory rules, activation instructions).
 3. **Cache stability is a first-class invariant** after P0 lands: no request-field value, schema text, or system-prompt segment that changes mid-conversation may precede a cache breakpoint. The temporal anchor relocation (4.3) is the template.
 4. Run `npm test` (full suite, `package.json` scripts) before declaring any item complete; add focused tests for new behavior (cache seams, custom modes, adblock localhost exemption, gate fairness).
-5. Commit per work item with conventional-commit messages. The owner expects the assistant to handle commits and pushes to GitHub.
+5. Do **not** commit or push. Leave all completed work uncommitted in the working tree for owner review; the owner handles commits and pushes personally. Git is read-only for this session (`git status`, `git diff`, `git log` only). See `docs/agent-execution-prompt.md` §2.1 for the full constraint, including preserving the owner's pre-existing uncommitted changes.
 6. Order of operations recommendation: P4 hang fix and P0 cache fixes are the two highest-value items; P1/P2 build on P0's stable-prefix invariant (do 4.2 before exposing profile tiers, so tiers inherit cache stability); P5 browser work is independent and parallelizable; P6 audits can interleave as cooldown tasks.
 
 ## Verified reference data from the prior investigation
