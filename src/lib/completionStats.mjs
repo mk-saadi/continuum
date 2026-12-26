@@ -126,7 +126,7 @@ function deriveUncachedInput({ gross, cached, created, processed }) {
   return count(gross - cached - (created ?? 0));
 }
 
-export function phaseStats({ usage, timings, startTime, endTime }) {
+export function phaseStats({ usage, timings, startTime, endTime, firstTokenTime, engineStartTime }) {
   const processed = count(timings?.prompt_n);
   const timingCached = count(timings?.cache_n);
   const usagePrompt = count(usage?.prompt_tokens) ?? count(usage?.promptTokenCount);
@@ -162,6 +162,15 @@ export function phaseStats({ usage, timings, startTime, endTime }) {
     cached: cachedTokens, created: cacheCreationTokens,
     processed: usagePrompt === null && anthropicInput === null ? processed : null });
   const time = Math.max(0, (endTime - startTime) / 1000);
+  const timeToFirstToken = number(firstTokenTime) !== null && number(startTime) !== null
+    ? Math.max(0, (firstTokenTime - startTime) / 1000) : null;
+  const promptMilliseconds = number(timings?.prompt_ms);
+  // Engine TTFT uses the backend's reported prompt-processing time when it
+  // exists (llama.cpp/Basalt). Providers without timings fall back to the time
+  // from sending the request to receiving the first token.
+  const engineTimeToFirstToken = promptMilliseconds !== null ? promptMilliseconds / 1000
+    : number(firstTokenTime) !== null && number(engineStartTime) !== null
+      ? Math.max(0, (firstTokenTime - engineStartTime) / 1000) : null;
   const milliseconds = number(timings?.predicted_ms);
   const reportedRate = number(timings?.predicted_per_second);
   const generationTime = milliseconds !== null ? milliseconds / 1000 :
@@ -172,7 +181,7 @@ export function phaseStats({ usage, timings, startTime, endTime }) {
     processed !== null ? SERVER_TIMINGS : UNAVAILABLE;
   const outputSource = count(usage?.completion_tokens) !== null || count(usage?.output_tokens) !== null
     ? PROVIDER : count(timings?.predicted_n) !== null ? SERVER_TIMINGS : UNAVAILABLE;
-  return { startTime, endTime, time, promptTokens, completionTokens, totalTokens, tokensPerSecond,
+  return { startTime, endTime, time, timeToFirstToken, engineTimeToFirstToken, promptTokens, completionTokens, totalTokens, tokensPerSecond,
     cachedTokens, cacheCreationTokens, reasoningTokens, visibleCompletionTokens, providerCost,
     // Explicit aliases make the gross/uncached distinction unambiguous for
     // persistence and analytics without changing the legacy field names.
@@ -250,6 +259,8 @@ export function mergePhaseStats(phases, startTime) {
   const cumulative = phases.some(phase => phase.usageSemantics === 'cumulative');
   if (phases.length > 1 && cumulative) {
     return { ...final, ...telemetry, scope: 'final', usageSemantics: cumulative ? 'cumulative' : 'final-request',
+      timeToFirstToken: final.timeToFirstToken ?? null,
+      engineTimeToFirstToken: final.engineTimeToFirstToken ?? null,
       cacheReadCoverage: final.cacheReadCoverage ?? telemetry.cacheReadCoverage,
       cacheWriteCoverage: final.cacheWriteCoverage ?? telemetry.cacheWriteCoverage };
   }
@@ -284,7 +295,13 @@ export function mergePhaseStats(phases, startTime) {
   const timedOutput = timed.reduce((total, phase) => total + phase.completionTokens, 0);
   const tokensPerSecond = generationTime > 0 ? timedOutput / generationTime :
     phases.length === 1 ? final.tokensPerSecond : usageCoverage === MEASURED && time > 0 && completionTokens !== null ? completionTokens / time : null;
-  return { startTime, endTime, time, promptTokens, completionTokens, totalTokens, tokensPerSecond, ...telemetry, usageCoverage, scope: 'all',
+  // TTFT is a latency to the first output of the turn, not an additive cost
+  // across requests: report the first measured request in chronological order.
+  const firstTimedPhase = phases.find(phase => number(phase?.timeToFirstToken) !== null);
+  const timeToFirstToken = firstTimedPhase ? firstTimedPhase.timeToFirstToken : null;
+  const firstEngineTimedPhase = phases.find(phase => number(phase?.engineTimeToFirstToken) !== null);
+  const engineTimeToFirstToken = firstEngineTimedPhase ? firstEngineTimedPhase.engineTimeToFirstToken : null;
+  return { startTime, endTime, time, timeToFirstToken, engineTimeToFirstToken, promptTokens, completionTokens, totalTokens, tokensPerSecond, ...telemetry, usageCoverage, scope: 'all',
     cachedTokens, cacheCreationTokens, reasoningTokens, visibleCompletionTokens,
     grossInputTokens: promptTokens, uncachedInputTokens,
     cacheReadTokens: cachedTokens, cacheWriteTokens: cacheCreationTokens,
@@ -320,5 +337,8 @@ export function recoverInterruptedStats(stats) {
       !stats.raw.some(raw => raw?.timings?.predicted_ms != null)) return stats;
   const phases = stats.raw.map(raw => phaseStats({ ...raw, startTime: 0, endTime: 0 }));
   const recovered = mergePhaseStats(phases, 0);
-  return { ...stats, ...recovered, startTime: stats.startTime, endTime: stats.endTime, time: stats.time, cost: stats.cost, raw: stats.raw };
+  return { ...stats, ...recovered, startTime: stats.startTime, endTime: stats.endTime, time: stats.time,
+    timeToFirstToken: stats.timeToFirstToken ?? recovered.timeToFirstToken ?? null,
+    engineTimeToFirstToken: stats.engineTimeToFirstToken ?? recovered.engineTimeToFirstToken ?? null,
+    cost: stats.cost, raw: stats.raw };
 }

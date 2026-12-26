@@ -577,6 +577,18 @@ function normalizeStats(stats) {
     if (typeof stats.generationTime !== 'number' || !Number.isFinite(stats.generationTime) || stats.generationTime < 0) throw new TypeError('Invalid generation time.');
     result.generationTime = stats.generationTime;
   }
+  if (stats.timeToFirstToken != null) {
+    if (typeof stats.timeToFirstToken !== 'number' || !Number.isFinite(stats.timeToFirstToken) || stats.timeToFirstToken < 0) throw new TypeError('Invalid time to first token.');
+    result.timeToFirstToken = stats.timeToFirstToken;
+  } else if ('timeToFirstToken' in stats) {
+    result.timeToFirstToken = null;
+  }
+  if (stats.engineTimeToFirstToken != null) {
+    if (typeof stats.engineTimeToFirstToken !== 'number' || !Number.isFinite(stats.engineTimeToFirstToken) || stats.engineTimeToFirstToken < 0) throw new TypeError('Invalid engine time to first token.');
+    result.engineTimeToFirstToken = stats.engineTimeToFirstToken;
+  } else if ('engineTimeToFirstToken' in stats) {
+    result.engineTimeToFirstToken = null;
+  }
   if (Array.isArray(stats.raw)) result.raw = JSON.parse(JSON.stringify(stats.raw));
   if (stats.scope != null) {
     if (!['all', 'final'].includes(stats.scope)) throw new TypeError('Invalid generation stats scope.');

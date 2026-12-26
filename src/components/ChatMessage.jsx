@@ -9,7 +9,7 @@ import { openBrowser } from "../lib/browserRequests.mjs";
 import { isHtmlLanguage } from "../lib/htmlPreview.mjs";
 import PromptProcessingGate from "./chat/PromptProcessingGate.jsx";
 import { finalAssistantResponse } from "../lib/assistantResponse.mjs";
-import { formatDuration } from "../lib/durationFormat.mjs";
+import { formatDuration, formatLatency } from "../lib/durationFormat.mjs";
 import React, { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRowUiState } from "../hooks/useRowUiState.js";
 import ThoughtBlock from "./ThoughtBlock";
@@ -914,6 +914,34 @@ export function StatsFooter({ stats, mode = "casual", inline = false }) {
 	const speedTooltip = isMultiPass
 		? "Average generation speed for requests with recorded output and generation timing"
 		: "Generation speed for this response";
+	const timeToFirstToken = stats.time_to_first_token ?? stats.timeToFirstToken;
+	const rawPromptMs = Array.isArray(stats.raw)
+		? stats.raw.find(
+				(entry) =>
+					typeof entry?.timings?.prompt_ms === "number" &&
+					Number.isFinite(entry.timings.prompt_ms) &&
+					entry.timings.prompt_ms >= 0,
+			)?.timings.prompt_ms
+		: null;
+	const engineTimeToFirstToken =
+		stats.engine_time_to_first_token ??
+		stats.engineTimeToFirstToken ??
+		(rawPromptMs != null ? rawPromptMs / 1000 : null);
+	const engineTtftLabel =
+		engineTimeToFirstToken != null
+			? formatLatency(engineTimeToFirstToken)
+			: timeToFirstToken != null
+				? `${formatLatency(timeToFirstToken)} (not reported by provider; showing system TTFT)`
+				: "—";
+	const ttftTooltip = [
+		`Engine TTFT: ${engineTtftLabel}`,
+		"Engine-side time spent processing the prompt before the first token (engine prefill for local models; request-to-first-token for providers without engine timings).",
+		`System TTFT: ${formatLatency(timeToFirstToken)}`,
+		isMultiPass
+			? "End-to-end time from request start to the first streamed token of the first model request in this turn, including request preparation, tokenization, and transport."
+			: "End-to-end time from request start to the first streamed token, including request preparation, tokenization, and transport (reasoning and tool-call output count).",
+	].join("\n");
+	const firstTokenDuration = engineTimeToFirstToken ?? timeToFirstToken;
 
 	return (
 		<footer
@@ -943,6 +971,17 @@ export function StatsFooter({ stats, mode = "casual", inline = false }) {
 					{stats.totalTokens == null
 						? "Tokens unavailable"
 						: `${totalFormatted}${suffix} tokens processed · ${genFormatted}${suffix} output`}
+				</span>
+			</Tooltip>
+
+			{/* Time to first token */}
+			<Tooltip
+				content={<span className="whitespace-pre-line">{ttftTooltip}</span>}
+				placement="top"
+				delay={350}
+			>
+				<span className="inline-flex cursor-help items-center gap-1">
+					<FiPlay aria-hidden="true" /> {formatLatency(firstTokenDuration)}
 				</span>
 			</Tooltip>
 

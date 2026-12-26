@@ -187,14 +187,14 @@ test('project chats bypass the casual tool budget', async () => {
 
 test('usage-only final chunk supplies message stats and requests usage', async () => {
   let stats;
-  const times = [1000, 3000];
+  const times = [1000, 1500, 2000, 3000];
   await runMemoryChat({ ...base, now: () => times.shift(), onStats: (value) => { stats = value; },
     fetchImpl: async (_url, options) => {
       assert.equal(JSON.parse(options.body).stream_options.include_usage, true);
       return stream([chunk({ content: 'Hello' }, 'stop'), { choices: [], usage: { prompt_tokens: 10, completion_tokens: 20 } }]);
     },
   });
-  assert.deepEqual({ ...stats, raw: undefined }, { startTime: 1000, endTime: 3000, time: 2, promptTokens: 10, completionTokens: 20, totalTokens: 30, tokensPerSecond: 10, lastPromptTokens: 10, peakPromptTokens: 10, peakRequestIndex: 1, promptRequests: 1, promptCoverage: 'complete', cachedTokens: null, cacheCreationTokens: null, lastCachedTokens: null, lastCacheCreationTokens: null, reasoningTokens: null, visibleCompletionTokens: null, reasoningCoverage: 'unreported', scope: 'all', raw: undefined,
+  assert.deepEqual({ ...stats, raw: undefined }, { startTime: 1000, endTime: 3000, time: 2, timeToFirstToken: 1, engineTimeToFirstToken: 0.5, promptTokens: 10, completionTokens: 20, totalTokens: 30, tokensPerSecond: 10, lastPromptTokens: 10, peakPromptTokens: 10, peakRequestIndex: 1, promptRequests: 1, promptCoverage: 'complete', cachedTokens: null, cacheCreationTokens: null, lastCachedTokens: null, lastCacheCreationTokens: null, reasoningTokens: null, visibleCompletionTokens: null, reasoningCoverage: 'unreported', scope: 'all', raw: undefined,
     grossInputTokens: 10, uncachedInputTokens: null, cacheReadTokens: null, cacheWriteTokens: null, outputTokens: 20,
     inputSource: 'provider', outputSource: 'provider', cacheReadSource: 'unavailable', cacheWriteSource: 'unavailable',
     inputCoverage: 'measured', outputCoverage: 'measured', totalCoverage: 'measured',

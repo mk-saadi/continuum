@@ -357,7 +357,8 @@ export async function readCompletion(response, onText, signal, now, onThinking, 
     const visibleContent = visible + xmlInterceptor.finish();
     const acceptedContent = intercept(visibleContent, contentDetector, onText);
     if ((toolCalls.length || xmlInterceptor.calls.length || xmlIncomplete) && choice.finish_reason !== 'tool_calls') {
-      const partial = { usage: result.usage ?? result.usageMetadata, timings: result.timings, endTime: now() };
+      const partialEnd = now();
+      const partial = { usage: result.usage ?? result.usageMetadata, timings: result.timings, endTime: partialEnd, firstTokenTime: partialEnd };
       if (choice.finish_reason !== 'stop') throw incompleteToolResponse(choice.finish_reason, partial);
       // Match streaming compatibility without accepting truncated arguments.
       for (const call of toolCalls) {
@@ -367,16 +368,19 @@ export async function readCompletion(response, onText, signal, now, onThinking, 
         } catch { throw incompleteToolResponse(choice.finish_reason, partial); }
       }
     }
+    // Non-streaming responses arrive as one complete payload, so the first
+    // token is observed only when the full body finishes parsing.
+    const endTime = now();
     return { content: acceptedContent, finishReason: choice.finish_reason, toolCalls: loopDetected ? [] : (response.normalizeToolCalls?.([...toolCalls, ...xmlInterceptor.calls]) ?? [...toolCalls, ...xmlInterceptor.calls]), loopDetected,
       // Some compatible endpoints expose native Gemini-style count fields.
       usage: mergeMetrics(null, result.usage ?? result.usageMetadata),
-      timings: mergeMetrics(null, result.timings), endTime: now() };
+      timings: mergeMetrics(null, result.timings), endTime, firstTokenTime: endTime };
   }
   if (!response.body) throw new Error('The model returned no response stream.');
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   const calls = new Map();
-  let usage = null, timings = null, endTime = null;
+  let usage = null, timings = null, endTime = null, firstTokenTime = null;
   let buffer = '', eventData = [], content = '', finishReason = null, done = false;
   const xmlInterceptor = createXmlToolCallInterceptor(onToolStream);
   function dispatch() {
@@ -394,6 +398,8 @@ export async function readCompletion(response, onText, signal, now, onThinking, 
     if (choice.finish_reason) finishReason = choice.finish_reason;
     const delta = choice.delta ?? {};
     const reasoning = reasoningDelta(delta);
+    if (firstTokenTime === null && (reasoning || (typeof delta.content === 'string' && delta.content.length > 0) ||
+        (Array.isArray(delta.tool_calls) && delta.tool_calls.length > 0))) firstTokenTime = now();
     if (reasoning) intercept(reasoning, reasoningDetector, onThinking);
     if (typeof delta.content === 'string') {
       // Hold back raw XML tool calls so they never flush to the UI as text.
@@ -446,7 +452,7 @@ export async function readCompletion(response, onText, signal, now, onThinking, 
       if (next.done) { endTime ??= now(); if (buffer) line(buffer); dispatch(); break; }
     }
   } catch (error) {
-    error.partialCompletion = { usage, timings, endTime: now() };
+    error.partialCompletion = { usage, timings, endTime: now(), firstTokenTime };
     throw error;
   } finally {
     await reader.cancel().catch(() => {});
@@ -454,14 +460,14 @@ export async function readCompletion(response, onText, signal, now, onThinking, 
   }
   if (!finishReason && !done && !loopDetected) {
     throw Object.assign(new Error('The model stream ended unexpectedly.'), { code: 'STREAM_INTERRUPTED',
-      partialCompletion: { usage, timings, endTime: now() } });
+      partialCompletion: { usage, timings, endTime: now(), firstTokenTime } });
   }
   // Flush ordinary text only; unfinished XML stays out of the UI and history.
   const xmlIncomplete = xmlInterceptor.incomplete;
   const xmlTail = xmlInterceptor.finish();
   if (xmlTail) content += intercept(xmlTail, contentDetector, onText);
   if ((calls.size || xmlInterceptor.calls.length || xmlIncomplete) && finishReason !== 'tool_calls' && finishReason !== 'stop') {
-    throw incompleteToolResponse(finishReason, { usage, timings, endTime });
+    throw incompleteToolResponse(finishReason, { usage, timings, endTime, firstTokenTime });
   }
   for (const call of calls.values()) {
     // Some compatible endpoints finish tool calls with "stop". Accept that
@@ -470,7 +476,7 @@ export async function readCompletion(response, onText, signal, now, onThinking, 
       if (call.argumentError || !call.function.name.trim()) throw new Error('Invalid tool call.');
       call.function.arguments = normalizeStreamArguments(call.function.arguments);
     } catch {
-      if (finishReason === 'stop') throw incompleteToolResponse(finishReason, { usage, timings, endTime });
+      if (finishReason === 'stop') throw incompleteToolResponse(finishReason, { usage, timings, endTime, firstTokenTime });
       // Explicit tool_calls completions retain the existing per-tool error and
       // retry path for malformed or oversized arguments.
     }
@@ -482,7 +488,7 @@ export async function readCompletion(response, onText, signal, now, onThinking, 
     .map(([index, call]) => ({ ...call, id: call.id || `call_${Date.now()}_${index}` }))
     .concat(loopDetected ? [] : xmlInterceptor.calls);
   if (!finishReason && !done) throw new Error('The model stream ended unexpectedly.');
-  return { content, toolCalls: response.normalizeToolCalls?.(toolCalls) ?? toolCalls, usage, timings, endTime, loopDetected, finishReason };
+  return { content, toolCalls: response.normalizeToolCalls?.(toolCalls) ?? toolCalls, usage, timings, endTime, firstTokenTime, loopDetected, finishReason };
 }
 
 // Tools that start an independent child-agent execution: the sub-agent
@@ -928,6 +934,7 @@ export async function runMemoryChat({
       if (!task?.plan || task.canContinue === false) releaseMilestone();
     }
     let phaseStart = round === 1 ? startTime : now();
+    let engineRequestStart = null, requestDispatchStart = null;
     const retryState = { retries: 0 };
     if (getChatTools && !finalResponseOnly) {
       tools = await getChatTools();
@@ -1022,6 +1029,8 @@ export async function runMemoryChat({
         if (dynamicIndexes.length) requestPayload._continuumDynamicTailMessageIndexes = dynamicIndexes;
         else delete requestPayload._continuumDynamicTailMessageIndexes;
       }
+      engineRequestStart = null;
+      requestDispatchStart = now();
       return fetchImpl(`${baseUrl}/v1/chat/completions`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(requestPayload), signal: requestSignal,
@@ -1032,6 +1041,7 @@ export async function runMemoryChat({
       } } : {}),
       onRequestMeasurement: measurement => {
         if (requestSignal.aborted) return;
+        engineRequestStart = now();
         dispatchedOutputLimit = measurement.budgetContract?.reservedOutputTokens ?? null;
         dispatchedContextLimit = measurement.limit ?? measurement.budgetContract?.capacityTokens ?? null;
         onPhase({ round, requestSequence: ++requestSequence, promptTokens: measurement.tokens, method: measurement.method,
@@ -1193,8 +1203,8 @@ export async function runMemoryChat({
     catch (error) {
       const partial = error.partialCompletion || { endTime: now() };
       const accountPartial = () => phases.push({
-        ...phaseStats({ ...partial, startTime: phaseStart }), raw: { usage: partial.usage, timings: partial.timings,
-          finishReason: error.finishReason },
+        ...phaseStats({ ...partial, startTime: phaseStart, engineStartTime: engineRequestStart ?? requestDispatchStart }),
+        raw: { usage: partial.usage, timings: partial.timings, finishReason: error.finishReason },
       });
       if (!recoveringCutoff && cloud && providerRetry.isStreamFailure(error) && !requestSignal.aborted) {
         accountPartial();
@@ -1261,7 +1271,8 @@ export async function runMemoryChat({
     }
     // Also covers non-streaming JSON and XML calls, which bypass SSE accumulation.
     result.toolCalls = result.toolCalls.map(limitToolArguments);
-    phases.push({ ...phaseStats({ ...result, startTime: phaseStart, endTime: result.endTime ?? now() }),
+    phases.push({ ...phaseStats({ ...result, startTime: phaseStart, endTime: result.endTime ?? now(),
+      engineStartTime: engineRequestStart ?? requestDispatchStart }),
       raw: { usage: result.usage, timings: result.timings, finishReason: result.finishReason,
         maxTokens: requestPayload.max_tokens, dispatchedMaxTokens: dispatchedOutputLimit } });
     // Live per-request telemetry for the header: each completed request
