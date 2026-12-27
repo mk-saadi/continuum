@@ -15,6 +15,7 @@ import {
 } from "../lib/permissionModes.mjs";
 import Tooltip from "./Tooltip";
 import ComposerModelSelect from "./ComposerModelSelect.jsx";
+import ToolProfileSelector from './ToolProfileSelector.jsx';
 import WorkspaceGitIndicator from "./WorkspaceGitIndicator";
 
 const ChatInputBar = memo(
@@ -24,6 +25,8 @@ const ChatInputBar = memo(
             beforeSend = null,
             draftState = null,
             settingsApi,
+            toolProfileChatType = "casual",
+            toolProfileProjectId = null,
             messageLabel = "Message",
             modelControls,
 			gitProjectId,
@@ -217,6 +220,7 @@ const ChatInputBar = memo(
 							</button>
 						</Tooltip>
 
+                        <ToolProfileSelector sessionId={sessionId} chatType={toolProfileChatType} projectId={toolProfileProjectId} />
 						<PermissionSelector
 							value={permissionMode}
 							onChange={onPermissionModeChange}

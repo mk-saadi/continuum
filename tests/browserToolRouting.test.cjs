@@ -23,7 +23,8 @@ browser.getService = () => ({ agent: async (args, context) => { context.validate
 const { executeAgentTool } = require('../src/main/tools/agentTools');
 const invoke = options => executeAgentTool({ name: 'browser', arguments: { operation: 'tabs' }, permissionMode: 'ask_approval', sessionId: 'browser-chat-a', ...options });
 test.after(() => { browser.getService = original; db.closeDatabase(); Module._load = load; fs.rmSync(directory, { recursive: true, force: true }); });
-test('built-in browser is advertised directly in Casual and compact Workspace catalogs', () => {
+test('built-in browser is advertised directly in Full Casual and Compact Workspace catalogs', () => {
+  require('../src/main/toolProfiles').saveSelection('browser-chat-a', 'full');
   const builder = require('../src/main/promptBuilder');
   assert.ok(builder.getToolContext([], false, 'browser-chat-a', 'ask_approval', 'fixture-model').tools.some(tool => tool.function.name === 'browser'));
   const activation = require('../src/main/nativeToolActivation');

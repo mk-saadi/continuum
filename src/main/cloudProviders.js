@@ -396,7 +396,7 @@ function anthropicPayload(payload, model) {
 		system = [];
 	for (const message of payload.messages) {
 		const dynamicTail = isDynamicTailMessage(message);
-		if (message.role === "system" || message.role === "developer") {
+		if (!dynamicTail && (message.role === "system" || message.role === "developer")) {
 			system.push(...anthropicBlocks(message.content));
 			continue;
 		}
@@ -446,9 +446,10 @@ function contentTextForCacheKey(content) {
 	if (!Array.isArray(content)) return "";
 	return content.map(part => typeof part === "string" ? part : part?.type === "text" ? part.text || "" : "").join("");
 }
-function openAiPromptCacheKey(model, messages) {
+function openAiPromptCacheKey(model, messages, cacheIdentity) {
+  if (cacheIdentity) return `continuum-${createHash("sha256").update(`${model}\n${cacheIdentity}`).digest("hex").slice(0, 40)}`;
 	const systemText = (messages || [])
-		.filter(message => message.role === "system" || message.role === "developer")
+		.filter(message => !isDynamicTailMessage(message) && (message.role === "system" || message.role === "developer"))
 		.map(message => contentTextForCacheKey(message.content)).join("\n");
 	const firstUser = (messages || []).find(message => message.role === "user");
 	const seed = `${model}\n${systemText}\n${contentTextForCacheKey(firstUser?.content)}`;
@@ -459,7 +460,7 @@ function openAiPromptCacheKey(model, messages) {
 // POSTs (see ./subagents/providers/cloudProvider.js) and need one JSON body.
 // The Anthropic path is non-streaming either way — it is converted to an
 // OpenAI-shaped JSON response below.
-function prepareCloudPayload(original, target, provider, stream = true) {
+function prepareCloudPayload(original, target, provider, stream = true, cacheIdentity = null, cacheState = null) {
 		const anthropic = provider.apiType === "anthropic";
         const outputField = new URL(provider.baseUrl).hostname === 'api.openai.com' ? 'max_completion_tokens' : 'max_tokens';
 		// Provider-aware prompt caching. Resolved from the *actual* target so a
@@ -478,7 +479,12 @@ function prepareCloudPayload(original, target, provider, stream = true) {
 			modelId: target.model, maxTokens: original.max_tokens,
 		});
 		const body = anthropic
-			? promptCaching.applyAnthropicCaching(anthropicPayload(original, target.model), { modelId: target.model })
+			? (() => {
+                const raw = anthropicPayload(original, target.model);
+                const plan = require('./promptCacheState').prepare(`${target.provider}:${cacheIdentity || openAiPromptCacheKey(target.model, original.messages)}`, raw, cacheState?.reset);
+                if (cacheState) cacheState.plan = plan;
+                return promptCaching.applyAnthropicCaching(raw, { modelId: target.model, historySeam: plan.seam });
+              })()
 			: {
 					model: target.model,
 					messages: original.messages.map(message => ({ ...message, content: Array.isArray(message.content) ? message.content.map(part => part.type === 'input_video' ? { type: 'video_url', video_url: { url: `data:${part.input_video.format === 'video/quicktime' ? 'video/mov' : part.input_video.format};base64,${part.input_video.data}` } } : part) : message.content })),
@@ -488,11 +494,15 @@ function prepareCloudPayload(original, target, provider, stream = true) {
 					...mapped.fields,
 					...cacheFields,
 					...(provider.apiType === "openai" && new URL(provider.baseUrl).hostname === "api.openai.com"
-						? { prompt_cache_key: openAiPromptCacheKey(target.model, original.messages) } : {}),
+						? { prompt_cache_key: openAiPromptCacheKey(target.model, original.messages, cacheIdentity) } : {}),
 				};
-  return body;
+  const routed = !anthropic && cacheFields.cache_control
+    ? promptCaching.applyOpenRouterAnthropicCaching(body, original.messages) : body;
+  if (cacheIdentity && reasoningControls.providerFamily({ apiType: provider.apiType, baseUrl: provider.baseUrl }) === 'openrouter')
+    routed.session_id = openAiPromptCacheKey(target.model, [], cacheIdentity);
+  return routed;
 }
-function createCloudFetch(target, { fetchImpl = nodeHttpFetch, stream = true, getMetadata = getCloudModelMetadata, onErrorResponse = null, retry = false, onRetry = null, retryOptions = {} } = {}) {
+function createCloudFetch(target, { fetchImpl = nodeHttpFetch, stream = true, getMetadata = getCloudModelMetadata, onErrorResponse = null, retry = false, onRetry = null, retryOptions = {}, cacheIdentity = null } = {}) {
 	target = validateChatProvider(target);
 	if (target.type !== "cloud") throw new Error("Cloud provider required.");
 	const provider = readSettings().find((row) => row.id === target.provider);
@@ -520,7 +530,8 @@ function createCloudFetch(target, { fetchImpl = nodeHttpFetch, stream = true, ge
 			}
 		}
 		const anthropic = provider.apiType === "anthropic";
-		const body = prepareCloudPayload(original, target, provider, stream);
+		const cacheState = { reset: (options.retryState?.retries ?? 0) > 0 };
+		let body = prepareCloudPayload(original, target, provider, stream, cacheIdentity, cacheState);
         const contextBudget = require('./contextBudget');
         const estimatedInput = contextBudget.approximateTokens(body);
         const outputField = !anthropic && new URL(provider.baseUrl).hostname === 'api.openai.com'
@@ -541,7 +552,13 @@ function createCloudFetch(target, { fetchImpl = nodeHttpFetch, stream = true, ge
             budgetContract: recoveryCapacity || body[outputField] > 0
                 ? { capacityTokens: recoveryCapacity, reservedOutputTokens: body[outputField] } : undefined,
             method: 'approximate-full-request', timestamp: new Date().toISOString() });
-		const send = attemptSignal => fetchImpl(
+		let attempt = 0;
+        const send = attemptSignal => {
+          if (attempt++ > 0 && anthropic) {
+            cacheState.reset = true;
+            body = prepareCloudPayload(original, target, provider, stream, cacheIdentity, cacheState);
+          }
+          return fetchImpl(
 			`${normalizeBaseUrl(provider.baseUrl)}/${anthropic ? "messages" : "chat/completions"}`,
 			{
 				method: "POST",
@@ -556,9 +573,11 @@ function createCloudFetch(target, { fetchImpl = nodeHttpFetch, stream = true, ge
 				body: JSON.stringify(body),
 			},
 		);
-        const response = retry && !options.cutoffRecovery
-          ? await require('./providerRetry').retryRequest(send, { ...retryOptions, state: options.retryState, signal: options.signal, onRetry: options.onRetry ?? onRetry ?? undefined })
-          : await send(options.signal);
+        };
+        const response = await (retry && !options.cutoffRecovery
+          ? require('./providerRetry').retryRequest(send, { ...retryOptions, state: options.retryState, signal: options.signal, onRetry: options.onRetry ?? onRetry ?? undefined })
+          : send(options.signal)).catch(error => { cacheState.plan?.commit(false); throw error; });
+        cacheState.plan?.commit(response.ok);
         if (!response.ok && options.cutoffRecovery && contextBudget.isContextOverflow({
             status: response.status, responseBody: await response.clone().text(),
         })) {

@@ -278,8 +278,8 @@ function prependBaseSystemPrompt(messages, memoryEnabled = true, mediaGeneration
     if (GENERATED_BASES.size >= 32) GENERATED_BASES.clear();
     GENERATED_BASES.add(basePrompt);
 	return [
-		{ role: "system", content: buildTemporalAnchor() + basePrompt },
-		...messages.filter(
+		{ role: "system", content: basePrompt },
+		...messages.filter(message => !message.temporalContext).filter(
 			(message) =>
 				!(
 					message.role === "system" &&
@@ -287,6 +287,7 @@ function prependBaseSystemPrompt(messages, memoryEnabled = true, mediaGeneration
 					(PREVIOUS_INSTRUCTIONS.has(message.content.replace(TEMPORAL_HEADER_RE, "")) || GENERATED_BASES.has(message.content.replace(TEMPORAL_HEADER_RE, "")) || message.content.replace(TEMPORAL_HEADER_RE, "").startsWith(COMPACT_BASE) || message.content.replace(TEMPORAL_HEADER_RE, "").startsWith(PREVIOUS_COMPACT_BASE) || message.content.replace(TEMPORAL_HEADER_RE, "").startsWith(CASUAL_BASE))
 				),
 		),
+        { role: "system", temporalContext: true, content: buildTemporalAnchor() },
 	];
 }
 

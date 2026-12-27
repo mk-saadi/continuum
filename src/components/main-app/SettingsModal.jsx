@@ -19,6 +19,7 @@ import GeneralSettingsTab from "../settings/GeneralSettingsTab";
 import BackgroundSettings from "../settings/BackgroundSettings";
 import AppearanceSettings from "../settings/AppearanceSettings";
 import AgentExecutionSettings from "../settings/AgentExecutionSettings";
+import ToolProfilesSettings from "../settings/ToolProfilesSettings";
 import ToolPermissionsSettings from "../settings/ToolPermissionsSettings";
 import DirectorySettings from "../DirectorySettings";
 import BrowserStorageSettings from "../settings/BrowserStorageSettings.jsx";
@@ -63,6 +64,7 @@ const tabs = [
   { id: "models", group: "AI configuration", label: "Cloud Providers", icon: LuCpu, description: "Text, image, and video provider connections." },
   { id: "agents", group: "AI configuration", label: "Agents & Skills", icon: LuBot, description: "Sub-agent execution and reusable workflows." },
   { id: "integrations", group: "AI configuration", label: "MCP Integrations", icon: LuPlug, description: "External tools, server connections, and web search." },
+  { id: "tool-profiles", group: "AI configuration", label: "Tool Profiles", icon: LuBot, description: "Choose tool lists, create custom profiles, and estimate their context cost." },
   { id: "permissions", group: "AI configuration", label: "Tools & Permissions", icon: LuPlug, description: "Execution safeguards and runtime access." },
   { id: "usage-costs", group: "System", label: "Usage & Costs", icon: LuWallet, description: "Token usage, spending, and pricing evidence." },
   { id: "storage", group: "System", label: "Storage & Data", icon: LuHardDrive, description: "File locations and data retention." },
@@ -291,6 +293,7 @@ function SettingsModal({
 
                         <LazyPanel id="shortcuts" visited={visited} hidden={tab !== "shortcuts"}><KeyboardShortcuts /></LazyPanel>
                         <LazyPanel id="general" visited={visited} hidden={tab !== "general"}><GeneralSettingsTab /></LazyPanel>
+                        <LazyPanel id="tool-profiles" visited={visited} hidden={tab !== "tool-profiles"}><ToolProfilesSettings /></LazyPanel>
                         <LazyPanel id="permissions" visited={visited} hidden={tab !== "permissions"}>
                           <ToolPermissionsSettings />
                           <DirectorySettings section="runtime" />

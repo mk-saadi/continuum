@@ -87,7 +87,12 @@ function nextCheckpointId(){
   sql.prepare('UPDATE recovery_checkpoint_sequence SET last_id=max(last_id,?)+1 WHERE id=1').run(high);
   return sql.prepare('SELECT last_id FROM recovery_checkpoint_sequence WHERE id=1').get().last_id;
 }
+// DDL and migrations belong to connection initialization, not every tool call.
+// Only cache success; reopening the database creates a new connection identity.
+const initializedRecoveryConnections = new WeakSet();
 function ensureRecoverySchema() {
+  const currentConnection = connection();
+  if (initializedRecoveryConnections.has(currentConnection)) return;
   const statements = [
     'CREATE TABLE IF NOT EXISTS recovery_checkpoint_sequence(id INTEGER PRIMARY KEY CHECK(id=1),last_id INTEGER NOT NULL)',
     `CREATE TABLE IF NOT EXISTS recovery_sessions(
@@ -165,6 +170,7 @@ function ensureRecoverySchema() {
   // The blob reference index owns the refcount column and the build state
   // that says whether those counts can be trusted.
   require('./recoveryReferenceIndex').ensureReferenceSchema();
+  initializedRecoveryConnections.add(currentConnection);
 }
 
 // Checkpoints with in-flight restores. GC unions their blobs into the
@@ -324,6 +330,52 @@ async function blobExists(hash) {
 // captures (hardCaps) let it propagate as a blocking error instead.
 class ScanCapExceeded extends Error {}
 
+// Scan siblings in bounded leaf batches. Directory recursion remains serial,
+// so nested trees cannot multiply concurrency. Every batch settles before a
+// failure escapes: no capture may still be writing after its lease is released.
+async function recordScanEntries(root, parent, entries, manifest, skipped, budget, uncontained, opts) {
+  const pending = [];
+  const flush = async () => {
+    const batch = pending.splice(0);
+    const results = await Promise.allSettled(batch.map(rel =>
+      recordPath(root, rel, manifest, skipped, budget, uncontained, { ...opts, scanParallel: false })));
+    const failed = results.find(result => result.status === 'rejected' && !(result.reason instanceof ScanCapExceeded))
+      ?? results.find(result => result.status === 'rejected');
+    if (failed) throw failed.reason;
+  };
+  const eligible = entries.filter(entry => {
+    if ((parent || !uncontained) && RECOVERY_SCOPE_EXCLUDES.has(entry.name)) {
+      opts.excluded.push({ path: path.join(parent, entry.name), reason: 'scope-excluded' });
+      return false;
+    }
+    return true;
+  });
+  try {
+    for (const entry of eligible) {
+      const rel = path.join(parent, entry.name);
+      if (entry.isDirectory()) {
+        await flush();
+        await recordPath(root, rel, manifest, skipped, budget, uncontained, opts);
+      } else {
+        pending.push(rel);
+        if (pending.length >= 8) await flush();
+      }
+    }
+    await flush();
+  } catch (error) {
+    if (error instanceof ScanCapExceeded) {
+      for (const entry of eligible) {
+        const rel = path.join(parent, entry.name);
+        if (!Object.hasOwn(manifest.paths, rel)) {
+          manifest.paths[rel] = { kind: 'uncaptured', reason: 'cap_exceeded' };
+          skipped.push({ path: rel, reason: 'cap_exceeded' });
+        }
+      }
+    }
+    throw error;
+  }
+}
+
 // Record one path's state. Directories walk recursively. Options:
 // - explicit: an explicitly listed path (tool target), honored even when
 //   exclude-named; discovered children are never explicit.
@@ -380,10 +432,14 @@ async function recordPath(root, rel, manifest, skipped, budget, uncontained = fa
     manifest.paths[rel] = { kind: 'dir', mode };
     let entries;
     try {
-      entries = await fs.readdir(abs);
+      entries = await fs.readdir(abs, opts.scanParallel ? { withFileTypes: true } : undefined);
     } catch {
       skipped.push({ path: rel, reason: 'unreadable' });
       manifest.paths[rel] = { kind: 'uncaptured', reason: 'unreadable' };
+      return;
+    }
+    if (opts.scanParallel) {
+      await recordScanEntries(root, rel, entries, manifest, skipped, budget, uncontained, { ...opts, explicit: false });
       return;
     }
     for (const entry of entries) {
@@ -627,7 +683,7 @@ async function scanWorkspaceState(root, { uncontained = false } = {}) {
   const started = Date.now();
   if (!root || typeof root !== 'string') throw new Error('Recovery scan requires a project root.');
   const realRoot = await fs.realpath(root).catch(() => { throw new Error('Project root is not a directory.'); });
-  const topEntries = await fs.readdir(realRoot).catch(() => { throw new Error('Project root is not a directory.'); });
+  const topEntries = await fs.readdir(realRoot, { withFileTypes: true }).catch(() => { throw new Error('Project root is not a directory.'); });
   ensureRecoverySchema();
   const manifest = { version: 1, root: realRoot, uncontained: uncontained === true, op: null, parentsCreated: [], paths: {} };
   const skipped = [];
@@ -643,31 +699,12 @@ async function scanWorkspaceState(root, { uncontained = false } = {}) {
   // Fresh per scan so no validation verdict outlives the walk that made it.
   const validated = new Set();
   const shards = new Set();
-  const stopAt = (rel) => {
-    skipped.push({ path: rel, reason: 'cap_exceeded' });
-    manifest.paths[rel] = { kind: 'uncaptured', reason: 'cap_exceeded' };
-  };
-  for (const entry of topEntries) {
-    if (!uncontained && RECOVERY_SCOPE_EXCLUDES.has(entry)) {
-      excluded.push({ path: entry, reason: 'scope-excluded' });
-      continue;
-    }
-    try {
-      await recordPath(realRoot, entry, manifest, skipped, budget, uncontained,
-        { explicit: false, excluded, hardCaps: false, index, now, validated, shards });
-    } catch (error) {
-      if (!(error instanceof ScanCapExceeded)) throw error;
-      budget.truncated = true;
-      stopAt(entry);
-      for (const rest of topEntries.slice(topEntries.indexOf(entry) + 1)) {
-        if (!uncontained && RECOVERY_SCOPE_EXCLUDES.has(rest)) {
-          excluded.push({ path: rest, reason: 'scope-excluded' });
-          continue;
-        }
-        stopAt(rest);
-      }
-      break;
-    }
+  try {
+    await recordScanEntries(realRoot, '', topEntries, manifest, skipped, budget, uncontained,
+      { explicit: false, excluded, hardCaps: false, index, now, validated, shards, scanParallel: true });
+  } catch (error) {
+    if (!(error instanceof ScanCapExceeded)) throw error;
+    budget.truncated = true;
   }
   // Refresh the index from what was actually observed (present files only).
   // Unchanged warm scans skip the DELETE+rewrite: the comparator above proves
@@ -1344,12 +1381,14 @@ async function collectReferencedHashes(retainCheckpointIds = null) {
     for (const hash of checkpointBlobHashes(parseManifest(row.manifest_json))) referenced.add(hash);
   };
   for (const id of activeRestores.keys()) ids.push(id);
-  const CHUNK = 20;
-  for (let start = 0; start < ids.length; start += CHUNK) {
-    for (const id of ids.slice(start, start + CHUNK)) add(id);
+  let batchStarted = performance.now();
+  for (const id of ids) {
+    add(id);
+    if (performance.now() - batchStarted < 8) continue;
     // Yield to the event loop between chunks: a manifest is the whole
     // workspace state of a capture and can be a megabyte of JSON.
     await new Promise((resolve) => setTimeout(resolve, 0));
+    batchStarted = performance.now();
   }
   return referenced;
 }

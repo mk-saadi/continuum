@@ -1,0 +1,2016 @@
+{
+  "date": "2026-12-26",
+  "scope": "P4 recovery-path responsiveness; no live Electron acceptance",
+  "initial_git_status": "clean",
+  "changes_uncommitted": true,
+  "benchmark": {
+    "workload": "1500 distinct 2000-byte files in ten directories, fresh disposable database per process, complete coverage",
+    "before_command": "node --require /tmp/p4-baseline-hook.cjs /tmp/p4-final-bench.cjs",
+    "after_command": "node /tmp/p4-final-bench.cjs",
+    "exit_codes": [
+      0,
+      0
+    ],
+    "before": {
+      "results": [
+        {
+          "scanMs": 1414.172656,
+          "commitMs": 14.843042000000196,
+          "files": 1500,
+          "complete": true
+        },
+        {
+          "scanMs": 167.14297599999986,
+          "commitMs": 12.552965000000086,
+          "files": 1500,
+          "complete": true
+        },
+        {
+          "scanMs": 156.78370199999995,
+          "commitMs": 61.64546300000006,
+          "files": 1500,
+          "complete": true
+        },
+        {
+          "scanMs": 127.05168200000003,
+          "commitMs": 11.06221000000005,
+          "files": 1500,
+          "complete": true
+        },
+        {
+          "scanMs": 124.60805699999992,
+          "commitMs": 53.19994600000018,
+          "files": 1500,
+          "complete": true
+        },
+        {
+          "scanMs": 125.88678699999991,
+          "commitMs": 15.129280000000108,
+          "files": 1500,
+          "complete": true
+        }
+      ],
+      "maxEventLoopDelayMs": 20.724605999999994
+    },
+    "after": {
+      "results": [
+        {
+          "scanMs": 571.690655,
+          "commitMs": 10.976435999999921,
+          "files": 1500,
+          "complete": true
+        },
+        {
+          "scanMs": 104.97456499999998,
+          "commitMs": 8.560033999999973,
+          "files": 1500,
+          "complete": true
+        },
+        {
+          "scanMs": 103.20056599999998,
+          "commitMs": 10.096084000000019,
+          "files": 1500,
+          "complete": true
+        },
+        {
+          "scanMs": 94.011932,
+          "commitMs": 47.883790999999974,
+          "files": 1500,
+          "complete": true
+        },
+        {
+          "scanMs": 90.5978889999999,
+          "commitMs": 7.6483579999999165,
+          "files": 1500,
+          "complete": true
+        },
+        {
+          "scanMs": 90.05170399999997,
+          "commitMs": 12.944756000000098,
+          "files": 1500,
+          "complete": true
+        }
+      ],
+      "maxEventLoopDelayMs": 16.799604000000045
+    },
+    "script": "const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),Module=require('node:module');\nconst repo=process.cwd(),dir=fs.mkdtempSync(path.join(os.tmpdir(),'p4-fixed-')),load=Module._load;\nModule._load=function(n,...a){return n==='electron'?{app:{isReady:()=>true,getPath:()=>dir}}:load.call(this,n,...a)};\nconst db=require(repo+'/src/main/db');db.initDatabase(dir);const r=require(repo+'/src/main/recoveryStore');\n(async()=>{const root=path.join(dir,'workspace');fs.mkdirSync(root);for(let i=0;i<1500;i++){const d=path.join(root,'d'+Math.floor(i/150));fs.mkdirSync(d,{recursive:true});fs.writeFileSync(path.join(d,'f'+i+'.txt'),('value '+i+'\\n').padEnd(2000,'.'));}const results=[];let last=performance.now(),maxLag=0;const heartbeat=setInterval(()=>{const now=performance.now();maxLag=Math.max(maxLag,now-last-5);last=now;},5);for(let i=0;i<6;i++){const start=performance.now();const scan=await r.scanWorkspaceState(root);const scanned=performance.now();await r.commitScanResult({root,scan});const done=performance.now();results.push({scanMs:scanned-start,commitMs:done-scanned,files:scan.stats.files,complete:scan.coverage.complete});}clearInterval(heartbeat);console.log(JSON.stringify({results,maxEventLoopDelayMs:maxLag}));await new Promise(r=>setTimeout(r,300));await require(repo+'/src/main/recoveryMaintenanceGate').exclusive(async()=>{});db.closeDatabase();fs.rmSync(dir,{recursive:true,force:true});})().catch(e=>{console.error(e);process.exitCode=1});\n"
+  },
+  "checkout_scan": {
+    "files": 2006,
+    "coverage": "partial in both runs",
+    "before": [
+      {
+        "scanMs": 3084.595503,
+        "commitMs": 32.08322300000009,
+        "files": 2006,
+        "paths": 2110,
+        "complete": false
+      },
+      {
+        "scanMs": 265.50222299999996,
+        "commitMs": 74.85762100000011,
+        "files": 2006,
+        "paths": 2110,
+        "complete": false
+      },
+      {
+        "scanMs": 318.8196560000001,
+        "commitMs": 89.65690399999994,
+        "files": 2006,
+        "paths": 2110,
+        "complete": false
+      }
+    ],
+    "after_initial_change": [
+      {
+        "scanMs": 1534.038607,
+        "commitMs": 19.439386000000013,
+        "files": 2006,
+        "paths": 2110,
+        "complete": false
+      },
+      {
+        "scanMs": 216.92046800000003,
+        "commitMs": 25.287027999999964,
+        "files": 2006,
+        "paths": 2110,
+        "complete": false
+      },
+      {
+        "scanMs": 187.730859,
+        "commitMs": 113.14530500000001,
+        "files": 2006,
+        "paths": 2110,
+        "complete": false
+      }
+    ]
+  },
+  "focused": {
+    "command": "node --test tests/recoveryMaintenance.test.cjs tests/recoveryScanPerf.test.cjs tests/recoveryPostState.test.cjs tests/recoveryReferenceIndex.test.cjs tests/toolRecoveryResponsiveness.test.cjs",
+    "exit_code": 0,
+    "output": "TAP version 13\n# Subtest: tests/recoveryMaintenance.test.cjs\nok 1 - tests/recoveryMaintenance.test.cjs\n  ---\n  duration_ms: 3362.099923\n  type: 'test'\n  ...\n# Subtest: tests/recoveryPostState.test.cjs\nok 2 - tests/recoveryPostState.test.cjs\n  ---\n  duration_ms: 403.017996\n  type: 'test'\n  ...\n# Subtest: tests/recoveryReferenceIndex.test.cjs\nok 3 - tests/recoveryReferenceIndex.test.cjs\n  ---\n  duration_ms: 369.887031\n  type: 'test'\n  ...\n# Subtest: tests/recoveryScanPerf.test.cjs\nok 4 - tests/recoveryScanPerf.test.cjs\n  ---\n  duration_ms: 422.312778\n  type: 'test'\n  ...\n# Subtest: tests/toolRecoveryResponsiveness.test.cjs\nok 5 - tests/toolRecoveryResponsiveness.test.cjs\n  ---\n  duration_ms: 1190.319932\n  type: 'test'\n  ...\n1..5\n# tests 5\n# suites 0\n# pass 5\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 3370.349827\n",
+    "isolated_stress_command": "node tests/toolRecoveryResponsiveness.test.cjs",
+    "isolated_stress_exit_code": 0,
+    "isolated_stress_output": "TAP version 13\n# Subtest: native reads finish during exclusive maintenance; mutations still wait\nok 1 - native reads finish during exclusive maintenance; mutations still wait\n  ---\n  duration_ms: 108.086785\n  type: 'test'\n  ...\n# Subtest: shell plus eight native edits, compaction and queued cleanup settle with recoverable bytes\nok 2 - shell plus eight native edits, compaction and queued cleanup settle with recoverable bytes\n  ---\n  duration_ms: 407.96145\n  type: 'test'\n  ...\n# {\"totalMs\":295.52109900000005,\"commandTiming\":{\"clock\":\"monotonic\",\"scope\":\"Native dispatcher entry through operation finalization; upstream approval/model queue not measured. queue_wait_ms covers recovery maintenance admission only.\",\"lifecycle_started_at\":\"2026-12-26T15:45:23.813Z\",\"lifecycle_observed_at\":\"2026-12-26T15:45:23.981Z\",\"queue_wait_ms\":0.023,\"preparation_ms\":9.191,\"recovery_pre_capture_ms\":117.122,\"execution_envelope_ms\":9.117,\"subprocess_ms\":9,\"result_assembly_ms\":4.736,\"recovery_finalization_ms\":25.952,\"total_ms\":168.422,\"subprocess_semantics\":\"Process runner duration, including spawn, output drain and cancellation cleanup; null when unavailable. Execution envelope includes runner/setup and may overlap it.\"}}\n# Subtest: small warm recovery boundaries keep p95 pre-capture below 250 ms\nok 3 - small warm recovery boundaries keep p95 pre-capture below 250 ms\n  ---\n  duration_ms: 450.936647\n  type: 'test'\n  ...\n# {\"preCaptureMs\":[19.173,14.204,22.05,17.154,16.828,17.315,17.211,16.87,13.302,17.6,15.495,18.228],\"p95\":22.05}\n1..3\n# tests 3\n# suites 0\n# pass 3\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 1349.474116\n",
+    "direct_scan_output": "Scan-perf regressions: index reuse, same-size/mtime-preserved changes, boundary honesty, cache containment, and healing passed.\nTAP version 13\n# Subtest: 1. warm scan reuses the index; manifests stay byte-correct\nok 1 - 1. warm scan reuses the index; manifests stay byte-correct\n  ---\n  duration_ms: 97.763501\n  type: 'test'\n  ...\n# Subtest: 2. indexRecordsEqual unit cases\nok 2 - 2. indexRecordsEqual unit cases\n  ---\n  duration_ms: 1.061449\n  type: 'test'\n  ...\n# Subtest: 3. same-size content change is detected and prior bytes restore\nok 3 - 3. same-size content change is detected and prior bytes restore\n  ---\n  duration_ms: 105.663482\n  type: 'test'\n  ...\n# Subtest: 4. mtime-preserved content change is detected via ctime and both states restore\nok 4 - 4. mtime-preserved content change is detected via ctime and both states restore\n  ---\n  duration_ms: 60.809043\n  type: 'test'\n  ...\n# Subtest: 5. created/deleted files and dir create/rename/remove diff honestly\nok 5 - 5. created/deleted files and dir create/rename/remove diff honestly\n  ---\n  duration_ms: 211.0597\n  type: 'test'\n  ...\n# Subtest: 6. finalize without creations leaves the stored manifest byte-identical\nok 6 - 6. finalize without creations leaves the stored manifest byte-identical\n  ---\n  duration_ms: 57.728493\n  type: 'test'\n  ...\n# Subtest: 7. unreadable, oversized, excluded, and changing files stay explicit\nok 7 - 7. unreadable, oversized, excluded, and changing files stay explicit\n  ---\n  duration_ms: 28.391222\n  type: 'test'\n  ...\n# Subtest: 8. ancestor cache preserves symlink-escape rejection\nok 8 - 8. ancestor cache preserves symlink-escape rejection\n  ---\n  duration_ms: 73.877954\n  type: 'test'\n  ...\n# Subtest: 9. boundary pre-capture failure refuses without running the operation\nok 9 - 9. boundary pre-capture failure refuses without running the operation\n  ---\n  duration_ms: 25.415057\n  type: 'test'\n  ...\n# Subtest: 10. post-scan failure preserves a restorable pre-state\nok 10 - 10. post-scan failure preserves a restorable pre-state\n  ---\n  duration_ms: 679.898914\n  type: 'test'\n  ...\n# Subtest: 11. batched blob rows keep crash-orphan healing semantics\nok 11 - 11. batched blob rows keep crash-orphan healing semantics\n  ---\n  duration_ms: 72.91072\n  type: 'test'\n  ...\n# Subtest: 12. leaf scan I/O is bounded and a failed batch settles before rejection\nok 12 - 12. leaf scan I/O is bounded and a failed batch settles before rejection\n  ---\n  duration_ms: 111.024482\n  type: 'test'\n  ...\n1..12\n# tests 12\n# suites 0\n# pass 12\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 1573.987248\n"
+  },
+  "full_suite": {
+    "npm_test": {
+      "command": "npm test",
+      "exit_code": 130,
+      "note": "Interrupted after no forward progress; partial failures observed. No green claim."
+    },
+    "bounded": {
+      "command": "timeout 180s node --test --test-timeout=20000 tests/*.test.cjs tests/*.test.mjs",
+      "exit_code": 1,
+      "summary": {
+        "tests": 448,
+        "pass": 312,
+        "fail": 129,
+        "cancelled": 7,
+        "skipped": 0,
+        "duration_ms": 111675.108172
+      },
+      "failures": [
+        {
+          "name": "tests/agentTools.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/agents.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/anthropicCacheReuse.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/apiServerPort.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/appBrowserRouting.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/appGuide.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/attachmentCleanup.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/attachmentReferences.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/autonomyLoop.test.mjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/b2dNetworkExecution.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/b2fGateway.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/backgroundCommandIpc.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/backgroundCommands.test.cjs",
+          "status": "not ok",
+          "error": "'test timed out after 20000ms'",
+          "failureType": "'testTimeoutFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/backgroundExecution.test.cjs",
+          "status": "not ok",
+          "error": "'test timed out after 20000ms'",
+          "failureType": "'testTimeoutFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/c6cAcceptance.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/casualShellIpc.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/casualToolAuthorization.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/chatCompletionScroll.test.mjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/chatHistorySearch.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/chatMessageLinks.test.mjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/childAgentLoop.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/childMessaging.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/cloudIpc.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/cloudProviders.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/codeModeIpc.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/compactPlanResults.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/compactPromptBudget.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/contextC1Integration.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/contextC1Ui.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/contextOverflowRecovery.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/contextPanel.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/crewQuality.test.cjs",
+          "status": "not ok",
+          "error": "'test timed out after 20000ms'",
+          "failureType": "'testTimeoutFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/crewToolEntryWait.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/deleteProjectFile.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/directoryListing.test.mjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/e2EditingReliability.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/engineSettings.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/engineTimingHistory.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/fileVersion.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/filesystemToolLimits.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/generateImageTransport.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/gitIdentity.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/gitMetadata.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/gitShellReadOnly.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/gitSshTransport.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/gitTools.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/historyRewind.test.mjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/imageDecodeLimit.test.cjs",
+          "status": "not ok",
+          "error": "'test timed out after 20000ms'",
+          "failureType": "'testTimeoutFailure'",
+          "original_source_status": "ok"
+        },
+        {
+          "name": "tests/leftSidebarModes.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/localDevelopmentNetwork.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/localEngineFetch.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/localNetworkRefresh.test.cjs",
+          "status": "not ok",
+          "error": "'test timed out after 20000ms'",
+          "failureType": "'testTimeoutFailure'",
+          "original_source_status": "ok"
+        },
+        {
+          "name": "tests/lspAgentIntegration.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/lspCodeIntelligence.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/lspFoundation.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/lspProduction.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/lspProductionAgent.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/mainChatCompaction.test.cjs",
+          "status": "not ok",
+          "error": "'test timed out after 20000ms'",
+          "failureType": "'testTimeoutFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/markdownCode.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/mcpDynamicActivation.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/mcpIpc.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/mcpManager.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/mcpSse.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/memoryChat.test.mjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/messageBranches.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/messageStats.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/nativePermissions.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/nativeWebSearch.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/nodeHttpFetchCancel.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/p2CompactNativeTools.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/palacePolling.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/permissionIsolationReliability.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/permissionPolicy.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/playwrightPermissions.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/previewBridge.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/projectToolLoopGuard.test.mjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/projects.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/promptCorrectness.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/r3Reliability.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/r5Execution.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/rag.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/recentChatHistory.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/recoveryBoundary.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/recoveryIpc.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/recoverySafety.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/recoveryStartupMemory.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/recoveryStore.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/rememberedToolRules.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/repetitionDetector.test.mjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/replyVariants.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/richBlocks.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/rightSidebarControls.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/sandboxFilesystem.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/sandboxGitRelay.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/scheduledTasksModel.test.mjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/selectiveFileReading.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/sessionPromptWording.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/sessionRestoreWiring.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/settingsResolver.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/sidebarAnimation.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/skillImportIpc.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/skillMaintenance.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/skillProposalIpc.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/startupPromptBudget.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/subAgentFetch.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/subAgentPayload.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/subAgentRunner.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/subagentCompactionHardening.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/subagentDelegationGuidance.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/subagentLongHorizonCompaction.test.cjs",
+          "status": "not ok",
+          "error": "'test timed out after 20000ms'",
+          "failureType": "'testTimeoutFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/subagentModelSelection.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/subagentOutOfProcessRecovery.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/subagentSession.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/subagentTranscript.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/t2PromptBudgets.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/t2eRuntimeMcpScaling.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/t2fMcpDiscovery.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/t2fRuntimeMcpScaling.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/toolApprovalCharacterization.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/toolArgumentLimit.test.mjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/toolValidationReliability.test.mjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/u6RuntimeSecurity.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/u7ExecutionSecurity.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/unifiedMcpSecurity.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/unifiedToolArchitecture.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/verification.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/w6WorkspaceGit.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/w7SandboxSockets.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/webToolAvailability.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/workspaceExplorer.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/workspaceGitSummary.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/workspaceNetworkDefaultInternet.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/workspaceSchemaCompact.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/workspaceWriteAutonomy.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/workspaceWritePhase2.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        },
+        {
+          "name": "tests/xmlToolStreaming.test.mjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'",
+          "original_source_status": "not ok"
+        }
+      ]
+    },
+    "original_source": {
+      "command": "timeout 180s node --require /tmp/p4-baseline-hook.cjs --test --test-timeout=20000 tests/*.test.cjs tests/*.test.mjs",
+      "exit_code": 1,
+      "summary": {
+        "tests": 448,
+        "pass": 312,
+        "fail": 131,
+        "cancelled": 5,
+        "skipped": 0,
+        "duration_ms": 86969.117821
+      },
+      "failures": [
+        {
+          "name": "tests/agentTools.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/agents.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/anthropicCacheReuse.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/apiServerPort.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/appBrowserRouting.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/appGuide.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/attachmentCleanup.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/attachmentReferences.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/autonomyLoop.test.mjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/b2dNetworkExecution.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/b2fGateway.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/backgroundCommandIpc.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/backgroundCommands.test.cjs",
+          "status": "not ok",
+          "error": "'test timed out after 20000ms'",
+          "failureType": "'testTimeoutFailure'"
+        },
+        {
+          "name": "tests/backgroundExecution.test.cjs",
+          "status": "not ok",
+          "error": "'test timed out after 20000ms'",
+          "failureType": "'testTimeoutFailure'"
+        },
+        {
+          "name": "tests/c6cAcceptance.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/casualShellIpc.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/casualToolAuthorization.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/chatCompletionScroll.test.mjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/chatHistorySearch.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/chatMessageLinks.test.mjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/childAgentLoop.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/childMessaging.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/cloudIpc.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/cloudProviders.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/codeModeIpc.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/compactPlanResults.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/compactPromptBudget.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/contextC1Integration.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/contextC1Ui.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/contextOverflowRecovery.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/contextPanel.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/crewQuality.test.cjs",
+          "status": "not ok",
+          "error": "'test timed out after 20000ms'",
+          "failureType": "'testTimeoutFailure'"
+        },
+        {
+          "name": "tests/crewToolEntryWait.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/deleteProjectFile.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/directoryListing.test.mjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/e2EditingReliability.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/engineSettings.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/engineTimingHistory.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/fileVersion.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/filesystemToolLimits.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/generateImageTransport.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/gitIdentity.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/gitMetadata.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/gitShellReadOnly.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/gitSshTransport.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/gitTools.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/historyRewind.test.mjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/leftSidebarModes.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/localDevelopmentNetwork.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/localEngineFetch.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/lspAgentIntegration.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/lspCodeIntelligence.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/lspFoundation.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/lspProduction.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/lspProductionAgent.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/mainChatCompaction.test.cjs",
+          "status": "not ok",
+          "error": "'test timed out after 20000ms'",
+          "failureType": "'testTimeoutFailure'"
+        },
+        {
+          "name": "tests/markdownCode.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/mcpDynamicActivation.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/mcpIpc.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/mcpManager.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/mcpSse.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/memoryChat.test.mjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/messageBranches.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/messageStats.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/nativePermissions.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/nativeWebSearch.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/nodeHttpFetchCancel.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/p2CompactNativeTools.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/palacePolling.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/permissionIsolationReliability.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/permissionPolicy.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/playwrightPermissions.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/previewBridge.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/projectToolLoopGuard.test.mjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/projects.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/promptCorrectness.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/r3Reliability.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/r5Execution.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/rag.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/recentChatHistory.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/recoveryBoundary.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/recoveryIpc.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/recoverySafety.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/recoveryScanPerf.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/recoveryStartupMemory.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/recoveryStore.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/rememberedToolRules.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/repetitionDetector.test.mjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/replyVariants.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/richBlocks.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/rightSidebarControls.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/sandboxFilesystem.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/sandboxGitRelay.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/scheduledTasksModel.test.mjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/selectiveFileReading.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/sessionPromptWording.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/sessionRestoreWiring.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/settingsResolver.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/sidebarAnimation.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/skillImportIpc.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/skillMaintenance.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/skillProposalIpc.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/startupPromptBudget.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/subAgentFetch.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/subAgentPayload.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/subAgentRunner.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/subagentCompactionHardening.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/subagentDelegationGuidance.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/subagentLongHorizonCompaction.test.cjs",
+          "status": "not ok",
+          "error": "'test timed out after 20000ms'",
+          "failureType": "'testTimeoutFailure'"
+        },
+        {
+          "name": "tests/subagentModelSelection.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/subagentOutOfProcessRecovery.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/subagentSession.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/subagentTranscript.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/t2PromptBudgets.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/t2eRuntimeMcpScaling.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/t2fMcpDiscovery.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/t2fRuntimeMcpScaling.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/toolApprovalCharacterization.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/toolArgumentLimit.test.mjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/toolRecoveryResponsiveness.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/toolValidationReliability.test.mjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/u6RuntimeSecurity.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/u7ExecutionSecurity.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/unifiedMcpSecurity.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/unifiedToolArchitecture.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/verification.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/w6WorkspaceGit.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/w7SandboxSockets.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/webToolAvailability.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/workspaceExplorer.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/workspaceGitSummary.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/workspaceNetworkDefaultInternet.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/workspaceSchemaCompact.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/workspaceWriteAutonomy.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/workspaceWritePhase2.test.cjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        },
+        {
+          "name": "tests/xmlToolStreaming.test.mjs",
+          "status": "not ok",
+          "error": "'test failed'",
+          "failureType": "'testCodeFailure'"
+        }
+      ]
+    },
+    "comparison": {
+      "newly_failing_files": [
+        "tests/imageDecodeLimit.test.cjs",
+        "tests/localNetworkRefresh.test.cjs"
+      ],
+      "newly_passing_files": [
+        "tests/recoveryScanPerf.test.cjs",
+        "tests/toolRecoveryResponsiveness.test.cjs"
+      ],
+      "baseline_finished": true,
+      "timeout_rechecks": {
+        "files": [
+          "tests/imageDecodeLimit.test.cjs",
+          "tests/localNetworkRefresh.test.cjs"
+        ],
+        "changed_command": "timeout 25s node --test --test-timeout=20000 tests/imageDecodeLimit.test.cjs tests/localNetworkRefresh.test.cjs",
+        "original_command": "timeout 25s node --require /tmp/p4-baseline-hook.cjs --test --test-timeout=20000 tests/imageDecodeLimit.test.cjs tests/localNetworkRefresh.test.cjs",
+        "changed_exit_code": 0,
+        "original_exit_code": 0,
+        "changed_output": "TAP version 13\n# Subtest: tests/imageDecodeLimit.test.cjs\nok 1 - tests/imageDecodeLimit.test.cjs\n  ---\n  duration_ms: 9797.119971\n  type: 'test'\n  ...\n# Subtest: tests/localNetworkRefresh.test.cjs\nok 2 - tests/localNetworkRefresh.test.cjs\n  ---\n  duration_ms: 13788.040649\n  type: 'test'\n  ...\n1..2\n# tests 2\n# suites 0\n# pass 2\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 13800.896578\n",
+        "original_output": "TAP version 13\n# Subtest: tests/imageDecodeLimit.test.cjs\nok 1 - tests/imageDecodeLimit.test.cjs\n  ---\n  duration_ms: 10055.603904\n  type: 'test'\n  ...\n# Subtest: tests/localNetworkRefresh.test.cjs\nok 2 - tests/localNetworkRefresh.test.cjs\n  ---\n  duration_ms: 13265.21766\n  type: 'test'\n  ...\n1..2\n# tests 2\n# suites 0\n# pass 2\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 13281.53074\n"
+      }
+    }
+  },
+  "baseline_method": {
+    "description": "Temporary copies of only the two modified production modules were reverse-patched from git diff; a require hook compiles these original bytes with their original filenames. Tests and all other source unchanged. No working-tree revert or branch operations.",
+    "loader": "const Module=require('node:module'),fs=require('node:fs'),path=require('node:path'),original=Module._extensions['.js'];\nModule._extensions['.js']=function(module,file){const rel=path.relative(process.cwd(),file);const saved='/tmp/p4-baseline-src/'+rel;if(['src/main/recoveryStore.js','src/main/tools/agentTools.js'].includes(rel))return module._compile(fs.readFileSync(saved,'utf8'),file);return original(module,file);};\n"
+  },
+  "nearby_baseline_checks": {
+    "store": {
+      "changed": "TAP version 13\n# Subtest: 1. overwrite capture and restore through the real tool path\nok 1 - 1. overwrite capture and restore through the real tool path\n  ---\n  duration_ms: 136.221235\n  type: 'test'\n  ...\n# Subtest: 2. deleted files restore; created files are removed\nok 2 - 2. deleted files restore; created files are removed\n  ---\n  duration_ms: 28.03796\n  type: 'test'\n  ...\n# Subtest: 3. selective restore preserves unrelated files\nok 3 - 3. selective restore preserves unrelated files\n  ---\n  duration_ms: 35.7427\n  type: 'test'\n  ...\n# Subtest: 4. identical content reuses one blob across checkpoints\nok 4 - 4. identical content reuses one blob across checkpoints\n  ---\n  duration_ms: 16.26862\n  type: 'test'\n  ...\n# Subtest: 5. uncommitted modifications and untracked files survive the round trip\nnot ok 5 - 5. uncommitted modifications and untracked files survive the round trip\n  ---\n  duration_ms: 12.29919\n  type: 'test'\n  location: '/home/mk_saadi/projects/persona-projects/llm-electron/tests/recoveryStore.test.cjs:137:1'\n  failureType: 'testCodeFailure'\n  error: 'spawnSync git EPERM'\n  code: 'EPERM'\n  stack: |-\n    Object.spawnSync (node:internal/child_process:1120:20)\n    spawnSync (node:child_process:902:24)\n    execFileSync (node:child_process:945:15)\n    git (/home/mk_saadi/projects/persona-projects/llm-electron/tests/recoveryStore.test.cjs:82:38)\n    TestContext.<anonymous> (/home/mk_saadi/projects/persona-projects/llm-electron/tests/recoveryStore.test.cjs:139:3)\n    Test.runInAsyncScope (node:async_hooks:214:14)\n    Test.run (node:internal/test_runner/test:1047:25)\n    Test.processPendingSubtests (node:internal/test_runner/test:744:18)\n    Test.postRun (node:internal/test_runner/test:1173:19)\n    Test.run (node:internal/test_runner/test:1101:12)\n  ...\n# Subtest: 6. non-git workspace is fully supported\nok 6 - 6. non-git workspace is fully supported\n  ---\n  duration_ms: 16.542595\n  type: 'test'\n  ...\n# Subtest: 7. capture failure blocks the mutation and changes nothing\nok 7 - 7. capture failure blocks the mutation and changes nothing\n  ---\n  duration_ms: 25.47346\n  type: 'test'\n  ...\n# Subtest: 8. corrupted or missing blobs are detected, never written\nok 8 - 8. corrupted or missing blobs are detected, never written\n  ---\n  duration_ms: 24.395962\n  type: 'test'\n  ...\n# Subtest: 9. interrupted atomic writes leave originals intact for str_replace and write\nok 9 - 9. interrupted atomic writes leave originals intact for str_replace and write\n  ---\n  duration_ms: 90.124246\n  type: 'test'\n  ...\n# Subtest: 10. traversal paths and symlink escapes are rejected\nok 10 - 10. traversal paths and symlink escapes are rejected\n  ---\n  duration_ms: 30.166176\n  type: 'test'\n  ...\n# Subtest: 11. file mode bits are preserved\nok 11 - 11. file mode bits are preserved\n  ---\n  duration_ms: 9.800298\n  type: 'test'\n  ...\n# Subtest: 12. real git index, branches, and history are unchanged by capture/restore\nnot ok 12 - 12. real git index, branches, and history are unchanged by capture/restore\n  ---\n  duration_ms: 6.48206\n  type: 'test'\n  location: '/home/mk_saadi/projects/persona-projects/llm-electron/tests/recoveryStore.test.cjs:274:1'\n  failureType: 'testCodeFailure'\n  error: 'spawnSync git EPERM'\n  code: 'EPERM'\n  stack: |-\n    Object.spawnSync (node:internal/child_process:1120:20)\n    spawnSync (node:child_process:902:24)\n    execFileSync (node:child_process:945:15)\n    git (/home/mk_saadi/projects/persona-projects/llm-electron/tests/recoveryStore.test.cjs:82:38)\n    TestContext.<anonymous> (/home/mk_saadi/projects/persona-projects/llm-electron/tests/recoveryStore.test.cjs:276:3)\n    Test.runInAsyncScope (node:async_hooks:214:14)\n    Test.run (node:internal/test_runner/test:1047:25)\n    Test.processPendingSubtests (node:internal/test_runner/test:744:18)\n    Test.postRun (node:internal/test_runner/test:1173:19)\n    Test.run (node:internal/test_runner/test:1101:12)\n  ...\n# Subtest: 13. failed captures leave no rows; orphans are swept, referenced blobs kept\nok 13 - 13. failed captures leave no rows; orphans are swept, referenced blobs kept\n  ---\n  duration_ms: 45.110326\n  type: 'test'\n  ...\n# Subtest: 14. every native mutation path captures its exact before-state\nok 14 - 14. every native mutation path captures its exact before-state\n  ---\n  duration_ms: 77.042509\n  type: 'test'\n  ...\n# Subtest: 15. move captures source/dest; restore cleans created parents\nok 15 - 15. move captures source/dest; restore cleans created parents\n  ---\n  duration_ms: 28.625754\n  type: 'test'\n  ...\n# Subtest: 16. directory move reverses without losing contents\nok 16 - 16. directory move reverses without losing contents\n  ---\n  duration_ms: 53.713081\n  type: 'test'\n  ...\n# Subtest: 17. batch write failure mid-sequence rolls back and keeps a durable point\nnot ok 17 - 17. batch write failure mid-sequence rolls back and keeps a durable point\n  ---\n  duration_ms: 18.962729\n  type: 'test'\n  location: '/home/mk_saadi/projects/persona-projects/llm-electron/tests/recoveryStore.test.cjs:374:1'\n  failureType: 'testCodeFailure'\n  error: |-\n    The input did not match the regular expression /rollback succeeded/. Input:\n    \n    \"EACCES: permission denied, open '/tmp/rec-ws-lkBhps/locked/f2.txt.tmp-3-e1c08bfb' Recovery checkpoint #27 retained for review.\"\n    \n  code: 'ERR_ASSERTION'\n  name: 'AssertionError'\n  expected:\n  actual: \"EACCES: permission denied, open '/tmp/rec-ws-lkBhps/locked/f2.txt.tmp-3-e1c08bfb' Recovery checkpoint #27 retained for review.\"\n  operator: 'match'\n  stack: |-\n    TestContext.<anonymous> (/home/mk_saadi/projects/persona-projects/llm-electron/tests/recoveryStore.test.cjs:387:12)\n    async Test.run (node:internal/test_runner/test:1054:7)\n    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)\n  ...\n# Subtest: 18. patch captures every target before the first mutation\nnot ok 18 - 18. patch captures every target before the first mutation\n  ---\n  duration_ms: 9.832784\n  type: 'test'\n  location: '/home/mk_saadi/projects/persona-projects/llm-electron/tests/recoveryStore.test.cjs:399:1'\n  failureType: 'testCodeFailure'\n  error: |-\n    Expected values to be strictly equal:\n    \n    false !== true\n    \n  code: 'ERR_ASSERTION'\n  name: 'AssertionError'\n  expected: true\n  actual: false\n  operator: 'strictEqual'\n  stack: |-\n    TestContext.<anonymous> (/home/mk_saadi/projects/persona-projects/llm-electron/tests/recoveryStore.test.cjs:403:10)\n    async Test.run (node:internal/test_runner/test:1054:7)\n    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)\n  ...\n# Subtest: 19. partial copy/unlink move failure is detected and rolled back\nok 19 - 19. partial copy/unlink move failure is detected and rolled back\n  ---\n  duration_ms: 32.310478\n  type: 'test'\n  ...\n# Subtest: 20. successful ops create no duplicate blobs and corrupt no checkpoints\nok 20 - 20. successful ops create no duplicate blobs and corrupt no checkpoints\n  ---\n  duration_ms: 57.74995\n  type: 'test'\n  ...\n1..20\n# tests 20\n# suites 0\n# pass 16\n# fail 4\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 804.897426\n",
+      "original": "TAP version 13\n# Subtest: 1. overwrite capture and restore through the real tool path\nok 1 - 1. overwrite capture and restore through the real tool path\n  ---\n  duration_ms: 356.732011\n  type: 'test'\n  ...\n# Subtest: 2. deleted files restore; created files are removed\nok 2 - 2. deleted files restore; created files are removed\n  ---\n  duration_ms: 284.184458\n  type: 'test'\n  ...\n# Subtest: 3. selective restore preserves unrelated files\nok 3 - 3. selective restore preserves unrelated files\n  ---\n  duration_ms: 299.928262\n  type: 'test'\n  ...\n# Subtest: 4. identical content reuses one blob across checkpoints\nok 4 - 4. identical content reuses one blob across checkpoints\n  ---\n  duration_ms: 64.436712\n  type: 'test'\n  ...\n# Subtest: 5. uncommitted modifications and untracked files survive the round trip\nnot ok 5 - 5. uncommitted modifications and untracked files survive the round trip\n  ---\n  duration_ms: 13.695508\n  type: 'test'\n  location: '/home/mk_saadi/projects/persona-projects/llm-electron/tests/recoveryStore.test.cjs:137:1'\n  failureType: 'testCodeFailure'\n  error: 'spawnSync git EPERM'\n  code: 'EPERM'\n  stack: |-\n    Object.spawnSync (node:internal/child_process:1120:20)\n    spawnSync (node:child_process:902:24)\n    execFileSync (node:child_process:945:15)\n    git (/home/mk_saadi/projects/persona-projects/llm-electron/tests/recoveryStore.test.cjs:82:38)\n    TestContext.<anonymous> (/home/mk_saadi/projects/persona-projects/llm-electron/tests/recoveryStore.test.cjs:139:3)\n    Test.runInAsyncScope (node:async_hooks:214:14)\n    Test.run (node:internal/test_runner/test:1047:25)\n    Test.processPendingSubtests (node:internal/test_runner/test:744:18)\n    Test.postRun (node:internal/test_runner/test:1173:19)\n    Test.run (node:internal/test_runner/test:1101:12)\n  ...\n# Subtest: 6. non-git workspace is fully supported\nok 6 - 6. non-git workspace is fully supported\n  ---\n  duration_ms: 52.984003\n  type: 'test'\n  ...\n# Subtest: 7. capture failure blocks the mutation and changes nothing\nok 7 - 7. capture failure blocks the mutation and changes nothing\n  ---\n  duration_ms: 60.009372\n  type: 'test'\n  ...\n# Subtest: 8. corrupted or missing blobs are detected, never written\nok 8 - 8. corrupted or missing blobs are detected, never written\n  ---\n  duration_ms: 277.274859\n  type: 'test'\n  ...\n# Subtest: 9. interrupted atomic writes leave originals intact for str_replace and write\nok 9 - 9. interrupted atomic writes leave originals intact for str_replace and write\n  ---\n  duration_ms: 275.107957\n  type: 'test'\n  ...\n# Subtest: 10. traversal paths and symlink escapes are rejected\nok 10 - 10. traversal paths and symlink escapes are rejected\n  ---\n  duration_ms: 482.463189\n  type: 'test'\n  ...\n# Subtest: 11. file mode bits are preserved\nok 11 - 11. file mode bits are preserved\n  ---\n  duration_ms: 49.372211\n  type: 'test'\n  ...\n# Subtest: 12. real git index, branches, and history are unchanged by capture/restore\nnot ok 12 - 12. real git index, branches, and history are unchanged by capture/restore\n  ---\n  duration_ms: 16.115301\n  type: 'test'\n  location: '/home/mk_saadi/projects/persona-projects/llm-electron/tests/recoveryStore.test.cjs:274:1'\n  failureType: 'testCodeFailure'\n  error: 'spawnSync git EPERM'\n  code: 'EPERM'\n  stack: |-\n    Object.spawnSync (node:internal/child_process:1120:20)\n    spawnSync (node:child_process:902:24)\n    execFileSync (node:child_process:945:15)\n    git (/home/mk_saadi/projects/persona-projects/llm-electron/tests/recoveryStore.test.cjs:82:38)\n    TestContext.<anonymous> (/home/mk_saadi/projects/persona-projects/llm-electron/tests/recoveryStore.test.cjs:276:3)\n    Test.runInAsyncScope (node:async_hooks:214:14)\n    Test.run (node:internal/test_runner/test:1047:25)\n    Test.processPendingSubtests (node:internal/test_runner/test:744:18)\n    Test.postRun (node:internal/test_runner/test:1173:19)\n    Test.run (node:internal/test_runner/test:1101:12)\n  ...\n# Subtest: 13. failed captures leave no rows; orphans are swept, referenced blobs kept\nok 13 - 13. failed captures leave no rows; orphans are swept, referenced blobs kept\n  ---\n  duration_ms: 334.934532\n  type: 'test'\n  ...\n# Subtest: 14. every native mutation path captures its exact before-state\nok 14 - 14. every native mutation path captures its exact before-state\n  ---\n  duration_ms: 485.721511\n  type: 'test'\n  ...\n# Subtest: 15. move captures source/dest; restore cleans created parents\nok 15 - 15. move captures source/dest; restore cleans created parents\n  ---\n  duration_ms: 282.441015\n  type: 'test'\n  ...\n# Subtest: 16. directory move reverses without losing contents\nok 16 - 16. directory move reverses without losing contents\n  ---\n  duration_ms: 658.698732\n  type: 'test'\n  ...\n# Subtest: 17. batch write failure mid-sequence rolls back and keeps a durable point\nnot ok 17 - 17. batch write failure mid-sequence rolls back and keeps a durable point\n  ---\n  duration_ms: 278.14296\n  type: 'test'\n  location: '/home/mk_saadi/projects/persona-projects/llm-electron/tests/recoveryStore.test.cjs:374:1'\n  failureType: 'testCodeFailure'\n  error: |-\n    The input did not match the regular expression /rollback succeeded/. Input:\n    \n    \"EACCES: permission denied, open '/tmp/rec-ws-C8MYxr/locked/f2.txt.tmp-3-4d3b7e59' Recovery checkpoint #27 retained for review.\"\n    \n  code: 'ERR_ASSERTION'\n  name: 'AssertionError'\n  expected:\n  actual: \"EACCES: permission denied, open '/tmp/rec-ws-C8MYxr/locked/f2.txt.tmp-3-4d3b7e59' Recovery checkpoint #27 retained for review.\"\n  operator: 'match'\n  stack: |-\n    TestContext.<anonymous> (/home/mk_saadi/projects/persona-projects/llm-electron/tests/recoveryStore.test.cjs:387:12)\n    async Test.run (node:internal/test_runner/test:1054:7)\n    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)\n  ...\n# Subtest: 18. patch captures every target before the first mutation\nnot ok 18 - 18. patch captures every target before the first mutation\n  ---\n  duration_ms: 134.53758\n  type: 'test'\n  location: '/home/mk_saadi/projects/persona-projects/llm-electron/tests/recoveryStore.test.cjs:399:1'\n  failureType: 'testCodeFailure'\n  error: |-\n    Expected values to be strictly equal:\n    \n    false !== true\n    \n  code: 'ERR_ASSERTION'\n  name: 'AssertionError'\n  expected: true\n  actual: false\n  operator: 'strictEqual'\n  stack: |-\n    TestContext.<anonymous> (/home/mk_saadi/projects/persona-projects/llm-electron/tests/recoveryStore.test.cjs:403:10)\n    async Test.run (node:internal/test_runner/test:1054:7)\n    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)\n  ...\n# Subtest: 19. partial copy/unlink move failure is detected and rolled back\nok 19 - 19. partial copy/unlink move failure is detected and rolled back\n  ---\n  duration_ms: 389.817256\n  type: 'test'\n  ...\n# Subtest: 20. successful ops create no duplicate blobs and corrupt no checkpoints\nok 20 - 20. successful ops create no duplicate blobs and corrupt no checkpoints\n  ---\n  duration_ms: 464.43394\n  type: 'test'\n  ...\n1..20\n# tests 20\n# suites 0\n# pass 16\n# fail 4\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 5324.376545\n"
+    },
+    "safety": {
+      "changed": "TAP version 13\n# Subtest: empty blob hash export matches a real empty file\nok 1 - empty blob hash export matches a real empty file\n  ---\n  duration_ms: 26.258765\n  type: 'test'\n  ...\n# Subtest: empty blob over non-empty file needs authorization and writes nothing\nok 2 - empty blob over non-empty file needs authorization and writes nothing\n  ---\n  duration_ms: 7.958609\n  type: 'test'\n  ...\n# Subtest: legitimately empty files restore cleanly\nok 3 - legitimately empty files restore cleanly\n  ---\n  duration_ms: 13.859187\n  type: 'test'\n  ...\n# Subtest: multi-file zero-byte anomaly escalates; degenerate checkpoints are refused\nok 4 - multi-file zero-byte anomaly escalates; degenerate checkpoints are refused\n  ---\n  duration_ms: 36.002571\n  type: 'test'\n  ...\n# Subtest: explicitly authorized restoration succeeds and pins its undo snapshot\nok 5 - explicitly authorized restoration succeeds and pins its undo snapshot\n  ---\n  duration_ms: 9.18733\n  type: 'test'\n  ...\n# Subtest: automatic rollback preserves a labelled pre-rollback snapshot\nnot ok 6 - automatic rollback preserves a labelled pre-rollback snapshot\n  ---\n  duration_ms: 23.7974\n  type: 'test'\n  location: '/home/mk_saadi/projects/persona-projects/llm-electron/tests/recoverySafety.test.cjs:154:1'\n  failureType: 'testCodeFailure'\n  error: |-\n    The input did not match the regular expression /rollback succeeded/. Input:\n    \n    \"EACCES: permission denied, open '/tmp/recsafe-ws-w9bufZ/locked/f2.txt.tmp-3-c4b00c68' Recovery checkpoint #11 retained for review.\"\n    \n  code: 'ERR_ASSERTION'\n  name: 'AssertionError'\n  expected:\n  actual: \"EACCES: permission denied, open '/tmp/recsafe-ws-w9bufZ/locked/f2.txt.tmp-3-c4b00c68' Recovery checkpoint #11 retained for review.\"\n  operator: 'match'\n  stack: |-\n    TestContext.<anonymous> (/home/mk_saadi/projects/persona-projects/llm-electron/tests/recoverySafety.test.cjs:172:10)\n    async Test.run (node:internal/test_runner/test:1054:7)\n    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)\n  ...\n# Subtest: rollback failure is reported once without recursion\nnot ok 7 - rollback failure is reported once without recursion\n  ---\n  duration_ms: 10.736087\n  type: 'test'\n  location: '/home/mk_saadi/projects/persona-projects/llm-electron/tests/recoverySafety.test.cjs:184:1'\n  failureType: 'testCodeFailure'\n  error: |-\n    rollback attempted exactly once\n    \n    0 !== 1\n    \n  code: 'ERR_ASSERTION'\n  name: 'AssertionError'\n  expected: 1\n  actual: 0\n  operator: 'strictEqual'\n  stack: |-\n    TestContext.<anonymous> (/home/mk_saadi/projects/persona-projects/llm-electron/tests/recoverySafety.test.cjs:204:10)\n    async Test.run (node:internal/test_runner/test:1054:7)\n    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)\n  ...\n# Subtest: capture records empty-file coverage; history surfaces it\nok 8 - capture records empty-file coverage; history surfaces it\n  ---\n  duration_ms: 7.340713\n  type: 'test'\n  ...\n# Subtest: normal restores and conflict checks are unaffected by the gate\nok 9 - normal restores and conflict checks are unaffected by the gate\n  ---\n  duration_ms: 13.595408\n  type: 'test'\n  ...\n1..9\n# tests 9\n# suites 0\n# pass 7\n# fail 2\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 162.87847\n",
+      "original": "TAP version 13\n# Subtest: empty blob hash export matches a real empty file\nok 1 - empty blob hash export matches a real empty file\n  ---\n  duration_ms: 44.455133\n  type: 'test'\n  ...\n# Subtest: empty blob over non-empty file needs authorization and writes nothing\nok 2 - empty blob over non-empty file needs authorization and writes nothing\n  ---\n  duration_ms: 12.664296\n  type: 'test'\n  ...\n# Subtest: legitimately empty files restore cleanly\nok 3 - legitimately empty files restore cleanly\n  ---\n  duration_ms: 19.883228\n  type: 'test'\n  ...\n# Subtest: multi-file zero-byte anomaly escalates; degenerate checkpoints are refused\nok 4 - multi-file zero-byte anomaly escalates; degenerate checkpoints are refused\n  ---\n  duration_ms: 47.807585\n  type: 'test'\n  ...\n# Subtest: explicitly authorized restoration succeeds and pins its undo snapshot\nok 5 - explicitly authorized restoration succeeds and pins its undo snapshot\n  ---\n  duration_ms: 13.695171\n  type: 'test'\n  ...\n# Subtest: automatic rollback preserves a labelled pre-rollback snapshot\nnot ok 6 - automatic rollback preserves a labelled pre-rollback snapshot\n  ---\n  duration_ms: 23.982295\n  type: 'test'\n  location: '/home/mk_saadi/projects/persona-projects/llm-electron/tests/recoverySafety.test.cjs:154:1'\n  failureType: 'testCodeFailure'\n  error: |-\n    The input did not match the regular expression /rollback succeeded/. Input:\n    \n    \"EACCES: permission denied, open '/tmp/recsafe-ws-cmEsyf/locked/f2.txt.tmp-14-e2cad70e' Recovery checkpoint #11 retained for review.\"\n    \n  code: 'ERR_ASSERTION'\n  name: 'AssertionError'\n  expected:\n  actual: \"EACCES: permission denied, open '/tmp/recsafe-ws-cmEsyf/locked/f2.txt.tmp-14-e2cad70e' Recovery checkpoint #11 retained for review.\"\n  operator: 'match'\n  stack: |-\n    TestContext.<anonymous> (/home/mk_saadi/projects/persona-projects/llm-electron/tests/recoverySafety.test.cjs:172:10)\n    async Test.run (node:internal/test_runner/test:1054:7)\n    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)\n  ...\n# Subtest: rollback failure is reported once without recursion\nnot ok 7 - rollback failure is reported once without recursion\n  ---\n  duration_ms: 13.765535\n  type: 'test'\n  location: '/home/mk_saadi/projects/persona-projects/llm-electron/tests/recoverySafety.test.cjs:184:1'\n  failureType: 'testCodeFailure'\n  error: |-\n    rollback attempted exactly once\n    \n    0 !== 1\n    \n  code: 'ERR_ASSERTION'\n  name: 'AssertionError'\n  expected: 1\n  actual: 0\n  operator: 'strictEqual'\n  stack: |-\n    TestContext.<anonymous> (/home/mk_saadi/projects/persona-projects/llm-electron/tests/recoverySafety.test.cjs:204:10)\n    async Test.run (node:internal/test_runner/test:1054:7)\n    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)\n  ...\n# Subtest: capture records empty-file coverage; history surfaces it\nok 8 - capture records empty-file coverage; history surfaces it\n  ---\n  duration_ms: 11.209976\n  type: 'test'\n  ...\n# Subtest: normal restores and conflict checks are unaffected by the gate\nok 9 - normal restores and conflict checks are unaffected by the gate\n  ---\n  duration_ms: 24.481797\n  type: 'test'\n  ...\n1..9\n# tests 9\n# suites 0\n# pass 7\n# fail 2\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 225.246297\n"
+    },
+    "ipc": {
+      "changed": "TAP version 13\n# Subtest: overview: empty, protected, and partial states\nok 1 - overview: empty, protected, and partial states\n  ---\n  duration_ms: 55.266797\n  type: 'test'\n  ...\n# Subtest: overview distinguishes other chats without leaking their state\nok 2 - overview distinguishes other chats without leaking their state\n  ---\n  duration_ms: 19.413057\n  type: 'test'\n  ...\n# Subtest: history/detail/preview accuracy and dry-run safety\nok 3 - history/detail/preview accuracy and dry-run safety\n  ---\n  duration_ms: 17.08025\n  type: 'test'\n  ...\n# Subtest: restore via service creates a pre-restore point and restores\nok 4 - restore via service creates a pre-restore point and restores\n  ---\n  duration_ms: 26.694475\n  type: 'test'\n  ...\n# Subtest: risky restore through the service needs explicit authorization\nok 5 - risky restore through the service needs explicit authorization\n  ---\n  duration_ms: 12.83372\n  type: 'test'\n  ...\n# Subtest: selective restore touches only selected conflict-free paths\nok 6 - selective restore touches only selected conflict-free paths\n  ---\n  duration_ms: 11.752189\n  type: 'test'\n  ...\n# Subtest: incomplete coverage is never a complete restore\nok 7 - incomplete coverage is never a complete restore\n  ---\n  duration_ms: 16.297689\n  type: 'test'\n  ...\n# Subtest: cross-workspace ids, traversal, and symlink escapes are rejected\nok 8 - cross-workspace ids, traversal, and symlink escapes are rejected\n  ---\n  duration_ms: 12.309154\n  type: 'test'\n  ...\n# Subtest: pins survive pruning; active and latest points are immune\nok 9 - pins survive pruning; active and latest points are immune\n  ---\n  duration_ms: 51.224125\n  type: 'test'\n  ...\n# Subtest: cap enforcement evicts oldest first including pinned and recent points\nok 10 - cap enforcement evicts oldest first including pinned and recent points\n  ---\n  duration_ms: 130.973371\n  type: 'test'\n  ...\n# Subtest: storage stats distinguish physical from logical bytes\nok 11 - storage stats distinguish physical from logical bytes\n  ---\n  duration_ms: 7.255314\n  type: 'test'\n  ...\n# Subtest: exhaustion is visible, never false success\nok 12 - exhaustion is visible, never false success\n  ---\n  duration_ms: 4.633164\n  type: 'test'\n  ...\n# Subtest: restore blocked while the run is active\nok 13 - restore blocked while the run is active\n  ---\n  duration_ms: 17.103464\n  type: 'test'\n  ...\n# Subtest: recovery IPC channels are registered and round-trip\nok 14 - recovery IPC channels are registered and round-trip\n  ---\n  duration_ms: 211.699569\n  type: 'test'\n  ...\n# Subtest: diff review: changed files list staged, unstaged, and untracked rows\nok 15 - diff review: changed files list staged, unstaged, and untracked rows # SKIP needs Linux git+bwrap sandbox\n  ---\n  duration_ms: 3.966526\n  type: 'test'\n  ...\n# Subtest: diff review: per-file diff text, binary, truncation, and clean states\nok 16 - diff review: per-file diff text, binary, truncation, and clean states # SKIP needs Linux git+bwrap sandbox\n  ---\n  duration_ms: 0.201092\n  type: 'test'\n  ...\n# Subtest: diff review: covering checkpoint resolution and single-file revert\nok 17 - diff review: covering checkpoint resolution and single-file revert # SKIP needs Linux git+bwrap sandbox\n  ---\n  duration_ms: 0.150428\n  type: 'test'\n  ...\n# Subtest: diff review IPC channels are registered\nok 18 - diff review IPC channels are registered\n  ---\n  duration_ms: 11.763791\n  type: 'test'\n  ...\n[native-tools] Workspace profile: compact; run recovery-test\n# Subtest: lazy recovery tools restore deleted files without Git through dispatcher\nok 19 - lazy recovery tools restore deleted files without Git through dispatcher\n  ---\n  duration_ms: 17.051795\n  type: 'test'\n  ...\n# Subtest: recovery tools are inactive by default and activation exposes exact schemas\nnot ok 20 - recovery tools are inactive by default and activation exposes exact schemas\n  ---\n  duration_ms: 3.79409\n  type: 'test'\n  location: '/home/mk_saadi/projects/persona-projects/llm-electron/tests/recoveryIpc.test.cjs:539:1'\n  failureType: 'testCodeFailure'\n  error: 'No authorized native tool: read_file_checkpoints'\n  code: 'ERR_TEST_FAILURE'\n  stack: |-\n    Object.manage (/home/mk_saadi/projects/persona-projects/llm-electron/src/main/nativeToolActivation.js:102:59)\n    TestContext.<anonymous> (/home/mk_saadi/projects/persona-projects/llm-electron/tests/recoveryIpc.test.cjs:545:14)\n    Test.runInAsyncScope (node:async_hooks:214:14)\n    Test.run (node:internal/test_runner/test:1047:25)\n    Test.processPendingSubtests (node:internal/test_runner/test:744:18)\n    Test.postRun (node:internal/test_runner/test:1173:19)\n    Test.run (node:internal/test_runner/test:1101:12)\n    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)\n  ...\n# Subtest: agent recovery rejects other workspaces, conflicts, traversal and incomplete undo\nok 21 - agent recovery rejects other workspaces, conflicts, traversal and incomplete undo\n  ---\n  duration_ms: 14.167185\n  type: 'test'\n  ...\n# Subtest: agent restores its own edit and refuses risky content without model consent flags\nok 22 - agent restores its own edit and refuses risky content without model consent flags\n  ---\n  duration_ms: 15.613981\n  type: 'test'\n  ...\n# Subtest: file-specific recovery explains creation, edit, deletion and undo states accurately\nok 23 - file-specific recovery explains creation, edit, deletion and undo states accurately\n  ---\n  duration_ms: 36.433427\n  type: 'test'\n  ...\n1..23\n# tests 23\n# suites 0\n# pass 19\n# fail 1\n# cancelled 0\n# skipped 3\n# todo 0\n# duration_ms 710.95729\n",
+      "original": "TAP version 13\n# Subtest: overview: empty, protected, and partial states\nok 1 - overview: empty, protected, and partial states\n  ---\n  duration_ms: 59.608602\n  type: 'test'\n  ...\n# Subtest: overview distinguishes other chats without leaking their state\nok 2 - overview distinguishes other chats without leaking their state\n  ---\n  duration_ms: 31.944019\n  type: 'test'\n  ...\n# Subtest: history/detail/preview accuracy and dry-run safety\nok 3 - history/detail/preview accuracy and dry-run safety\n  ---\n  duration_ms: 26.470766\n  type: 'test'\n  ...\n# Subtest: restore via service creates a pre-restore point and restores\nok 4 - restore via service creates a pre-restore point and restores\n  ---\n  duration_ms: 35.07973\n  type: 'test'\n  ...\n# Subtest: risky restore through the service needs explicit authorization\nok 5 - risky restore through the service needs explicit authorization\n  ---\n  duration_ms: 22.94824\n  type: 'test'\n  ...\n# Subtest: selective restore touches only selected conflict-free paths\nok 6 - selective restore touches only selected conflict-free paths\n  ---\n  duration_ms: 15.16776\n  type: 'test'\n  ...\n# Subtest: incomplete coverage is never a complete restore\nok 7 - incomplete coverage is never a complete restore\n  ---\n  duration_ms: 26.397797\n  type: 'test'\n  ...\n# Subtest: cross-workspace ids, traversal, and symlink escapes are rejected\nok 8 - cross-workspace ids, traversal, and symlink escapes are rejected\n  ---\n  duration_ms: 18.076607\n  type: 'test'\n  ...\n# Subtest: pins survive pruning; active and latest points are immune\nok 9 - pins survive pruning; active and latest points are immune\n  ---\n  duration_ms: 68.889908\n  type: 'test'\n  ...\n# Subtest: cap enforcement evicts oldest first including pinned and recent points\nok 10 - cap enforcement evicts oldest first including pinned and recent points\n  ---\n  duration_ms: 153.321515\n  type: 'test'\n  ...\n# Subtest: storage stats distinguish physical from logical bytes\nok 11 - storage stats distinguish physical from logical bytes\n  ---\n  duration_ms: 10.812622\n  type: 'test'\n  ...\n# Subtest: exhaustion is visible, never false success\nok 12 - exhaustion is visible, never false success\n  ---\n  duration_ms: 5.700971\n  type: 'test'\n  ...\n# Subtest: restore blocked while the run is active\nok 13 - restore blocked while the run is active\n  ---\n  duration_ms: 22.854202\n  type: 'test'\n  ...\n# Subtest: recovery IPC channels are registered and round-trip\nok 14 - recovery IPC channels are registered and round-trip\n  ---\n  duration_ms: 248.327199\n  type: 'test'\n  ...\n# Subtest: diff review: changed files list staged, unstaged, and untracked rows\nok 15 - diff review: changed files list staged, unstaged, and untracked rows # SKIP needs Linux git+bwrap sandbox\n  ---\n  duration_ms: 3.75883\n  type: 'test'\n  ...\n# Subtest: diff review: per-file diff text, binary, truncation, and clean states\nok 16 - diff review: per-file diff text, binary, truncation, and clean states # SKIP needs Linux git+bwrap sandbox\n  ---\n  duration_ms: 0.198085\n  type: 'test'\n  ...\n# Subtest: diff review: covering checkpoint resolution and single-file revert\nok 17 - diff review: covering checkpoint resolution and single-file revert # SKIP needs Linux git+bwrap sandbox\n  ---\n  duration_ms: 0.138021\n  type: 'test'\n  ...\n# Subtest: diff review IPC channels are registered\nok 18 - diff review IPC channels are registered\n  ---\n  duration_ms: 5.773287\n  type: 'test'\n  ...\n[native-tools] Workspace profile: compact; run recovery-test\n# Subtest: lazy recovery tools restore deleted files without Git through dispatcher\nok 19 - lazy recovery tools restore deleted files without Git through dispatcher\n  ---\n  duration_ms: 40.607047\n  type: 'test'\n  ...\n# Subtest: recovery tools are inactive by default and activation exposes exact schemas\nnot ok 20 - recovery tools are inactive by default and activation exposes exact schemas\n  ---\n  duration_ms: 6.856831\n  type: 'test'\n  location: '/home/mk_saadi/projects/persona-projects/llm-electron/tests/recoveryIpc.test.cjs:539:1'\n  failureType: 'testCodeFailure'\n  error: 'No authorized native tool: read_file_checkpoints'\n  code: 'ERR_TEST_FAILURE'\n  stack: |-\n    Object.manage (/home/mk_saadi/projects/persona-projects/llm-electron/src/main/nativeToolActivation.js:102:59)\n    TestContext.<anonymous> (/home/mk_saadi/projects/persona-projects/llm-electron/tests/recoveryIpc.test.cjs:545:14)\n    Test.runInAsyncScope (node:async_hooks:214:14)\n    Test.run (node:internal/test_runner/test:1047:25)\n    Test.processPendingSubtests (node:internal/test_runner/test:744:18)\n    Test.postRun (node:internal/test_runner/test:1173:19)\n    Test.run (node:internal/test_runner/test:1101:12)\n    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)\n  ...\n# Subtest: agent recovery rejects other workspaces, conflicts, traversal and incomplete undo\nok 21 - agent recovery rejects other workspaces, conflicts, traversal and incomplete undo\n  ---\n  duration_ms: 24.760685\n  type: 'test'\n  ...\n# Subtest: agent restores its own edit and refuses risky content without model consent flags\nok 22 - agent restores its own edit and refuses risky content without model consent flags\n  ---\n  duration_ms: 24.895691\n  type: 'test'\n  ...\n# Subtest: file-specific recovery explains creation, edit, deletion and undo states accurately\nok 23 - file-specific recovery explains creation, edit, deletion and undo states accurately\n  ---\n  duration_ms: 69.362831\n  type: 'test'\n  ...\n1..23\n# tests 23\n# suites 0\n# pass 19\n# fail 1\n# cancelled 0\n# skipped 3\n# todo 0\n# duration_ms 938.756111\n"
+    },
+    "startup": {
+      "changed": "TAP version 13\n# Subtest: restoring a large recovery history stays within a bounded heap\nnot ok 1 - restoring a large recovery history stays within a bounded heap\n  ---\n  duration_ms: 1760.749502\n  type: 'test'\n  location: '/home/mk_saadi/projects/persona-projects/llm-electron/tests/recoveryStartupMemory.test.cjs:66:23'\n  failureType: 'testCodeFailure'\n  error: 'spawnSync /home/mk_saadi/.nvm/versions/node/v22.23.4/bin/node EPERM'\n  code: 'EPERM'\n  stack: |-\n    Object.spawnSync (node:internal/child_process:1120:20)\n    spawnSync (node:child_process:902:24)\n    execFileSync (node:child_process:945:15)\n    TestContext.<anonymous> (/home/mk_saadi/projects/persona-projects/llm-electron/tests/recoveryStartupMemory.test.cjs:68:20)\n    Test.runInAsyncScope (node:async_hooks:214:14)\n    Test.run (node:internal/test_runner/test:1047:25)\n    Test.start (node:internal/test_runner/test:944:17)\n    startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17)\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 0\n# fail 1\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 1774.734634\n",
+      "original": "TAP version 13\n# Subtest: restoring a large recovery history stays within a bounded heap\nnot ok 1 - restoring a large recovery history stays within a bounded heap\n  ---\n  duration_ms: 1769.056474\n  type: 'test'\n  location: '/home/mk_saadi/projects/persona-projects/llm-electron/tests/recoveryStartupMemory.test.cjs:66:23'\n  failureType: 'testCodeFailure'\n  error: 'spawnSync /home/mk_saadi/.nvm/versions/node/v22.23.4/bin/node EPERM'\n  code: 'EPERM'\n  stack: |-\n    Object.spawnSync (node:internal/child_process:1120:20)\n    spawnSync (node:child_process:902:24)\n    execFileSync (node:child_process:945:15)\n    TestContext.<anonymous> (/home/mk_saadi/projects/persona-projects/llm-electron/tests/recoveryStartupMemory.test.cjs:68:20)\n    Test.runInAsyncScope (node:async_hooks:214:14)\n    Test.run (node:internal/test_runner/test:1047:25)\n    Test.start (node:internal/test_runner/test:944:17)\n    startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17)\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 0\n# fail 1\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 1783.803446\n"
+    }
+  },
+  "limits": [
+    "Live Electron UI not restarted or exercised.",
+    "No live-model compaction: actual compaction core uses deterministic provider and in-memory save callback.",
+    "Earlier runs under concurrent whole-suite disk load exceeded the 250ms p95 target; isolated controlled run passed.",
+    "Individual large JSON parses and SQLite operations remain synchronous.",
+    "Full-suite unrelated failures remain; see per-file original-source comparison."
+  ],
+  "final_checks": {
+    "git_diff_check_exit_code": 0,
+    "node_syntax_checks_exit_code": 0
+  }
+}

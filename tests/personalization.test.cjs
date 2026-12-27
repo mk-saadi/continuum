@@ -30,6 +30,7 @@ try {
   assert.equal(effective.systemPrompt, '', 'An empty persona prompt intentionally replaces the model prompt');
   assert.equal(effective.characteristics.tone, 'candid');
   assert.equal(effective.characteristics.warmth, 'default', 'Persona default does not inherit conflicting global warmth');
+  require('../src/main/toolProfiles').saveSelection('chat', 'full');
   const prompt = prepareChatMessages({ sessionId: 'chat', modelId: '/model', userText: 'Explain' }).filter(message => message.role === 'system').map(message => message.content).join('\n');
   assert.match(prompt, /RESPONSE PREFERENCES/);
   assert.match(prompt, /direct, honest, and encouraging/);

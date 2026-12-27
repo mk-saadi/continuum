@@ -102,7 +102,7 @@ async function measurePreparedContextOnce({
 
   const mcpManager = require('./mcpManager');
   const mcpTools = mcpToolsOverride ?? mcpManager.getTools(sessionId);
-  const { tools: availableTools } = getToolContext(mcpTools, memoryEnabled, sessionId, mode, modelId);
+  const { wireTools: availableTools } = getToolContext(mcpTools, memoryEnabled, sessionId, mode, modelId);
   const tools = filterToolsForProvider(availableTools);
 
   // Same builder the context-recovery path uses for the current history.

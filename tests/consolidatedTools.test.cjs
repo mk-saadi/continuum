@@ -25,13 +25,14 @@ const config = require('../src/main/configManager');
 const oldProfile = process.env.CONTINUUM_NATIVE_TOOL_PROFILE;
 process.env.CONTINUUM_NATIVE_TOOL_PROFILE = 'compact';
 config.saveAppSettings({ mcpMode: 'auto', webSearchProvider: null });
-function fixture(mode = 'full_access') {
+function fixture(mode = 'full_access', toolProfile = 'dynamic') {
   const id = require('node:crypto').randomUUID(), root = path.join(directory, id); fs.mkdirSync(root);
   const project = projects.createProject({ name: 'Disposable', root_path: root, permissionMode: mode });
-  sessions.getOrCreateSession(id, 'fixture', project.id); activation.begin(id, 'owner');
+  sessions.getOrCreateSession(id, 'fixture', project.id); require('../src/main/toolProfiles').saveSelection(id, toolProfile); activation.begin(id, 'owner');
   return { id, root, mode, project };
 }
 const tools = (f, memoryEnabled = true, fullCatalog = false) => builder.getToolContext([], memoryEnabled, f.id, f.mode, 'fixture', { fullCatalog }).tools;
+const activate = (f, names) => activation.manage({ action: 'activate', tool_names: names }, f.id, agentTools, 'owner');
 const call = (f, name, args, extra = {}) => executeAgentTool({ name, arguments: args, sessionId: f.id, permissionMode: f.mode, rootPath: f.root, ...extra });
 test.after(() => {
   database.closeDatabase(); Module._load = load;
@@ -39,20 +40,21 @@ test.after(() => {
   fs.rmSync(directory, { recursive: true, force: true });
 });
 test('compact and full surfaces expose merged tools, never retired duplicates; all schemas compile', () => {
-  const f = fixture();
+  const f = fixture('full_access', 'compact');
   const full = tools(f, true, true);
   for (const t of full) { assert.ok(!merged.retired.has(t.function.name), t.function.name); schema.compile(t.function.parameters); }
   for (const name of ['git_read', 'git_index', 'git_checkout', 'code_intelligence', 'read_file_checkpoints', 'read_scheduled_tasks', 'manage_scheduled_tasks', 'read_history', 'mcp_tools', 'read_web_page'])
     assert.ok(full.some(t => t.function.name === name), name);
-  assert.ok(!tools(f).some(t => t.function.name === 'git_read'));
-  assert.ok(!tools(f).some(t => t.function.name === 'update_plan'));
-  assert.deepEqual(tools(f).find(t => t.function.name === 'mcp_tools').function.parameters.properties.operation.enum, ['find']);
+  assert.ok(tools(f).some(t => t.function.name === 'git_read'));
+  assert.ok(tools(f).some(t => t.function.name === 'update_plan'));
+  assert.ok(!tools(f).some(t => t.function.name === 'mcp_tools'));
   assert.ok(!tools(f).some(t => t.function.name === 'apply_patch'));
   assert.deepEqual(full.find(t => t.function.name === 'manage_mcp_servers').function.parameters.properties.action.enum, ['enable', 'disable', 'restart']);
   assert.equal(tools(f, false, true).find(t => t.function.name === 'read_history').function.parameters.properties.operation.enum.includes('search'), false);
 });
 test('operation routing rejects wrong-operation fields and missing requirements before execution', async () => {
   const f = fixture();
+  activate(f, ['git_read', 'git_index', 'git_checkout', 'manage_scheduled_tasks', 'manage_skill', 'read_history']);
   for (const [name, args] of [
     ['git_read', { operation: 'drop_database' }], ['git_read', { operation: 'status', paths: ['a'] }],
     ['git_index', { operation: 'stage' }], ['git_checkout', { operation: 'switch', name: 'new' }],
@@ -64,6 +66,7 @@ test('operation routing rejects wrong-operation fields and missing requirements 
 });
 test('merged Git executes real operations and scoped approval cannot authorize another operation', async () => {
   const f = fixture();
+  activate(f, ['git_read', 'git_index', 'git_checkout']);
   const git = (...args) => cp.execFileSync('git', args, { cwd: f.root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   git('init', '-q', '-b', 'main'); fs.writeFileSync(path.join(f.root, 'a.txt'), 'before\n');
   git('add', 'a.txt'); git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', 'commit', '-qm', 'Initial');
@@ -90,6 +93,7 @@ test('merged policies retain per-operation authority including mandatory skill d
 });
 test('merged recovery reads actual checkpoints and history distinguishes source retrieval', async () => {
   const f = fixture();
+  activate(f, ['read_file_checkpoints', 'read_history']);
   assert.ok((await call(f, 'write_project_file', { relative_path: 'a.txt', content: 'before' })).success);
   assert.ok((await call(f, 'write_project_file', { relative_path: 'a.txt', content: 'after' })).success);
   const listed = await call(f, 'read_file_checkpoints', { operation: 'list', relative_path: 'a.txt' });
@@ -101,6 +105,7 @@ test('merged recovery reads actual checkpoints and history distinguishes source 
 });
 test('merged schedules preserve revision checks and code intelligence uses the guarded backend', async () => {
   const f = fixture();
+  activate(f, ['read_scheduled_tasks', 'manage_scheduled_tasks', 'code_intelligence']);
   const task = { id: 'task', name: 'Original', revision: 2, enabled: false, projectId: f.project.id };
   const schedules = require('../src/main/tools/scheduledTaskTools');
   const unregister = schedules.registerService({
@@ -130,6 +135,7 @@ test('merged schedules preserve revision checks and code intelligence uses the g
 });
 test('execute_command classifies captured TAP evidence and history search obeys chat memory settings', async () => {
   const f = fixture();
+  activate(f, ['read_history']);
   // Controlled protocol output exercises the real command runner and classifier.
   const tap = failed => `TAP version 13\n${failed ? 'not ok' : 'ok'} 1 - fixture\n1..1\n# tests 1\n# pass ${failed ? 0 : 1}\n# fail ${failed ? 1 : 0}\n# cancelled 0\n# skipped 0\n# todo 0\n`;
   const passed = await call(f, 'execute_command', { command: `printf '${tap(false)}'` });

@@ -28,6 +28,7 @@ function isDynamicTailMessage(message) {
   return Boolean(
     message?.[DYNAMIC_TAIL] ||
     message?.sessionNotes ||
+    message?.temporalContext ||
     message?.workspacePlan ||
     message?.workspacePlanState ||
     message?.workspaceExecutionEnvironment ||
@@ -39,13 +40,17 @@ function mergeSystemMessages(messages) {
   if (!Array.isArray(messages)) return messages;
   let index = 0;
   const leading = [];
-  while (index < messages.length && messages[index]?.role === 'system') {
+  while (index < messages.length && messages[index]?.role === 'system' && !isDynamicTailMessage(messages[index])) {
     leading.push(messages[index]);
     index++;
   }
   const merged = [];
   if (leading.length) {
-    merged.push({ role: 'system', content: leading.map(message => message.content ?? '').join('\n\n') });
+    const content = leading.some(message => Array.isArray(message.content))
+      ? leading.flatMap((message, index) => [...(index ? [{ type: 'text', text: '\n\n' }] : []),
+          ...(Array.isArray(message.content) ? message.content : [{ type: 'text', text: message.content ?? '' }])])
+      : leading.map(message => message.content ?? '').join('\n\n');
+    merged.push({ role: 'system', content });
   }
   for (; index < messages.length; index++) {
     const message = messages[index];

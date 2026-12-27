@@ -285,8 +285,10 @@ test("multi-turn growth keeps a stable prefix and caches the whole prefix", asyn
 		{ role: "assistant", content: "reply" }, { role: "user", content: "two" }] }) });
 	assert.deepEqual(bodies[0].cache_control, EPHEMERAL);
 	assert.deepEqual(bodies[1].cache_control, EPHEMERAL);
-	// The first two message entries are identical across turns (append-only).
-	assert.deepEqual(bodies[1].messages.slice(0, 2), bodies[0].messages.slice(0, 2));
+	// Cache annotations advance; rendered text/history remain append-only.
+    const textMessages = messages => messages.map(message => ({ ...message,
+      content: Array.isArray(message.content) ? message.content.map(part => part.text ?? '').join('') : message.content }));
+	assert.deepEqual(textMessages(bodies[1].messages.slice(0, 2)), textMessages(bodies[0].messages.slice(0, 2)));
 	assert.equal(bodies[1].messages.length, 4);
 });
 

@@ -35,7 +35,7 @@ export function sanitizeMediaContent(content, role, decodeImage) {
     if (containsEncodedMedia(content)) fail('Encoded media must be supplied as structured content parts, never as text or a JSON object.');
     return content == null ? null : typeof content === 'string' ? content : JSON.stringify(content);
   }
-  if (!['user', 'tool'].includes(role)) fail(`Media/content arrays are unsupported for role ${role}.`);
+  if (!['user', 'tool'].includes(role) && !(['system', 'developer'].includes(role) && content.every(part => part?.type === 'text' && typeof part.text === 'string'))) fail(`Media/content arrays are unsupported for role ${role}.`);
   return content.map(part => {
     if (part?.type === 'text' && typeof part.text === 'string') {
       if (/^data:(image|audio|video)\/[^;]+;base64,/i.test(part.text.trim())) fail('Encoded media cannot be a text part.');

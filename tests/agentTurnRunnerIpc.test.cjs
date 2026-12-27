@@ -133,6 +133,7 @@ for (const kind of ['push', 'delete']) test(`a deferred ${kind} remains visible 
   const project = require('../src/main/projectManager').createProject({ name: `Deferred ${kind}`, root_path: workspace });
   const sessionId = `deferred-${kind}-chat`;
   sessions.getOrCreateSession(sessionId, 'model', project.id);
+  require('../src/main/toolProfiles').saveSelection(sessionId, 'dynamic');
   const name = kind === 'push' ? 'git_sync' : 'delete_project_file';
   const args = kind === 'push' ? { action: 'push' } : { path: 'keep.txt' };
   const expectedCode = kind === 'push' ? /GIT_PUSH_DISABLED/ : /RECOVERY_CAPTURE_FAILED/;
@@ -184,6 +185,7 @@ test('Git selection diagnostics survive IPC and block unchanged retries while in
   const project=require('../src/main/projectManager').createProject({name:'Nested diagnostics',root_path:workspace});
   const sessionId='nested-git-diagnostics';
   sessions.getOrCreateSession(sessionId,'model',project.id);
+  require('../src/main/toolProfiles').saveSelection(sessionId, 'dynamic');
   let turn=0;
   const tool=(name,args)=>Response.json({choices:[{finish_reason:'tool_calls',message:{role:'assistant',content:'',tool_calls:[{
     id:`nested-${turn}`,type:'function',function:{name,arguments:JSON.stringify(args)},
@@ -304,6 +306,7 @@ test('stop-on-failure persists validation refusals as failed calls and an interr
   const root=path.join(directory,'stop-failure-workspace');fs.mkdirSync(root,{recursive:true});
   const project=require('../src/main/projectManager').createProject({name:'Stop failure fixture',root_path:root});
   const id='stop-failure-ipc';sessions.getOrCreateSession(id,'model',project.id);
+  require('../src/main/toolProfiles').saveSelection(id, 'full');
   let requests=0;
   fetchMock=async(_url,options)=>{
     const body=JSON.parse(options.body);

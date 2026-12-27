@@ -27,6 +27,7 @@ test('local provider posts one non-streaming tool-free request to the local serv
   assert.equal(seen.options.method, 'POST');
   assert.equal(seen.options.headers['Content-Type'], 'application/json');
   const body = JSON.parse(seen.options.body);
+  assert.equal(body.cache_prompt, true);
   assert.equal(body.stream, false);
   assert.deepEqual(body.tools, []);
   assert.equal(body.tool_choice, 'none');

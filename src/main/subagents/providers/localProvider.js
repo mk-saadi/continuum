@@ -29,6 +29,7 @@ async function chatCompletion({ engine, payload, signal, fetchImpl = localEngine
     contextRecovery: recoverContext ?? (async () => null),
     body: JSON.stringify({
       ...payload,
+      cache_prompt: true,
       messages: payload.messages.map(({ compactionContinuation, compactionHistory, executionOnly, ...message }) => message),
       stream: typeof onProgress === 'function',
       // Streaming usage arrives in a final, choice-free chunk. Without opting

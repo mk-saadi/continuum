@@ -22,6 +22,7 @@ const askUserTool = {
 		parameters: {
 			type: "object",
 			properties: {
+				tool_profile: { type: "string", maxLength: 100, description: "Optional tool-profile suggestion. Requires explicit user confirmation; never changes permissions." },
 				question: { type: "string", description: "A clear, self-contained question for the user." },
 				options: {
 					type: "array",

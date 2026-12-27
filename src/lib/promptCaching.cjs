@@ -16,7 +16,7 @@
 //     https://platform.claude.com/docs/en/build-with-claude/prompt-caching
 //   - OpenRouter: OpenAI, DeepSeek, Google (implicit), Grok, Moonshot, Groq and
 //     Z.AI cache automatically with no request field at all. Anthropic models
-//     routed through OpenRouter use the top-level ephemeral field. Every other
+//     routed through OpenRouter use explicit stable blocks plus the top-level ephemeral field. Every other
 //     OpenRouter family must NOT receive Anthropic-only fields, so an unknown
 //     vendor gets no cache field (safe fallback).
 //     https://openrouter.ai/docs/features/prompt-caching
@@ -163,7 +163,7 @@ function tokensThroughMessageBlock(body, target, systemPrefixTokens) {
  * If nothing crosses Anthropic's minimum cacheable prefix, caching falls back
  * to the top-level automatic field.
  */
-function anthropicCachePlan(body, { modelId } = {}) {
+function anthropicCachePlan(body, { modelId, historySeam = null } = {}) {
   const minimum = minimumCacheableTokens(modelId);
   const automatic = { strategy: 'automatic', kind: null, index: -1, tokens: 0, minimum, messageBreakpoints: [] };
   if (!body || typeof body !== 'object') return automatic;
@@ -184,7 +184,11 @@ function anthropicCachePlan(body, { modelId } = {}) {
     ? prefixText(body, { kind: boundary.kind, index: boundary.index })
     : '';
   const systemPrefixTokens = estimateTokens(systemPrefixBytes);
-  const messageBlocks = nonDynamicMessageBlocks(body);
+  const allBlocks = nonDynamicMessageBlocks(body);
+  const seam = historySeam && allBlocks.find(ref => ref.messageIndex === historySeam.messageIndex && ref.blockIndex === historySeam.blockIndex);
+  const messageBlocks = seam
+    ? [...allBlocks.slice(-2).filter(ref => ref !== seam), seam]
+    : allBlocks.slice(-3);
   const eligibleMessageBlocks = messageBlocks
     .map((ref) => ({
       ...ref,
@@ -226,12 +230,12 @@ function anthropicCachePlan(body, { modelId } = {}) {
  * @param {{ modelId?: string }} [options]
  * @returns {object} a shallow copy with cache fields applied
  */
-function applyAnthropicCaching(body, { modelId } = {}) {
+function applyAnthropicCaching(body, { modelId, historySeam = null } = {}) {
   if (!body || typeof body !== 'object') return body;
   const next = { ...body };
   delete next.cache_control;
 
-  const plan = anthropicCachePlan(body, { modelId });
+  const plan = anthropicCachePlan(body, { modelId, historySeam });
   if (plan.strategy === 'preserve') return next;
 
   if (plan.strategy === 'explicit') {
@@ -263,6 +267,36 @@ function applyAnthropicCaching(body, { modelId } = {}) {
 
   next.cache_control = { ...EPHEMERAL };
   return next;
+}
+
+// OpenRouter Chat Completions accepts explicit content-block markers alongside
+// automatic caching. Keep the reusable prefix/history marked before a changing
+// tail; reserve one of the four slots for its automatic final-block marker.
+function applyOpenRouterAnthropicCaching(body, originalMessages) {
+  if (!body?.cache_control || !Array.isArray(body.messages)) return body;
+  const existing = countExplicitBreakpoints(body);
+  if (existing) {
+    if (existing < 4) return body;
+    const next = { ...body }; delete next.cache_control; return next;
+  }
+  const candidates = [];
+  for (let index = 0; index < body.messages.length; index++) {
+    if (isDynamicTailMessage(originalMessages[index])) continue;
+    const message = body.messages[index];
+    const content = typeof message.content === 'string'
+      ? [{ type: 'text', text: message.content }] : message.content;
+    if (!Array.isArray(content) || !content.length || content.some(block => block?.cache_control)) continue;
+    const blockIndex = content.findLastIndex(block => block?.type === 'text' && block.text?.trim());
+    if (blockIndex >= 0) candidates.push({ index, blockIndex, content });
+  }
+  if (!candidates.length) return body;
+  const firstSystem = candidates.find(ref => ['system', 'developer'].includes(body.messages[ref.index].role));
+  const refs = [...new Set([firstSystem, ...candidates.filter(ref => ref !== firstSystem).slice(-2)].filter(Boolean))];
+  return { ...body, messages: body.messages.map((message, index) => {
+    const ref = refs.find(ref => ref.index === index);
+    return ref ? { ...message, content: ref.content.map((block, blockIndex) => blockIndex === ref.blockIndex
+      ? { ...block, cache_control: { ...EPHEMERAL } } : block) } : message;
+  }) };
 }
 
 /**
@@ -350,5 +384,5 @@ function cacheCapability({ apiType, baseUrl, modelId } = {}) {
 
 module.exports = {
   cacheRequestFields, cacheCapability, openRouterAnthropic,
-  applyAnthropicCaching, anthropicCachePlan, minimumCacheableTokens,
+  applyAnthropicCaching, applyOpenRouterAnthropicCaching, anthropicCachePlan, minimumCacheableTokens,
 };

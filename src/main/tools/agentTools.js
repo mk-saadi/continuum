@@ -2652,12 +2652,13 @@ async function executeApplyPatch(root, { patch }, uncontained, recoveryCtx = {})
 	}, writeAll);
 }
 
-async function executeAgentTool({ id = null, name, arguments: rawArguments, sessionId, signal, engine, permissionMode, permissionGranted = false, rootPath, approval, onChildSession = null, budgetScope, executionContext = null, backgroundContext = null, validateMcpActivation = null, validateToolAuthorization = null, requestChildApproval = null, workerWorkspace = null }) {
+async function executeAgentTool({ id = null, name, arguments: rawArguments, sessionId, signal, engine, permissionMode, permissionGranted = false, rootPath, approval, onChildSession = null, budgetScope, executionContext = null, backgroundContext = null, validateMcpActivation = null, validateToolAuthorization = null, requestChildApproval = null, workerWorkspace = null, requestToolProfileChange = null }) {
     const requestedToolName = name;
     const commandTiming = ['execute_command', 'run_tests'].includes(name) ? require('../commandTiming').create() : null;
     let editArgs;
     let releaseWorkspaceWrite;
     try {
+        require('../nativeToolActivation').assertActive(name, sessionId, require('../toolPermissions').sessionProject(sessionId));
         if (Object.hasOwn(consolidated.families, name)) {
             const mergedArgs = typeof rawArguments === 'string' ? JSON.parse(rawArguments) : rawArguments;
             const schema = mergedTools.find(t => t.function.name === name).function.parameters;
@@ -2803,6 +2804,10 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
             executionProfile: guardDecision?.executionProfile, commandUncontained: guardDecision?.commandUncontained, approved: guardDecision?.approved, gitRecovery: guardDecision?.gitRecovery, gitRepositoryRoot: guardDecision?.gitRepositoryRoot,
         });
         if (name === 'manage_native_tools') {
+            if (args.action === 'request_profile') {
+              if (!requestToolProfileChange) return { success: false, error: 'Profile suggestions require an interactive owning conversation.' };
+              return requestToolProfileChange(args.profile, args.reason);
+            }
             const effective = require('../profileSettings').getSessionSettings(sessionId, null).effective;
             const available = require('../promptBuilder').getToolContext([], effective.memoryEnabled, sessionId, permissionMode, null, { fullCatalog: true }).tools;
             const visible = name => require('../toolPermissions').isToolVisible(name, { permissionMode, project, native: true });
@@ -3359,6 +3364,8 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
 		throw new Error('Unknown agent tool.');
 	} catch (error) {
 		const result = { success: false, error: error.message, ...(commandTiming ? { lifecycle_timing: commandTiming.snapshot() } : {}) };
+        if (error.code === 'NATIVE_TOOL_INACTIVE') Object.assign(result, { code: error.code, executionStarted: false,
+            recovery_call: { tool: 'manage_native_tools', arguments: { action: 'activate', tool_names: [requestedToolName] } } });
         if (error.approvalOutcome) Object.assign(result, { code: error.code, approvalOutcome: error.approvalOutcome, executionStarted: false });
         if (error.deferred) Object.assign(result, { code: error.code, status: 'deferred', deferred: true,
             executionStarted: false, suggested_action: error.suggested_action });
@@ -3424,7 +3431,10 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
 // recovery reader for that lifetime: queued exclusive maintenance would then
 // block the workers it is awaiting. Mutating leaf tools and Crew integration
 // retain their own capture -> mutation -> post-state workflows.
-const coordinationTools = new Set(['manage_crew', 'spawn_sub_agent', 'delegate_task', 'extract_web_page_data']);
+// These paths inspect workspace files without capturing/restoring recovery blobs.
+// Cleanup can run alongside them; the regular tool authorization still applies.
+const recoveryIndependentTools = new Set(['read_project_file', 'list_directory', 'search_project_content']);
+const coordinationTools = new Set(['manage_native_tools', 'manage_crew', 'spawn_sub_agent', 'delegate_task', 'extract_web_page_data']);
 module.exports = {
 	prepareGitCommit,
 	gitWorktreeDirty,
@@ -3440,7 +3450,7 @@ module.exports = {
 	agentTools,
 	executeAgentTool: (...args) => {
         const gate = require('../recoveryMaintenanceGate');
-        const pending=coordinationTools.has(args[0]?.name)
+        const pending=coordinationTools.has(args[0]?.name) || recoveryIndependentTools.has(args[0]?.name)
             ? gate.withoutWorkflow(() => executeAgentTool(...args))
             : gate.run(() => executeAgentTool(...args));
         return Promise.resolve(pending).then(result=>{

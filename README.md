@@ -37,6 +37,8 @@ Download weights in the app or place existing files in the configured model dire
 - Render Markdown, highlighted code, tables, charts, cards, and inline media.
 - Let Workspace agents inspect and edit files, run commands and tests, maintain plans, and review Git changes under your chosen permissions.
 
+Workspace recovery scans use bounded file I/O, and file reads, directory listings, and content searches can continue while recovery maintenance runs.
+
 Tool activity, approvals, input requests, and failure details appear alongside the conversation. See [attachments](docs/file-attachments.md) and [chat history](docs/chat-history.md).
 
 ### Personalization & Personas
@@ -106,6 +108,10 @@ Agents can also create, edit, and manage local-model tasks through native tools,
 Task definitions and run history stay in local SQLite storage. Cloud models still require provider access. Eligible approvals can use optional automatic model review. Unattended runs defer actions still needing a human and continue independent permitted work; input questions and execution limits can still stop a run. Interrupted runs are recorded without guaranteed automatic continuation. See [approval behavior](app-guide/tools-and-permissions.md#approval-queue-and-unattended-runs).
 
 ### Memory & Context
+
+Tool profiles are available in the chat composer and **Settings → Tool Profiles**. Casual offers None, Dynamic and Full; Workspace offers Compact, Dynamic and Full. Create custom group-based profiles with approximate native schema token estimates and global/workspace defaults. Profiles choose tool visibility independently of execution permissions. Agent-suggested changes require user approval, apply between requests and stay selected. Full respects MCP Auto/Manual and disabled integrations. See [tool profiles](app-guide/tools-and-permissions.md#tool-profiles).
+
+Prompt caching keeps time and changing workspace context after reusable history. Fixed profiles reuse their selected catalog; Dynamic starts small and adds schemas when tools activate. Activation and profile changes can refresh the cached prefix at the next request. Supported cloud providers and local engines report cache reuse in the Context panel; server support, cache lifetime, and context changes determine actual hits.
 
 Store persistent facts, preferences, and rules with global or model/agent scope. Automatic compaction reduces older conversation state into working checkpoints while original history remains in local storage until deleted.
 

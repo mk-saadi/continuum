@@ -415,6 +415,12 @@ function registerIpcHandlers({
             if (!result?.[0]) return null;
             return require('./backgroundSettings').adoptBackgroundImage(result[0]);
         },
+        "tool-profiles:get": ({ sessionId = null, chatType = 'casual', projectId = null } = {}) => require('./toolProfileCatalog').view(sessionId, chatType, projectId),
+        "tool-profiles:preview": value => require('./toolProfileCatalog').preview(value),
+        "tool-profiles:save": value => require('./toolProfiles').saveCustom(value),
+        "tool-profiles:delete": ({ id }) => require('./toolProfiles').remove(id),
+        "tool-profiles:default": ({ chatType, id, projectId = null }) => require('./toolProfiles').saveDefault(chatType, id, projectId),
+        "tool-profiles:select": ({ sessionId, id }) => require('./toolProfiles').saveSelection(sessionId, id),
         "settings:profiles": () => profiles.getProfileSettings(),
         "settings:save-profile": ({ modelPath, patch }) => profiles.saveProfileSettings(modelPath, patch),
         "settings:save-memory": ({ sessionId, modelId, patch }) => profiles.saveSessionMemorySettings(sessionId, modelId, patch),
@@ -769,7 +775,7 @@ function registerIpcHandlers({
             permissionMode = effectiveMode(permissionMode, project);
             let target = validateChatProvider(activeChatProvider);
             let cloud = target.type === "cloud";
-            let fetchImpl = cloud ? createCloudFetch(target, { retry: true, onRetry: recovery => notify({ type: 'recovery', sessionId, recovery }) }) : localEngineFetch;
+            let fetchImpl = cloud ? createCloudFetch(target, { cacheIdentity: sessionId, retry: true, onRetry: recovery => notify({ type: 'recovery', sessionId, recovery }) }) : localEngineFetch;
 			let executionSteps = resumeRow ? require("./executionSteps").readExecutionSteps(resumeRow) : [];
             const childSessionsByToolCall = new Map();
             const gitCommitReviewsByToolCall = new Map();
@@ -875,12 +881,7 @@ function registerIpcHandlers({
                 require('./nativeToolActivation').begin(sessionId, runId);
                 mcpManager.beginRun?.(sessionId, runId);
                 notify({ type: "indexing", progress: null });
-				await mcpManager.init();
-                try { await mcpManager.prepareDefaultWebSearch?.(sessionId, { signal: controller.signal }); }
-                catch (error) {
-                    controller.signal.throwIfAborted();
-                    console.warn('[web-search] Selected MCP search could not be prepared:', error.message);
-                }
+                if (require('./toolProfiles').current(sessionId).mcp) await mcpManager.init();
 				controller.signal.throwIfAborted();
 				let config = getEngineConfig?.(modelId);
 				if (!cloud && !config) throw new Error("Start the local model server first.");
@@ -926,7 +927,7 @@ function registerIpcHandlers({
                 const crewUserText = typeof crewUserContent === 'string' ? crewUserContent
                     : Array.isArray(crewUserContent) ? crewUserContent.filter(part => part?.type === 'text').map(part => part.text).join('\n') : '';
                 require('./crew').begin(sessionId, runId, crewUserText, permissionMode, childBudgetScope);
-					const { tools: availableTools, pluginTokens, toolTokens } = getToolContext(mcpManager.getTools(sessionId), memoryEnabled, sessionId, permissionMode, modelId);
+					const { wireTools: availableTools, pluginTokens, toolTokens } = getToolContext(mcpManager.getTools(sessionId), memoryEnabled, sessionId, permissionMode, modelId);
                     messages = messages.filter(message => !message.memoryContext);
                     const summaryIndex = messages.findIndex(message => message.role === 'system' && message.content?.startsWith(require('./conversationCompaction').MARKER));
                     const currentUserContent = [...messages].reverse().find(message => message.role === 'user')?.content;
@@ -948,12 +949,45 @@ function registerIpcHandlers({
                     : agentTools.some(t => t.function.name === name) || name === 'ask_user'
                         ? { serverName: 'native', toolName: name } : mcpManager.resolveTool(name, sessionId);
                 const advertisedTools = require('./advertisedTools').createManifestStore({ sessionId, runId,
-                    epoch: () => ({ permission: require('./lspExecutionContext').revision(sessionId),
+                    epoch: () => ({ toolProfile: require('./advertisedTools').fingerprint(require('./toolProfiles').current(sessionId)), permission: require('./lspExecutionContext').revision(sessionId),
                         mcpMode: mcpManager.getMcpMode?.() ?? getAppSettings().mcpMode,
                         configuration: require('./advertisedTools').fingerprint([...(mcpManager.servers ?? [])].map(([name, server]) =>
                             [name, server.definition, server.enabled, [...(server.disabledTools ?? [])]])) }), resolve: resolveAdvertisedIdentity });
                 const taskPermissionRevision = require('./lspExecutionContext').revision(sessionId);
                 const initialPlanRevision = usageProjectId ? getWorkspacePlan(sessionId)?.revision : null;
+                let preparedFullProfile = null;
+                const prepareProfileBoundary = async history => {
+                  const policy = require('./toolProfiles').boundary(sessionId);
+                  if (policy.mcp) {
+                    await mcpManager.reload();
+                    const full = policy.all || (!policy.discovery && policy.groups.includes('mcp'));
+                    const key = JSON.stringify([policy.id, policy.revision, [...(mcpManager.servers ?? [])].map(([name, server]) => [name, server.definition])]);
+                    if (full && key !== preparedFullProfile) {
+                      controller.profileMcpFailures = await mcpManager.prepareFullToolProfile?.(sessionId, { signal: controller.signal }) ?? [];
+                      preparedFullProfile = key;
+                      if (controller.profileMcpFailures.length) notify({ type: 'context', mcpProfileFailures: controller.profileMcpFailures });
+                    }
+                  }
+                  const notice = JSON.stringify(policy);
+                  if (controller.toolProfileNotice !== notice && !sender.isDestroyed()) {
+                    controller.toolProfileNotice = notice; sender.send('tool-profiles:changed', { sessionId });
+                  }
+                  return require('./promptBuilder').refreshProfilePrompt(history, { sessionId, modelId });
+                };
+                const requestProfileChange = async (profileId, reason, stepId) => {
+                  controller.profileSuggestions ??= new Set();
+                  const result = await require('./toolProfiles').suggest({ sessionId, id: profileId, reason,
+                    seen: controller.profileSuggestions, unattended: !!(sender.unattendedApprovals || sender.scheduledBudget), signal: controller.signal,
+                    confirm: async (selected, explanation) => {
+                      const choice = `Switch to ${selected.label}`;
+                      const answer = await require('./engineManager').askUserDuringRun({ controller, sender, requestId, sessionId, stepId, enabled: true,
+                        question: `Change tool profile to ${selected.label}? ${explanation} This changes the tool list and may refresh prompt caching; permissions stay the same.`,
+                        options: [choice, 'Keep current profile'] });
+                      return answer === choice;
+                    } });
+                  if (result.switched && !sender.isDestroyed()) sender.send('tool-profiles:changed', { sessionId });
+                  return result;
+                };
 				let text = await runMemoryChat({
                     initialState: resumeRow ? { text: savedResponse, executionSteps } : null,
                     onRecovery: recovery => notify({ type: 'recovery', sessionId, recovery }),
@@ -977,7 +1011,7 @@ function registerIpcHandlers({
                                 const nextCloud = nextTarget.type === 'cloud';
                                 const nextConfig = nextCloud ? null : getEngineConfig?.(nextId);
                                 if (!nextCloud && (!nextConfig || nextConfig.modelPath !== nextId)) throw new Error('Load the selected local model first.');
-                                const nextFetch = nextCloud ? createCloudFetch(nextTarget, { retry: true }) : localEngineFetch;
+                                const nextFetch = nextCloud ? createCloudFetch(nextTarget, { cacheIdentity: sessionId, retry: true }) : localEngineFetch;
                                 controller.signal.throwIfAborted();
                                 if (controller.providerDecision?.id !== id) throw new Error('Recovery choice is no longer available.');
                                 const nextLifecycle = nextCloud ? null : getEngineLifecycle?.(nextId);
@@ -997,10 +1031,13 @@ function registerIpcHandlers({
                         notify({ type: 'recovery', sessionId, recovery: { ...decision, state: 'decision', decisionId: id } });
                     }),
                     executionLimits: sender.scheduledBudget ?? null,
-                    refreshMemoryContext: history => buildSessionDynamicNotesMessage({
-                        sessionId, modelId,
-                        userText: require('./memoryRetrieval').activityQuery(currentUserText, history),
-                    }),
+                    refreshMemoryContext: history => {
+                      const note = buildSessionDynamicNotesMessage({ sessionId, modelId,
+                        userText: require('./memoryRetrieval').activityQuery(currentUserText, history) });
+                      if (!controller.profileMcpFailures?.length || require('./toolProfiles').current(sessionId).minimal) return note;
+                      return [note, { role: 'system', sessionNotes: true,
+                        content: '[MCP PROFILE PREPARATION] Integrations unavailable: ' + controller.profileMcpFailures.map(row => row.server).join(', ') + '. Report missing integrations honestly; ask the user to inspect MCP Settings.' }].filter(Boolean);
+                    },
                     getTaskState: usageProjectId ? () => {
                         if (!require('./db').db.prepare('SELECT id FROM sessions WHERE id = ?').get(sessionId)) throw new Error('Task session deleted.');
                         const plan = getWorkspacePlan(sessionId);
@@ -1084,7 +1121,8 @@ function registerIpcHandlers({
                         fetchImpl: (...args) => fetchImpl(...args),
                         decodeImage: bytes => !nativeImage.createFromBuffer(Buffer.from(bytes)).isEmpty(),
                         loadedContextSize: cloud ? undefined : config.activeModelConfig?.contextLength ?? 32768,
-                        getExecutionEnvironment: () => require("./promptBuilder").buildExecutionEnvironmentSection(sessionId),
+                        getExecutionEnvironment: () => require("./toolProfiles").current(sessionId).minimal ? null : require("./promptBuilder").buildExecutionEnvironmentSection(sessionId),
+                        getTemporalContext: () => ({ role: "system", temporalContext: true, content: require("./baseSystemPrompt").buildTemporalAnchor() }),
                         getSessionPlanState: usageProjectId ? () => require('./workspacePlan').buildPlanSection(sessionId) ?? require('./workspacePlan').buildPlanStateSection(sessionId) : null,
                         compactContext: sessionId ? async boundary => {
                             // Flush the current row without completing it or changing run identity.
@@ -1141,11 +1179,12 @@ function registerIpcHandlers({
 					getReasoning: resolveReasoningForRequest,
 					cloud,
 					localModel,
-					messages: prependBaseSystemPrompt(messages, memoryEnabled, null, profiles.resolveRichLevel(sessionId, modelId)),
+					messages: require("./promptBuilder").refreshProfilePrompt(messages, { sessionId, modelId }),
+                    onRequestBoundary: prepareProfileBoundary,
 					guardToolContent: truncateToolOutput,
 					chatTools: tools,
                     getChatTools: async () => {
-                        await mcpManager.reload();
+                      if (require('./toolProfiles').current(sessionId).mcp) {
                         await mcpManager.reconnectPrepared?.(sessionId, { signal: controller.signal, authorize: async serverName => {
                             const contexts = require('./lspExecutionContext');
                             const mode = contexts.currentMode(sessionId, permissionMode);
@@ -1166,16 +1205,17 @@ function registerIpcHandlers({
                                     throw new Error('PERMISSION_REVOKED: Permission changed before MCP reconnection.');
                             };
                         } });
+                      }
                         const context = getToolContext(mcpManager.getTools(sessionId), profiles.getSessionSettings(sessionId, modelId).effective.memoryEnabled, sessionId, permissionMode, modelId);
                         notify({ type: "context", pluginTokens: context.pluginTokens, toolTokens: context.toolTokens });
-                        return filterTools(context.tools);
+                        return filterTools(context.wireTools);
                     },
 					signal: controller.signal,
 					// Sampling only. Reasoning is resolved separately above, so no
 					// legacy budget alias leaks into the provider payload.
 					getSamplingParams: () => profiles.getSessionSettings(sessionId, modelId).params,
 					retrieveDocuments: sessionId
-						? (question) =>
+						? (question) => require("./toolProfiles").current(sessionId).minimal ? Promise.resolve([]) :
 								retrieveContext(sessionId, question, {
 									signal: controller.signal,
 									onProgress: (progress) => notify({ type: "indexing", ...progress }),
@@ -1306,7 +1346,10 @@ function registerIpcHandlers({
 							const args = JSON.parse(call.arguments || "{}");
                             const currentSchema = getToolContext(mcpManager.getTools(sessionId), memoryEnabled, sessionId,
                                 lspExecutionContext?.permissionMode ?? permissionMode, modelId).tools.find(t => t.function.name === call.name);
-                            if (!currentSchema) throw new Error('TOOL_NOT_ADVERTISED: Tool was revoked.');
+                            if (!currentSchema) {
+                              const dormant = getToolContext(mcpManager.getTools(sessionId), memoryEnabled, sessionId, lspExecutionContext?.permissionMode ?? permissionMode, modelId).wireTools.some(t => t.function.name === call.name);
+                              throw new Error(dormant ? 'NATIVE_TOOL_INACTIVE: Activate this tool first using manage_native_tools with tool_names.' : 'TOOL_NOT_ADVERTISED: Tool was revoked.');
+                            }
                             let acceptedManifest = advertisedTools.accept(activationRequest?.advertisedManifest, call.name, currentSchema.function.parameters, target);
                             advertisedTools.validateArguments(acceptedManifest, call.name, args);
                             require('./toolSchemaValidation').validate(currentSchema.function.parameters, args);
@@ -1364,17 +1407,19 @@ function registerIpcHandlers({
                                 })
                                 : isMemory
 								? await executeMemoryTool({ ...call, modelId, sessionId, signal: toolSignal })
-								: isAskUser ? await require('./engineManager').askUserDuringRun({
+								: isAskUser && args.tool_profile ? await requestProfileChange(args.tool_profile, args.question, call.id)
+                                : isAskUser ? await require('./engineManager').askUserDuringRun({
 									controller, sender, requestId, sessionId, stepId: call.id, ...args,
 									enabled: profiles.getSessionSettings(sessionId, modelId).effective.allowMidRunQuestions,
 								})
 								: isAgent ? await executeAgentTool({ ...call, sessionId, permissionMode: lspExecutionContext?.permissionMode ?? permissionMode, permissionGranted: true, approval, signal: toolSignal,
                                     engine: chatEngine, budgetScope: childBudgetScope, executionContext: lspExecutionContext, backgroundContext,
                                     requestChildApproval: childApprovalRouter(sender, sessionId),
+                                    requestToolProfileChange: (id, reason) => requestProfileChange(id, reason, call.id),
                                     validateToolAuthorization: () => advertisedTools.validateEpoch(acceptedManifest),
                                     validateMcpActivation: async (mcpTools) => {
                                         const active = filterTools(getToolContext(mcpTools, memoryEnabled, sessionId,
-                                            lspExecutionContext?.permissionMode ?? permissionMode, modelId).tools);
+                                            lspExecutionContext?.permissionMode ?? permissionMode, modelId).wireTools);
                                         const payload = { ...activationRequest, tools: active };
                                         const { createPromptMeasurer, approximateTokens, createRuntimeBudget } = require('./contextBudget');
                                         if (!cloud) return createPromptMeasurer(require('./localEngineFetch').localEngineFetch)(

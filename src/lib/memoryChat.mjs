@@ -575,7 +575,7 @@ export async function runMemoryChat({
   takeCommandCompletions = null, markCommandCompletions = null,
   waitForCommands = null, onCommandWaiting = () => {},
   onAdvertisedTools = () => {}, refreshMemoryContext = null,
-  compactContext = null, getSessionPlanState = null, getExecutionEnvironment = null,
+  compactContext = null, getSessionPlanState = null, getExecutionEnvironment = null, getTemporalContext = null, onRequestBoundary = null,
   getTaskState = null, onTaskIncomplete = () => {}, preflightIndependentRead = null,
 }) {
   if (!Number.isInteger(maxToolRounds) || maxToolRounds < 1 || maxToolRounds > 1000) {
@@ -859,11 +859,15 @@ export async function runMemoryChat({
   // new history before each model request.
   const refreshDynamicTail = async () => {
     let environment = null;
+    let temporal = null;
     let plan = null;
     const existingNotes = [];
     for (let i = history.length - 1; i >= 0; i--) {
       const message = history[i];
-      if (message.workspaceExecutionEnvironment) {
+      if (message.temporalContext) {
+        temporal ??= message;
+        history.splice(i, 1);
+      } else if (message.workspaceExecutionEnvironment) {
         environment ??= message;
         history.splice(i, 1);
       } else if (message.workspacePlanState || message.workspacePlan) {
@@ -896,6 +900,8 @@ export async function runMemoryChat({
     if (plan) history.push(plan);
     if (environment) history.push(environment);
     for (const note of refreshed) history.push(note);
+    if (getTemporalContext) temporal = await getTemporalContext();
+    if (temporal) history.push(temporal);
   };
   try {
   let scheduledTurns = 0, scheduledTools = 0;
@@ -927,6 +933,10 @@ export async function runMemoryChat({
       completionBatch = await readCompletions();
     }
     if (completionBatch.length) injectCompletions(completionBatch);
+    if (onRequestBoundary) {
+      const updated = await onRequestBoundary(history);
+      if (updated) history.splice(0, history.length, ...updated);
+    }
     await refreshDynamicTail();
     if (milestoneActive()) {
       const task = getTaskState ? await getTaskState() : null;

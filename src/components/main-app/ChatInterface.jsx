@@ -1,3 +1,4 @@
+import { commitDraftToolProfile } from '../ToolProfileSelector.jsx';
 import ContextUsage from "../ContextUsage.jsx";
 import { restartRecoveryState } from '../../lib/restartRecovery.mjs';
 import { prepareRecoveryModel } from '../../lib/prepareRecoveryModel.mjs';
@@ -1750,6 +1751,7 @@ export function ChatInterface({
 				// resolves the same project context (and therefore permission
 				// normalization) as the selector shown in the composer.
 				await palace.api.getOrCreateSession(palace.sessionId, selectedModel, chatProjectId);
+                await commitDraftToolProfile(palace.sessionId);
 				// Only now does the row exist, so the tab is a restorable chat.
 				// Flagging it before creation left a `saved` tab with no row if
 				// the turn failed early, which surfaced as "Session not found."
@@ -3124,6 +3126,8 @@ export function ChatInterface({
 							) : null}
 
 							<ChatInput
+                                toolProfileChatType={isWorkspaceChat ? "workspace" : "casual"}
+                                toolProfileProjectId={isWorkspaceChat ? project?.id : null}
                                 modelControls={modelControls}
 								gitProjectId={isWorkspaceChat ? chatProjectId : null}
 								gitActive={presentationActive}

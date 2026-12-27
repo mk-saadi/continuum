@@ -72,11 +72,13 @@ apply exactly those paths; uncaptured paths cannot be selected. Changing scope o
 selection clears the prior preview and confirmation. Restore still uses existing
 safety checks and a pre-restore recovery point.
 
+File reads, directory listings, and content searches can continue during recovery cleanup. File changes still wait for cleanup when necessary, and recovery captures finish before the agent changes files.
+
 ## Agent-assisted file recovery
 
 Ask the Workspace agent to “undo your last edit to this file” or “bring back the file you deleted.” Recovery works without a Git repository when a retained checkpoint covers the desired file state. It is a deliberate restore, not automatic recovery after every change.
 
-The agent activates `read_file_checkpoints` (operations `list` and `inspect`) and `restore_file_checkpoint` through `manage_native_tools` only when needed; their schemas are hidden by default. List checkpoints for the specific path, inspect the desired state, then restore only the intended paths. Prefer the edit or deletion operation’s returned `recoveryCheckpointId`.
+Workspace Compact, Dynamic and Full include `read_file_checkpoints` (operations `list` and `inspect`) and `restore_file_checkpoint` directly. In custom profiles, include the recovery group or allow discovery to activate it; otherwise select a profile that contains these tools. List checkpoints for the specific path, inspect the desired state, then restore only the intended paths. Prefer the edit or deletion operation’s returned `recoveryCheckpointId`.
 
 Checkpoints store state **before** an operation. A checkpoint before file creation records `absent`; restoring it removes the file or leaves it absent. To recover deleted bytes, choose a checkpoint whose saved state holds file content. Listings show the saved state and byte size; inspection provides bounded saved text and a restore preview.
 

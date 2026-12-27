@@ -183,7 +183,7 @@ test("an array-form system prompt keeps its shape and caches the stable block", 
 	assert.equal(body.system[0].type, "text");
 	assert.equal(body.system[0].text, LONG_SYSTEM);
 	assert.deepEqual(body.system[0].cache_control, EPHEMERAL);
-	assert.equal(countCacheControls(body), 1);
+	assert.equal(countCacheControls(body), 2);
 });
 
 // ---------------------------------------------------------------------------
@@ -257,7 +257,8 @@ test("a casual main-chat prompt keeps the base system block as the boundary", as
 	const messages = prependBaseSystemPrompt([{ role: "user", content: "hello" }], true, true, "off");
 	const tools = [{ type: "function", function: { name: "read", description: "Read a file", parameters: { type: "object" } } }];
 	const { body } = await post(TARGET, { messages, tools });
-	assert.match(body.system[0].text, /^\[TEMPORAL CONTEXT\]/);
+	assert.doesNotMatch(body.system[0].text, /\[TEMPORAL CONTEXT\]/);
+	assert.match(JSON.stringify(body.messages.at(-1)), /TEMPORAL CONTEXT/);
 	assert.deepEqual(body.system[0].cache_control, EPHEMERAL);
 	assert.equal(body.system.length, 1);
 });
@@ -273,7 +274,8 @@ test("a workspace prompt caches the base block and leaves briefs and plans uncac
 	], true, true, "off");
 	const tools = [{ type: "function", function: { name: "read", description: "Read a file", parameters: { type: "object" } } }];
 	const { body } = await post(TARGET, { messages, tools });
-	assert.match(body.system[0].text, /^\[TEMPORAL CONTEXT\]/);
+	assert.doesNotMatch(body.system[0].text, /\[TEMPORAL CONTEXT\]/);
+	assert.match(JSON.stringify(body.messages.at(-1)), /TEMPORAL CONTEXT/);
 	assert.deepEqual(body.system[0].cache_control, EPHEMERAL);
 	// Dynamic workspace blocks are preserved in order but never marked.
 	for (const block of body.system.slice(1)) assert.equal(Object.hasOwn(block, "cache_control"), false);

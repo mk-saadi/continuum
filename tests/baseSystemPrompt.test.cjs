@@ -106,9 +106,9 @@ test('temporal anchor is present and rebuilding never duplicates the base', () =
   assert.match(anchor, /treat those as historical data, not evidence that this date is wrong/);
   assert.match(anchor, /Only deviate from this date when the user explicitly asks for historical or old data/);
   const once = prependBaseSystemPrompt([{ role: 'user', content: 'hi' }], true);
-  assert.equal(once.filter(m => m.role === 'system').length, 1);
+  assert.equal(once.filter(m => m.role === 'system' && !m.temporalContext).length, 1);
   const twice = prependBaseSystemPrompt(once, true);
-  assert.equal(twice.filter(m => m.role === 'system').length, 1);
+  assert.equal(twice.filter(m => m.role === 'system' && !m.temporalContext).length, 1);
   assert.equal(twice.filter(m => m.role === 'user').length, 1);
   // A stale anchor date on an otherwise current base is still recognized.
   const stale = [{
@@ -117,6 +117,8 @@ test('temporal anchor is present and rebuilding never duplicates the base', () =
       BASE_SYSTEM_PROMPT_WITH_TOOLS,
   }, { role: 'user', content: 'hi' }];
   const rebuilt = prependBaseSystemPrompt(stale, true);
-  assert.equal(rebuilt.filter(m => m.role === 'system').length, 1);
-  assert.match(rebuilt[0].content, /^\[TEMPORAL CONTEXT\]/);
+  assert.equal(rebuilt.filter(m => m.role === 'system' && !m.temporalContext).length, 1);
+  assert.doesNotMatch(rebuilt[0].content, /\[TEMPORAL CONTEXT\]/);
+  assert.match(rebuilt.at(-1).content, /^\[TEMPORAL CONTEXT\]/);
+  assert.equal(rebuilt.at(-1).temporalContext, true);
 });

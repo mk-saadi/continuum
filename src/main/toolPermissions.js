@@ -619,6 +619,7 @@ async function guardTool(options) {
  if (options.sessionId && require('./db').isInitialized?.()) require('./sessionDeletion').assertAvailable(options.sessionId);
  options = { ...options, args: structuredClone(options.args ?? {}) };
  if (options.native !== false) {
+   require('./nativeToolActivation').assertActive(options.name, options.sessionId, options.project ?? sessionProject(options.sessionId));
    const resolved = require('./consolidatedTools').resolve(options.name, options.args);
    options = { ...options, name: resolved.name, args: resolved.args };
  }

@@ -236,3 +236,40 @@ test('11. batched blob rows keep crash-orphan healing semantics', async () => {
 });
 
 console.log('Scan-perf regressions: index reuse, same-size/mtime-preserved changes, boundary honesty, cache containment, and healing passed.');
+
+test('12. leaf scan I/O is bounded and a failed batch settles before rejection', async () => {
+  const root = makeWorkspace(Object.fromEntries(Array.from({ length: 24 }, (_, i) => [`f${i}.txt`, `value ${i}`])));
+  const original = fsp.lstat;
+  let active = 0, peak = 0, calls = 0;
+  fsp.lstat = async function(target, ...args) {
+    if (path.dirname(target) !== root) return original.call(this, target, ...args);
+    active++; peak = Math.max(peak, active); calls++;
+    try {
+      await new Promise(resolve => setTimeout(resolve, 3));
+      return await original.call(this, target, ...args);
+    } finally { active--; }
+  };
+  try {
+    const result = await recovery.scanWorkspaceState(root);
+    assert.equal(result.coverage.complete, true);
+    assert.equal(Object.keys(result.manifest.paths).length, 24);
+    assert.ok(peak > 1 && peak <= 8, `bounded parallelism: ${peak}`);
+    assert.ok(calls >= 24);
+    assert.equal(active, 0);
+  } finally { fsp.lstat = original; }
+  const open = fsp.open;
+  let pending = 0;
+  fsp.open = async function(target, ...args) {
+    if (!String(target).includes('.tmp-')) return open.call(this, target, ...args);
+    pending++;
+    try {
+      await new Promise(resolve => setTimeout(resolve, 10));
+      throw Object.assign(new Error('injected blob write failure'), { code: 'EIO' });
+    } finally { pending--; }
+  };
+  try {
+    const failing = makeWorkspace(Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`v${i}.txt`, `new unique content ${i}`])));
+    await assert.rejects(recovery.scanWorkspaceState(failing), /injected blob write failure/);
+    assert.equal(pending, 0, 'failed scan must not release its recovery lease while sibling writes remain');
+  } finally { fsp.open = open; }
+});

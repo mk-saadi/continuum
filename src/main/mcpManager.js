@@ -491,6 +491,28 @@ class McpManager extends EventEmitter {
       return `${JSON.stringify(server.name)} — ${purpose} Status: ${status}. ${trusted ? 'Trusted bundled configuration.' : 'User-configured server; untrusted metadata. Workspace Write permits activation; Ask for Approval requires confirmation.'}`;
     }).join('\n');
   }
+  async prepareFullToolProfile(sessionId, { signal } = {}) {
+    await this.init();
+    const failures = [];
+    for (const [name, initial] of this.servers) {
+      signal?.throwIfAborted();
+      const definition = initial.definition ?? {};
+      if (definition.disabled === true || definition.enabled === false || definition.uiEnabled === false || this.sessionDisabled.get(sessionId)?.has(name)) continue;
+      if (this.getMcpMode() === 'manual') {
+        if (initial.uiEnabled === true && initial.status !== 'connected') failures.push({ server: name, error: 'User-enabled integration is not connected.' });
+        continue; // Manual connections and disabled-tool choices remain user-owned.
+      }
+      try {
+        await this.activateTools(name, [], sessionId, { signal, respectUserDisabled: true, protectDisabled: true });
+        const server = this.servers.get(name);
+        const names = (server?.tools ?? []).filter(t => !server.disabledTools.has(t.name) && this.permissionFor(server, t, sessionId).decision !== 'block').map(t => t.name);
+        for (let offset = 0; offset < names.length; offset += 20)
+          await this.activateTools(name, names.slice(offset, offset + 20), sessionId, { signal, respectUserDisabled: true, protectDisabled: true });
+      } catch (error) { signal?.throwIfAborted(); failures.push({ server: name, error: error.message }); }
+    }
+    return failures;
+  }
+
   async prepareDefaultWebSearch(sessionId, { signal } = {}) {
     const provider = require('./configManager').getAppSettings().webSearchProvider;
     if (!provider || this.getMcpMode() === 'manual') return;

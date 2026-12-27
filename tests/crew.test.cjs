@@ -97,7 +97,12 @@ test('Crew tools and prompt are opt-in while ordinary subagents remain in the ca
   assert.ok(tools('visibility').includes('spawn_sub_agent'));
   start('visibility');
   assert.ok(tools('visibility').includes('manage_crew'));
-  assert.ok(getToolContext([], true, 'visibility', 'workspace_write', 'fixture').tools.some(t => t.function.name === 'manage_crew'), 'compact mode immediately advertises Crew');
+  assert.ok(!getToolContext([], true, 'visibility', 'workspace_write', 'fixture').tools.some(t => t.function.name === 'manage_crew'), 'Compact keeps only its fixed essentials');
+  require('../src/main/toolProfiles').saveSelection('visibility', 'dynamic');
+  const activation = require('../src/main/nativeToolActivation'); activation.begin('visibility', 'run');
+  activation.manage({ action: 'activate', tool_names: ['manage_crew'] }, 'visibility', getToolContext([], true, 'visibility', 'workspace_write', 'fixture', { fullCatalog: true }).tools, 'run');
+  assert.ok(getToolContext([], true, 'visibility', 'workspace_write', 'fixture').tools.some(t => t.function.name === 'manage_crew'));
+  activation.end('visibility', 'run');
   assert.match(buildSessionSystemPrompt({ sessionId: 'visibility', modelId: 'fixture' }).content, /CREW — EXECUTION CONTROLS/);
   crew.end('visibility', 'run');
   assert.ok(!tools('visibility').includes('manage_crew'));

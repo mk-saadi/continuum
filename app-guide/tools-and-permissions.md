@@ -50,3 +50,33 @@ Scripts run in an isolated QuickJS worker with no direct filesystem, network, No
 Tool cards show actions, output, approval/input needs, and failures. Background commands have their own activity and lifecycle; a running server can remain alive after its preview closes. A partial streamed UI message is not proof that backend work failed or succeeded. Inspect completed tool/run results where available.
 
 Sources: README.md; docs/permissions.md; src/main/toolPermissions.js; src/main/toolApprovalQueue.js; src/main/approvalReviewer.js; src/components/settings/ToolPermissionsSettings.jsx; src/components/settings/RememberedToolApprovals.jsx; src/components/DirectorySettings.jsx.
+
+
+## Tool profiles
+
+Use **Tool profile** in the chat composer to choose this conversation’s tool list. Execution permissions are managed separately in Tools & Permissions; changing a profile does not grant access or approve an action.
+
+| Chat | Profile | Starting tools |
+|---|---|---|
+| Casual | None | No tool schemas; app name and current time remain. |
+| Casual | Dynamic (default) | A discovery/activation tool plus a short Casual capability directory. |
+| Casual | Full | All available Casual tools, directly callable. |
+| Workspace | Compact (default) | Essential file reading/editing, shell/background commands, all Git families, subagent, browser/page reading, checkpoints, skills, plans, questions and Code Mode when available. |
+| Workspace | Dynamic | Compact plus discovery/activation of optional tools. |
+| Workspace | Full | All available Workspace tools, directly callable. |
+
+Existing feature toggles, chat scope, permissions and integration availability still apply. Compact excludes web search, history/memory search, MCP and `apply_patch`. Casual Full remains limited to Casual capabilities; it does not provide Workspace tools. Dynamic remembers activated optional tools for the conversation.
+
+**Settings → Tool Profiles** creates custom Casual or Workspace profiles. Select tool groups, expand a group to inspect its tools and estimates, and optionally allow discovery/activation. Set a global default for each chat type or choose a workspace scope for workspace-specific profiles and defaults. A conversation’s explicit selection takes precedence. Editing a custom profile updates conversations that use it at their next request; deleting it falls back to Casual Dynamic or Workspace Compact.
+
+Estimates count native tool-schema characters divided by four. They are approximate, not model-tokenizer measurements. Shared groups are counted once. System instructions, history and external MCP schemas are excluded; feature availability can change the actual total. The Context panel remains the place to inspect actual request/cache accounting.
+
+### MCP Auto and Manual
+
+Full with **Auto** prepares eligible configured integrations and exposes their permitted tools. Disabled servers, disabled tools and per-chat exclusions remain disabled. Failed connections are reported instead of silently enabling an alternative. Full with **Manual** exposes only user-enabled, connected integrations and does not connect or enable others automatically. Smaller fixed profiles hide MCP unless a custom profile includes its group. Dynamic requires activation of MCP discovery before external schemas appear; Auto/Manual rules still apply when preparing integrations.
+
+### Switching and caching
+
+The agent can propose a different profile for a concrete missing capability. Accept **Switch to …** or keep the current profile. No switch happens without explicit approval. None has no tool to open this request, so profile changes there are manual. A change made during generation is marked **Next request** and takes effect between model requests, including tool rounds. It persists until you change it; there is no automatic switch back. Unattended runs cannot approve profile suggestions.
+
+Fixed profiles reuse their selected schema catalog. Dynamic starts small and adds schemas after activation. Switching profiles or activating optional tools can invalidate the cached prefix from the changed schemas/instructions onward; it does not erase saved chat history. Time and changing workspace guidance follow reusable history. Cache hits depend on the provider, model, minimum prefix length, expiry and competing local requests. MCP changes, provider/settings changes and history editing/compaction can also refresh the cache. Unknown cache counts stay unknown.
