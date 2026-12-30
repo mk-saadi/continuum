@@ -27,6 +27,8 @@ Read only the topic needed for the user's question. Paths below are relative to 
 | Subagent profiles and model choices, optional token budgets, execution limits, skills | [Subagents and skills](app-guide/agents-and-skills.md#what-is-a-sub-agent) |
 | Scheduling future execution, all triggers, missed runs, background operation (separate from Task plans) | [Scheduled tasks](app-guide/scheduled-tasks.md) |
 | MCP servers, tool switches, web search | [MCP and web search](app-guide/mcp-and-web-search.md) |
+| Floating window and desktop mascot: open it, mascot mode, status card, privacy, global shortcut, drops | [Floating window and desktop mascot](app-guide/appearance-and-settings.md#floating-window-and-desktop-mascot) |
+| Google Services setup, Calendar, Gmail, Drive, Docs, permissions, reconnect | [Google Services and Calendar](app-guide/cloud-providers.md#google-services-and-calendar) |
 | All Settings tabs, configuring keyboard shortcuts, names, avatars, themes, floating window, desktop mascot, alerts, storage | [Settings reference](app-guide/appearance-and-settings.md) |
 | Tokens, costs, cache, pricing, missing usage | [Usage and costs](app-guide/usage-and-costs.md) |
 

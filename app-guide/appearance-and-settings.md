@@ -112,11 +112,28 @@ Drop text to append it to the draft, or drop supported files to stage them using
 
 Change **Floating window (global)** under **Settings → Keyboard Shortcuts**. Under **Settings → Appearance → Floating window**, you can hide messages or restore the window on startup.
 
+#### Opening, pinning, and privacy
+
+The global shortcut defaults to **Ctrl+Shift+Space** (Command+Shift+Space on Mac). Pressing it shows and focuses an open floating window, or summons one for the last chat. The header also has **Always on top** (pin) and **Close companion** controls.
+
+In **Settings → Appearance → Floating window**, **Hide messages in the floating window** hides the conversation, draft, approvals, queue, and file list in the floating chat and shows “Private” instead; the status panel then shows “Private chat” without plan or worker detail. **Restore floating window on startup** reopens the last attached chat when Continuum starts.
+
+#### The floating chat itself
+
+In full (non-mascot) mode the floating window is a working chat, not just a preview: it shows the transcript, a composer, an attach-files button, and a model selector toolbar. You can send a message, steer a running agent, stop generation, answer questions, allow or deny approvals, withdraw queued steering, switch models, and load or unload local models. Attachment drops accept up to 10 files, 20 MB each and 50 MB total.
+
+#### The mascot mode
+
+In mascot mode the window shrinks to the mascot. Dragging moves it; a plain click returns to the floating chat. Hovering shows a status card with the chat title, current activity, elapsed time, subagent/Crew worker counts for the current request only, and plan progress when available. Bubbles appear for questions, approvals, work changes, outcomes, and scheduled-task reminders within ten minutes of their next run.
+
+The right-click menu offers **New Casual chat**, **New Workspace chat** (choosing an existing project, or a folder picker when none is listed), **Switch conversation**, **Stop generation**, **Open main application**, **Open floating chat**, and **Hide mascot**. In privacy mode, conversation names in the menu are shown as numbers instead of titles.
+
 ## AI configuration
 
 | Tab | What belongs here |
 | --- | --- |
 | Cloud Providers | Text/media connections, API credentials, tests, default tool image/video providers. |
+| Google Services | Desktop OAuth credentials for Calendar, Gmail, and Drive & Docs; service enablement, read/change permissions, login, reconnect, and disconnect. See [Cloud providers](cloud-providers.md#google-services-and-calendar). |
 | Agents & Skills | Subagent default and capability-tier models, separate or inherited Crew model choices, optional token budgets and execution limits, and global skill imports/activation. |
 | Tool Profiles | [Choose visible tool groups and estimate their token cost](tools-and-permissions.md#tool-profiles). |
 | Permission Modes | [Create execution rules for chats and scheduled tasks](tools-and-permissions.md#custom-permission-modes). |
@@ -175,4 +192,4 @@ those choices.
 **Work panel menu → Resume blocking on this site**. Clearing cache or cookies
 leaves [shield preferences](workspaces-and-files.md#ad-and-tracker-blocking) intact.
 
-Sources: src/main/browserPermissions.js; src/main/browserAdBlock.js; src/components/settings/BrowserStorageSettings.jsx; src/components/main-app/HibernatingTab.jsx; src/lib/hibernation.mjs; src/main/browserPane.js; src/components/settings/GeneralSettingsTab.jsx; src/components/settings/KeyboardShortcuts.jsx; src/lib/keyboardShortcuts.mjs; src/components/main-app/SettingsModal.jsx and its referenced panels; src/components/settings/PersonalizationSettings.jsx; src/components/settings/PersonaLibrary.jsx; src/components/settings/CharacteristicsFields.jsx; src/components/ModelProfileSettings.jsx; src/components/RightSidebar.jsx; src/main/agentManager.js; src/main/profileSettings.js; src/main/settingsResolver.js; src/main/personality.js; src/components/DirectorySettings.jsx; src/components/AvatarSettings.jsx; src/components/mascot/MascotSettings.jsx.
+Sources: src/main/browserPermissions.js; src/main/browserAdBlock.js; src/components/settings/BrowserStorageSettings.jsx; src/components/main-app/HibernatingTab.jsx; src/lib/hibernation.mjs; src/main/browserPane.js; src/components/settings/GeneralSettingsTab.jsx; src/components/settings/KeyboardShortcuts.jsx; src/lib/keyboardShortcuts.mjs; src/components/main-app/SettingsModal.jsx and its referenced panels; src/components/settings/PersonalizationSettings.jsx; src/components/settings/PersonaLibrary.jsx; src/components/settings/CharacteristicsFields.jsx; src/components/ModelProfileSettings.jsx; src/components/RightSidebar.jsx; src/main/agentManager.js; src/main/profileSettings.js; src/main/settingsResolver.js; src/main/personality.js; src/components/DirectorySettings.jsx; src/components/AvatarSettings.jsx; src/components/mascot/MascotSettings.jsx; src/main/companion/index.js; src/main/companion/window.js; src/main/companion/mascotMode.js; src/main/companion/mascotActions.js; src/main/companion/statusPanel.js; src/main/companion/panel.js; src/hooks/useCompanionTabs.jsx; src/hooks/useCompanionOwner.js; src/hooks/companionStatus.js; src/lib/mascotStatus.mjs; src/components/settings/AppearanceSettings.jsx; src/components/settings/GoogleServices.jsx.
