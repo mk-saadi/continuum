@@ -60,6 +60,39 @@ for (const cloud of [false, true]) test('tool replay and late context stay in or
   assert.ok(!bodies.at(-1).some(m => m.content === 'new context'));
 });
 
+test('cache loss reports type-only first difference without logging content', () => {
+  const monitor = continuity('type-diff', 'provider', 'model');
+  const secret = 'secret-token-xyz';
+  const warn = console.warn, logs = [];
+  try {
+    console.warn = (...args) => logs.push(args);
+    assert.equal(monitor.observe({ messages: [{ role: 'user', content: [{ type: 'text', text: secret }, { type: 'image_url', image_url: { url: 'data:image/png;base64,' + secret } }] }] }, { promptTokens: 10000, cachedTokens: 0 }), undefined);
+    const report = monitor.observe({ messages: [{ role: 'assistant', content: secret, tool_calls: [{ id: 'call-secret', type: 'function', function: { name: 'read', arguments: '{}' } }] }] }, { promptTokens: 10000, cachedTokens: 0 });
+    assert.equal(report.change, 'user');
+    assert.equal(report.index, 0);
+    assert.deepEqual(report.firstDiffPrev, { role: 'user', kind: 'none', hasAttachment: true, hasToolCalls: false, hasToolCallId: false, isDynamic: false, historicalSnapshot: false });
+    assert.deepEqual(report.firstDiffCurr, { role: 'assistant', kind: 'none', hasAttachment: false, hasToolCalls: true, hasToolCallId: false, isDynamic: false, historicalSnapshot: false });
+    assert.equal(report.messageCountDelta, 0);
+    // A pure append keeps the previous prefix intact; observe() scans only
+    // the previous array, so the new message is reported as a count delta.
+    const appended = monitor.observe({ messages: [{ role: 'assistant', content: secret, tool_calls: [{ id: 'call-secret', type: 'function', function: { name: 'read', arguments: '{}' } }] }, { role: 'tool', tool_call_id: 'call-secret', content: secret }] }, { promptTokens: 10000, cachedTokens: 0 });
+    assert.equal(appended.change, 'prefix-intact');
+    assert.equal(appended.index, -1);
+    assert.equal(appended.firstDiffPrev, null);
+    assert.equal(appended.messageCountDelta, 1);
+    const truncated = monitor.observe({ messages: [{ role: 'assistant', content: secret, tool_calls: [{ id: 'call-secret', type: 'function', function: { name: 'read', arguments: '{}' } }] }] }, { promptTokens: 10000, cachedTokens: 0 });
+    assert.equal(truncated.index, 1);
+    assert.deepEqual(truncated.firstDiffPrev, { role: 'tool', kind: 'none', hasAttachment: false, hasToolCalls: false, hasToolCallId: true, isDynamic: false, historicalSnapshot: false });
+    assert.equal(truncated.firstDiffCurr, 'missing');
+    assert.equal(truncated.messageCountDelta, -1);
+    const intact = monitor.observe({ messages: [{ role: 'assistant', content: secret, tool_calls: [{ id: 'call-secret', type: 'function', function: { name: 'read', arguments: '{}' } }] }, { role: 'tool', tool_call_id: 'call-secret', content: secret }] }, { promptTokens: 10000, cachedTokens: 0 });
+    assert.equal(intact.change, 'prefix-intact');
+    assert.equal(intact.firstDiffPrev, null);
+    assert.equal(intact.messageCountDelta, 1);
+    assert.doesNotMatch(JSON.stringify(logs), /secret-token|call-secret/);
+  } finally { console.warn = warn; }
+});
+
 test('nested execution evidence never creates extra model calls', () => {
   const row = { content: 'ok', executionSteps: [
     { id: 'outer', type: 'tool_call', status: 'complete', toolName: 'execute_code', result: 'ok' },

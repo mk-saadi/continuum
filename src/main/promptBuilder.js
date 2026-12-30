@@ -424,10 +424,16 @@ async function measureAttachmentTokens(rows, { port, modelId, contextWindowLimit
           }
           await require('node:timers/promises').setTimeout(350, undefined, { signal: requestSignal });
         }
-        if (!response.ok) break;
-        const result = await response.json();
-        if (!Array.isArray(result.tokens) || !result.tokens.length) break;
-        tokens = result.tokens.length;
+        let measured = null;
+        if (response.ok) {
+          try {
+            const result = await response.json();
+            if (Array.isArray(result.tokens) && result.tokens.length) measured = result.tokens.length;
+          } catch { /* Fall through to the conservative byte bound below. */ }
+        }
+        // Cache the conservative byte bound on failure so a later retry that
+        // succeeds cannot change an earlier message's truncation boundary.
+        tokens = measured ?? bytes.length;
         if (attachmentCounts.size >= 128) attachmentCounts.delete(attachmentCounts.keys().next().value);
         attachmentCounts.set(key, tokens);
       }
@@ -443,7 +449,13 @@ function messagesForModel(messages, { contextWindowLimit, localHistory, modelId,
   // Bound inline text across attachments. The final template-aware guard
   // accounts for the transcript, tools, media and output reservation.
   const budget = { attachmentTokens, remaining: contextWindowLimit > 0 ? Math.floor(contextWindowLimit * 0.8) : 100000 };
-  const latestUser = messages.findLastIndex(message => message.role === 'user');
+  // Local engines reuse only an exact rendered prefix (Basalt checkpoints).
+  // Inlining pixels only for the latest user message flips that message to a
+  // reference on the next rebuild, invalidating every later checkpoint.
+  // Render local images as references from the first request so every rebuild
+  // is byte-identical; the model can still inspect them via read_project_file.
+  // Cloud/non-local callers keep latest-only inline delivery.
+  const latestUser = localHistory ? -1 : messages.findLastIndex(message => message.role === 'user');
   return messages.flatMap((message, index) => message.role === 'assistant'
     ? require('./toolHistory').assistantHistory(message, { local: localHistory && message.model_id === modelId })
     : [messageForModel(message, { includeImages: index === latestUser, budget })]);

@@ -224,6 +224,28 @@ test('historical screenshots become references; current images and explicit rere
   assert.equal(count(messagesForModel(rows)), 1);
 });
 
+test('local rebuilds render images as references from the first request', async () => {
+  const { messagesForModel } = require('../src/main/promptBuilder');
+  const file = path.join(directory, 'local-history.png');
+  fs.writeFileSync(file, fixtures[0].bytes);
+  const attachments = await uploads.processUploads([file]);
+  const count = messages => messages.flatMap(m => Array.isArray(m.content) ? m.content : []).filter(p => p.type === 'image_url').length;
+  const first = messagesForModel([{ role: 'user', content: 'Inspect', attachments }], { localHistory: true });
+  assert.equal(count(first), 0);
+  assert.match(JSON.stringify(first), /Historical image pixels are not included/);
+  // A follow-up rebuild must keep the first message byte-identical, or
+  // local checkpoint reuse collapses on the new user turn.
+  const next = messagesForModel([
+    { role: 'user', content: 'Inspect', attachments },
+    { role: 'assistant', content: 'Observations' },
+    { role: 'user', content: 'Thanks' },
+  ], { localHistory: true });
+  assert.deepEqual(next[0], first[0]);
+  assert.equal(count(next), 0);
+  // Non-local callers still inline the latest image-bearing message.
+  assert.equal(count(messagesForModel([{ role: 'user', content: 'Inspect', attachments }])), 1);
+});
+
 test('image inspection shares decoding for identical bytes but rejects changed bytes and MIME', async () => {
   const originalStats = sharp.prototype.stats;
   let decodes = 0;

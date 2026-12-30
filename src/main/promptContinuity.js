@@ -4,6 +4,22 @@ const digest = value => createHash('sha256').update(JSON.stringify(value)).diges
 const sessions = new Map();
 const { isDynamicTailMessage } = require('../lib/systemMessages.cjs');
 const toolKey = (id, result) => digest([id, typeof result === 'string' ? result : JSON.stringify(result)]);
+// Type-only description of a message for cache-loss diagnostics. Never
+// includes content, IDs, memory IDs, tool arguments or attachment payloads.
+function firstDiffType(message, kinds) {
+  const dynamic = isDynamicTailMessage(message);
+  return {
+    role: message?.role ?? 'missing',
+    kind: dynamic ? (message?.content != null ? kinds?.get(digest(message.content)) ?? 'dynamic-context' : 'dynamic-context') : 'none',
+    hasAttachment: Array.isArray(message?.content)
+      ? message.content.some(part => part?.type && part.type !== 'text')
+      : Boolean(message?.attachments?.length),
+    hasToolCalls: Array.isArray(message?.tool_calls) && message.tool_calls.length > 0,
+    hasToolCallId: Boolean(message?.tool_call_id),
+    isDynamic: dynamic,
+    historicalSnapshot: Boolean(message?.historicalSnapshot),
+  };
+}
 
 // Earlier observations stay at their original conversation boundaries.
 // Persona, plan and crew snapshots are scoped to the active transcript. Permissions, tool availability, memory
@@ -123,7 +139,7 @@ function continuity(sessionId, provider, model) {
       const current = { choice: digest(payload.tool_choice ?? 'auto'),
         template: digest([payload.chat_template_kwargs, payload.reasoning, payload.reasoning_effort,
           payload.reasoning_budget_tokens, payload.thinking_budget, payload.enable_thinking]), tools: digest(payload.tools ?? []), promptTokens,
-        messages: payload.messages.map(m => ({ role: isDynamicTailMessage(m) ? state.kinds?.get(digest(m.content)) ?? 'dynamic-context' : m.role, hash: digest(m) })) };
+        messages: payload.messages.map(m => ({ role: isDynamicTailMessage(m) ? state.kinds?.get(digest(m.content)) ?? 'dynamic-context' : m.role, hash: digest(m), type: firstDiffType(m, state.kinds) })) };
       state.last = current;
       if (!(previous?.promptTokens > 0 && promptTokens > 0)) return;
       const index = previous.messages.findIndex((m, i) => m.hash !== current.messages[i]?.hash);
@@ -134,7 +150,11 @@ function continuity(sessionId, provider, model) {
         rendered && rendered.matchedPrefixFloor < rendered.previousFullBlocks * 512 ? 'rendered-prefix' : 'prefix-intact';
       const expected = Math.min(previous.promptTokens, promptTokens);
       const regression = Number.isFinite(cachedTokens) && expected - cachedTokens >= Math.max(512, Math.min(4096, expected * 0.1));
-      const report = { ...rendered, change, index, previousTokens: previous.promptTokens, promptTokens, cachedTokens, regression };
+      const report = { ...rendered, change, index,
+        firstDiffPrev: index >= 0 ? previous.messages[index]?.type ?? 'missing' : null,
+        firstDiffCurr: index >= 0 ? current.messages[index]?.type ?? 'missing' : null,
+        messageCountDelta: current.messages.length - previous.messages.length,
+        previousTokens: previous.promptTokens, promptTokens, cachedTokens, regression };
       if (regression) console.warn('[prompt-cache] reuse dropped', report);
       return report;
     },
