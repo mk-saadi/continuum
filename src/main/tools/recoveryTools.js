@@ -39,6 +39,7 @@ function explainResult(result, checkpoint, wanted) {
     const rec = checkpoint.manifest.paths[rel];
     let message;
     if (skipped?.reason === 'conflict') message = 'Skipped: current state differs from the expected post-operation state (or that state is unknown). Creating an undo checkpoint does not cause this conflict. Inspect current work; user review is required to overwrite it.';
+    else if (skipped?.reason === 'move_destination_preserved') message = 'Kept the move destination. Review both locations and select the entire unchanged move to reverse it.';
     else if (skipped) message = `Skipped: ${skipped.reason}.`;
     else if (result.needsAuthorization) message = 'Not applied: content safety checks require user review in Workspace Recovery.';
     else if (restored?.action === 'unchanged' && rec.kind === 'absent') message = 'File remains absent; selected checkpoint records nonexistence. Choose a checkpoint holding file content to recover deleted bytes.';

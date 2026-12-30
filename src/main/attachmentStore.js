@@ -260,21 +260,55 @@ async function inspect(file,sessionId) {
   try { await verified(version(row.version_id)); return {...view(row),status:'ready'}; }
   catch(cause) { return {...view(row),status:cause.code||'ATTACHMENT_UNREADABLE',problem:cause.message}; }
 }
-async function preview(file,sessionId) {
+// Bound simultaneous capture buffers and native decoders, including across tabs.
+// Cache only small display copies. Every lookup still checks ownership and file identity.
+const thumbnails = new Map();
+const lanes = [Promise.resolve(), Promise.resolve()];
+let nextLane = 0;
+function preview(file, sessionId, thumbnail = false) {
+  if (!thumbnail) return loadPreview(file, sessionId, false);
+  const lane = nextLane;
+  nextLane = (nextLane + 1) % lanes.length;
+  const job = lanes[lane].then(() => loadPreview(file, sessionId, true));
+  lanes[lane] = job.then(() => {}, () => {});
+  return job;
+}
+async function loadPreview(file,sessionId,thumbnail) {
   checkSession(sessionId);
   const row=authorize(file,sessionId);
   if(row.omitted) throw error('ATTACHMENT_OMITTED',row.name,'This attachment was explicitly omitted.');
-  let data;
-  try { data=await verified(version(row.version_id)); }
+  const image = row.mime_type.startsWith('image/');
+  const media = image || (!thumbnail && row.mime_type.startsWith('video/'));
+  const v = version(row.version_id);
+  let dataUrl;
+  try {
+    if (!media) {
+      await fsp.lstat(v.file_path);
+      dataUrl = null;
+    } else if (thumbnail) {
+      if (v.storage_kind === 'managed') checkManaged(v.file_path);
+      const stat = await fsp.lstat(v.file_path);
+      const cached = thumbnails.get(v.id);
+      if (stat.isFile() && cached?.identity === identity(stat)) dataUrl = cached.dataUrl;
+    }
+    if (media && dataUrl === undefined) {
+      const data = await verified(v);
+      if (thumbnail) {
+        dataUrl = await require('./chatThumbnail').chatThumbnail(data.bytes);
+        thumbnails.set(v.id, {identity:data.stat_json, dataUrl});
+        if (thumbnails.size > 64) thumbnails.delete(thumbnails.keys().next().value);
+      } else dataUrl = `data:${row.mime_type};base64,${data.bytes.toString('base64')}`;
+    }
+  }
   catch(cause) {
     // Referenced files may be moved or deleted by their owner. A missing
     // thumbnail is normal preview state, not a rejected Electron IPC call.
-    if(cause.code==='ATTACHMENT_MISSING') return {dataUrl:null,unavailable:true};
+    if(cause.code==='ATTACHMENT_MISSING' || cause.code==='ENOENT') return {dataUrl:null,unavailable:true};
     throw cause;
   }
   const stillOwned=authorize(file,sessionId);
   if(stillOwned.omitted || stillOwned.version_id!==row.version_id) throw error('ATTACHMENT_CHANGED',row.name,'The attachment grant changed during preview.');
-  return { dataUrl:/^(image|video)\//.test(row.mime_type)?`data:${row.mime_type};base64,${data.bytes.toString('base64')}`:null };
+  return { dataUrl };
 }
 async function recover(file,sessionId,action,selectedPath) {
   checkSession(sessionId);

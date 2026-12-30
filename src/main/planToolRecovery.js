@@ -4,7 +4,7 @@
 function planToolFailure(error, currentPlan = null) {
   const code = error.code || (/^(TOOL_[A-Z_]+):/.exec(error.message ?? '')?.[1]) || (error instanceof SyntaxError ? 'INVALID_JSON' : 'INVALID_PLAN');
   const advice = {
-    PLAN_REQUIREMENTS_UNVERIFIED: 'Read current_plan.requirements. Keep skipped, blocked and unexercised tests unfinished. Perform the missing workflow or report the gap; do not relabel it as passed.',
+    PLAN_REQUIREMENTS_UNVERIFIED: currentPlan?.coverage?.next_action ?? 'Read current_plan.requirements. Keep skipped, blocked and unexercised tests unfinished. Perform the missing workflow or report the gap; do not relabel it as passed.',
     INVALID_REQUIREMENTS: 'Use original requirement IDs from current_plan. Map step_ids to existing steps; only pending, skipped or blocked can be set. Evidence determines verification.',
     INVALID_JSON: 'Send one valid JSON object using double-quoted keys and strings, with no Markdown fences or trailing commas. Preserve the intended plan changes.',
     PLAN_EXISTS: 'Do not create again. Update existing steps using current_plan step IDs; do not use list positions as IDs.',
@@ -13,7 +13,7 @@ function planToolFailure(error, currentPlan = null) {
     UNKNOWN_STEP: 'Use only IDs in current_plan.steps. IDs are not step positions. Omit id only when deliberately adding a new step with description.',
     UNEXPECTED_STEP_ID: 'Remove id from every create step. The successful create result assigns IDs; retain them for updates.',
     BLOCKED_NOTE_REQUIRED: 'Include a nonempty note explaining the blocker on each step set to blocked.',
-    EMPTY_UPDATE: 'Supply actual changes: steps, remove_step_ids, or objective. expected_revision alone is not a change.',
+    EMPTY_UPDATE: 'Supply actual changes: steps, remove_step_ids, requirements, or objective. expected_revision alone is not a change.',
     EMPTY_STEP_UPDATE: 'For an existing step provide id plus status, description, or note. For a new step omit id and provide description.',
     INVALID_STATUS: 'Use exactly pending, in_progress, completed, or blocked. Only mark completed when supported by actual results.',
     INVALID_TRANSITION: 'Use transition only for an authorized task replacement, with current expected_revision, objective and new steps without IDs; omit removals.',

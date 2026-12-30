@@ -1,0 +1,90 @@
+/* Navigation layout only. Shared theme rules paint the controls. */
+.app-navigation .history-actions {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 34px;
+	gap: 8px;
+	padding: 12px 10px 6px;
+}
+.app-navigation .history-actions button { height: 34px; width: 100%; }
+.app-navigation .history-new { font-weight: 650; font-size: 13px; }
+.app-navigation .history-search-button { grid-column: 1 / -1; color: var(--text-muted); }
+.app-navigation .history-search-button kbd { font: inherit; font-size: 11px; }
+.app-navigation .history-block:not(.history-named),
+.app-navigation .history-folders-label { margin-top: 20px; }
+.app-navigation .history-label,
+.app-navigation .history-folder-heading > button {
+	padding: 6px 10px;
+	font-size: 12px;
+	line-height: 18px;
+	font-weight: 600;
+	color: var(--text-muted);
+}
+.app-navigation .history-folder-heading { position: relative; }
+.app-navigation .history-named .history-folder-heading > button {
+	font-size: 13px;
+	font-weight: 400;
+	color: var(--text-primary);
+}
+.app-navigation .history-named .history-folder-heading > button > span:last-child {
+	color: var(--text-muted);
+	font-size: 12px;
+}
+.app-navigation .history-folder-heading > button[aria-expanded="true"] > svg:first-child { display: none; }
+.app-navigation .history-general .history-folder-heading svg:nth-child(2) { display: none; }
+.app-navigation .history-folder-heading > :nth-child(2) { position: absolute; right: 5px; }
+.app-navigation .history-named .history-folder-heading:is(:hover,:focus-within) > button > span:last-child:not(:only-child) { visibility: hidden; }
+.app-navigation .history-named .history-list { padding-left: 22px; }
+html[data-appearance] .app-navigation .history-list .history-chat-row {
+	min-height: 31px;
+	padding: 0;
+}
+html[data-appearance] .app-navigation .history-list .history-chat-row > button:first-child {
+	padding: 5px 28px 5px 10px;
+	font-size: 13px !important;
+}
+.app-navigation .history-chat-row[aria-current] .history-action-select { opacity: 1; }
+.app-navigation .sidebar-workspace { padding: 10px 14px 0; }
+.app-navigation .sidebar-workspace button:last-child { font-weight: 600; font-size: 13px; }
+.app-navigation .sidebar-tree { margin: 0 8px; }
+.app-navigation .tree-entry > button { min-height: 28px; font-size: 13px; }
+.app-navigation .tree-marker { position: absolute; right: 10px; }
+.app-navigation .tree-entry:has(.tree-marker) > button:not([aria-expanded]) { color: var(--warning); }
+.app-navigation .tree-entry:not(:hover,:focus-within) .tree-actions { opacity: 0; }
+.app-navigation .tree-entry:is(:hover,:focus-within) .tree-marker { visibility: hidden; }
+.app-navigation .sidebar-footer,
+.app-navigation > .sidebar-settings-button {
+	position: relative;
+	display: flex;
+	margin: 0 10px;
+	width: auto;
+	border-top: 1px solid var(--border);
+}
+.app-navigation .sidebar-footer > * { flex: 1; min-width: 0; border: 0; }
+.app-navigation .sidebar-footer :is(summary,.sidebar-settings-button) {
+	height: 44px;
+	padding-inline: 4px;
+	justify-content: center;
+	font-size: 13px;
+	color: var(--text-secondary);
+}
+
+/* The tree already indents each path by depth. */
+html[data-appearance="flat"] .app-navigation [aria-label="File explorer"] .sidebar-tree ul ul {
+	margin-left: 0;
+	border: 0;
+}
+html[data-theme][data-appearance="flat"] .app-navigation .left-sidebar-tabs {
+	border: 0 !important;
+	border-bottom: 1px solid var(--border) !important;
+	border-radius: 0 !important;
+	padding: 0 !important;
+	background: transparent !important;
+}
+html[data-theme][data-appearance="flat"] .app-navigation .left-sidebar-tabs button[aria-pressed="true"] {
+	border-radius: 0 !important;
+	background: transparent !important;
+	box-shadow: inset 0 -2px var(--accent) !important;
+}
+html[data-theme][data-appearance] .app-navigation .history-list .history-chat-row[aria-current] > button {
+	color: var(--accent);
+}

@@ -71,7 +71,7 @@ test('file source alternatives remain enforced and schemas retain guidance in co
   const { compact } = require('../src/main/nativeToolActivation');
   const read = agentTools.find(tool => tool.function.name === 'read_project_file');
   assert.equal(read.function.parameters.allOf[0].oneOf.length, 2);
-  assert.match(compact(read).function.description, /exactly one of relative_path or attachment_id/);
+  assert.match(compact(read).function.description, /exactly one (?:of )?relative_path or attachment_id/);
   const plan = compact(agentTools.find(tool => tool.function.name === 'update_plan'));
   assert.match(plan.function.description, /expected_revision alone/);
   const result = await dispatch('read_project_file', { relative_path: 'future-plans.md', attachment_id: 'unused' });
@@ -106,8 +106,11 @@ test('wire replay retains causes after failure rewind, blocks changed invalid re
   // File analysis is isolated here: use the real selector/validator and stub
   // only the child's inference, never start a model or write a live session.
   const runtime = require('../src/main/subagents');
-  const original = runtime.runFileAnalysis;
-  runtime.runFileAnalysis = async () => 'Summary of backlog';
+  const original = runtime.runInvestigation;
+  runtime.runInvestigation = async ({ task }) => {
+    assert.match(task, /future-plans\.md/);
+    return 'Summary of backlog';
+  };
   try {
     for (const scenario of scenarios) {
       const requests = [], dispatched = [], steps = [];
@@ -128,14 +131,16 @@ test('wire replay retains causes after failure rewind, blocks changed invalid re
         },
       });
       assert.equal(dispatched.length, 3, 'two rejections plus one corrected dispatch');
-      assert.match(requests[2].messages[0].content, new RegExp(scenario.code));
-      assert.match(requests[2].messages[0].content, /do not infer an outage/);
+      const diagnostic = requests[2].messages.find(m => m.role === 'user' && m.content.includes('[CONTEXT REWOUND]'));
+      assert.ok(diagnostic, 'rewind diagnostic must reach the model');
+      assert.match(diagnostic.content, new RegExp(scenario.code));
+      assert.match(diagnostic.content, /do not infer an outage/);
       assert.equal(requests[2].messages.filter(message => message.role === 'tool').length, 0, 'error-pair rewind still applies');
       assert.match(requests[3].messages.find(message => message.tool_call_id === 'bad-3').content, /VALIDATION RETRY BLOCKED/);
       assert.equal(steps.find(step => step.id === 'corrected').status, 'complete');
       assert.equal(steps.find(step => step.id === 'bad-3').status, 'error');
     }
-  } finally { runtime.runFileAnalysis = original; }
+  } finally { runtime.runInvestigation = original; }
 });
 
 test('edit source mismatch stays a zero-write rejection with recovery guidance', async () => {

@@ -1,21 +1,32 @@
 import { sanitizeImagePart, validateImageDataUrl } from './imageValidation.mjs';
 
 const VIDEO_FORMATS = new Set(['video/mp4', 'video/webm', 'video/quicktime', 'video/mpeg']);
-function fail(message) { throw new Error(`Cannot prepare attachment input: ${message} Select a compatible model or attach a supported file.`); }
+function fail(message) { throw Object.assign(new Error(`Cannot prepare attachment input: ${message}`), { code: 'attachment-input' }); }
 function base64(value) {
   return typeof value === 'string' && value.length > 0 && value.length % 4 === 0 &&
     /^[A-Za-z0-9+/]+={0,2}$/.test(value) && btoa(atob(value)) === value;
 }
-export function containsEncodedMedia(value) {
+// attachmentReader records a MIME label even when the tool only returned
+// metadata or the original image was replaced by a history placeholder.
+const receiptFields = new Set(['success', 'attachment_id', 'name', 'media_type', 'size_bytes',
+  'access', 'inspection', 'note', 'image', 'capability_code']);
+function isAttachmentReceipt(value) {
+  return typeof value.attachment_id === 'string' && value.success === true &&
+    (value.inspection === 'metadata' && value.image === undefined ||
+     value.inspection === 'image' && value.image === '[Image attached]') &&
+    Object.entries(value).every(([key, field]) => receiptFields.has(key) && typeof field !== 'object');
+}
+
+export function containsEncodedMedia(value, tool = false) {
   if (typeof value === 'string') {
     if (/^data:(image|audio|video)\//i.test(value.trim())) return true;
     if (/^\s*[\[{]/.test(value)) {
-      try { return containsEncodedMedia(JSON.parse(value)); } catch { /* Ordinary text. */ }
+      try { return containsEncodedMedia(JSON.parse(value), tool); } catch { /* Ordinary text. */ }
     }
     return false;
   }
   if (!value || typeof value !== 'object') return false;
-  return /^(image|audio|video)\//.test(value.mimeType || value.mime_type || value.media_type || '') ||
+  return /^(image|audio|video)\//.test(value.mimeType || value.mime_type || (!(tool && isAttachmentReceipt(value)) && value.media_type) || '') ||
     /^(image|audio|video|input_image|input_audio|input_video|image_url|audio_url|video_url)$/.test(value.type) ||
     Object.entries(value).some(([key, item]) => /^(image_url|input_audio|input_video|audio_url|video_url)$/.test(key) || containsEncodedMedia(item));
 }
@@ -27,12 +38,12 @@ export function hasAudioVideo(value) {
   }
   if (!value || typeof value !== 'object') return false;
   if (/^(input_audio|input_video|audio_url|video_url|audio|video)$/.test(value.type) ||
-    /^(audio|video)\//.test(value.mimeType || value.mime_type || value.media_type || '')) return true;
+    /^(audio|video)\//.test(value.mimeType || value.mime_type || (!isAttachmentReceipt(value) && value.media_type) || '')) return true;
   return Object.entries(value).some(([key, child]) => /^(input_audio|input_video|audio_url|video_url)$/.test(key) || hasAudioVideo(child));
 }
 export function sanitizeMediaContent(content, role, decodeImage) {
   if (!Array.isArray(content)) {
-    if (containsEncodedMedia(content)) fail('Encoded media must be supplied as structured content parts, never as text or a JSON object.');
+    if (containsEncodedMedia(content, role === 'tool')) fail('Encoded media must be supplied as structured content parts, never as text or a JSON object.');
     return content == null ? null : typeof content === 'string' ? content : JSON.stringify(content);
   }
   if (!['user', 'tool'].includes(role) && !(['system', 'developer'].includes(role) && content.every(part => part?.type === 'text' && typeof part.text === 'string'))) fail(`Media/content arrays are unsupported for role ${role}.`);

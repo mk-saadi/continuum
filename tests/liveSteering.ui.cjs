@@ -36,6 +36,7 @@ app.whenReady().then(async () => {
         resolveDir: process.cwd(),
       },
       bundle: true,
+      loader: { '.png': 'dataurl' },
       outfile: path.join(directory, 'fixture.js'),
       define: { 'process.env.NODE_ENV': '"test"' },
     });

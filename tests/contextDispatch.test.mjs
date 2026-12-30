@@ -96,23 +96,74 @@ test('child overflow with only protected rounds stops; one-shot task has no reco
 });
 
 test('high-context steering is counted, retained once through guarded recovery, and delivered at the checkpoint', async () => {
+  const sessions = require('../src/main/sessionManager');
+  const service = require('../src/main/mainChatCompaction');
+  const sessionId = 'steer-8k', owner = new AbortController();
+  const messages = [...older().map(m => ({ ...m, content: m.content + 'x'.repeat(1200) })),
+    { role: 'user', content: 'Keep the task objective.' }];
+  sessions.getOrCreateSession(sessionId, 'loaded');
+  for (const m of messages) sessions.saveMessage(sessionId, m.role, m.content);
+  const constraint = 'Use these latest constraints. ' + 's'.repeat(12000) + ' END';
+  const persistence = require('../src/main/engineManager').createMessagePersistence({
+    sessionId, modelId: 'loaded', runId: 'steer-run' });
+  let steps = [];
   let claimed = false, recoveries = 0, delivered = 0, executions = 0;
   const b = backend({ tokens: text => Math.ceil(text.length / 4), infer: (_payload, n) => n === 1 ? toolReply() : reply('Done [TASK COMPLETE]') });
+  const measure = budgets.createPromptMeasurer(b.fetch);
   const result = await runMemoryChat({ ...base,
-    messages: [{role:'system',content:'Current rules'}, ...older().map(m=>({...m,content:m.content+'x'.repeat(1200)})), {role:'user',content:'Keep the task objective.'}],
+    messages: [{role:'system',content:'Current rules'}, ...messages],
+    onExecutionSteps: value => { steps = value; },
     fetchImpl: b.fetch,
     takeSteeringInstructions: async () => {
       if (!executions || claimed) return [];
       claimed = true;
-      return [{ id: 'steer-high', deliveryRequestId: 'checkpoint-high', content: 'Use these latest constraints. ' + 's'.repeat(12000) }];
+      return [{ id: 'steer-high', deliveryRequestId: 'checkpoint-high', content: constraint }];
     },
     markSteeringDelivered: async ids => { assert.deepEqual(ids, ['steer-high']); delivered++; },
     executeTool: async () => { executions++; return 'Successful operation already completed'; },
-    compactContext: boundaryAdapter(b,()=>{recoveries++;}),
+    compactContext: async boundary => {
+      if (!boundary.force) return { compressed: false };
+      recoveries++;
+      persistence.update({ content: '', executionSteps: steps, status: 'in_progress' });
+      return service.compactAtBoundary({ ...boundary, owner, sessionId, modelId: 'loaded',
+        messageId: persistence.messageId,
+        measure: p => measure('http://localhost/v1/chat/completions', p, { contextWindowLimit: 8192 }),
+        generate: async p => {
+          assert.doesNotMatch(JSON.stringify(p), /Use these latest constraints/);
+          return { choices: [{ finish_reason: 'stop', message: { content: 'Continue the original task.' } }] };
+        } });
+    },
   });
   assert.equal(result, 'Done [TASK COMPLETE]');
   assert.equal(recoveries, 1); assert.equal(executions, 1); assert.equal(delivered, 1);
   assert.equal(b.calls.length, 2);
   assert.equal(b.calls[1].messages.filter(m => String(m.content).includes('Use these latest constraints.')).length, 1);
   assert.equal(b.calls[1].messages.find(m => m.role === 'tool').tool_call_id, 'read-1');
+  const deliveredText = b.calls[1].messages.find(m => m.content?.includes('Use these latest constraints.')).content;
+  assert.ok(deliveredText.endsWith(constraint));
+  persistence.update({ content: result, executionSteps: steps, status: 'completed' });
+  sessions.saveMessage(sessionId, 'user', 'Next question');
+  storage.closeDatabase();
+  try {
+    const output = require('node:child_process').execFileSync(process.execPath, ['-e', `
+      const Module = require('node:module'), load = Module._load;
+      const dir = process.argv[1];
+      Module._load = function(name,...args) {
+        if (name === 'electron') return { app: { isReady: () => true, getPath: () => dir } };
+        return load.call(this,name,...args);
+      };
+      const storage = require('./src/main/db');
+      storage.initDatabase(dir);
+      const messages = require('./src/main/promptBuilder').rebuildChatMessages({
+        sessionId: 'steer-8k', modelId: 'loaded' });
+      storage.closeDatabase();
+      console.log(JSON.stringify(messages));
+    `, directory], { encoding: 'utf8', env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } });
+    const restored = JSON.parse(output.trim().split('\n').at(-1));
+    assert.equal(restored.filter(m => m.content === deliveredText).length, 1);
+    assert.equal(restored.filter(m => m.tool_call_id === 'read-1').length, 1);
+    assert.equal(restored.filter(m => m.tool_calls?.[0]?.id === 'read-1').length, 1);
+    assert.equal(restored.filter(m => m.role === 'user' && m.content === 'Next question').length, 1);
+    assert.match(JSON.stringify(restored), /Continue the original task/);
+  } finally { storage.initDatabase(directory); }
 });

@@ -57,6 +57,9 @@ function surface(tools, { memoryEnabled = true } = {}) {
   return tools.filter(t => !retired.has(t.function.name)).map(t => {
     if (t.function.name === 'manage_mcp_servers') {
       const copy = structuredClone(t);
+      // Search/inspect/activate remain dispatchable for legacy calls via mcp_tools.
+      const {action, server_names} = copy.function.parameters.properties;
+      copy.function.parameters.properties = {action, server_names};
       copy.function.parameters.properties.action.enum = ['enable', 'disable', 'restart'];
       copy.function.description = 'Manage configured external server connections: enable, disable or restart exact server_names. Use mcp_tools for discovery, inspection and exact tool activation. Connecting does not expose all tools or grant execution approval. Respect disabled servers and setup failures.';
       return copy;
@@ -71,6 +74,7 @@ function surface(tools, { memoryEnabled = true } = {}) {
 }
 function migratedNames(names) {
   return [...new Set(Array.from(names).flatMap(name => {
+    if (name === 'apply_patch') return []; // Ignore obsolete saved activations.
     if (!retired.has(name)) return [name];
     if (name === 'run_tests') return ['execute_command'];
     if (name === 'extract_web_page_data') return ['spawn_sub_agent'];

@@ -107,11 +107,12 @@ test('Muse Glimmer detects native vision and DFlash tensors independently throug
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'basalt-muse-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const file = path.join(dir, 'muse.basalt');
-  const vision = { 'v.patch_embd': { section: 'gguf', bytes: 16 } };
-  const draft = { 'dflash.fc.0.weight': { section: 'gguf', bytes: 16 } };
+  const vision = { 'v.patch_embd': { bytes: 16 } };
+  const draft = { 'dflash.fc.0.weight': { bytes: 16 } };
   for (const [tensors, image, hasDraft] of [
     [{ ...vision, ...draft }, true, true], [vision, true, false], [draft, false, true], [{}, false, false],
     [{ 'v.patch_embd': { section: 'missing', bytes: 16 }, 'dflash.fc.0.weight': { section: 'gguf', bytes: 0 } }, false, false],
+    [{ 'v.patch_embd': { section: 'gguf', bytes: 16 }, 'dflash.fc.0.weight': { section: 'gguf', bytes: 16 } }, true, true],
   ]) {
     pack(file, { architecture: 'museglimmer', extraSection: 'gguf', tensors, drafter: { dir: 'assistant' } });
     const [model] = await require('../src/main/modelScanner').scanDirectoryForModels(dir);

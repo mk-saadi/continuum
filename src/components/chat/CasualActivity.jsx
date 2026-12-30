@@ -19,33 +19,36 @@ export default function CasualActivity({
 	liveText,
 }) {
 	const [expanded, setExpanded] = useRowUiState(`casual-activity:${stateKey}`, false);
-	const timeline = steps?.length
-		? steps
-		: [
-				...(thinking
-					? [
-							{
-								type: "thought",
-								content: thinking,
-								durationMs: thinkingDuration == null ? undefined : thinkingDuration * 1000,
-							},
-						]
-					: []),
-				...(toolCalls || []).map((call) => ({
-					...call,
-					type: "tool_call",
-					toolName: call.toolName || call.function?.name,
-				})),
-			];
-	const visible = (step) =>
-		(step.type === "tool_call" &&
-			(["ask_user", "propose_skill"].includes(step.toolName) || classifyStep(step).key === "blocked"));
-	const activity = timeline.filter((step) => !visible(step));
-	const tools = activity.filter((step) => step.type === "tool_call");
-	const failed = tools.filter((step) => classifyStep(step).key === "failed").length;
-	const latest = activity.at(-1);
+	// Only retain detail rows while open. Questions and approval blocks always
+	// stay reachable, even while a reply is streaming behind the disclosure.
+	const { activity, interactive, count, failed, latest, running, hasActivity } = React.useMemo(() => {
+		const activity = [], interactive = [];
+		let count = 0, failed = 0, latest, running = false;
+		function visit(step) {
+			const tool = step.type === "tool_call";
+			const status = tool ? classifyStep(step).key : null;
+			if (tool && (["ask_user", "propose_skill"].includes(step.toolName) || status === "blocked")) {
+				interactive.push(step);
+				return;
+			}
+			if (tool) count++;
+			if (status === "failed") failed++;
+			latest = step;
+			running = status === "running";
+			if (expanded) activity.push(step);
+		}
+		if (steps?.length) steps.forEach(visit);
+		else {
+			if (thinking) visit({type:"thought", content:thinking,
+				durationMs: thinkingDuration == null ? undefined : thinkingDuration * 1000});
+			for (const call of toolCalls || []) {
+				visit({...call, type:"tool_call", toolName:call.toolName || call.function?.name});
+			}
+		}
+		return {activity, interactive, count, failed, latest, running, hasActivity: !!latest};
+	}, [steps, toolCalls, thinking, thinkingDuration, expanded]);
 	const label = streaming
-		? latest?.type === "tool_call" && classifyStep(latest).key === "running"
+		? running
 			? `${toolDisplayName(latest)}…`
 			: "Working…"
 		: interrupted
@@ -53,7 +56,7 @@ export default function CasualActivity({
 			: "Activity";
 	return (
 		<>
-			{(activity.length > 0 || liveText) && (
+			{(hasActivity || liveText) && (
 				<details
 					open={expanded}
 					onToggle={(event) => setExpanded(event.currentTarget.open)}
@@ -73,9 +76,9 @@ export default function CasualActivity({
 							/>
 						)}
 						<span role="status">{label}</span>
-						{tools.length > 0 && (
+						{count > 0 && (
 							<span>
-								· {tools.length} {tools.length === 1 ? "action" : "actions"}
+								· {count} {count === 1 ? "action" : "actions"}
 							</span>
 						)}
 						{failed > 0 && <span>· {failed} failed</span>}
@@ -115,8 +118,8 @@ export default function CasualActivity({
 					)}
 				</details>
 			)}
-			{timeline.filter(visible).length > 0 && (
-				<div className="mb-3 space-y-2">{timeline.filter(visible).map(renderStep)}</div>
+			{interactive.length > 0 && (
+				<div className="mb-3 space-y-2">{interactive.map(renderStep)}</div>
 			)}
 		</>
 	);

@@ -9,7 +9,7 @@ setTimeout(()=>{console.error('Storage UI deadline');app.exit(1);},20000).unref(
 app.whenReady().then(async()=>{
   const root=path.resolve(__dirname,'..');
   await require('esbuild').build({stdin:{contents:`import React from 'react';import {createRoot} from 'react-dom/client';import BrowserStorageSettings from './src/components/settings/BrowserStorageSettings.jsx';
-  window.requests=[];window.continuumBrowser={storageInspect:async()=>({profileBytes:2*1024**3,cacheBytes:1024**3,siteWarningBytes:500*1024**2,profileWarningBytes:1024**3,sites:[{origin:'https://large.example',usageBytes:600*1024**2,cookieCount:2,lastVisited:123,warning:true},{origin:'https://small.example',usageBytes:1024,cookieCount:1}]}),storageClear:async request=>{window.requests.push(request);return {reloaded:1}}};
+  window.requests=[];window.continuumBrowser={resetCookieChoice:async pair=>{window.resetPair=pair;return []},storageInspect:async()=>({cookieChoices:[{top:"https://example.org",frame:"https://identity.example.org",allowed:false}],profileBytes:2*1024**3,cacheBytes:1024**3,siteWarningBytes:500*1024**2,profileWarningBytes:1024**3,sites:[{origin:'https://large.example',usageBytes:600*1024**2,cookieCount:2,lastVisited:123,warning:true},{origin:'https://small.example',usageBytes:1024,cookieCount:1}]}),storageClear:async request=>{window.requests.push(request);return {reloaded:1}}};
   createRoot(document.getElementById('root')).render(<BrowserStorageSettings/>);`,loader:'jsx',resolveDir:root},bundle:true,loader:{'.png':'dataurl'},outfile:path.join(directory,'fixture.js'),logLevel:'silent'});
   fs.writeFileSync(path.join(directory,'index.html'),'<html><style>body{background:#18212b;color:#eee;font:14px sans-serif}button,input{color:inherit;background:#293644;margin:4px;padding:8px}section{padding:18px}p{line-height:1.6}</style><div id="root"></div><script src="fixture.js"></script></html>');
   const win=new BrowserWindow({width:1000,height:900,webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false}});
@@ -18,6 +18,9 @@ app.whenReady().then(async()=>{
   try {
     await win.loadFile(path.join(directory,'index.html'));
     await until('document.body.textContent.includes("High storage usage")');
+    await js(`[...document.querySelectorAll('button')].find(button=>button.textContent==='Reset').click()`);
+    await until('!document.body.textContent.includes("Embedded cookie permissions")');
+    assert.deepEqual(await js('window.resetPair'),{top:'https://example.org',frame:'https://identity.example.org'});
     assert.ok(await js('document.body.textContent.includes("500.0 MB")'));
     assert.ok(await js('document.body.textContent.includes("over 1.0 GB")'));
     await js(`const field=document.querySelector('[aria-label="Search website data"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(field,'large');field.dispatchEvent(new Event('input',{bubbles:true}));`);

@@ -7,7 +7,6 @@ import {
 	FiCheck,
 	FiChevronDown,
 	FiChevronRight,
-	FiClock,
 	FiEdit2,
 	FiDownload,
 	FiFolder,
@@ -17,7 +16,6 @@ import {
 	FiMoreHorizontal,
 	FiPlus,
 	FiStar,
-	FiSearch,
 	FiTrash2,
 } from "react-icons/fi";
 
@@ -192,9 +190,9 @@ function SessionRow({ choose, session, locked, activeId, closeMenu, openMenu, me
 			aria-current={activeId === session.id ? "true" : undefined}
 			className="history-chat-row sk-hover-surface material-list-item sk-list-row group relative flex items-center ui-radius-control py-1"
 		>
-			<Tooltip content={session.title || "Untitled chat"}>
+			<Tooltip content={`${session.title || "Untitled chat"} · ${tokenFormatter.format(session.total_tokens || 0)} estimated tokens`}>
 				<button
-					className="min-w-0 flex-1 truncate ui-radius-control py-0 pl-3 pr-1 text-left text-[12px]! focus-visible:outline-2 focus-visible:outline-[var(--accent)] disabled:opacity-50 cursor-pointer"
+					className="min-w-0 flex-1 truncate ui-radius-control py-0 pl-3 pr-7 text-left text-[12px]! focus-visible:outline-2 focus-visible:outline-[var(--accent)] disabled:opacity-50 cursor-pointer"
 					aria-current={activeId === session.id ? "page" : undefined}
 					aria-label={session.title || "Untitled chat"}
 					onMouseDown={(event) => {
@@ -213,13 +211,6 @@ function SessionRow({ choose, session, locked, activeId, closeMenu, openMenu, me
 				>
 					{session.title || "Untitled chat"}
 				</button>
-			</Tooltip>
-			<Tooltip content={`${(session.total_tokens || 0).toLocaleString()} estimated tokens in saved messages`}>
-				<span
-					className="history-token-count shrink-0 block group-hover:invisible group-focus-within:invisible text-[12px] tabular-nums text-[var(--text-muted)] pr-1.5"
-				>
-					{tokenFormatter.format(session.total_tokens || 0)} tokens
-				</span>
 			</Tooltip>
 			<SelectField
 				className="history-action-select absolute right-1 inset-y-0 w-5 flex items-center opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
@@ -458,20 +449,18 @@ export default function ChatHistory({
 			aria-label="Chat history"
 			className={`chat-history flex h-full min-h-0 shrink-0 flex-col bg-[var(--bg-secondary)] text-[var(--text-primary)] ${embedded ? "w-full" : "w-[272px] max-[650px]:w-[220px]"}`}
 		>
-			<div className="history-search-controls sidebar-action-row shrink-0">
-				<div className="ui-control-tray flex min-w-0 items-center">
-					<button type="button" className="history-search-button ui-secondary-button material-control sk-button flex min-w-0 flex-1 items-center gap-2 px-2.5 py-2 text-xs cursor-pointer" onClick={() => window.dispatchEvent(new CustomEvent('continuum:search-chats', { detail: { projectId: mode === 'workspace' ? workspaceId : null } }))}>
-						<FiSearch aria-hidden="true" className="shrink-0" /><span className="truncate">Search chats</span><kbd className="ml-auto shrink-0 text-[9px] text-[var(--text-muted)]">Ctrl + K</kbd>
-					</button>
+			<div className="history-actions shrink-0">
+                <Tooltip content="New chat"><button type="button" className="history-new material-primary sk-button sk-primary flex items-center justify-center gap-1 shrink-0 place-items-center cursor-pointer" aria-label={mode === "workspace" ? "New workspace chat" : "New chat"} disabled={locked || (mode === "workspace" && !canCreateWorkspaceChat)} onClick={() => mode === "workspace" ? onNewWorkspaceChat?.() : onNew?.()}><FiPlus aria-hidden="true" /> New chat</button></Tooltip>
 					<Tooltip content="New folder"><button type="button" className="history-folder-button ui-secondary-button material-control sk-button material-fill sk-fill grid size-8 shrink-0 place-items-center cursor-pointer" aria-label="New Folder" disabled={locked} onClick={() => { setAction({kind: 'New Folder'}); setError(''); }}><FiFolderPlus aria-hidden="true" /></button></Tooltip>
-					<Tooltip content="New chat"><button type="button" className="material-primary sk-button sk-primary grid size-8 shrink-0 place-items-center cursor-pointer" aria-label={mode === "workspace" ? "New workspace chat" : "New chat"} disabled={locked || (mode === "workspace" && !canCreateWorkspaceChat)} onClick={() => mode === "workspace" ? onNewWorkspaceChat?.() : onNew?.()}><FiPlus aria-hidden="true" /></button></Tooltip>
-				</div>
+					<button type="button" className="history-search-button ui-secondary-button material-control sk-button flex min-w-0 flex-1 items-center gap-2 px-2.5 py-2 text-xs cursor-pointer" onClick={() => window.dispatchEvent(new CustomEvent('continuum:search-chats', { detail: { projectId: mode === 'workspace' ? workspaceId : null } }))}>
+						<span className="truncate">Search chats</span><kbd className="ml-auto shrink-0 text-[9px] text-[var(--text-muted)]">Ctrl K</kbd>
+					</button>
 			</div>
 			<nav
 				aria-label="Saved chats"
 				className="min-h-0 flex-1 overflow-y-auto px-2 pb-4"
 			>
-                {pinnedSessions.length > 0 && <section aria-label="Pinned chats" className="history-folder history-section ui-card material-panel sk-panel mt-3 p-2">
+                {pinnedSessions.length > 0 && <section aria-label="Pinned chats" className="history-block">
                     <div className="history-folder-heading flex items-center">
                     <button type="button" className={`${buttonStyle} sk-hover-surface min-w-0 flex-1 text-xs font-medium text-[var(--text-muted)]`}
                         aria-expanded={!collapsed.has(`pinned:${mode}:${workspaceId ?? ""}`)}
@@ -480,27 +469,20 @@ export default function ChatHistory({
                             if (next.has(key)) next.delete(key); else next.add(key); return next;
                         })}>
                         {collapsed.has(`pinned:${mode}:${workspaceId ?? ""}`) ? <FiChevronRight /> : <FiChevronDown />}
-                        <FiStar size={13} aria-hidden="true" /><span className="min-w-0 flex-1 text-left">Pinned</span><span>{pinnedSessions.length}</span>
+                        <span className="min-w-0 flex-1 text-left">Pinned</span>
                     </button>
                     </div>
-                    {!collapsed.has(`pinned:${mode}:${workspaceId ?? ""}`) && <div className="material-flat sk-list mt-1 space-y-0.5 p-1">
+                    {!collapsed.has(`pinned:${mode}:${workspaceId ?? ""}`) && <div className="history-list">
                         {pinnedSessions.map(session => <SessionRow key={session.id} {...{session, choose, locked, activeId, closeMenu, openMenu, menu, onLoad, setDropTarget}} />)}
                     </div>}
                 </section>}
 				{showRecents && !query && recentSessions.length > 0 && (
 					<section
 						aria-label="Recent chats"
-						className="history-section ui-card material-panel sk-panel mt-3 p-2"
+						className="history-block"
 					>
-						<div className="mb-1 flex items-center gap-2 px-1">
-							<FiClock
-								size={16}
-								className="shrink-0 text-[var(--accent)]"
-								aria-hidden="true"
-							/>
-							<h3 className="history-section-label text-xs font-semibold">Recent</h3>
-						</div>
-						<div className="material-flat sk-list mt-1 space-y-0.5 p-1">
+						<h3 className="history-label">Recent</h3>
+						<div className="history-list">
 							{recentSessions.map((session) => (
 								<SessionRow choose={choose}
 									{...{
@@ -520,13 +502,14 @@ export default function ChatHistory({
 						</div>
 					</section>
 				)}
+				{visibleGroups.some(group => group.folder_name !== UNASSIGNED) && <h3 className="history-label history-folders-label">Folders</h3>}
 				{visibleGroups.map((group) => {
 					const expanded = !!query || !collapsed.has(group.folder_name);
 					return (
 						<section
 							key={group.folder_name}
 							aria-label={group.folder_name === UNASSIGNED ? "Chats" : group.folder_name}
-							className={`group/folder history-folder history-section ui-card material-panel sk-panel mt-3 p-2 ${dropTarget === group.folder_name ? "ring-1 ring-[var(--accent)]" : ""}`}
+							className={`group/folder history-block ${group.folder_name === UNASSIGNED ? "history-general" : "history-named"} ${dropTarget === group.folder_name ? "ring-1 ring-[var(--accent)]" : ""}`}
 							onDragOver={(event) => {
                                 if (!locked && [...event.dataTransfer.types].includes(FOLDER_DRAG_TYPE)) {
                                     event.preventDefault(); event.dataTransfer.dropEffect = "move";
@@ -622,7 +605,7 @@ export default function ChatHistory({
                               onChange={event => { setAction({ kind: event.target.value, folderName: group.folder_name }); setError(""); }} />}
                             </div>
 							{expanded && (
-								<div className="material-flat sk-list mt-1 space-y-0.5 p-1">
+								<div className="history-list">
 									{!group.sessions.length && (
 										<ChatListEmpty compact searching={Boolean(query)} folder={group.folder_name !== UNASSIGNED} />
 									)}

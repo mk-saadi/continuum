@@ -17,7 +17,7 @@ app.whenReady().then(async () => {
       {id:'question',type:'tool_call',toolName:'ask_user',status:'complete',args:{question:'Which option?'},result:'First'}];
       window.render=(streaming=false,mode='casual')=>createRootOnce.render(<ChatMessage message={{id:'test',role:'assistant',content:'Here is your answer.',streaming,executionSteps:steps}} mode={mode} interactive={false}/>);
       const createRootOnce=createRoot(document.getElementById('root')); window.render();
-    `, loader: 'jsx', resolveDir: process.cwd() }, bundle: true, outfile: path.join(directory, 'fixture.js'), define: { 'process.env.NODE_ENV': '"test"' } });
+    `, loader: 'jsx', resolveDir: process.cwd() }, bundle: true, loader: {'.png':'dataurl'}, outfile: path.join(directory, 'fixture.js'), define: { 'process.env.NODE_ENV': '"test"' } });
     const assets = path.join(process.cwd(), 'dist/assets');
     await fs.copyFile(path.join(assets, (await fs.readdir(assets)).find(name => name.startsWith('index-') && name.endsWith('.css'))), path.join(directory, 'fixture.css'));
     await fs.writeFile(path.join(directory, 'index.html'), '<link rel="stylesheet" href="fixture.css"><style>:root{--surface:#242424;--subtle-border:#454545;--error:#ff0000}</style><div id="root"></div><script src="fixture.js"></script>');

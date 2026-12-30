@@ -6,8 +6,8 @@ let activeService=null;
 function createSideChatService({snapshot,complete,describeParent=()=>({title:'Main chat',project:null}),opened=()=>{},closed=()=>{},configure=()=>{},pickFiles,reasoning}) {
   const chats=new Map();
   const owned=({id,sessionId})=>{const chat=chats.get(id);if(!chat||chat.sessionId!==sessionId)throw new Error('Side chat has been closed or belongs to another chat.');return chat;};
-  const publicFile=({id,name,mime,dataUrl})=>({id,name,mime,...(dataUrl?{dataUrl}: {})});
-  const view=chat=>({id:chat.id,sessionId:chat.sessionId,kind:'sidechat',title:chat.title,modelId:chat.modelId,permissionMode:chat.permissionMode,parent:chat.parent,reasoning:chat.reasoning,allowMidRunQuestions:chat.allowMidRunQuestions,pendingQuestion:chat.pendingQuestion||null,messages:chat.messages.map(({modelContent,...message})=>({...message})),draft:chat.draft,attachments:chat.attachments.map(publicFile),busy:!!chat.controller,pendingApproval:chat.pendingApproval||null,activity:chat.activity,contextTrimmed:chat.contextTrimmed,live:chat.live?{...chat.live,executionSteps:[...chat.activity],content:normalizeSideChatRichText(chat.live.content)}:null});
+  const publicFile=({id,name,mime,dataUrl,thumbnail})=>({id,name,mime,...(dataUrl?{image:true,thumbnail}: {})});
+  const view=chat=>({id:chat.id,sessionId:chat.sessionId,kind:'sidechat',title:chat.title,modelId:chat.modelId,permissionMode:chat.permissionMode,parent:chat.parent,reasoning:chat.reasoning,allowMidRunQuestions:chat.allowMidRunQuestions,pendingQuestion:chat.pendingQuestion||null,messages:chat.messages.map(({modelContent,files,...message})=>({...message,...(files?{files:files.map(publicFile)}:{})})),draft:chat.draft,attachments:chat.attachments.map(publicFile),busy:!!chat.controller,pendingApproval:chat.pendingApproval||null,activity:chat.activity,contextTrimmed:chat.contextTrimmed,live:chat.live?{...chat.live,executionSteps:[...chat.activity],content:normalizeSideChatRichText(chat.live.content)}:null});
   function discard(chat){chat.controller?.abort();chat.resolveApproval?.(false);chat.resolveQuestion?.(null);closed(chat);chats.delete(chat.id);}
   const service={
     isSessionBusy: sessionId => [...chats.values()].some(chat=>chat.sessionId===sessionId && chat.controller),
@@ -21,10 +21,21 @@ function createSideChatService({snapshot,complete,describeParent=()=>({title:'Ma
       opened(chat);chats.set(chat.id,chat);return view(chat);
     },
     read:input=>view(owned(input)),
+    preview(input) {
+      const chat=owned(input);
+      const match=file=>file.id===input.fileId;
+      const draft=chat.attachments.find(match);
+      if(draft?.dataUrl) return draft.dataUrl;
+      for(const message of chat.messages) {
+        const file=message.files?.find(match);
+        if(file?.dataUrl) return file.dataUrl;
+      }
+      throw new Error('Side-chat image unavailable.');
+    },
     async settings(input){
       const saved=owned(input),chat={...saved};if(chat.controller)throw new Error('Stop the side-chat response before changing its settings.');
       if(input.modelId!==undefined){if(typeof input.modelId!=='string'||!input.modelId||input.modelId.length>8192)throw new Error('Invalid model.');chat.modelId=input.modelId;}
-      if(input.permissionMode!==undefined){if(!require('../lib/permissionModes.json').modes.includes(input.permissionMode))throw new Error('Invalid permission mode.');if(input.permissionMode==='workspace_write'&&!chat.parent.project?.root_path)throw new Error('Workspace Write requires a workspace folder.');chat.permissionMode=input.permissionMode;}
+      if(input.permissionMode!==undefined){if(!require('./customPermissions').valid(input.permissionMode))throw new Error('Invalid permission mode.');if(input.permissionMode==='workspace_write'&&!chat.parent.project?.root_path)throw new Error('Workspace Write requires a workspace folder.');chat.permissionMode=input.permissionMode;}
       if(input.allowMidRunQuestions!==undefined){if(typeof input.allowMidRunQuestions!=='boolean')throw new Error('Invalid question setting.');chat.allowMidRunQuestions=input.allowMidRunQuestions;}
       if(input.reasoning!==undefined){const value=input.reasoning;if(!value||typeof value!=='object')throw new Error('Invalid reasoning settings.');if(value.thinking_budget!==undefined&&(!Number.isSafeInteger(value.thinking_budget)||value.thinking_budget< -1||value.thinking_budget>65536))throw new Error('Invalid thinking budget.');if(value.reasoning_effort!==undefined&&value.reasoning_effort!==null&&(!['none','minimal','low','medium','high','xhigh','max'].includes(value.reasoning_effort)))throw new Error('Invalid reasoning effort.');chat.reasoning={thinkingBudget:value.thinking_budget??-1,reasoningEffort:value.reasoning_effort??null};}
       try{await configure(chat);}catch(error){try{await configure(saved);}catch{}throw error;}
@@ -44,7 +55,7 @@ function createSideChatService({snapshot,complete,describeParent=()=>({title:'Ma
       const fileText=files.filter(file=>file.text!==undefined).map(file=>`\nQuoted attachment ${JSON.stringify(file.name)}:\n${file.text}`).join('\n');
       const content=input.text.trim();const text=content+(fileText.length>80000?fileText.slice(0,80000)+'\n[Combined attachment text trimmed.]':fileText);
       const images=files.filter(file=>file.dataUrl).map(file=>({type:'image_url',image_url:{url:file.dataUrl}}));
-      const question={id:randomUUID(),role:'user',content,files:files.map(publicFile),modelContent:images.length?[{type:'text',text},...images]:text};chat.messages.push(question);if(chat.messages.length===1)chat.title=(content||files[0]?.name||'Side chat').slice(0,40);
+      const question={id:randomUUID(),role:'user',content,files:files.map(({text,...file})=>file),modelContent:images.length?[{type:'text',text},...images]:text};chat.messages.push(question);if(chat.messages.length===1)chat.title=(content||files[0]?.name||'Side chat').slice(0,40);
       let timeout=setTimeout(()=>controller.abort(),300000);
       const requestApproval=payload=>new Promise(resolve=>{
         const id=randomUUID();chat.pendingApproval={id,name:payload.name,args:payload.args,kind:payload.kind,policy:payload.policy};

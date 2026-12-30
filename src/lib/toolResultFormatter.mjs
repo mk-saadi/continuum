@@ -17,7 +17,7 @@ function sniffMime(data) {
   return null;
 }
 
-function formatUnredactedToolResult(output, toolName = '') {
+function formatUnredactedToolResult(output, toolName = '', nativeBrowser = false) {
   const images = new Map();
   let removedMedia = false;
   const mediaTool = /(?:screenshot|read_media|image|capture)/i.test(toolName);
@@ -31,6 +31,14 @@ function formatUnredactedToolResult(output, toolName = '') {
   const addImage = (mime, data) => addImageUrl(`data:${mime};base64,${data}`);
   function clean(value, key = '', inheritedMime = null) {
     if (typeof value === 'string') {
+      // Browser page text, titles and URLs are untrusted. Only the captured
+      // image object may supply pixels, never an inline string from a site.
+      if (nativeBrowser) {
+        return value.replace(DATA_IMAGE, () => {
+          removedMedia = true;
+          return '[Inline page image omitted]';
+        });
+      }
       const trimmed = value.trim();
       if (/^data:image\//i.test(trimmed)) return addImageUrl(trimmed);
       // MCP results (and structuredContent) may themselves be serialized JSON.
@@ -44,6 +52,8 @@ function formatUnredactedToolResult(output, toolName = '') {
       });
       if (found) return safe;
       const data = trimmed.replace(/\s/g, '');
+      // A replayed tool result has a placeholder, not a corrupt image buffer.
+      if (key === 'image' && value === '[Image attached]') return value;
       if (inheritedMime && IMAGE_KEYS.test(key)) return addImage(inheritedMime, data);
       const signature = sniffMime(data);
       const mime = signature || inheritedMime;
@@ -106,7 +116,7 @@ function validMemoryCursor(value) {
 }
 
 export function formatToolResult(output, toolName = '', options = {}) {
-  const formatted = formatUnredactedToolResult(output, toolName);
+  const formatted = formatUnredactedToolResult(output, toolName, toolName === 'browser' && options.nativeTool === 'browser' && !Array.isArray(output) && typeof output === 'object');
   // The model gets image bytes for this inference; chat history stores only
   // the native capture's file reference, never a second base64 image copy.
   if (toolName === 'browser' && options.nativeTool === 'browser' &&

@@ -430,7 +430,7 @@ function anthropicPayload(payload, model) {
 		stream: false,
 		max_tokens: mapped.maxTokens ?? 4096,
 		...mapped.fields,
-		...(payload.tools?.length
+		...(payload.tools?.length && payload.tool_choice !== 'none'
 			? {
 					tools: payload.tools.map(({ function: tool }) => ({
 						name: tool.name,

@@ -240,3 +240,14 @@ test('llama.cpp reserves answer room and requests a wrap-up while Basalt uses it
     }
   }
 });
+
+test('fitting generation to the remaining 262K window does not redefine occupancy or the compaction trigger', async () => {
+  const b = backend({ context: 262000, tokens: 27809 });
+  let measured;
+  await send(b, { ...payload, max_tokens: -1 }, { contextWindowLimit: 262000, onRequestMeasurement: m => { measured = m; } });
+  assert.equal(measured.dispatchedMaxTokens, 234063);
+  assert.equal(b.calls[0].max_tokens, 234063);
+  assert.equal(measured.budgetContract.capacityTokens, 262000);
+  assert.equal(measured.budgetContract.usableInputTokens, 260848);
+  assert.equal(measured.budgetContract.autoCompactionTriggerTokens, 234763);
+});

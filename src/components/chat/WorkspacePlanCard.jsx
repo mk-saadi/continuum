@@ -144,6 +144,7 @@ export function WorkspacePlanCard({ sessionId }) {
 	const steps = Array.isArray(plan?.steps) ? plan.steps : [];
 	const total = steps.length;
 	const completed = steps.filter((step) => step.status === "completed").length;
+	const complete = total > 0 && completed === total && plan?.coverage?.complete !== false;
 	const inProgress = steps.filter((step) => step.status === "in_progress").length;
 	const blocked = steps.filter((step) => step.status === "blocked").length;
 	const pending = steps.filter((step) => step.status === "pending").length;
@@ -154,7 +155,7 @@ export function WorkspacePlanCard({ sessionId }) {
 		? updatedDate.toLocaleString() : null;
 	const headingId = `workspace-plan-heading-${sessionId ?? "none"}`;
 
-	if (!plan && !error) return null;
+	if (!plan && !error && !loading) return null;
 	return (
 		<section
 			aria-labelledby={headingId}
@@ -224,17 +225,17 @@ export function WorkspacePlanCard({ sessionId }) {
 							Plan last updated <time dateTime={updatedDate.toISOString()}>{updatedLabel}</time>
 						</p>
 					) : null}
-					<p data-plan-progress="" className="mt-2 text-[11px] text-[var(--text-muted)]">
-						{completed} of {total} complete
+					<p data-plan-progress="" className={complete ? "mt-2 text-[11px] text-emerald-500" : "mt-2 text-[11px] text-[var(--text-muted)]"}>
+						{completed} of {total} complete{complete ? " · All steps completed." : ""}
 						{inProgress ? ` · ${inProgress} in progress` : ""}
 						{blocked ? ` · ${blocked} blocked` : ""}
 						{pending ? ` · ${pending} pending` : ""}
 					</p>
 					{plan.coverage?.total > 0 && (
                       <details data-plan-requirements="" className="mt-2 text-[10px] text-[var(--text-muted)]">
-                        <summary className="cursor-pointer">Requirements: {plan.coverage.verified} verified · {plan.coverage.reported} reported{!plan.coverage.complete ? ` · ${plan.coverage.unmet.length} unfinished` : ''}</summary>
+                        <summary className={plan.coverage.complete ? "cursor-pointer text-emerald-500" : "cursor-pointer"}>Requirements: {plan.coverage.verified} verified · {plan.coverage.reported} reported{!plan.coverage.complete ? ` · ${plan.coverage.unmet.length} unfinished` : ''}</summary>
                         <ul className="mt-1 space-y-1">
-                          {plan.requirements.map(item => <li key={item.id} data-requirement-status={item.status} className={['skipped','blocked','not_exercised','unmapped'].includes(item.status) ? 'text-amber-500' : ''}>{item.id} · {item.status.replaceAll('_',' ')}: {item.text}{item.note ? ` — ${item.note}` : ''}</li>)}
+                          {plan.requirements.map(item => <li key={item.id} data-requirement-status={item.status} className={['verified','reported'].includes(item.status) ? 'text-emerald-500' : ['skipped','blocked','not_exercised'].includes(item.status) ? 'text-amber-500' : ''}>{item.id} · {item.status.replaceAll('_',' ')}: {item.text}{item.note ? ` — ${item.note}` : ''}</li>)}
                         </ul>
                       </details>
                     )}
@@ -249,7 +250,7 @@ export function WorkspacePlanCard({ sessionId }) {
 						>
 							<div
 								className="material-track__fill sk-track-fill h-full transition-[width] duration-300 motion-reduce:transition-none"
-								style={{ width: `${Math.round((completed / total) * 100)}%` }}
+								style={{ background: complete ? "var(--color-emerald-500, #10b981)" : undefined, width: `${Math.round((completed / total) * 100)}%` }}
 							/>
 						</div>
 					) : null}

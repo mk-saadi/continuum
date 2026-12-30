@@ -188,7 +188,7 @@ async function scheduleInference({ engine, payload, signal, fetchImpl, recoverCo
       const guard = createRequestTimeout({ signal, timeoutMs: totalTimeoutMs, timers });
       try {
         const generation = provider.chatCompletion({
-          engine, payload, signal: guard.signal, fetchImpl, recoverContext, allowTools, onProgress, budgetState,
+          engine, payload, signal: guard.signal, fetchImpl, recoverContext, allowTools, onProgress, budgetState, cacheIdentity: session?.id,
         });
         if (!guard.enabled) return await generation;
         // Race the generation against the timeout so a transport that ignores

@@ -42,6 +42,7 @@ export default function MascotSettings({ active }) {
                 </div>
             )}
             {checkbox('enabled', 'Enable mascot')}
+            {checkbox('glassSphere', 'Glass sphere')}
             <SliderField label="Size" valueLabel={`${settings.size} px`} aria-label="Mascot size"
                 min={80} max={240} step={1} value={settings.size}
                 onChange={event => change('size', Number(event.target.value))} />

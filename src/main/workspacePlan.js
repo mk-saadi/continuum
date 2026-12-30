@@ -475,9 +475,9 @@ function createPlan(sessionId, { objective, steps }) {
 function updateSteps(sessionId, { objective, steps, removeIds, expectedRevision, transition, requirements }) {
   const entries = normalizeUpdateEntries(steps);
   const removes = normalizeRemoveIds(removeIds);
-  if (!entries.length && !removes.length && objective === undefined && requirements === undefined) {
+  if (!entries.length && !removes.length && objective === undefined && (requirements === undefined || Array.isArray(requirements) && !requirements.length)) {
     throw new PlanError(
-      'No changes were requested. Provide steps, remove_step_ids, or objective.',
+      'No changes were requested. Provide steps, remove_step_ids, requirements, or objective.',
       'EMPTY_UPDATE',
     );
   }
@@ -665,6 +665,7 @@ function compactMutationResult(sessionId, { plan, touchedIds, addedIds, removedI
     },
   };
   if(plan.coverage)result.coverage=plan.coverage;
+  if(plan.coverage?.next_action)result.next_action=plan.coverage.next_action;
   if (removedIds.length) result.removed_step_ids = removedIds;
   if (objectiveChanged) result.objective = plan.objective;
   return result;
@@ -706,7 +707,7 @@ function updatePlan(sessionId, args) {
       : normalizeText(args.objective, 'objective', MAX_OBJECTIVE);
     if (action === 'create') {
       const plan = createPlan(sessionId, { objective: objective ?? '', steps: args.steps });
-      return { success: true, action, exists: true, plan };
+      return { success: true, action, exists: true, plan, ...(plan.coverage?.next_action ? { next_action: plan.coverage.next_action } : {}) };
     }
     const mutation = updateSteps(sessionId, {
       objective,

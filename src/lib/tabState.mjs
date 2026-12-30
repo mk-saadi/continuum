@@ -128,7 +128,7 @@ export function sanitizeTab(tab) {
     projectId: typeof tab.projectId === 'string' && tab.projectId ? tab.projectId : null,
     permissionMode: PERMISSION_MODES.includes(tab.permissionMode)
       ? tab.permissionMode
-      : PERMISSION_MODE_DEFAULTS[
+      : tab.permissionMode?.startsWith?.('permission-') ? 'read_only' : PERMISSION_MODE_DEFAULTS[
           typeof tab.projectId === 'string' && tab.projectId ? 'workspace' : 'casual'
         ],
     view: TAB_VIEWS.includes(tab.view) ? tab.view : 'chat',

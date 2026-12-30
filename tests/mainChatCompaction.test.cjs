@@ -293,3 +293,229 @@ test('restart recovery persistence reuses the original run and message identity'
   const rows = storage.db.prepare("SELECT id, run_id, stop_reason FROM messages WHERE session_id = ? AND role = 'assistant'").all(id);
   assert.deepEqual(rows, [{ id: first.messageId, run_id: 'durable-run', stop_reason: null }]);
 });
+
+test('successive compactions retain the task, latest correction, plan and readable session attachment', async () => {
+  const id = 'protected-task';
+  sessions.getOrCreateSession(id, 'model', project.id);
+  const file = path.join(directory,'report.txt');
+  fs.writeFileSync(file, 'REPORT_VALUE_714');
+  sessions.saveMessage(id,'user','Original task ZEBRA',await require('../src/main/fileUploads').processUploads([file]));
+  const f = fixture(true);
+  for (let cycle = 1; cycle <= 2; cycle++) {
+    sessions.saveMessage(id,'user','Correction cycle '+cycle);
+    for(let i=0;i<12;i++) sessions.saveMessage(id,'assistant','evidence '.repeat(500));
+    const messages = builder.refreshProfilePrompt(builder.rebuildChatMessages({sessionId:id, modelId:'model'}), {sessionId:id,modelId:'model'});
+    messages.push({role:'system',workspacePlan:true,content:'Live plan '+cycle});
+    const requests = [];
+    const result = await service.compactAtBoundary({...f.options,sessionId:id,owner:new AbortController(),payload:{...f.payload,messages},
+      generate:async p=>{ requests.push(p);return reply('Consolidated '+cycle); }});
+    assert.ok(result.compressed);
+    assert.ok(result.history.some(m=>m.content==='Live plan '+cycle));
+    if (cycle===2) {
+      const data=JSON.parse(requests[0].messages[1].content);
+      assert.equal(data.previousSummary,'Consolidated 1');
+      assert.doesNotMatch(JSON.stringify(data.conversation),/COMPACTION SUMMARY/);
+    }
+    storage.closeDatabase();storage.initDatabase(directory);
+    const notes=service.context(id).messages.filter(m=>m.compactionTask);
+    assert.equal(notes.length,1);
+    assert.match(notes[0].content,/Original task ZEBRA/);
+    assert.ok(notes[0].content.includes('Correction cycle '+cycle));
+    const attachment_id=notes[0].content.match(/att_[0-9a-f]+/)[0];
+    const reader=require('../src/main/attachmentReader');
+    assert.match(JSON.stringify(reader.read({attachment_id},id)),/REPORT_VALUE_714/);
+    assert.throws(()=>reader.resolve(attachment_id,f.id));
+  }
+});
+
+for (const workspace of [false, true]) test('hybrid recovery of oversized original text and current settings, workspace='+workspace, async () => {
+  const f = fixture(workspace);
+  const id = 'hybrid-'+workspace;
+  sessions.getOrCreateSession(id,'model',workspace?project.id:null);
+  const original = 'Task start 🪐'+ '🌳'.repeat(80000) + ' EXCEPTION IN MIDDLE ' + 'Q'.repeat(160000)+' Final correction';
+  sessions.saveMessage(id,'user',original);
+  const user=sessions.activePath(id)[0];
+  const messages=[
+    {role:'system',content:'Stable instructions'},
+    {role:'user',content:original},
+    {role:'system',sessionNotes:true,historicalSnapshot:'persona',content:'stale persona'},
+    {role:'system',workspacePlan:true,content:'old plan'},
+    {role:'system',workspacePlan:true,content:'active plan'},
+    {role:'system',sessionNotes:true,observation:'persona',content:'active persona'},
+    {role:'system',workspacePlanMilestone:true,compactionHistory:true,content:'active milestone'}
+  ];
+  const result=await service.compactAtBoundary({...f.options,sessionId:id,force:false,payload:{...f.payload,messages}});
+  assert.ok(result.compressed);
+  assert.ok(result.tail.at(-1).activeRequest);
+  assert.match(result.tail.at(-1).content,/unanswered/);
+  assert.ok(result.history.at(-1).activeRequest);
+  assert.ok(result.history.some(m=>m.compactionSummary && m.role==='assistant'));
+  const wire=JSON.stringify(result.history);
+  for(const part of ['Stable instructions','active plan','active milestone','active persona','Task start','Final correction'])
+    assert.ok(wire.includes(part),part);
+  assert.doesNotMatch(wire,/old plan|stale persona/);
+  const attachment_id=wire.match(/msg_\d+_[0-9a-f]{64}/)[0];
+  const reader=require('../src/main/attachmentReader');
+  let start_line=1, recovered='';
+  while(start_line) {
+    const page=reader.read({attachment_id,start_line},id);
+    recovered+=page.content;
+    start_line=page.next_start_line;
+  }
+  assert.equal(recovered===original,true);
+  assert.throws(()=>reader.read({attachment_id},f.id));
+  assert.throws(()=>reader.read({attachment_id},id,{childSessionId:'other'}));
+  sessions.editMessage(user.id,'changed');
+  assert.throws(()=>reader.read({attachment_id},id));
+});
+
+test('a fresh user turn closes the previous checkpoint once without mutating its cached prefix', async () => {
+  const f = fixture();
+  const first = 'Read the latest report with the requested tool. Ignore the following archive.';
+  const last = 'Only report the current total and keep the currency.';
+  const text = [first, 'ARCHIVED_AMOUNT=100000\n'.repeat(10000), last].join('\n');
+  sessions.saveMessage(f.id,'user',text);
+  const messages = builder.rebuildChatMessages({sessionId:f.id,modelId:'model'});
+  const result = await service.compactAtBoundary({...f.options, payload:{...f.payload,messages}});
+  assert.ok(result.compressed);
+  const active = result.tail.find(m=>m.activeRequest);
+  assert.ok(active.content.includes(first) && active.content.includes(last));
+  assert.ok(!active.content.includes('ARCHIVED_AMOUNT'));
+  assert.ok(f.requests.length > 0);
+  assert.ok(f.requests.every(request => !JSON.stringify(request).includes(first)),
+    'unanswered prompt must not enter the completed-work summary');
+  const before = service.context(f.id).messages;
+  sessions.saveMessage(f.id,'assistant','Previous report total.');
+  sessions.saveMessage(f.id,'user','Get another report.');
+  const after = service.context(f.id).messages;
+  assert.deepEqual(after.slice(0,before.length),before);
+  assert.ok(after.at(-2).content.startsWith('[New user turn]'));
+  sessions.saveMessage(f.id,'user','Use EUR.');
+  const again = service.context(f.id).messages;
+  assert.equal(again.filter(m=>m.content?.startsWith('[New user turn]')).length,1);
+  assert.deepEqual(again.slice(0,after.length),after);
+});
+
+test('cloud fallback keeps an unchanged plan and persona before the completed tool result', async () => {
+  const {runMemoryChat} = await import('../src/lib/memoryChat.mjs');
+  const requests = [];
+  const tool = {type:'function',function:{name:'read_project_file',parameters:{type:'object',properties:{relative_path:{type:'string'}}}}};
+  await runMemoryChat({
+    baseUrl:'http://fixture',modelId:'fixture',cloud:true,chatTools:[tool],
+    messages:[{role:'system',content:'SYSTEM_STABLE'}, {role:'user',content:'Read the report'},
+      {role:'system',workspacePlan:true,content:'LIVE_PLAN_READ'},
+      {role:'system',sessionNotes:true,observation:'persona',content:'CURRENT_PERSONA'}],
+    compactContext:async()=>({compressed:false}),
+    executeTool:async()=> 'REPORT_TOTAL_10',
+    fetchImpl:async (_,options)=>{
+      requests.push(JSON.parse(options.body).messages);
+      if(requests.length>1) return Response.json(reply('10'));
+      return Response.json({choices:[{finish_reason:'tool_calls',message:{content:null,tool_calls:[
+        {id:'report',type:'function',function:{name:'read_project_file',arguments:'{"relative_path":"report"}'}}
+      ]}}]});
+    }
+  });
+  assert.equal(requests.length,2);
+  assert.deepEqual(requests[1].slice(0,requests[0].length),requests[0]);
+  assert.equal(requests[1].at(-1).role,'tool');
+  for(const expected of ['LIVE_PLAN_READ','CURRENT_PERSONA','SYSTEM_STABLE']) assert.ok(JSON.stringify(requests[0]).includes(expected));
+});
+
+for (const cloudMode of [false, true]) for (const large of [false, true]) test(
+  'checkpoint preserves tool and next-turn wire prefix, cloud=' + cloudMode + ', oversized=' + large, async () => {
+  const f = fixture(true);
+  const { runMemoryChat } = await import('../src/lib/memoryChat.mjs');
+  const { continuity } = require('../src/main/promptContinuity');
+  const wire = [];
+  const tool = { type: 'function', function: { name: 'read_report', parameters: { type: 'object', properties: {} } } };
+  for (let i = 0; i < 2; i++) {
+    sessions.saveMessage(f.id, 'user', 'Read report ' + i + (large && !i ? ' archive'.repeat(20000) : ''));
+    const state = service.context(f.id, [], { localHistory: !cloudMode, modelId: 'model' });
+    const persistence = require('../src/main/engineManager').createMessagePersistence({
+      sessionId: f.id, modelId: 'model', runId: 'report' + i });
+    let steps = [], text = '';
+    const answer = await runMemoryChat({
+      cloud: cloudMode, baseUrl: 'http://fixture', modelId: 'model', chatTools: [tool],
+      promptContinuity: continuity(f.id, cloudMode ? 'cloud' : 'local', 'model'),
+      messages: [{ role: 'system', content: 'Core' },
+        ...(state.summary ? [{ role: 'user', compactionSummary: true, content: core.MARKER + '\n' + state.summary }] : []), ...state.messages,
+        { role: 'system', workspacePlan: true, content: 'Read report ' + i },
+        { role: 'system', sessionNotes: true, observation: 'persona', content: 'Persona ' + i }],
+      getTemporalContext: () => ({ role: 'system', temporalContext: true, content: 'Frozen date' }),
+      onExecutionSteps: value => { steps = value; }, onText: chunk => { text += chunk; },
+      executeTool: async () => 'report data',
+      compactContext: async boundary => {
+        if (wire.length) return { compressed: false };
+        persistence.update({ content: text, executionSteps: steps, status: 'in_progress' });
+        const result = await service.compactAtBoundary({ ...f.options, ...boundary, force: true, messageId: persistence.messageId });
+        assert.ok(result.compressed);
+        return result;
+      },
+      fetchImpl: async (_, options) => {
+        wire.push(JSON.parse(options.body).messages);
+        return wire.length % 2 ? Response.json({ choices: [{ finish_reason: 'tool_calls', message: {
+          content: 'Checking.', reasoning_content: 'Read it.', tool_calls: [
+            { id: 'report' + i, type: 'function', function: { name: 'read_report', arguments: '{}' } }] } }] }) : Response.json(reply('Done'));
+      },
+    });
+    persistence.update({ content: answer, executionSteps: steps, status: 'completed' });
+    storage.closeDatabase(); storage.initDatabase(directory);
+  }
+  assert.equal(wire.length, 4);
+  assert.equal(wire[3].filter(m => m.content === 'Persona 0').length, 1);
+  assert.equal(wire[3].filter(m => m.content?.includes('[Plan snapshot.')).length, 2);
+  for (let i = 1; i < wire.length; i++) assert.deepEqual(wire[i].slice(0, wire[i-1].length), wire[i-1]);
+  assert.equal(wire[2].filter(m => m.role === 'tool').length, 1);
+  assert.equal(wire[2].filter(m => m.content?.startsWith(core.MARKER)).length, 1);
+  assert.ok(wire[2].some(m => m.content === 'Persona 1'));
+});
+
+for (const [provider, baseUrl, model] of [
+  ['openai', 'https://api.openai.com/v1', 'gpt-5.2'],
+  ['router', 'https://openrouter.ai/api/v1', 'anthropic/claude-sonnet-5'],
+  ['anthropic', 'https://api.anthropic.com/v1', 'claude-sonnet-5'],
+]) test(provider + ' summary preserves the prepared chat prefix and excludes pending input', async () => {
+  const f = fixture();
+  const { sanitizeChatMessages } = await import('../src/lib/memoryChat.mjs');
+  const target = { provider, model };
+  const config = { baseUrl, apiType: provider === 'anthropic' ? 'anthropic' : 'openai' };
+  const preparePayload = p => ({ ...p, messages: sanitizeChatMessages(p.messages, undefined, { localHistory: false }) });
+  const wire = p => {
+    const state = {};
+    const body = cloud.prepareCloudPayload(p, target, config, false, f.id, state);
+    state.plan?.commit(true);
+    return body;
+  };
+  // Place the frozen time observation at the first turn as the chat loop does.
+  const ctx = require('../src/main/promptContinuity').continuity(f.id, provider, model);
+  const anchor = f.payload.messages.find(m => m.temporalContext);
+  const place = messages => {
+    const rows = messages.filter(m => !m.temporalContext);
+    ctx.place(rows, [['time', anchor]]);
+    return rows;
+  };
+  place(f.payload.messages.slice(0, f.payload.messages.findIndex(m => m.role === 'user') + 1));
+  f.payload.messages = place(f.payload.messages);
+  f.payload.tools = [{ type: 'function', function: { name: 'read', description: 'Read a report',
+    parameters: { type: 'object', properties: {} } } }];
+  f.payload.tool_choice = 'auto';
+  const before = wire(preparePayload(f.payload));
+  sessions.saveMessage(f.id, 'user', 'PENDING_TASK_123');
+  f.payload.messages = place(builder.rebuildChatMessages({ sessionId: f.id, modelId: 'model' }));
+  const result = await service.compactAtBoundary({ ...f.options, preparePayload,
+    measure: async p => ({ tokens: budget.approximateTokens(p), limit: 65536, budget: 60000, method: 'fixture' }) });
+  assert.equal(result.compressed, true);
+  assert.equal(f.requests.length, 1);
+  const summary = wire(f.requests[0]);
+  assert.doesNotMatch(JSON.stringify(summary), /PENDING_TASK_123/);
+  assert.match(JSON.stringify(result.payload), /PENDING_TASK_123/);
+  assert.deepEqual(summary.tools, before.tools);
+  assert.deepEqual(summary.system, before.system);
+  assert.equal(summary.prompt_cache_key, before.prompt_cache_key);
+  assert.equal(summary.session_id, before.session_id);
+  // Rolling breakpoints move as new messages arrive. The underlying blocks
+  // must match, including the previous last assistant answer.
+  const blocks = rows => JSON.parse(JSON.stringify(rows, (k, v) => k === 'cache_control' ? undefined : v));
+  assert.deepEqual(blocks(summary.messages.slice(0, before.messages.length)), blocks(before.messages));
+  if (provider !== 'openai') assert.match(JSON.stringify(summary), /cache_control/);
+});

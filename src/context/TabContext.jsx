@@ -117,6 +117,12 @@ export function TabProvider({ children }) {
     commit(current => insertTabState(current, tab));
     return tab.id;
   }, [commit]);
+  const openBackgroundChat = useCallback(session => {
+    const tab = { ...newTab(session.model_id, session.project_id), saved: true,
+      title: session.title || 'New chat', sessionId: session.id };
+    commit(current => current.tabs.some(item => item.sessionId === session.id) ? current
+      : { ...current, tabs: [...current.tabs, tab] });
+  }, [commit]);
   const openSessionTab = useCallback((session, permissionMode, options = { newTab: true }) => {
     setUtilityPage(null);
     const candidate = { ...newTab(session.model_id || '', session.project_id ?? null), sessionId: session.id,
@@ -238,8 +244,8 @@ export function TabProvider({ children }) {
   }, []);
 
   const value = useMemo(() => ({ ...state, activeTab: state.tabs.find(tab => tab.id === state.activeTabId),
-    utilityPage, utilityTarget, openUtility, updateTab, openTab, openSessionTab, closeTab, closeAllTabs, cycleTab, activateTab, moveTab, markTabSaved }),
-    [state, utilityPage, utilityTarget, openUtility, updateTab, openTab, openSessionTab, closeTab, closeAllTabs, cycleTab, activateTab, moveTab, markTabSaved]);
+    utilityPage, utilityTarget, openUtility, updateTab, openTab, openBackgroundChat, openSessionTab, closeTab, closeAllTabs, cycleTab, activateTab, moveTab, markTabSaved }),
+    [state, utilityPage, utilityTarget, openUtility, updateTab, openTab, openBackgroundChat, openSessionTab, closeTab, closeAllTabs, cycleTab, activateTab, moveTab, markTabSaved]);
   return <UtilityNavigationContext.Provider value={openUtility}><TabContext.Provider value={value}>{restored ? children : null}</TabContext.Provider></UtilityNavigationContext.Provider>;
 }
 

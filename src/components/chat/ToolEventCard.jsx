@@ -4,7 +4,6 @@ import { editPreviews, searchGroups, webToolView } from "../../lib/toolPresentat
 import { ScheduledTaskConfirmation, EditPreview, SearchPreview, WrittenFilePreview, ToolOutputText, WebToolPreview } from "./ToolResultViews.jsx";
 import { readableToolResult } from "../../lib/readableToolResult.mjs";
 import Tooltip from "../Tooltip.jsx";
-import { validateToolImageSource } from "../../lib/imageValidation.mjs";
 import SavedToolRule from '../SavedToolRule';
 import ToolImagePreview from './ToolImagePreview.jsx';
 import React, { useMemo, useState, useId, useEffect, useRef } from "react";
@@ -250,7 +249,7 @@ function ToolMediaImage({ src }) {
 			src={source}
 			muted
 			playsInline
-			preload="metadata"
+			preload="none"
 			aria-label="Tool-generated media"
 			className="max-h-64 max-w-full ui-radius-control object-contain"
 		/>
@@ -258,7 +257,7 @@ function ToolMediaImage({ src }) {
 		<img
 			src={source}
 			alt="Tool-generated media"
-			loading="lazy"
+			loading="lazy" decoding="async"
 			className="max-h-64 max-w-full ui-radius-control object-contain"
 		/>
 	);
@@ -350,7 +349,7 @@ function ToolEventRow({ step, compact, defaultExpanded, timeline }) {
 		null,
 	);
   const [imageExpanded, setImageExpanded] = useRowUiState(
-    stepStateKey ? `${stepStateKey}:image-expanded` : null, true,
+    stepStateKey ? `${stepStateKey}:image-expanded` : null, false,
   );
   const imagePreviewId = useId();
 	const [transcriptOpen, setTranscriptOpen] = useRowUiState(
@@ -366,7 +365,7 @@ function ToolEventRow({ step, compact, defaultExpanded, timeline }) {
 	const kind = toolKind(step);
 	const verb = isCrew ? 'Manage Crew' : toolVerb(step);
   const hasReadImage = useMemo(() => kind === "read" && classification.key === "success" &&
-    Array.isArray(step.toolImages) && step.toolImages.some(src => validateToolImageSource(src)),
+    Array.isArray(step.toolImages) && step.toolImages.length > 0,
     [kind, classification.key, step.toolImages]);
 	const running = classification.key === "running";
 	const failed = classification.key === "failed";
@@ -404,12 +403,12 @@ function ToolEventRow({ step, compact, defaultExpanded, timeline }) {
 	const isSubagent = ["delegate_task", "spawn_sub_agent", "extract_web_page_data"].includes(step.toolName);
 	const meta = failed ? { text: (errorText(step) || "Failed").split("\n")[0].slice(0,80), tone:"text-[var(--error)]" } : previews.length ? { text: `+${previews.reduce((n,f)=>n+f.rows.filter(r=>r.type==='added').length,0)} −${previews.reduce((n,f)=>n+f.rows.filter(r=>r.type==='removed').length,0)}` } : groups ? { text: `${groups.reduce((n,g)=>n+g.matches.length,0)} matches` } : (outcome ? rowMeta(step, kind, classification, outcome, showTest ? testSummary : null, editStats) : compactMeta);
 	// Older saved cards may retain a failure banner for a requested stop.
-	const readableError = failed || blocked || cancelled ? readableToolResult(step.result) : null;
+	const readableError = expanded && (failed || blocked || cancelled) ? readableToolResult(step.result) : null;
 	const err = cancelled && classification.label === 'Stopped' ? '' : readableError || errorText(step);
 	// The banner one-liner is a classified summary ("A tool call failed.");
 	// the detail is the recorded error underneath. Copy carries both so a
 	// pasted report stands alone.
-	const detail = readableError ? "" : failed || blocked || cancelled ? failureDetail(step) : "";
+	const detail = !expanded || readableError ? "" : failed || blocked || cancelled ? failureDetail(step) : "";
 
 	const Trigger = rowOnly && !hasReadImage ? "div" : "button";
 
@@ -418,7 +417,7 @@ function ToolEventRow({ step, compact, defaultExpanded, timeline }) {
 			aria-label={isCrew ? "Crew execution" : isSubagent ? "Sub-agent execution" : "Tool execution"}
 			data-tool={step.toolName}
 			data-status={classification.key}
-			data-expanded={expanded}
+			data-expanded={hasReadImage ? imageExpanded : expanded}
 			className={`tool-call-card min-w-0 ${expanded ? 'is-expanded' : ''}`}
 		>
             <SavedToolRule rule={step.savedRule} />

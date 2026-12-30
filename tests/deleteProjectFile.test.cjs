@@ -473,3 +473,42 @@ test('work log / checkpoint integration classifies deletion as a file edit with 
   assert.equal(classifyStepOutcome(step({ success: false, error: 'Execution blocked: File deletion requires a project workspace.' }, 'error')), 'blocked');
   assert.equal(classifyStepOutcome(step({ success: false, error: 'Tool execution cancelled.' }, 'error')), 'cancelled');
 });
+
+test('generated deletion skips recovery only, still checking approval and content', async () => {
+  const rel = 'web/node_modules/pkg/code.js';
+  const root = makeWorkspace({ [rel]:'original', '.env':'private', '.github/workflows/ci.yml':'source' });
+  const approval = await approve(root, {path:rel});
+  fs.writeFileSync(path.join(root,rel),'newer');
+  const stale = await executeAgentTool({ name:'delete_project_file', arguments:{path:rel}, sessionId:sessionFor(root),
+    permissionMode:'workspace_write',permissionGranted:true,approval });
+  assert.equal(stale.success,false);
+  assert.equal(fs.readFileSync(path.join(root,rel),'utf8'),'newer');
+  const result = await approvedDelete(root,{path:rel});
+  assert.equal(result.success,true,JSON.stringify(result));
+  assert.equal(result.recoveryCheckpointId,null);
+  assert.equal(result.recoveryExcluded,true);
+  assert.equal(fs.existsSync(path.join(root,rel)),false);
+  for (const name of ['.env','.github/workflows/ci.yml']) {
+    const tracked = await approvedDelete(root,{path:name});
+    assert.ok(tracked.recoveryCheckpointId);
+    assert.equal(recovery.getCheckpoint(tracked.recoveryCheckpointId).manifest.paths[name].kind,'file');
+  }
+});
+
+test('a dependency alias to workspace sources cannot waive deletion recovery', async () => {
+  const root = makeWorkspace({'src/a.js':'important','node_modules':{$symlink:'src'}});
+  const result = await approvedDelete(root,{path:'node_modules/a.js'});
+  assert.ok(!result.success || result.recoveryCheckpointId);
+  if (!result.success) assert.equal(fs.readFileSync(path.join(root,'src/a.js'),'utf8'),'important');
+});
+
+test('generated exclusions apply in full access but never authorize read-only deletes or bare names',async()=>{
+  const root = makeWorkspace({'node_modules/cache.bin':Buffer.alloc(recovery.RECOVERY_MAX_FILE_BYTES + 1),'build':'source'});
+  const call = permissionMode => executeAgentTool({name:'delete_project_file',arguments:{path:'node_modules/cache.bin'},sessionId:sessionFor(root),permissionMode});
+  assert.equal((await call('read_only')).success,false);
+  const deleted = await call('full_access');
+  assert.equal(deleted.success,true);
+  assert.equal(deleted.recoveryExcluded,true);
+  assert.equal(deleted.recoveryCheckpointId,null);
+  assert.ok((await approvedDelete(root,{path:'build'})).recoveryCheckpointId);
+});

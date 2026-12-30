@@ -1,19 +1,22 @@
-// Shared permission-mode catalog and context rules.
-//
-// The JSON next to this module is the single source of truth for which
-// permission modes exist, how they are labelled, and what the per-context
-// defaults are. The renderer imports this module for the permission selector
-// and chat defaults; the main process requires the same JSON directly in
-// src/main/toolPermissions.js (CommonJS cannot require ESM synchronously).
-// tests/permissionSelector.test.mjs asserts both sides stay in agreement, so
-// the selector can never advertise a mode the backend would reject or
-// silently normalize away.
+// Built-in presets come from JSON. The renderer receives saved IDs and labels over IPC.
 import spec from './permissionModes.json' with { type: 'json' };
 
-export const PERMISSION_MODES = Object.freeze([...spec.modes]);
-export const PERMISSION_MODE_LABELS = Object.freeze({ ...spec.labels });
+export let PERMISSION_MODES = Object.freeze([...spec.modes]);
+export let PERMISSION_MODE_LABELS = Object.freeze({ ...spec.labels });
 export const PERMISSION_MODE_DEFAULTS = Object.freeze({ ...spec.defaults });
 
+export const BUILTIN_MODES = Object.freeze([...spec.modes]);
+const listeners = new Set();
+export function subscribeModes(listener) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+export const modeSnapshot = () => PERMISSION_MODES;
+export function setCustomModes(entries) {
+  PERMISSION_MODES = Object.freeze([...spec.modes,...entries.map(m => m.id)]);
+  PERMISSION_MODE_LABELS = Object.freeze({...spec.labels,...Object.fromEntries(entries.map(m => [m.id,m.label]))});
+  for (const listener of listeners) listener();
+}
 export function isPermissionMode(mode) {
   return PERMISSION_MODES.includes(mode);
 }
@@ -76,6 +79,7 @@ export function defaultPermissionMode(project) {
 export function resolveChatPermissionMode({ sessionId, currentSessionId = null, tabMode, sessionMode, project }) {
   const stored = sessionMode
     ?? (sessionId != null && sessionId === currentSessionId ? tabMode : undefined);
+  if (stored?.startsWith?.("permission-") && !isPermissionMode(stored)) return "read_only";
   if (isPermissionMode(stored)) return normalizePermissionMode(stored, project);
   return defaultPermissionMode(project);
 }

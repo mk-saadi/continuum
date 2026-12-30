@@ -347,7 +347,7 @@ class LspManager {
 async function authorizeContext(context) {
   const permissions = require('./toolPermissions');
   const project = permissions.sessionProject(context?.sessionId);
-  if (!project?.root_path || !['workspace_write', 'full_access'].includes(permissions.effectiveMode(context?.permissionMode, project))) throw fail('WORKSPACE_UNAUTHORIZED');
+  if (!project?.root_path || !require('./customPermissions').lsp(permissions.effectiveMode(context?.permissionMode, project))) throw fail('WORKSPACE_UNAUTHORIZED');
   return project.root_path;
 }
 const manager = new LspManager({ authorize: authorizeContext });

@@ -45,13 +45,14 @@ export function useRegisterMedia(item) {
 	const gallery = useContext(MediaGalleryContext);
 	const id = useId();
 	const src = item?.src || "";
+	const load = item?.load;
 	const video = Boolean(item?.video);
 	const title = item?.title || "";
 
 	useEffect(() => {
-		if (!gallery || !src) return undefined;
-		return gallery.register(id, { src, video, title });
-	}, [gallery, id, src, video, title]);
+		if (!gallery || (!src && !load)) return undefined;
+		return gallery.register(id, { src, video, title, load });
+	}, [gallery, id, src, video, title, load]);
 
-	return gallery && src ? { gallery, id } : null;
+	return gallery && (src || load) ? { gallery, id } : null;
 }

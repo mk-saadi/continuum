@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: media: local:">
+<title>Continuum</title><link rel="stylesheet" href="window.css"></head>
+<body>
+<header>
+<button id="compact" title="Switch mascot mode"><span class="orbit"></span></button>
+<div class="identity"><strong>Continuum</strong><small id="title"></small></div>
+<button id="plus" title="New chat" data-icon="M12 4v16M4 12h16"></button>
+<span class="spacer"></span>
+<button id="pin" title="Always on top" data-icon="M15 3l6 6-3 1-4 5v4l-9-9h4l5-4zM9 15l-6 6"></button>
+<button id="reveal" title="Open in Continuum" data-icon="M14 4h6v6m0-6-7 7M4 14v6h6m-6 0 7-7"></button>
+<button id="close" title="Close companion" data-icon="M5 5l14 14M19 5 5 19"></button>
+</header>
+<aside id="newMenu" hidden><button id="casual">New Casual chat</button><button id="workspace">New chat in this workspace</button></aside>
+<main id="scroll">
+<div id="welcome"><canvas id="mascot" role="button" tabindex="0" aria-label="Open Continuum chat"></canvas><h1>Continuum</h1><span>Ask from anywhere. Saved to your chat history.</span></div>
+<section id="history"></section>
+</main>
+<div id="lower">
+<button id="bottom" title="Latest message" hidden data-icon="M12 3v18m-8-8 8 8 8-8"></button>
+<div id="activity" role="status">Connecting…</div>
+<div id="requests"></div><div id="queue"></div>
+<div id="notice"></div><div id="error" role="alert"></div>
+<div id="composer">
+<div id="files"></div>
+<textarea id="text" rows="2" placeholder="Message…" aria-label="Message" disabled></textarea>
+<footer>
+<input type="file" multiple hidden id="pick">
+<button id="attach" title="Attach files" data-icon="M20 11 11 20a6 6 0 0 1-8-8l9-9a4 4 0 1 1 6 6l-9 9a2 2 0 1 1-3-3l9-9"></button>
+<div id="models"></div>
+<span class="spacer"></span>
+<button id="stop" hidden title="Stop" data-icon="M6 6h12v12H6z"></button>
+<button id="send" title="Send" disabled data-icon="M12 21V3m-8 8 8-8 8 8"></button>
+</footer></div></div>
+<script type="module" src="window.js"></script></body></html>

@@ -15,7 +15,7 @@ function scope({ name, args, sessionId, project, mode, policyRevision, execution
     name.startsWith('git_') ? gitRepositoryRoot ?? null : null]);
 }
 function issue(decision, options) {
-  grants.set(decision, { networkRevision: isCommand(options.name) && decision.mode === 'workspace_write' ? require('./configStore').networkRevision?.() : undefined, scope: scope({ ...options, ...decision }), expires: Date.now() + 120000 });
+  grants.set(decision, { networkRevision: isCommand(options.name) && (decision.executionMode ?? decision.mode) === 'workspace_write' ? require('./configStore').networkRevision?.() : undefined, scope: scope({ ...options, ...decision }), expires: Date.now() + 120000 });
   return decision;
 }
 function consume(decision, options) {
@@ -28,7 +28,7 @@ function consume(decision, options) {
     throw Object.assign(new Error('Networking authorization changed; retry under the current policy.'), { code: 'PERMISSION_REVOKED' });
   if (isCommand(options.name) && decision?.approved === false &&
       (decision.executionProfile !== 'bwrap_workspace' || decision.commandUncontained !== false ||
-       options.mode !== 'workspace_write' || !options.project?.root_path))
+       (decision.executionMode ?? options.mode) !== 'workspace_write' || !options.project?.root_path))
     throw new Error('Execution blocked: Autonomous commands require the bwrap workspace profile.');
 }
 function issueDelete(decision, capture, options) {

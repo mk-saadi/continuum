@@ -23,6 +23,7 @@ const ChatInputBar = memo(
 		{
 			modernComposer = false,
             beforeSend = null,
+            onDraftChange, onOpenCompanion,
             draftState = null,
             settingsApi,
             toolProfileChatType = "casual",
@@ -70,6 +71,7 @@ const ChatInputBar = memo(
 		// This hook owns the local text and the cancellable 1-second storage debounce.
 		const localDraft = useSessionDraft(sessionId, {temporary: !!draftState});
         const { input: draftText, updateDraft, clearSubmitted } = draftState || localDraft;
+        useLayoutEffect(() => { onDraftChange?.(draftText); }, [onDraftChange, draftText]);
 		const textarea = useRef(null);
         const handoffDraft=useRef(draftText);
         handoffDraft.current=draftText;
@@ -220,7 +222,6 @@ const ChatInputBar = memo(
 							</button>
 						</Tooltip>
 
-                        <ToolProfileSelector sessionId={sessionId} chatType={toolProfileChatType} projectId={toolProfileProjectId} />
 						<PermissionSelector
 							value={permissionMode}
 							onChange={onPermissionModeChange}
@@ -230,6 +231,8 @@ const ChatInputBar = memo(
 						/>
 						{modernComposer && (
 						<AgentSettingsPopover
+                            onOpenCompanion={onOpenCompanion}
+                            profileControl={sessionId && <ToolProfileSelector sessionId={sessionId} chatType={toolProfileChatType} projectId={toolProfileProjectId} />}
                             settingsApi={settingsApi}
 							compact={modernComposer}
 							sessionId={settingsSessionId}
@@ -254,6 +257,8 @@ const ChatInputBar = memo(
 					<div className="flex items-center gap-1.5">
 						{!modernComposer && (
 						<AgentSettingsPopover
+                            onOpenCompanion={onOpenCompanion}
+                            profileControl={sessionId && <ToolProfileSelector sessionId={sessionId} chatType={toolProfileChatType} projectId={toolProfileProjectId} />}
                             settingsApi={settingsApi}
 							compact={modernComposer}
 							sessionId={settingsSessionId}

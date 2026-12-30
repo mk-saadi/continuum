@@ -457,3 +457,243 @@ test('20. successful ops create no duplicate blobs and corrupt no checkpoints', 
   assert.equal(back.complete, true);
   assert.equal(fs.readFileSync(path.join(root, 'other.txt'), 'utf8'), 'dup\n');
 });
+
+test('an incomplete scan cannot establish absence under an unseen directory', async () => {
+  const root = makeWorkspace({'folder/old':'existing'});
+  const scan = await recovery.scanWorkspaceState(root);
+  delete scan.manifest.paths['folder/old'];
+  scan.manifest.paths.folder = {kind:'uncaptured',reason:'cap_exceeded'};
+  scan.coverage = {complete:false,skipped:[{path:'folder',reason:'cap_exceeded'}]};
+  const pre = await recovery.commitScanResult({root,scan});
+  const post = await recovery.scanWorkspaceState(root);
+  const changed = recovery.diffStates(scan.manifest.paths,post.manifest.paths);
+  await recovery.finalizeBoundaryCheckpoint(pre.checkpointId,{postPaths:post.manifest.paths,changed});
+  assert.equal(recovery.getCheckpoint(pre.checkpointId).manifest.paths['folder/old'].kind,'uncaptured');
+  const result = await recovery.restoreCheckpoint(pre.checkpointId,{force:true});
+  assert.equal(result.complete,false);
+  assert.equal(fs.readFileSync(path.join(root,'folder/old'),'utf8'),'existing');
+});
+
+test('missing post-state keeps later files, directories and symlinks without force', async () => {
+  const root = makeWorkspace();
+  const cp = await recovery.captureOperation({root,paths:['later','link','empty']});
+  fs.mkdirSync(path.join(root,'empty'));
+  fs.writeFileSync(path.join(root,'later'),'work');
+  fs.symlinkSync('later',path.join(root,'link'));
+  const result = await recovery.restoreCheckpoint(cp.checkpointId);
+  assert.equal(result.skipped.length,3);
+  assert.ok(fs.statSync(path.join(root,'empty')).isDirectory());
+  assert.equal(fs.readFileSync(path.join(root,'link'),'utf8'),'work');
+});
+
+test('same-size corruption stops indexed reuse and a destructive undo capture',async()=>{
+  const root = makeWorkspace({'a':'unique-before'});
+  const cp = await recovery.captureOperation({root,paths:['a']});
+  fs.writeFileSync(path.join(root,'a'),'unique-current');
+  const scan = await recovery.scanWorkspaceState(root);
+  const {hash,size} = scan.manifest.paths.a;
+  await recovery.commitScanResult({root,scan});
+  await recovery.scanWorkspaceState(root);
+  const blob = path.join(appBlobsDir(),hash.slice(0,2),hash);
+  fs.writeFileSync(blob,Buffer.alloc(size,7));
+  await assert.rejects(recovery.scanWorkspaceState(root),/corrupt/);
+  await assert.rejects(recovery.restoreCheckpoint(cp.checkpointId,{force:true}),/corrupt/);
+  assert.equal(fs.readFileSync(path.join(root,'a'),'utf8'),'unique-current');
+});
+
+test('a missing restore blob never removes a symlink, and a link never erases a directory',async()=>{
+  const root = makeWorkspace({'a':'unique-saved','link':{link:'a'}});
+  const cp = await recovery.captureOperation({root,paths:['a','link']});
+  const hash = cp.manifest.paths.a.hash;
+  fs.unlinkSync(path.join(appBlobsDir(),hash.slice(0,2),hash));
+  fs.unlinkSync(path.join(root,'a'));
+  fs.symlinkSync('other',path.join(root,'a'));
+  fs.unlinkSync(path.join(root,'link'));
+  fs.mkdirSync(path.join(root,'link'));
+  fs.writeFileSync(path.join(root,'link/work'),'user work');
+  const result = await recovery.restoreCheckpoint(cp.checkpointId,{force:true});
+  assert.equal(result.complete,false);
+  assert.equal(fs.readlinkSync(path.join(root,'a')),'other');
+  assert.equal(fs.readFileSync(path.join(root,'link/work'),'utf8'),'user work');
+});
+
+test('manual, targeted and workspace captures skip generated folders but keep hidden sources',async()=>{
+  const root = makeWorkspace({'src/node_modules/a':'dep','src/.next/a':'cache','src/.github/ci':'ci','.env':'env','src/.venv/a':'venv'});
+  for (const cp of [await recovery.createManualCheckpoint(root),await recovery.scanWorkspaceState(root),
+    await recovery.captureOperation({root,paths:['src','src/node_modules/a','.env']})]) {
+    assert.ok(cp.manifest.paths['src/.github/ci']);
+    assert.ok(cp.manifest.paths['.env']);
+    assert.ok(!Object.keys(cp.manifest.paths).some(name=>/node_modules|\.next|\.venv/.test(name)));
+  }
+});
+
+test('garbage collection refuses to sweep when a retained manifest is damaged',async()=>{
+  const root = makeWorkspace({'a':'unique-gc-safety'});
+  const cp = await recovery.captureOperation({root,paths:['a']});
+  const update = db.db.prepare('UPDATE recovery_checkpoints SET manifest_json=? WHERE id=?');
+  try {
+    for (const invalid of ['{','{}','{"paths":{"a":{"kind":"file"}}}']) {
+      update.run(invalid,cp.checkpointId);
+      await assert.rejects(recovery.gcRecoveryBlobs(),/invalid manifest/);
+      assert.equal((await recovery.readBlob(cp.manifest.paths.a.hash)).toString(),'unique-gc-safety');
+    }
+  } finally { update.run(JSON.stringify(cp.manifest),cp.checkpointId); }
+});
+
+test('direct generated writes do not create empty checkpoints',async()=>{
+  const root = makeWorkspace({'node_modules/dep/code.js':'generated'});
+  const result = await toolCall(root,'write_project_file',{relative_path:'node_modules/dep/code.js',content:'rebuilt'});
+  assert.equal(result.success,true,JSON.stringify(result));
+  assert.equal(result.recoveryExcluded,true);
+  assert.equal(result.recoveryCheckpointId,null);
+  assert.equal(fs.readFileSync(path.join(root,'node_modules/dep/code.js'),'utf8'),'rebuilt');
+});
+
+test('a legacy partial boundary cannot turn an unvisited descendant into a deletion',async()=>{
+  const root = makeWorkspace({'dir/keep':'later'});
+  const cp = await recovery.captureOperation({root,paths:['dir/keep'],kind:'shell'});
+  cp.manifest.paths['dir/keep'] = {kind:'absent'};
+  db.db.prepare('UPDATE recovery_checkpoints SET manifest_json=?,coverage_json=? WHERE id=?')
+    .run(JSON.stringify(cp.manifest),JSON.stringify({complete:false,skipped:[{path:'dir',reason:'unreadable'}]}),cp.checkpointId);
+  const result = await recovery.restoreCheckpoint(cp.checkpointId,{force:true});
+  assert.equal(result.complete,false);
+  assert.equal(fs.readFileSync(path.join(root,'dir/keep'),'utf8'),'later');
+});
+
+test('restore owns the workspace through undo capture and releases it afterwards', async () => {
+  const root = makeWorkspace({a:'old'});
+  const cp = await recovery.captureOperation({root,paths:['a']});
+  fs.unlinkSync(path.join(root,'a'));
+  const other = makeWorkspace();
+  const git = require('../src/main/workspaceGit');
+  const writer = git.enter(root, 'edit', false);
+  try {
+    await assert.rejects(recovery.restoreCheckpoint(cp.checkpointId), /conflicting workspace write/);
+    assert.equal(fs.existsSync(path.join(root,'a')), false);
+  } finally { writer(); }
+  const first = recovery.restoreCheckpoint(cp.checkpointId);
+  await assert.rejects(recovery.restoreCheckpoint(cp.checkpointId), /conflicting workspace write/);
+  assert.throws(() => git.enter(root, 'edit', false), /conflicting workspace write/);
+  git.enter(other, 'edit', false)();
+  assert.equal((await first).complete, true);
+  git.enter(root, 'edit', false)();
+});
+
+test('move preview and full path selection agree, including undo of a directory rename', async () => {
+  const root = makeWorkspace({'d/sub/a':'original','d/empty':{dir:true}});
+  const {recoveryCheckpointId:id} = await toolCall(root,'move_project_file',{source_path:'d',destination_path:'e'});
+  const paths = Object.keys(recovery.getCheckpoint(id).manifest.paths);
+  const preview = await recovery.restoreCheckpoint(id,{paths,dryRun:true});
+  assert.equal(preview.complete,true,JSON.stringify(preview.skipped));
+  assert.ok(fs.existsSync(path.join(root,'e/sub/a')));
+  const back = await recovery.restoreCheckpoint(id,{paths});
+  assert.equal(back.strategy,'move-back');
+  const redo = await recovery.restoreCheckpoint(back.preRestoreCheckpointId);
+  assert.equal(redo.strategy,'move-back',JSON.stringify(redo.skipped));
+  assert.equal(fs.readFileSync(path.join(root,'e/sub/a'),'utf8'),'original');
+  assert.equal(fs.existsSync(path.join(root,'d')),false);
+});
+
+test('new entries and excluded dependencies stay at a moved destination', async () => {
+  for (const extra of ['later','node_modules/package/index.js']) {
+    const root = makeWorkspace({'d/a':'before'});
+    const {recoveryCheckpointId:id} = await toolCall(root,'move_project_file',{source_path:'d',destination_path:'e'});
+    const file = path.join(root,'e',extra);
+    fs.mkdirSync(path.dirname(file),{recursive:true});
+    fs.writeFileSync(file,'later');
+    const back = await recovery.restoreCheckpoint(id);
+    assert.equal(back.strategy,'per-path');
+    assert.equal(back.complete,false);
+    assert.equal(fs.readFileSync(file,'utf8'),'later');
+    assert.equal(fs.readFileSync(path.join(root,'d/a'),'utf8'),'before');
+  }
+});
+
+test('destination-only restore and a recreated source preserve both copies', async () => {
+  const root = makeWorkspace({a:'before'});
+  const {recoveryCheckpointId:id} = await toolCall(root,'move_project_file',{source_path:'a',destination_path:'dir/b'});
+  const partial = await recovery.restoreCheckpoint(id,{paths:['dir/b'],force:true});
+  assert.equal(partial.complete,false);
+  fs.writeFileSync(path.join(root,'a'),'new');
+  const back = await recovery.restoreCheckpoint(id);
+  assert.equal(back.complete,false);
+  assert.equal(fs.readFileSync(path.join(root,'a'),'utf8'),'new');
+  assert.equal(fs.readFileSync(path.join(root,'dir/b'),'utf8'),'before');
+});
+
+test('missing post-state cannot authorize a rename', async () => {
+  const root = makeWorkspace({a:'before'});
+  const cp = await recovery.captureOperation({root,paths:['a','b'],op:{kind:'move',source:'a',dest:'b'}});
+  fs.renameSync(path.join(root,'a'),path.join(root,'b'));
+  const back = await recovery.restoreCheckpoint(cp.checkpointId);
+  assert.equal(back.complete,false);
+  assert.equal(fs.readFileSync(path.join(root,'b'),'utf8'),'before');
+});
+
+test('restore excludes nested projects and overlapping shell work, then releases after failure', async () => {
+  const root = makeWorkspace({'sub/a':'before'});
+  const sub = path.join(root,'sub');
+  const cp = await recovery.captureOperation({root,paths:['sub/a']});
+  const git = require('../src/main/workspaceGit');
+  await require('../src/main/recoveryBoundary').withShellRecovery({root:sub},async () => {
+    await assert.rejects(recovery.restoreCheckpoint(cp.checkpointId), /conflicting workspace write/);
+    return {exitCode:0};
+  });
+  const release = git.enterRestore(root);
+  try { assert.throws(() => git.enter(sub,'edit',false), /conflicting workspace write/); }
+  finally { release(); }
+  await assert.rejects(recovery.restoreCheckpoint(cp.checkpointId,{paths:['unknown']}), /Path not in checkpoint/);
+  git.enter(sub,'edit',false)();
+});
+
+test('rollback only upgrades its own sole writer and does not release the original lock', () => {
+  const root = makeWorkspace();
+  const git = require('../src/main/workspaceGit');
+  const owner = git.enter(root,'edit',false);
+  const second = git.enter(root,'edit',false);
+  try {
+    assert.throws(() => git.enterRestore(root,owner), /other writes/);
+    second();
+    const release = git.enterRestore(root,owner);
+    try { assert.throws(() => git.enter(root,'edit',false), /conflicting/); }
+    finally { release(); }
+    assert.throws(() => git.enterRestore(root), /conflicting/);
+  } finally { owner(); second(); }
+  git.enterRestore(root)();
+});
+
+test('move refuses a destination that appears during capture without rolling back over it', async () => {
+  const root = makeWorkspace({source:'mine'});
+  const capture = recovery.captureOperation;
+  try {
+    recovery.captureOperation = async options => {
+      const result = await capture(options);
+      if (options.op?.kind === 'move') fs.writeFileSync(path.join(root,'dest'),'other');
+      return result;
+    };
+    const moved = await toolCall(root,'move_project_file',{source_path:'source',destination_path:'dest'});
+    assert.equal(moved.success,false);
+    assert.match(moved.error,/destination appeared/);
+    assert.equal(fs.readFileSync(path.join(root,'source'),'utf8'),'mine');
+    assert.equal(fs.readFileSync(path.join(root,'dest'),'utf8'),'other');
+  } finally { recovery.captureOperation = capture; }
+});
+
+test('cross-device file moves verify the copy in both directions', async () => {
+  const root = makeWorkspace({source:'important'});
+  const rename = fsp.rename;
+  const source = path.join(root,'source'), dest = path.join(root,'dest');
+  try {
+    fsp.rename = async (from,to) => {
+      if (from === source || from === dest) throw Object.assign(new Error('other volume'),{code:'EXDEV'});
+      return rename(from,to);
+    };
+    const moved = await toolCall(root,'move_project_file',{source_path:'source',destination_path:'dest'});
+    assert.equal(moved.success,true);
+    assert.equal(fs.existsSync(source),false);
+    const back = await recovery.restoreCheckpoint(moved.recoveryCheckpointId);
+    assert.equal(back.complete,true);
+    assert.equal(fs.readFileSync(source,'utf8'),'important');
+    assert.equal(fs.existsSync(dest),false);
+  } finally { fsp.rename = rename; }
+});

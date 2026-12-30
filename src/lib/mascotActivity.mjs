@@ -29,7 +29,26 @@ export function chooseActivity(s) {
 }
 export const activityPriority = Object.freeze({ confused: 100, 'error-xx': 100, terminal: 80, analytical: 70, 'thinking-scan': 60, working: 50, 'error-nan': 45, thinking: 30, happy: 20, excited: 20, listening: 10, idle: 0, sleepy: 0 });
 let handoffTimer = null, pendingKey = null;
+// The companion can stay bound to a background chat. Only forward expression changes.
+const sessionObservers = new Set();
+export function watchMascotExpression(id, notify) {
+    let previous;
+    function check() {
+        const session = sessions.get(id);
+        const state = id === foreground ? snapshot.state : session ? chooseActivity(session).state : 'idle';
+        if (previous === state) return;
+        previous = state;
+        notify(state);
+    }
+    sessionObservers.add(check);
+    check();
+    return () => sessionObservers.delete(check);
+}
 function publish(immediate = false) {
+    publishForeground(immediate);
+    sessionObservers.forEach(check => check());
+}
+function publishForeground(immediate) {
     const s = sessions.get(foreground);
     const value = s ? { ...chooseActivity(s), id: s.requestId || 'idle', reply: s.previewText || '' } : { state: 'idle', id: 'idle', busy: false };
     const key = JSON.stringify(value);

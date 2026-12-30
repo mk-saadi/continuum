@@ -1,0 +1,91 @@
+'use strict';
+const {app,BrowserWindow,session,WebContentsView}=require('electron');
+const http=require('node:http');
+const fs=require('node:fs');
+const assert=require('node:assert/strict');
+const {once}=require('node:events');
+const {setTimeout:wait}=require('node:timers/promises');
+const {createBrowserPane}=require('../src/main/browserPane');
+app.setPath('userData',fs.mkdtempSync(require('node:path').join(require('node:os').tmpdir(),'continuum-popup-')));
+app.disableHardwareAcceleration();
+function fail(error){ console.error(error); app.exit(1); }
+process.on('uncaughtException',fail);
+setTimeout(()=>fail(Error('Timed out')),18000);
+async function until(check,label){
+  for(let i=0;i<100;i++){ if(await check())return; await wait(30); }
+  throw Error(label);
+}
+app.whenReady().then(async()=>{
+  const requests=[];
+  const server=http.createServer(async(req,res)=>{
+    let body='';
+    for await(const chunk of req) body+=chunk;
+    requests.push({url:req.url,method:req.method,body,headers:req.headers});
+    if(req.url==='/image.svg'){
+      res.setHeader('Content-Type','image/svg+xml');
+      return res.end('<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"/>');
+    }
+    res.setHeader('Content-Type','text/html');
+    res.end('<form method="POST" action="/callback" target="login"><input name="state" value="fixture"></form><a target="_blank" href="/image.svg">Image</a>');
+  });
+  server.listen(0,'127.0.0.1');
+  await once(server,'listening');
+  const url='http://127.0.0.1:'+server.address().port;
+  const w=new BrowserWindow({show:false});
+  const events=[];
+  w.webContents.send=(key,data)=>events.push(data);
+  const storagePath=require('node:path').join(app.getPath('userData'),'tabs.json');
+  const pane=createBrowserPane({window:w,session,WebContentsView,hibernationDelay:0,storagePath});
+  const show=id=>pane.present({id,sessionId:'s',bounds:{x:0,y:0,width:600,height:400}});
+  const active=()=>pane.list({sessionId:'s'}).find(t=>t.active)?.id;
+  for(const id of ['first','source','third','fourth'])pane.create({id,url,sessionId:'s',dormant:id!=='source'});
+  const wc=w.contentView.children[0].webContents;
+  await once(wc,'did-finish-load');
+  show('source');
+  pane.create({id:'new',url,sessionId:'s',dormant:true});
+  pane.present({hidden:true,selectedId:'new',sessionId:'s'});
+  pane.close({id:'third'});
+  assert.equal(active(),'new');
+  pane.close({id:'new'});
+  assert.equal(active(),'source');
+  show('source');
+  assert.equal(await wc.executeJavaScript(`window.addEventListener('message',e=>window.result=e.data);
+    window.login=window.open('/start','login'); !!window.login`,true),true);
+  await wc.executeJavaScript('document.forms[0].submit()',true);
+  await until(()=>requests.find(r=>r.url==='/callback'),'missing callback');
+  const callback=requests.find(r=>r.url==='/callback');
+  assert.equal(callback.method,'POST');
+  assert.equal(callback.body,'state=fixture');
+  const opened=events.filter(e=>e.opened);
+  assert.equal(opened.length,1);
+  assert.ok(opened[0].foreground);
+  show(opened[0].id);
+  const child=w.contentView.children[1].webContents;
+  assert.equal(child.session,wc.session);
+  await until(()=>child.getURL().endsWith('/callback')&&!child.isLoading(),'callback did not load');
+  await child.executeJavaScript(`document.cookie='fixture=ok; Path=/; Max-Age=600'; opener.postMessage('signed',location.origin); setTimeout(()=>window.close(),20); true`);
+  await until(()=>wc.executeJavaScript('window.result==="signed"'),'missing message');
+  await until(()=>active()==='source','popup did not close');
+  show('source');
+  await wc.executeJavaScript("document.querySelector('a').click()",true);
+  await until(()=>requests.find(r=>r.url==='/image.svg'),'missing image');
+  const image=requests.find(r=>r.url==='/image.svg');
+  assert.equal(image.headers.referer,url+'/');
+  assert.match(image.headers.cookie,/fixture=ok/);
+  assert.equal(events.filter(e=>e.opened).length,2);
+  pane.close({id:events.filter(e=>e.opened)[1].id});
+  show('source');
+  assert.equal(await wc.executeJavaScript("window.open('file:///denied') === null",true),true);
+  await wc.executeJavaScript("const blank=window.open('about:blank','auth'); blank.location='/finish'; true",true);
+  await until(()=>requests.some(r=>r.url==='/finish'),'blank popup could not navigate');
+  assert.equal(events.filter(e=>e.opened).length,3);
+  assert.ok(!pane.history({sessionId:'s'}).some(item=>item.url.includes('/callback')));
+  pane.dispose();
+  const saved=JSON.parse(fs.readFileSync(storagePath,'utf8'));
+  assert.deepEqual(saved.selected,[['s','source']]);
+  assert.ok(!saved.tabs.some(tab=>tab.url.includes('/finish')));
+  w.destroy();
+  server.close();
+  console.log('Popup, POST, callback, image, session and tab history checks passed');
+  app.exit(0);
+}).catch(fail);

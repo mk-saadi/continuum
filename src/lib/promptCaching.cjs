@@ -292,8 +292,12 @@ function applyOpenRouterAnthropicCaching(body, originalMessages) {
   if (!candidates.length) return body;
   const firstSystem = candidates.find(ref => ['system', 'developer'].includes(body.messages[ref.index].role));
   const refs = [...new Set([firstSystem, ...candidates.filter(ref => ref !== firstSystem).slice(-2)].filter(Boolean))];
+  // Keep prior text in block form when the rolling breakpoint moves on.
+  // Otherwise a previously marked message changes back to a string.
+  const eligible = new Map(candidates.map(candidate => [candidate.index, candidate.content]));
   return { ...body, messages: body.messages.map((message, index) => {
     const ref = refs.find(ref => ref.index === index);
+    if (!ref && eligible.has(index)) return { ...message, content: eligible.get(index) };
     return ref ? { ...message, content: ref.content.map((block, blockIndex) => blockIndex === ref.blockIndex
       ? { ...block, cache_control: { ...EPHEMERAL } } : block) } : message;
   }) };

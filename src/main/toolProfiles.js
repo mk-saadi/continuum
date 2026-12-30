@@ -94,6 +94,9 @@ function select(tools, profile, nativeNames, activation = { activatedToolGroups:
   if (profile.id === 'none') return [];
   const groups = require('./nativeToolActivation').groups;
   const names = new Set([...(profile.essential ? essential : []), ...profile.groups.flatMap(g => groups[g] || [])]);
+  // Explicit @crew enables coordination for this run in built-in Workspace
+  // profiles. Both schema assembly and execution check this same selection.
+  if (profile.essential && activation.crewEnabled) names.add('manage_crew');
   if (profile.discovery) {
     names.add('manage_native_tools');
     for (const name of [...activation.activatedToolNames, ...activation.activatedToolGroups.flatMap(g => groups[g] || [])]) names.add(name);

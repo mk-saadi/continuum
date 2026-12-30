@@ -220,6 +220,8 @@ export function ReasoningSelector({ sessionId, modelId, activeChatProvider, disa
 export const ThinkingBudgetSelector = ReasoningSelector;
 
 export function AgentSettingsPopover({
+    onOpenCompanion,
+    profileControl,
     settingsApi,
 	compact = false,
 	sessionId,
@@ -241,7 +243,7 @@ export function AgentSettingsPopover({
 	const [coords, setCoords] = useState({ top: 0, left: 0 });
 
 	const handleToggle = () => {
-		if (disabled) return;
+		if (disabled && !profileControl && !onOpenCompanion) return;
 		if (!isOpen && triggerRef.current) {
 			const rect = triggerRef.current.getBoundingClientRect();
 			const ownerDialog = triggerRef.current.closest("dialog");
@@ -279,7 +281,10 @@ export function AgentSettingsPopover({
 				triggerRef.current?.focus();
 			}
 		};
-		const dismiss = () => setIsOpen(false);
+		const dismiss = event => {
+            if (event.target instanceof Node && menuRef.current?.contains(event.target) || event.target?.closest?.('.select-field-menu')) return;
+            setIsOpen(false);
+        };
 		document.addEventListener("mousedown", handleClickOutside);
 		document.addEventListener("keydown", onKeyDown);
 		window.addEventListener("scroll", dismiss, true);
@@ -299,7 +304,7 @@ export function AgentSettingsPopover({
 				<button
 					type="button"
 					ref={triggerRef}
-					disabled={disabled}
+					disabled={disabled && !profileControl && !onOpenCompanion}
 					onClick={handleToggle}
 					aria-label={allowMidRunQuestions ? "Agent Run Settings · Mid-run questions enabled" : "Agent Run Settings"}
 					aria-expanded={isOpen}
@@ -322,6 +327,7 @@ export function AgentSettingsPopover({
 						aria-label="Run Settings"
 						style={{
 							top: coords.top,
+                            maxHeight: Math.max(120, coords.top - 8), overflowY: "auto",
 							left: coords.left,
 							transform: "translate(-100%, -100%)",
 						}}
@@ -330,6 +336,16 @@ export function AgentSettingsPopover({
 						<div className="font-semibold text-[var(--text-secondary)] border-b border-[var(--subtle-border)] pb-2">
 							Run Settings
 						</div>
+                        {onOpenCompanion && (
+                            <button type="button" className="ui-secondary-button material-control sk-button flex w-full items-center gap-2 px-3 py-2 text-xs"
+                                onClick={() => { setIsOpen(false); onOpenCompanion(); }}>
+                                <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6">
+                                  <rect x="3" y="4" width="18" height="16" rx="3"/><rect x="10" y="10" width="8" height="7" rx="1" fill="currentColor"/>
+                                </svg>
+                                Open floating window
+                            </button>
+                        )}
+                        {profileControl}
 
 						<CheckboxField
 							label={
@@ -343,7 +359,7 @@ export function AgentSettingsPopover({
 									: "Agent may pause mid-run to ask for input or decisions"
 							}
 							checked={midRunQuestionsLocked ? true : allowMidRunQuestions}
-							disabled={midRunQuestionsBusy || midRunQuestionsLocked}
+							disabled={disabled || midRunQuestionsBusy || midRunQuestionsLocked}
 							onChange={(e) => onMidRunQuestionsChange?.(e.target.checked)}
 						/>
 

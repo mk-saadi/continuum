@@ -1,3 +1,13 @@
+export function attachmentFailure(reply) {
+  const reason = reply?.stopReason ?? reply?.stop_reason;
+  if (reason && reason !== 'unknown' && reason !== 'attachment-input') return null;
+  const detail = reply?.stats?.interruptionHistory?.at?.(-1)?.detail;
+  if (typeof detail === 'string' && detail.startsWith('Cannot prepare attachment input: ')) {
+    return detail.replace(/ Select a compatible model or attach a supported file\.$/, '');
+  }
+  return reason === 'attachment-input' ? 'Continuum could not prepare attachment input.' : null;
+}
+
 const messages = {
   'plan-requirements-unverified': 'Some requested requirements are skipped, unmapped or unverified. The task is unfinished.',
   'user-cancelled': 'You stopped this run.',
@@ -69,11 +79,27 @@ export function childRunStopMessage(run) {
     ?? 'The worker stopped before it finished. The reason is unavailable.';
 }
 
-export function interruptedReplyDisplay(reply) {
+// Keep the full evidence in storage. Only collapse Continuum's terminal audit.
+export function hasPlanWarning(reply) {
+  return (reply.stopReason ?? reply.stop_reason) === 'plan-requirements-unverified';
+}
+const oldCoverage = /\n\n\[Requirement coverage: \d+ verified by runtime evidence; \d+ reported by the lead\. (?:All requested requirements accounted for\.|INCOMPLETE: [^\n]*\. Skipped and unexercised tests have not passed\.)\]$/;
+
+export function visibleReplyContent(reply) {
   const content = reply.content ?? '';
+  if (typeof content !== 'string') return content;
+  if (hasPlanWarning(reply)) return content.replace(oldCoverage, '').replace(/\n\n\[Plan verification pending\. Review the task plan\.\]$/, '');
+  return content.endsWith('All requested requirements accounted for.]') ? content.replace(oldCoverage, '') : content;
+}
+
+export function interruptedReplyDisplay(reply) {
+  const content = visibleReplyContent(reply);
+  if (hasPlanWarning(reply)) return { content, message: 'The response finished with plan checks still open. See Task plan for details.' };
   const legacy = incompleteMarker.exec(content);
   const restarted = restartMarker.test(content);
   const visible = content.replace(incompleteMarker, '').replace(restartMarker, '');
+  const failure = attachmentFailure(reply);
+  if (failure) return { content: visible, message: failure };
   let reason = reply.stopReason ?? (restarted ? 'application-restarted' : legacy?.[1]);
   if (reason === 'output-truncated' && !visible.trim() &&
       (reply.thinking || reply.thinkingText || reply.executionSteps?.some(step => step.type === 'thought')) &&

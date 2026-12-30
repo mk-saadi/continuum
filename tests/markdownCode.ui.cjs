@@ -6,7 +6,7 @@ const esbuild = require('esbuild');
 app.disableHardwareAcceleration();
 app.whenReady().then(async () => {
   const directory = await fs.mkdtemp(path.join(require('node:os').tmpdir(), 'markdown-code-ui-'));
-  const browser = new BrowserWindow({ show: false, webPreferences: { sandbox: true } });
+  const browser = new BrowserWindow({ show: false, webPreferences: { sandbox: true, backgroundThrottling: false } });
   try {
     await esbuild.build({ stdin: { contents: `
       import React from 'react';
@@ -14,7 +14,7 @@ app.whenReady().then(async () => {
       import ChatMessage from './src/components/ChatMessage';
       const root = createRoot(document.getElementById('root'));
       window.renderMessage = content => root.render(<ChatMessage message={{ role: 'assistant', content }} />);
-    `, loader: 'jsx', resolveDir: process.cwd() }, bundle: true, outfile: path.join(directory, 'fixture.js'),
+    `, loader: 'jsx', resolveDir: process.cwd() }, bundle: true, loader: { '.png': 'dataurl' }, outfile: path.join(directory, 'fixture.js'),
       define: { 'process.env.NODE_ENV': '"test"' } });
     await fs.writeFile(path.join(directory, 'index.html'), '<div id="root"></div><script src="fixture.js"></script>');
     await browser.loadFile(path.join(directory, 'index.html'));
@@ -54,7 +54,7 @@ app.whenReady().then(async () => {
         data: [{ day: 'Mon', temp: 30, rain: 4 }, { day: 'Tue', temp: 31, rain: 2 }] };
       const fence = String.fromCharCode(96).repeat(3);
       window.renderMessage(fence + 'json:chart\\n' + JSON.stringify(payload) + '\\n' + fence);
-      await waitFor(() => document.querySelector('[aria-label="Weather"] .recharts-bar'));
+      await waitFor(() => document.querySelector('[data-chart-type="bar"] .chart-bar') && document.querySelector('.chart-caption')?.textContent === 'Weather');
       const toggle = document.querySelector('button[aria-label="Hide Temperature"]');
       if (!toggle) throw new Error('Chart legend missing');
       toggle.click();
@@ -63,13 +63,13 @@ app.whenReady().then(async () => {
       for (const type of ['line', 'area', 'pie']) {
         payload.type = type;
         window.renderMessage(fence + 'chart\\n' + JSON.stringify(payload) + '\\n' + fence);
-        await waitFor(() => document.querySelector('.recharts-' + type));
+        await waitFor(() => document.querySelector('[data-chart-type=' + type + '] .chart-' + (type === 'pie' ? 'pie-row' : type)));
       }
       window.renderMessage(fence + 'json:chart\\n{bad json}\\n' + fence);
       await waitFor(() => document.querySelector('[role="alert"]')?.textContent.includes('Unable to render chart: invalid JSON schema'));
       window.renderMessage(fence + 'json:chart\\n{"type":"bar"}\\n' + fence);
       await new Promise(resolve => setTimeout(resolve, 100));
-      await waitFor(() => document.querySelector('[role="alert"]')?.textContent.includes('Unable to render chart: invalid JSON schema'));
+      await waitFor(() => document.querySelector('[role="alert"]')?.textContent.includes('Unable to render chart: Charts need 1–500 data rows and 1–8 series.'));
       return true;
     })()`);
     if (!charts) throw new Error('Interactive chart rendering failed.');

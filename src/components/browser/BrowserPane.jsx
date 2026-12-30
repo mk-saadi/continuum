@@ -2,8 +2,8 @@ import { TooltipDisabledContext } from '../Tooltip.jsx';
 import { flushSync } from 'react-dom';
 import useHibernationDelay from "../../hooks/useHibernationDelay.js";
 import {LuMessageCirclePlus} from 'react-icons/lu';
-import React, { useCallback, useEffect, useRef, useState, useContext, useSyncExternalStore } from 'react';
-import { FiArrowLeft, FiArrowRight, FiRefreshCw, FiX, FiPlus, FiExternalLink, FiMaximize2, FiMinimize2, FiSliders, FiCheck, FiUnlock, FiLock, FiMoreHorizontal, FiHome, FiTerminal } from 'react-icons/fi';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, useContext, useSyncExternalStore } from 'react';
+import { FiGlobe, FiFile, FiShield, FiArrowLeft, FiArrowRight, FiRefreshCw, FiX, FiPlus, FiExternalLink, FiMaximize2, FiMinimize2, FiSliders, FiCheck, FiUnlock, FiLock, FiMoreHorizontal, FiHome, FiTerminal } from 'react-icons/fi';
 import { useTabs } from '../../context/TabContext.jsx';
 import '../tabBar.css';
 import { TextField, NumberField, SelectField } from '../FormControls.jsx';
@@ -94,8 +94,15 @@ export default function BrowserPane({ children, docked = false }) {
     observer.observe(document.documentElement, {attributes:true});
     return () => observer.disconnect();
   }, [api]);
+  const recentTabs = useRef(new Map());
   const tabs = allTabs.filter(tab => tab.sessionId === sessionId);
-  const selected = tabs.some(tab => tab.id === selectedByChat[sessionId]) ? selectedByChat[sessionId] : tabs[0]?.id || null;
+  const previousTab = recentTabs.current.get(sessionId)?.find(id => tabs.some(tab => tab.id === id));
+  const selected = tabs.some(tab => tab.id === selectedByChat[sessionId]) ? selectedByChat[sessionId] : previousTab || tabs[0]?.id || null;
+  useLayoutEffect(() => {
+    if (!selected) return;
+    const recent = recentTabs.current.get(sessionId) || [];
+    recentTabs.current.set(sessionId, [selected, ...recent.filter(id => id !== selected && tabs.some(tab => tab.id === id))]);
+  }, [sessionId, selected]);
   const select = id => { setTool('browser'); rememberTab(id); setHome(false); selectByChat(previous => ({ ...previous, [sessionId]: id })); };
   selection.current = selected;
   const terminals = allTerminals.filter(tab=>tab.sessionId===sessionId);
@@ -143,9 +150,20 @@ export default function BrowserPane({ children, docked = false }) {
       add(input.url || 'https://continuum.invalid/html-preview', chat, true, input.html !== undefined ? { html: input.html } : input.commandId ? { commandId: input.commandId } : {});
     };
     window.addEventListener('continuum:open-browser',requested);
-    const off = api?.subscribe(event => { if (event.type === 'shortcut') { if (event.sessionId === owner.current) commandRef.current?.(event.command); } else if (event.type === 'open') { const chat = event.sessionId || owner.current; if (chat === owner.current) { if (event.foreground) setOpen(true); add(event.url, chat, event.foreground === true); } } else update(event); });
+    const off = api?.subscribe(event => { if (event.type === 'shortcut') { if (event.sessionId === owner.current) commandRef.current?.(event.command); } else if (event.type === 'open') { const chat = event.sessionId || owner.current; if (chat === owner.current) { if (event.foreground) setOpen(true); add(event.url, chat, event.foreground === true); } } else {
+      update(event);
+      if (event.opened && event.sessionId === owner.current) {
+        rememberTab(event.id);
+        if (event.foreground) {
+          setTool('browser'); setHome(false);
+          selectByChat(prev=>({...prev,[event.sessionId]:event.id}));
+        }
+      }
+      if (event.closed && event.nextId) selectByChat(prev=>prev[event.sessionId] === event.id
+        ? {...prev,[event.sessionId]:event.nextId} : prev);
+    } });
     return () => { window.removeEventListener('continuum:toggle-browser', toggle); window.removeEventListener('continuum:open-browser',requested); off?.(); };
-  }, [api, add, update, setOpen]);
+  }, [api, add, update, setOpen, rememberTab, setTool, setHome]);
   useEffect(() => { setAddress(active?.url || ''); }, [active?.url, selected]);
   useEffect(() => {
     if (active?.viewport) { setViewportWidth(active.viewport.width); setViewportHeight(active.viewport.height); }
@@ -166,7 +184,7 @@ export default function BrowserPane({ children, docked = false }) {
             const decoded = new Image(); decoded.src = shot.url;
             try { await decoded.decode(); } catch {}
             if (!live || current !== revision) return;
-            overlayPreviewRef.current = { id: active.id, url: shot.url };
+            overlayPreviewRef.current = { id: active.id, url: shot.url, width: shot.width, height: shot.height };
             flushSync(() => setOverlayPreview(overlayPreviewRef.current));
             // Let the decoded backdrop reach the compositor before parking
             // the native website outside the window.
@@ -176,7 +194,7 @@ export default function BrowserPane({ children, docked = false }) {
         }
         const hidden = overlay || !visible || home || activeTool!=='browser' || !active || active.creating || !measured || !!document.querySelector('dialog[open], [role="dialog"][aria-modal="true"], [role="alertdialog"], .app-approval-toast');
         const input = { selectedId: active?.creating ? null : selection.current, id: hidden ? null : selection.current, hidden, overlay: overlay && visible && !home && activeTool === 'browser', sessionId: owner.current, bounds: !hidden && rect ? { x: rect.x, y: rect.y, width: rect.width, height: rect.height } : null };
-        const key = JSON.stringify([input, active?.viewport, active?.error]);
+        const key = JSON.stringify([input, active?.viewport, active?.autoHeight, active?.error]);
         const clearRestoredPreview = async () => {
           if (overlay || hidden || !overlayPreviewRef.current) return;
           await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -198,7 +216,7 @@ export default function BrowserPane({ children, docked = false }) {
     }); dialogs.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['open', 'aria-modal', 'hidden'] });
     window.addEventListener('resize', report); report();
     return () => { live = false; cancelAnimationFrame(frame); resize.disconnect(); dialogs.disconnect(); window.removeEventListener('resize', report); };
-  }, [api, visible, selected, sessionId, active?.error, active?.creating, active?.viewport?.width, active?.viewport?.height, width, expanded, showControls, showNavigation, home, terminal?.id, sideChat?.id, activeTool]);
+  }, [api, visible, selected, sessionId, active?.error, active?.creating, active?.viewport?.width, active?.viewport?.height, active?.autoHeight, width, expanded, showControls, showNavigation, home, terminal?.id, sideChat?.id, activeTool]);
   const action = async (name, options = {}) => {
     setNotice('');
     if (!active) { if (name === 'navigate') await add(options.url); return; }
@@ -221,7 +239,7 @@ export default function BrowserPane({ children, docked = false }) {
     paneRef.current?.focus();
     if (command === 'back' || command === 'forward') { if (active?.[command]) action(command); }
     else if (command === 'new' || command === 'new-workspace') { setHome(true); }
-    else if (command === 'close') { if(sideChat)close(sideChat.id);else if (terminal) close(terminal.id); else if (selected) close(selected); }
+    else if (command === 'close') { if(home && selected)setHome(false);else if(sideChat)close(sideChat.id);else if (terminal) close(terminal.id); else if (selected) close(selected); }
     else if (command === 'close-all') {setHome(true);for (const tab of panelTabs) close(tab.id,false);}
     else if (panelTabs.length && ['previous','next'].includes(command)) {
       const index = panelTabs.findIndex(tab => tab.id === (sideChat?.id||terminal?.id||selected));
@@ -249,6 +267,7 @@ export default function BrowserPane({ children, docked = false }) {
     if (command) { event.preventDefault(); event.stopPropagation(); commandRef.current?.(command); }
   };
   const button = 'browser-pane-button material-control sk-button';
+  const block = active?.adBlock;
   const browsing = allTabs.filter(tab => tab.agentActive).length;
   const reveal = useCallback((chat, id) => { if (owner.current !== chat) return; selectByChat(previous => ({ ...previous, [chat]: id })); setOpen(true);setTool('browser'); setHome(false); }, [setOpen, setHome, setTool]);
   const pane = <TooltipDisabledContext.Provider value={true}><aside ref={paneRef} tabIndex={-1} onKeyDownCapture={browserKey} hidden={!visible} className={`browser-pane${expanded ? ' is-expanded' : ''}`} aria-label="Work panel" style={{ width: width ?? '40%' }}>
@@ -258,7 +277,7 @@ export default function BrowserPane({ children, docked = false }) {
         <button className={button} aria-label="Work panel home" aria-pressed={home || (!active && !terminal && !sideChat)} onClick={() => setHome(true)}><FiHome /></button>
         <div ref={tabStrip} className="browser-pane-tab-strip" role="tablist" aria-label="Work panel tabs">
         {panelTabs.map(tab => <div className="browser-pane-tab" data-active={!home && tab.id === (sideChat?.id || terminal?.id || (active?selected:null))} key={tab.id}>
-          <button className="browser-pane-tab-label" role="tab" aria-selected={!home && tab.id === (sideChat?.id || terminal?.id || (active?selected:null))} onClick={() => selectPanelTab(tab)}>{tab.kind==='sidechat'?<LuMessageCirclePlus aria-hidden="true"/>:tab.kind==='terminal'?<FiTerminal aria-hidden="true"/>:null}<span>{tab.title}</span></button>
+          <button className="browser-pane-tab-label" role="tab" aria-selected={!home && tab.id === (sideChat?.id || terminal?.id || (active?selected:null))} onClick={() => selectPanelTab(tab)}>{tab.kind==='sidechat'?<LuMessageCirclePlus aria-hidden="true"/>:tab.kind==='terminal'?<FiTerminal aria-hidden="true"/>:tab.favicon?<img alt="" src={tab.favicon} className="browser-tab-icon"/>:tab.url?.startsWith('file:')?<FiFile aria-hidden="true"/>:<FiGlobe aria-hidden="true"/>}<span>{tab.title}</span></button>
           <button className="browser-pane-tab-close" aria-label={`Close ${tab.title}`} onClick={() => close(tab.id)}><FiX /></button>
         </div>)}
         <button className={button} aria-label="New work panel tab" disabled={!sessionId} onClick={() => setHome(true)}><FiPlus /></button>
@@ -269,6 +288,9 @@ export default function BrowserPane({ children, docked = false }) {
         <button type="button" className={`${button} browser-forward`} aria-label="Forward" disabled={!active?.forward} onClick={() => action('forward')}><FiArrowRight /></button>
         <button type="button" className={button} aria-label={active?.loading ? 'Stop loading' : 'Reload page'} disabled={!active} onClick={() => action(active?.loading ? 'stop' : 'reload')}>{active?.loading ? <FiX /> : <FiRefreshCw />}</button>
           <TextField ref={addressRef} className="browser-address" aria-label="Address or search" disabled={!sessionId} value={address} placeholder="Enter address or search" onChange={event => setAddress(event.target.value)} />
+        {block && <button type="button" className={button} aria-label="Block ads and trackers" aria-pressed={block.enabled}
+          aria-description={`Ad blocking ${block.enabled ? 'on' : 'off'} · ${block.blocked} blocked on this page${block.excepted ? ' · Site excluded' : block.automated && !block.automation ? ' · Automation excluded' : !block.host ? ' · Local page excluded' : ''}. Reload to reapply.`}
+          onClick={() => action('ad-block', { preference:'enabled' })}><FiShield />{block.blocked > 0 && <span className="browser-block-count" aria-hidden="true">{block.blocked > 99 ? '99+' : block.blocked}</span>}</button>}
         <button type="button" className={button} aria-label="Toggle browser controls" aria-expanded={showControls} aria-controls="browser-controls" onClick={() => setShowControls(value => !value)}><FiSliders /></button>
       </form>
       <div className="browser-pane-actions">
@@ -278,6 +300,8 @@ export default function BrowserPane({ children, docked = false }) {
           ...(active && !home && !terminal && !sideChat ? [
             { value:'navigation', label:showNavigation ? 'Hide address bar' : 'Show address bar' },
             { value:'view', label:'Viewport & zoom', icon:<FiSliders /> },
+            ...(block?.host ? [{ value:'site', label:block.excepted ? 'Resume blocking on this site' : 'Allow ads on this site' }] : []),
+            ...(block ? [{ value:'automation', label:block.automation ? 'Exclude agent from blocking' : 'Apply blocking to agent' }] : []),
             { value:'external', label:'Open externally', icon:<FiExternalLink /> },
           ] : []),
           { value:'home', label:'Work panel home', icon:<FiHome /> },
@@ -285,6 +309,7 @@ export default function BrowserPane({ children, docked = false }) {
           const value=event.target.value;
           if(value==='navigation')setShowNavigation(previous=>!previous);
           else if(value==='view')setChromePopup('view');
+          else if(value==='site' || value==='automation')action('ad-block', { preference:value });
           else if(value==='external')action('external');
           else if(value==='home')setHome(true);
         }} />
@@ -309,8 +334,8 @@ export default function BrowserPane({ children, docked = false }) {
       </div>}
       </div>
       {(notice || presentationNotice) && <p role="alert" className="browser-pane-notice">{notice || presentationNotice}</p>}
-      <div ref={surface} className="browser-pane-surface">
-        {overlayPreview && active && overlayPreview.id === active.id && <img className="browser-overlay-preview" src={overlayPreview.url} alt="" aria-hidden="true" />}
+      <div ref={surface} className="browser-pane-surface" style={{backgroundColor: !home && activeTool === 'browser' ? active?.surround : undefined}}>
+        {overlayPreview && active && overlayPreview.id === active.id && <img className="browser-overlay-preview" style={{width: `${100 * (overlayPreview.width ?? 1)}%`, height: `${100 * (overlayPreview.height ?? 1)}%`}} src={overlayPreview.url} alt="" aria-hidden="true" />}
         {visible && !home && sideChat && <WorkSideChat key={sideChat.id} tab={sideChat} modelControls={panelModelControls} onUpdate={updateSideChat}/>}
         {visible && !home && terminal && <WorkTerminal key={terminal.id} tab={terminal} active={visible} onError={error=>setNotice(error?.message||String(error))}/>}
         {visible && (home || (!active && !terminal && !sideChat)) && <WorkPanelHome onSideChat={newSideChat} onTerminal={newTerminal} sessionId={sessionId} tabs={tabs} onBrowse={url => { if (url) { const existing = tabs.find(tab => tab.url === url); if (existing) select(existing.id); else add(url); } else add().then(() => addressRef.current?.focus()); }} />}

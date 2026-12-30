@@ -44,11 +44,15 @@ export function measurementLabel(method) {
   return /approx|estimat|bytes/i.test(method ?? '') ? 'Estimated' : /tokeniz|exact/i.test(method ?? '') ? 'Tokenizer measured' : 'Runtime measured';
 }
 export function activityReason(code) {
+  if (code === 'output-truncated') return 'Summary generation reached the output limit. Original history was preserved.';
+  if (code === 'summary-tool-call') return 'The model requested a tool during summarization. No tool was run.';
+  if (code === 'empty-response') return 'The model returned an empty summary. Original history was preserved.';
+  if (code === 'provider-error') return 'The engine or provider failed during summary generation. Original history was preserved.';
   if (code === 'incomplete-summary') return 'The model returned an empty, truncated or incomplete summary. No replacement was saved; original history was preserved.';
   if (code === 'protected-context-too-large') return 'The current system instructions, tool schemas and protected input exceed the available request budget. Original history was preserved.';
   if (code === 'source-changed') return 'Conversation or request configuration changed during compaction. The outdated replacement was not saved.';
-  if (code === 'recent-unit-exceeds-conversation-budget') return 'The newest complete message/tool round is too large for the under-5,000-token conversation limit. Original history was preserved.';
-  if (code === 'replacement-exceeds-conversation-budget') return 'The summary and recent conversation still exceed the under-5,000-token limit. No replacement was saved.';
+  if (code === 'recent-unit-exceeds-conversation-budget') return 'The newest complete message/tool round is too large for the adaptive conversation budget. Original history was preserved.';
+  if (code === 'replacement-exceeds-conversation-budget') return 'The summary and recent conversation still exceed the adaptive conversation budget. No replacement was saved.';
   const abortReasons = {
     'user-cancelled': 'Compaction stopped at your request.',
     'deleted-conversation': 'Compaction stopped because the conversation is being deleted.',
@@ -58,7 +62,7 @@ export function activityReason(code) {
     'unexpected-abort': 'Compaction received an unexpected cancellation. Retry the run; the cancellation origin was not identified.',
   };
   if (code === 'continuation-measurement-unavailable') return 'The complete continuation request could not be authoritatively measured. History was preserved.';
-  if (code === 'compaction-summary-budget-exceeded') return 'Working summary exceeds the 4,999-token limit after bounded correction. Original history was preserved.';
+  if (code === 'compaction-summary-budget-exceeded') return 'Working summary exceeds the conversation budget after bounded correction. Original history was preserved.';
   if (code === 'compaction-summary-tokenizer-unavailable') return 'Working summary token-budget verification is unavailable. Original history was preserved.';
   if (abortReasons[code]) return abortReasons[code];
   if (['pending-child-operation', 'pending-background-operation', 'pending-tool-operation'].includes(code)) return 'Compaction postponed while an operation is still completing.';

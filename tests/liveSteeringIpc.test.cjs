@@ -91,8 +91,10 @@ test('steering IPC is scoped to the owning sender and delivers at the final-answ
   let markFirstRequestStarted;
   const firstRequestStarted = new Promise((resolve) => { markFirstRequestStarted = resolve; });
   let requests = 0;
-  fetchMock = async url => {
+  const wire = [];
+  fetchMock = async (url, options) => {
     if (new URL(url).pathname !== '/v1/chat/completions') return new Response('', { status: 404 });
+    wire.push(JSON.parse(options.body).messages);
     requests++;
     if (requests === 1) {
       markFirstRequestStarted();
@@ -157,7 +159,7 @@ test('steering IPC is scoped to the owning sender and delivers at the final-answ
   );
 
   const submitted = await handlers.get('steering:submit')({ sender: owner }, {
-    sessionId: 'steering-ipc', runId, content: 'Mention the caveat.', idempotencyKey: 'owner-1',
+    sessionId: 'steering-ipc', runId, content: 'Mention the caveat.', responseSurface: 'floating', idempotencyKey: 'owner-1',
   });
   assert.equal(submitted.record.state, 'queued');
   assert.equal(submitted.duplicate, false);
@@ -193,6 +195,9 @@ test('steering IPC is scoped to the owning sender and delivers at the final-answ
   const result = await runPromise;
   await waitFor(() => requests === 2, 'the continuation request was not sent');
 
+  assert.doesNotMatch(JSON.stringify(wire[0]), /Response preference/);
+  assert.match(JSON.stringify(wire[1]), /compact floating window/);
+  assert.deepEqual(wire[1].slice(0,wire[0].length),wire[0]);
   assert.equal(result.runId, runId, 'the run result identifies the run that produced the reply');
   assert.equal(result.text, 'Starting the run.Completed with the steering instruction.');
   const delivered = owner.sent

@@ -17,7 +17,7 @@ function stopped(row,isActive){
   if((typeof isActive==='function'?isActive():isActive)||require('./crew').enabled(row.session_id)||require('./crewCollaboration').isSettling(row.session_id))fail('CREW_RECOVERY_BUSY','Stop the owning run and wait for members to settle before changing the workspace.');
   for(const other of db.prepare('SELECT c.session_id,p.root_path FROM crews c JOIN sessions s ON s.id=c.session_id JOIN projects p ON p.id=s.project_id').all())if(require('./crew').enabled(other.session_id)&&fs.realpathSync(other.root_path)===row.root)fail('CREW_RECOVERY_BUSY','Another Crew is active in this workspace.');
   if(require('./backgroundCommands').workspaceBusy(row.root))fail('CREW_RECOVERY_BUSY','Wait for workspace commands before rollback.');
-  if(require('./lspExecutionContext').currentMode(row.session_id,row.permission_mode)==='read_only')fail('CREW_READ_ONLY','Rollback is blocked in Read Only.');
+  if(!require('./customPermissions').crewWritable(require('./lspExecutionContext').currentMode(row.session_id,row.permission_mode)))fail('CREW_READ_ONLY','Rollback is blocked in Read Only.');
 }
 async function composite(row,run){
   const links=db.prepare("SELECT * FROM crew_checkpoints WHERE crew_id=? AND run_id=? AND state IN ('prepared','applied') ORDER BY id").all(row.id,runId(run));
@@ -48,7 +48,7 @@ async function restore(crewId,run,{preview=true,checkpointId,isActive=false}={})
       if(checkpointId!==id)fail('CREW_CHECKPOINT_CHANGED','Preview the current Crew rollback before applying it.');
       if(!plan.complete||plan.safety?.verdict!=='safe')fail('CREW_ROLLBACK_CONFLICT','Rollback is blocked by changed files, missing recovery bytes, or a risky restore. Inspect normal recovery history; no force is applied.');
       stopped(row,isActive);
-      const result=await store.restoreCheckpoint(id,{requireCompleteUndo:true});
+      const result=await store.restoreCheckpoint(id,{requireCompleteUndo:true,writeLease:release});
       db.transaction(()=>{
         const affected=new Set(db.prepare('SELECT DISTINCT task_id FROM crew_checkpoints WHERE crew_id=? AND run_id=?').all(row.id,run).map(task=>task.task_id));
         const tasks=db.prepare('SELECT id,dependencies,plan_step_id FROM crew_tasks WHERE crew_id=? ORDER BY rowid').all(row.id);

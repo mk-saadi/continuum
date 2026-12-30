@@ -106,7 +106,9 @@ function withExternalRecovery(...args) {
   const queued = timing?.now();
   return require('./recoveryMaintenanceGate').run(() => {
     if (timing) timing.add('queue_wait_ms', timing.now() - queued);
-    return runExternalRecovery(...args);
+    const { root, toolName } = args[0];
+    const release = root && require('./workspaceGit').enter(root, toolName, false);
+    return runExternalRecovery(...args).finally(() => release?.());
   });
 }
 async function runExternalRecovery({ root, chatSessionId = null, toolName, opKind, opMeta = {}, timing = null }, mutate) {

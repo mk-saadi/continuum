@@ -7,7 +7,7 @@ function Image({ src, compact }) {
   const [missing, setMissing] = React.useState(false);
   const registration = useRegisterMedia({ src, video: false, title: 'Image viewed by agent' });
   if (missing) return <span role="status" className="text-sm opacity-70">Screenshot unavailable — the file was removed.</span>;
-  const image = <img onError={() => setMissing(true)} src={src} alt="Image viewed by agent" loading="lazy"
+  const image = <img onError={() => setMissing(true)} src={src} alt="Image viewed by agent" loading="lazy" decoding="async"
     className="max-h-64 max-w-full ui-radius-control object-contain"
     style={compact ? { width: 420, maxHeight: 320 } : undefined} />;
   return registration ? <Tooltip content="Open image"><button type="button" className="markdown-media-button"
@@ -16,8 +16,7 @@ function Image({ src, compact }) {
   </button></Tooltip> : image;
 }
 
-// Kept outside the collapsed text details so the same pixels supplied to the
-// model remain visible to the user, including after loading a saved chat.
+// Validate only when the owning tool is expanded. Inline validation decodes base64.
 export default function ToolImagePreview({ images, compact = false }) {
   const sources = React.useMemo(() => [...new Set((Array.isArray(images) ? images : [])
     .map(src => validateToolImageSource(src)).filter(Boolean))], [images]);

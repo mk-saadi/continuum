@@ -1,5 +1,7 @@
 # Scheduled tasks
 
+The task editor accepts [custom permission modes](tools-and-permissions.md#custom-permission-modes). Each run uses the current rules. **Ask every time** defers that action during unattended runs. Deleting a mode makes its tasks use **Read Only**.
+
 ## Create a task properly
 
 1. Open **Tasks → Create task**.

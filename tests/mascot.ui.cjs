@@ -27,6 +27,14 @@ app.whenReady().then(async () => {
  check(topPreview.getBoundingClientRect().top < document.querySelector('input[type="checkbox"]').getBoundingClientRect().top,'Preview precedes enable control');
  await api.update({enabled:false});await wait();check(!art()&&topPreview.querySelector('canvas'),'Preview remains when floating mascot is disabled');
  await api.update({enabled:true});await wait();mascot=document.querySelector('.continuum-mascot');canvas=art();
+ const sphere=[...document.querySelectorAll('label')].find(l=>l.textContent.trim()==='Glass sphere')?.querySelector('input');
+ check(sphere&&!sphere.checked,'Glass sphere defaults off');
+ sphere.click();await wait(300);
+ check(api.get().settings.glassSphere,'Glass sphere toggle enables the shell');
+ const painted=c=>c.getContext('2d').getImageData(c.width/2,c.height/2,1,1).data[3]===255;
+ check(painted(art())&&painted(topPreview.querySelector('canvas')),'Sphere painted in both settings preview and in-app mascot');
+ sphere.click();await wait();
+ check(!api.get().settings.glassSphere,'Glass sphere toggles off');
  const shapeGroup=[...document.querySelectorAll('fieldset')].find(f=>f.querySelector('legend')?.textContent==='Shape');
  const particleGroup=[...document.querySelectorAll('fieldset')].find(f=>f.querySelector('legend')?.textContent==='Particle style');
  check(shapeGroup&&particleGroup,'Reusable radio groups replace selects');

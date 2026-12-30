@@ -46,7 +46,7 @@ export default function FloatingMascot() {
     const size = Math.max(1, Math.min(settings.size, viewport.width, viewport.height));
 
     const restingState = asleep && !activity.busy && activity.state === 'idle' ? 'sleepy' : activity.state;
-    const insets = mascotInsets(size, settings.shape);
+    const insets = settings.glassSphere ? undefined : mascotInsets(size, settings.shape);
     const anchor = useComposerAnchor(settings.positionMode === 'composer');
     const position = anchor
         ? point(normalized({x:anchor.x - size / 2,y:anchor.y - size / 2}, viewport, size, insets), viewport, size, insets)

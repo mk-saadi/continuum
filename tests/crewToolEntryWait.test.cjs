@@ -407,6 +407,63 @@ test('native plan reads do not display a stale completion claim as complete and 
   }finally{await stop(f);}
 });
 
+test('Crew shows mapping instructions before dispatch and preserves evidence on a later ordinary turn',async()=>{
+  const f=fixture('@crew PHASE 1 — Read\n\nInspect the file. This is a baseline.\n\nPHASE 2 — Recovery\n\nResume the saved work.');
+  try{
+    const plan=(await f.plan({action:'get'})).plan;
+    assert.equal(plan.requirements.length,2);
+    assert.match(plan.requirements[0].text,/This is a baseline/);
+    assert.match(plan.coverage.next_action,/r1, r2.*step_ids/);
+    const complete=()=>f.plan({action:'update',steps:[{id:f.step,status:'completed'}]});
+    const failed=await complete();
+    assert.equal(failed.code,'PLAN_REQUIREMENTS_UNVERIFIED');
+    assert.match(failed.next_action,/step_ids/);
+    const update={action:'update',requirements:plan.requirements.map(({id})=>({id,step_ids:[f.step]}))};
+    const {invalidShape}=require('../src/lib/toolValidation.cjs');
+    assert.equal(invalidShape('update_plan',update),null);
+    assert.equal(invalidShape('update_plan',{action:'update',requirements:[]}), 'EMPTY_UPDATE');
+    const mapped=await f.plan(update);
+    assert.match(mapped.next_action,/r2 resume/);
+    crew.end(f.id,f.runId);
+    await until(()=>!collab.isSettling(f.id));
+    const api=require('../src/main/workspacePlan');
+    assert.equal(api.updatePlan(f.id,{action:'update',steps:[{id:f.step,status:'completed'}]}).code,'PLAN_REQUIREMENTS_UNVERIFIED');
+    const requirements=require('../src/main/planRequirements');
+    const legacy=requirements.load(f.id);
+    delete legacy.scope;
+    requirements.save(f.id,legacy);
+    assert.equal(api.getPlan(f.id).requirements[1].status,'not_exercised');
+    assert.equal(api.planState(f.id).fully_completed,false);
+  }finally{await stop(f);}
+});
+
+test('Crew conversation continuation is distinct from assignment recovery',async()=>{
+  const f=fixture('@crew If compaction occurs, resume the plan from the last dataset.');
+  try{
+    const plan=(await f.plan({action:'get'})).plan;
+    assert.deepEqual(plan.requirements[0].checks,[]);
+    assert.deepEqual(plan.requirements[0].step_ids,[f.step]);
+    const requirements=require('../src/main/planRequirements');
+    const checks=text=>requirements.capture(f.id,text,{crew:true}).items.flatMap(item=>item.checks.map(check=>check.kind));
+    assert.deepEqual(checks('Edit my resume.'),[]);
+    assert.deepEqual(checks('Resume exporting the CSV.'),[]);
+    assert.deepEqual(checks('Resume the interrupted assignment after compaction.'),['resume']);
+    assert.deepEqual(checks('Resume after an engine restart.'),['resume','engine_restart']);
+  }finally{await stop(f);}
+});
+
+test('Crew continuation cannot bypass verification via an ordinary plan',async()=>{
+  const f=fixture('@crew Continue the task with an independent reviewer.');
+  try{
+    const requirements=require('../src/main/planRequirements');
+    requirements.save(f.id,requirements.capture(f.id,'Ordinary workspace task.'));
+    await setup(f);
+    const refused=await f.tool('dispatch',{task_id:f.taskId,name:'builder'});
+    assert.equal(refused.code,'PLAN_REQUIREMENTS_REQUEST_CHANGED');
+    assert.equal(f.requests.length,0);
+  }finally{await stop(f);}
+});
+
 test('legacy saved plans migrate without losing steps or declaring independent verification scope',async()=>{
   for(const f of fixtures.values())await stop(f);
   const before=storage.db.prepare('SELECT count(*) n FROM workspace_plan_steps').get().n;

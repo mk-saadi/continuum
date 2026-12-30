@@ -38,18 +38,50 @@ function AttachmentCard({ attachment }) {
 	const kind = kindOf(attachment);
 	const media = kind === "image" || kind === "video";
 	const name = attachment.name || displayName(attachment?.file_path) || "Attachment";
-	const [src,setSrc]=useState(''), [problem,setProblem]=useState('');
-    useEffect(()=>{
-        let active=true;
-        const refresh=()=>{
-          if(attachment.version_id && !attachment.omitted) window.api?.previewAttachment?.({sessionId:attachment.session_id,attachment:{id:attachment.id}}).then(result=>{if(active){setSrc(result.dataUrl || '');setFailed(result.unavailable === true);}}).catch(error=>{if(active){setSrc('');setFailed(true);setProblem(error.message);}});
+	const [src, setSrc] = useState(null);
+    const [problem, setProblem] = useState("");
+    const button = React.useRef(null);
+    const { session_id: sessionId, id, version_id: versionId, omitted } = attachment;
+    const request = React.useCallback(async (thumbnail = false) =>
+        window.api.previewAttachment({sessionId, attachment:{id}, thumbnail}),
+        [sessionId, id]);
+    const load = React.useCallback(async () => {
+        const result = await request();
+        return result.dataUrl || null;
+    }, [request]);
+    const registration = useRegisterMedia(media && !omitted && !failed ? {load, video:kind === "video", title:name} : null);
+
+    useEffect(() => {
+        if (kind !== "image" || !versionId || omitted || !button.current) return;
+        let active = true, visible = false, generation = 0;
+        const refresh = async event => {
+            if (!visible || (event?.detail?.sessionId && event.detail.sessionId !== sessionId)) return;
+            const current = ++generation;
+            try {
+                const result = await request(true);
+                if (!active || current !== generation) return;
+                setSrc(result.dataUrl || "");
+                setFailed(!!result.unavailable);
+                setProblem("");
+            } catch (error) {
+                if (active && current === generation) { setProblem(error.message); setFailed(true); }
+            }
         };
-        setFailed(false); setSrc(''); setProblem(''); refresh();
-        window.addEventListener('focus',refresh);
-        window.addEventListener('attachments-changed',refresh);
-        return ()=>{active=false;window.removeEventListener('focus',refresh);window.removeEventListener('attachments-changed',refresh);};
-    },[attachment.version_id,attachment.omitted]);
-    const registration = useRegisterMedia(media && src && !failed ? { src, video: kind === "video", title: name } : null);
+        const observer = new IntersectionObserver(([entry]) => {
+            visible = entry.isIntersecting;
+            if (visible) refresh();
+            else { generation++; setSrc(null); }
+        }, {rootMargin:"160px"});
+        observer.observe(button.current);
+        window.addEventListener("attachments-changed", refresh);
+        window.addEventListener("focus", refresh);
+        return () => {
+            active = false;
+            observer.disconnect();
+            window.removeEventListener("attachments-changed", refresh);
+            window.removeEventListener("focus", refresh);
+        };
+    }, [kind, versionId, omitted, request, sessionId]);
     const open = async () => {
         if (media) {
             if (registration) registration.gallery.open(registration.id);
@@ -59,7 +91,7 @@ function AttachmentCard({ attachment }) {
         catch(error) { setProblem(error.message); setFailed(true); }
     };
 
-    if (failed || attachment.omitted) return (
+    if ((failed && kind !== "image") || attachment.omitted) return (
         <div role="status" className="flex w-36 min-w-0 flex-col items-center gap-1 py-3 text-xs text-[var(--text-muted)]" title={attachment.file_path || name}>
             <FiFileMinus aria-hidden="true" size={24} className="shrink-0"/>
             <span className="min-w-0 [overflow-wrap:anywhere]">{name}</span>
@@ -68,10 +100,10 @@ function AttachmentCard({ attachment }) {
     );
 
     if (kind === "image") return (
-        <button type="button" aria-label={`View image ${name}`} onClick={open}
+        <button ref={button} type="button" aria-label={`View image ${name}`} onClick={open}
             className="block h-24 w-36 shrink-0 cursor-zoom-in overflow-hidden ui-radius-control">
-            {src && !failed ? <img src={src} alt={name} loading="lazy" className="h-24 w-full object-cover" onError={() => setFailed(true)} />
-                : <span role="status" className="flex h-24 items-center justify-center text-xs text-[var(--text-muted)]">{failed ? "Image unavailable" : "Loading image…"}</span>}
+            {src && !failed ? <img src={src} decoding="async" alt={name} loading="lazy" className="h-24 w-full object-cover" onError={() => setFailed(true)} />
+                : <span role="status" className="flex h-24 items-center justify-center text-xs text-[var(--text-muted)]">{failed ? (problem ? "File unavailable" : "File was deleted") : src === null ? "Loading image…" : <FiImage size={24} />}</span>}
         </button>
     );
 
@@ -85,41 +117,11 @@ function AttachmentCard({ attachment }) {
 			className="w-36 shrink-0 cursor-pointer overflow-hidden ui-radius-control border border-[var(--attachment-border)] bg-[var(--surface-raised)] text-left transition-colors hover:border-[var(--edit-border)]"
 		>
 			<span className="flex h-24 w-full items-center justify-center overflow-hidden bg-black/25">
-				{kind === "image" && src && !failed ? (
-					<img
-						src={src}
-						alt={name}
-						loading="lazy"
-						className="h-24 w-full cursor-zoom-in object-cover"
-						onError={() => setFailed(true)}
-					/>
-				) : kind === "video" && src && !failed ? (
-					<span className="relative flex h-24 w-full items-center justify-center">
-						<video
-							src={src}
-							preload="metadata"
-							muted
-							playsInline
-							className="h-24 w-full cursor-zoom-in object-cover"
-							onError={() => setSrc('')}
-						/>
-						<span
-							aria-hidden="true"
-							className="absolute flex size-8 items-center justify-center ui-radius-round bg-black/60 text-white"
-						>
-							<FiFilm size={15} />
-						</span>
-					</span>
-				) : kind === "image" || kind === "video" ? (
-                    React.createElement(kind === "video" ? FiFilm : FiImage, { size: 26, "aria-hidden": true, className: "text-[var(--text-muted)]" })
-				) : (
-					React.createElement(KIND_ICON[kind] ?? FiFile, {
-						size: 26,
-						"aria-hidden": true,
-						className:
-							kind === "pdf" ? "text-red-400" : "text-[var(--text-muted)]",
-					})
-				)}
+				{React.createElement(kind === "video" ? FiFilm : KIND_ICON[kind] ?? FiFile, {
+                    size: 26,
+                    "aria-hidden": true,
+                    className: kind === "pdf" ? "text-red-400" : "text-[var(--text-muted)]",
+                })}
 			</span>
 			<span className="block truncate px-2 pb-1 pt-1.5 text-[11px] font-medium text-[var(--text-primary)]">
 				{name}
@@ -145,7 +147,7 @@ export default function AttachmentPreview({ attachments }) {
 			>
 				{attachments.map((attachment) => (
 					<li key={attachment.id || attachment.file_path}>
-						<AttachmentCard attachment={attachment} />
+						<AttachmentCard key={attachment.version_id + ":" + Boolean(attachment.omitted)} attachment={attachment} />
 					</li>
 				))}
 			</ul>

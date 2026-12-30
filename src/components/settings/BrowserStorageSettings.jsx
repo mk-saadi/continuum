@@ -28,6 +28,14 @@ export default function BrowserStorageSettings() {
       setReport(await window.continuumBrowser.storageInspect());
     } catch(cause){setError(cause.message);} finally{setBusy(false);}
   };
+  const resetChoice=async({top,frame})=>{
+    setBusy(true);setError('');
+    try {
+      const cookieChoices=await window.continuumBrowser.resetCookieChoice({top,frame});
+      setReport(previous=>({...previous,cookieChoices}));
+      setNotice('Choice reset. Reload the website to apply the change.');
+    } catch(cause){setError(cause.message);} finally{setBusy(false);}
+  };
   const sites=(report?.sites||[]).filter(site=>site.origin.toLowerCase().includes(query.toLowerCase()));
   const warnings=report?.sites.filter(site=>site.warning)||[];
   return <SettingsCard icon={LuGlobe} title="Website data" description="Storage used by Continuum’s built-in browser. This profile is shared across all chats. Downloads, chat attachments and Work panel tabs are kept." action={<SettingsButton disabled={busy} onClick={refresh}>{busy?'Measuring…':'Refresh'}</SettingsButton>}>
@@ -38,6 +46,17 @@ export default function BrowserStorageSettings() {
     {!!warnings.length&&<p role="status" className="mb-3 text-xs text-[var(--warning,#e9ad42)]">⚠ {warnings.length} website{warnings.length===1?' is':'s are'} using at least {formatBrowserBytes(report.siteWarningBytes)} each. Review the highlighted sites below.</p>}
     {report?.profileBytes>=report?.profileWarningBytes&&<p role="status" className="mb-3 text-xs text-[var(--warning,#e9ad42)]">⚠ The browser profile is using over {formatBrowserBytes(report.profileWarningBytes)}. Review website data and cached files to recover space.</p>}
     <p className="text-[11px] text-[var(--text-muted)] mb-3">Site sizes are estimates for databases, offline storage and local storage. Cookies are counted separately; shared HTTP cache and browser overhead cannot be assigned precisely to sites. On-disk totals can take time to shrink.</p>
+    {!!report?.cookieChoices?.length && <section className="my-4 text-xs">
+      <h4 className="font-semibold">Embedded cookie permissions</h4>
+      <p className="my-2 text-[var(--text-muted)]">Reset a choice to ask again. Clearing cookies keeps these preferences.</p>
+      <div className="max-h-52 overflow-auto divide-y divide-[var(--border)]">
+        {report.cookieChoices.map(({top,frame,allowed})=><div key={JSON.stringify([top,frame])} className="flex items-center gap-3 py-2">
+          <span className="flex-1 break-all">{frame} on {top}</span>
+          <strong>{allowed?'Allowed':'Denied'}</strong>
+          <SettingsButton disabled={busy} onClick={()=>resetChoice({top,frame})}>Reset</SettingsButton>
+        </div>)}
+      </div>
+    </section>}
     <TextField aria-label="Search website data" placeholder="Search websites" value={query} onChange={event=>setQuery(event.target.value)} disabled={busy}/>
     <div className="max-h-72 overflow-auto my-3 divide-y divide-[var(--border)]" aria-label="Website storage list">
       {sites.map(site=><div key={site.origin} className="py-3 flex flex-wrap items-center justify-between gap-2">

@@ -1,3 +1,4 @@
+import { usePermissionCatalog } from '../usePermissionCatalog.js';
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { LuChevronDown, LuCalendarClock, LuCpu, LuFileText, LuSave, LuPlus, LuSlidersHorizontal, LuX } from "react-icons/lu";
@@ -85,6 +86,7 @@ export default function TaskEditor({ task = null, tasks = [], models = [], proje
 		return [{ value: "", label: "No workspace (casual context)" }, ...options];
 	}, [projects, draft.projectId]);
 
+	usePermissionCatalog();
 	const permissionHint = useMemo(() => {
 		if (draft.permissionMode === "read_only")
 			return "Read-only is the safe default: the task can inspect and answer, but cannot change anything.";
@@ -92,7 +94,8 @@ export default function TaskEditor({ task = null, tasks = [], models = [], proje
 			return "The task may edit files inside its workspace without asking.";
 		if (draft.permissionMode === "ask_approval")
 			return "Unattended tasks cannot answer approval prompts. If one is needed the run stops and is marked as needing attention.";
-		return "Full access runs without prompts. Only choose this for tasks you fully trust.";
+		if (draft.permissionMode?.startsWith('permission-')) return 'Custom rules apply each run. Actions requiring approval cannot proceed unattended.';
+        return "Full access runs without prompts. Only choose this for tasks you fully trust.";
 	}, [draft.permissionMode]);
 
 	async function submit(event) {

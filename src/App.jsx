@@ -1,3 +1,4 @@
+import { useCompanionTabs, CompanionMascot } from "./hooks/useCompanionTabs.jsx";
 import BrowserPane, { BrowserDock, BrowserHeader } from "./components/browser/BrowserPane.jsx";
 import { providerModelSelection } from "./lib/providerModelSelection.mjs";
 import HibernatingTab from "./components/main-app/HibernatingTab.jsx";
@@ -117,6 +118,7 @@ export function SettingsModalSlot({ active, palace, avatars, models, engineRunni
 
 function AppContent() {
 	const pageVisible = usePageVisible();
+	const companion = useCompanionTabs();
 	const { tabs, activeTab, activeTabId, updateTab, markTabSaved, openSessionTab, openUtility, utilityPage, utilityTarget } = useTabs();
 	// Stable action object: opening the project modal from the sidebar must not
 	// subscribe AppContent (or TabPane) to modal visibility changes.
@@ -412,11 +414,12 @@ function AppContent() {
 			/>
 			{/* The selected pane owns utility headers too and must stay responsive. */}
 			{tabs.map((tab) => (
-				<HibernatingTab tabId={tab.id} sessionId={tab.sessionId} key={tab.paneId ?? tab.id} active={tab.id === activeTabId && pageVisible} busy={!["idle", "error"].includes(tab.status)}><TabPane
+				<HibernatingTab tabId={tab.id} sessionId={tab.sessionId} key={tab.paneId ?? tab.id} active={tab.id === activeTabId && pageVisible} busy={companion?.id === tab.sessionId || !["idle", "error"].includes(tab.status)}><TabPane
 					// History replacement resets conversation state; internal session
 					// creation keeps this identity and preserves pending sends.
 					key={tab.paneId ?? tab.id}
 					tab={tab}
+					companion={companion?.id === tab.sessionId ? companion : null}
 					active={tab.id === activeTabId && !utilityPage}
                     utilityPage={tab.id === activeTabId ? utilityPage : null}
                     headerHost={utilityHeaderHost.current}
@@ -450,6 +453,7 @@ function AppContent() {
 // modal and theme state no longer pass through here — the components that
 // render that chrome subscribe to UIStateContext directly.
 const TabPane = memo(function TabPane({
+    companion,
 	tab,
 	active,
 	utilityPage = null,
@@ -553,6 +557,7 @@ const TabPane = memo(function TabPane({
 			)}
 			<BrowserDock active={active && !utilityPage} modelControls={modelControls}>
 			<ChatInterface
+                companion={companion} companionTitle={tab.title}
                 workspaceNavigation={workspaceHeader}
                 modelControls={modelControls}
                 onNavigateChat={openSessionTab}
@@ -637,7 +642,7 @@ export default function App() {
                 <BrowserPane docked>
 				<UIStateProvider>
 					<AppContent />
-					<FloatingMascot />
+					<CompanionMascot><FloatingMascot /></CompanionMascot>
 				</UIStateProvider>
                 </BrowserPane>
 			</TabProvider>

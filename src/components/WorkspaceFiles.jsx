@@ -79,7 +79,7 @@ function fileLanguage(path) {
 	);
 }
 
-function Directory({ projectId, path = ".", depth = 0, selectedPath, onSelect, refresh, modified, onAction }) {
+function Directory({ projectId, path = ".", depth = 0, selectedPath, onSelect, refresh, modified, modifiedFolders, onAction }) {
 	const [state, setState] = useState({ loading: true });
 	const [expanded, setExpanded] = useState({});
 
@@ -119,7 +119,7 @@ function Directory({ projectId, path = ".", depth = 0, selectedPath, onSelect, r
 		<ul aria-label={path === "." ? "Workspace files" : path}>
 			{state.items.map((item) => (
 				<li key={item.path}>
-                    <div className="flex items-center" onContextMenu={event => {
+                    <div className="tree-entry relative flex items-center" onContextMenu={event => {
                         event.preventDefault(); event.stopPropagation();
                         const trigger = event.currentTarget.querySelector('[aria-haspopup="listbox"]');
                         if (trigger?.getAttribute('aria-expanded') !== 'true') trigger?.click();
@@ -135,8 +135,8 @@ function Directory({ projectId, path = ".", depth = 0, selectedPath, onSelect, r
 									? setExpanded((old) => ({ ...old, [item.path]: !old[item.path] }))
 									: onSelect(item.path)
 							}
-							style={{ paddingLeft: 12 + depth * 14 }}
-							className={`workspace-file-row sk-hover-surface flex min-w-0 flex-1 cursor-pointer ui-radius-control items-center gap-2 py-1.5 pr-3 text-left text-xs hover:bg-[var(--surface-hover)] ${selectedPath === item.path ? "bg-[var(--surface-hover)] text-[var(--accent)]" : ""}`}
+							style={{ paddingLeft: 5 + depth * 14 }}
+							className={`workspace-file-row sk-hover-surface flex min-w-0 flex-1 cursor-pointer ui-radius-control items-center gap-2 py-1 pr-8 text-left text-xs hover:bg-[var(--surface-hover)] ${selectedPath === item.path ? "bg-[var(--surface-hover)] text-[var(--accent)]" : ""}`}
 						>
 							{item.directory ? (
 								<>
@@ -145,15 +145,16 @@ function Directory({ projectId, path = ".", depth = 0, selectedPath, onSelect, r
 									) : (
 										<FiChevronRight className="shrink-0" />
 									)}
-									<FiFolder className="shrink-0 text-[var(--accent)]" />
+									<FiFolder className="shrink-0" />
 								</>
 							) : (
-								<FiFile className="ml-5 shrink-0 text-[var(--text-muted)]" />
+								<FiFile className="ml-5 shrink-0" />
 							)}
-							{!item.directory && modified.has(item.path) && (
+							{item.directory && modifiedFolders.has(item.path) && <span className="tree-marker text-[var(--warning)]" aria-label="Contains modifications">•</span>}
+                            {!item.directory && modified.has(item.path) && (
 								<span
 									aria-label="Modified"
-									className="shrink-0 font-semibold text-[var(--warning)]"
+									className="tree-marker font-semibold text-[var(--warning)]"
 								>
 									M
 								</span>
@@ -166,13 +167,13 @@ function Directory({ projectId, path = ".", depth = 0, selectedPath, onSelect, r
 						</button>
 					</Tooltip>
                     <SelectField aria-label={`Actions for ${item.path}`} value="" placeholder="Actions"
-                        className="shrink-0 w-7" iconOnly hideChevron bareTrigger icon={<FiMoreVertical />}
+                        className="tree-actions absolute right-0 w-7" iconOnly hideChevron bareTrigger icon={<FiMoreVertical />}
                         items={[{ value: "rename", label: "Rename" }, { value: "delete", label: "Delete" }]}
                         onChange={event => onAction(item, event.target.value)} />
                     </div>
 					{item.directory && expanded[item.path] && (
 						<Directory
-							{...{ projectId, selectedPath, onSelect, refresh, modified, onAction }}
+							{...{ projectId, selectedPath, onSelect, refresh, modified, modifiedFolders, onAction }}
 							path={item.path}
 							depth={depth + 1}
 						/>
@@ -354,8 +355,18 @@ export const WorkspaceFiles = React.memo(function WorkspaceFiles({
 	const [searching, setSearching] = useState(false);
 	const searchToggle = useRef(null);
 	const [modified, setModified] = useState(new Set());
-	const [hasRepository, setHasRepository] = useState(false);
-	useEffect(() => { setSearching(false); setAction(null); setActionError(""); }, [projectId]);
+	const [gitSummary, setGitSummary] = useState("");
+    const modifiedFolders = useMemo(() => {
+        const folders = new Set();
+        for (const file of modified) {
+            for (let i = file.indexOf("/"); i >= 0; i = file.indexOf("/", i + 1)) {
+                folders.add(file.slice(0, i));
+            }
+        }
+        return folders;
+    }, [modified]);
+    const [hasRepository, setHasRepository] = useState(false);
+	useEffect(() => { setGitSummary(""); setModified(new Set()); setSearching(false); setAction(null); setActionError(""); }, [projectId]);
 	useActiveEffect(() => {
 		let cancelled = false;
 		setHasRepository(false);
@@ -381,7 +392,8 @@ export const WorkspaceFiles = React.memo(function WorkspaceFiles({
 			try {
 				const result = await window.api.getWorkspaceGitStatus(projectId);
 				if (!cancelled) {
-					const next = new Set(result.connected ? result.modified : []);
+					setGitSummary(result.connected && result.branch ? `${result.branch} · ${result.changed} changed` : "");
+                    const next = new Set(result.connected ? result.modified : []);
 					setModified((previous) =>
 						previous.size === next.size && [...next].every((path) => previous.has(path))
 							? previous
@@ -389,7 +401,7 @@ export const WorkspaceFiles = React.memo(function WorkspaceFiles({
 					);
 				}
 			} catch {
-				if (!cancelled) setModified(new Set());
+				if (!cancelled) { setModified(new Set()); setGitSummary(""); }
 			} finally {
 				pending = false;
 			}
@@ -415,7 +427,8 @@ export const WorkspaceFiles = React.memo(function WorkspaceFiles({
 			aria-label="File explorer"
 		>
 			<div className="sidebar-action-row workspace-file-controls shrink-0">
-			<div className="ui-control-tray flex min-w-0 items-center text-xs font-medium">
+			<div className="flex min-w-0 items-center gap-1 text-xs font-medium">
+                <span className="min-w-0 flex-1 truncate text-[var(--text-muted)]" title={gitSummary || projectName}>{gitSummary || projectName || "Files"}</span>
 				<div
 					role="group"
 					aria-label="File actions"
@@ -486,12 +499,12 @@ export const WorkspaceFiles = React.memo(function WorkspaceFiles({
 			)}
 
 			<div
-				className="workspace-tree-well min-h-0 flex-1 overflow-auto py-1"
+				className="sidebar-tree min-h-0 flex-1 overflow-auto py-1"
 				style={searchOpen && searching ? { display: "none" } : undefined}
 			>
 				<Directory
 					key={projectId}
-					{...{ projectId, selectedPath, onSelect, refresh, modified, onAction }}
+					{...{ projectId, selectedPath, onSelect, refresh, modified, modifiedFolders, onAction }}
 				/>
 			</div>
 		</section>

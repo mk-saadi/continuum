@@ -373,3 +373,15 @@ test('cloud child repeatedly compacts in one execution with lifetime usage and t
     validatePairs(session.context);
   } finally { cloud.createCloudFetch = originalFetch; cloud.getCloudModelMetadata = originalMetadata; tools.executeAgentTool = originalTool; }
 });
+
+test('a child keeps the newest oversized result paired with its original call', async () => {
+  const f = await fixture({ count: 4, size: 2200 });
+  f.messages.at(-1).content += 'x'.repeat(10400) + 'FINAL_VALUE=324';
+  const { messages } = await f.adapter.prepare(f.payload);
+  assert.equal(f.session.compactionState.version, 1);
+  const i = messages.findIndex(m => m.tool_call_id === 'c3');
+  assert.ok(i > 0);
+  assert.deepEqual(messages[i - 1].tool_calls, [call('c3')]);
+  assert.match(messages[i].content, /FINAL_VALUE=324/);
+  assert.ok(messages[i].content.length < 12600);
+});

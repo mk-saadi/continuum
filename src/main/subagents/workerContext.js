@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const bindings = new WeakMap();
 const PROFILES = Object.freeze(['research', 'workspace_worker', 'reviewer']);
-const WORKER_TOOLS = Object.freeze(['write_project_file', 'edit_project_files', 'apply_patch',
+const WORKER_TOOLS = Object.freeze(['write_project_file', 'edit_project_files',
   'move_project_file', 'delete_project_file', 'execute_command', 'run_tests', 'use_skill']);
 const REVIEW_TOOLS = Object.freeze(['execute_command', 'run_tests', 'use_skill']);
 function profileOf(session) { return normalizeProfile(session?.continuationOptions?.profile ?? session?.profile ?? 'research'); }

@@ -59,7 +59,7 @@ const {
 } = require("./sessionManager");
 
 const mcpManager = require("./mcpManager");
-const { prepareChatMessages, memoryTools, getToolContext, buildSessionSystemPrompt, buildSessionDynamicNotesMessage, rebuildChatMessages } = require("./promptBuilder");
+const { prepareChatMessages, memoryTools, getToolContext, buildSessionSystemPrompt, sessionDynamicSections, rebuildChatMessages } = require("./promptBuilder");
 const { getPlan: getWorkspacePlan } = require("./workspacePlan");
 const { indexDocuments, retrieveContext } = require("./ragManager");
 const { processUploads } = require("./fileUploads");
@@ -415,6 +415,10 @@ function registerIpcHandlers({
             if (!result?.[0]) return null;
             return require('./backgroundSettings').adoptBackgroundImage(result[0]);
         },
+        "permission-modes:list": () => require('./customPermissions').list().map(({id,label})=>({id,label})),
+        "permission-modes:get": () => require('./customPermissions').catalog(),
+        "permission-modes:save": input => require('./customPermissions').save(input),
+        "permission-modes:delete": ({ id }) => require('./customPermissions').remove(id),
         "tool-profiles:get": ({ sessionId = null, chatType = 'casual', projectId = null } = {}) => require('./toolProfileCatalog').view(sessionId, chatType, projectId),
         "tool-profiles:preview": value => require('./toolProfileCatalog').preview(value),
         "tool-profiles:save": value => require('./toolProfiles').saveCustom(value),
@@ -707,10 +711,13 @@ function registerIpcHandlers({
             }
             return { success: true };
         },
-        "steering:submit": ({ sessionId, runId, content, idempotencyKey }, _notify, sender) => {
-			resolveSteeringRun({ runId, sessionId, sender });
+        "steering:submit": ({ sessionId, runId, content, idempotencyKey, responseSurface }, _notify, sender) => {
+			const {controller} = resolveSteeringRun({ runId, sessionId, sender });
 			const result = runSteering.submitSteering({ sessionId, runId, content, idempotencyKey });
+            if (!result.duplicate && responseSurface === 'floating')
+                (controller.floatingSteers ??= new Set()).add(result.record.id);
 			require('./backgroundCommands').wake(runId);
+			require('./crewCollaboration').wakeForSteering(sessionId, runId);
 			emitSteeringUpdates(sender, [result.record], { includeContent: true });
 			return result;
 		},
@@ -741,9 +748,10 @@ function registerIpcHandlers({
 			emitSteeringUpdates(sender, [record]);
 			return record;
 		},
-		"engine:chat": async ({ requestId, modelId, messages, sessionId, displayName, modelName, activeChatProvider, permissionMode, recoveryContinuation = false, resumeMessageId = null, messageId = requestId }, notify, sender, emitActivity = () => {}) => {
+		"engine:chat": async ({ requestId, modelId, messages, sessionId, displayName, modelName, activeChatProvider, permissionMode, responseSurface = 'main', recoveryContinuation = false, resumeMessageId = null, messageId = requestId }, notify, sender, emitActivity = () => {}) => {
             const { db } = require('./db');
             if (sessionId) require('./sessionDeletion').assertAvailable(sessionId);
+            let sessionTime;
             const resumeRow = resumeMessageId == null ? null : db.prepare("SELECT * FROM messages WHERE id = ? AND session_id = ?").get(resumeMessageId, sessionId);
             if (resumeMessageId != null && (!resumeRow || resumeRow.status !== 'interrupted' || !resumeRow.run_id ||
                 db.prepare('SELECT active_leaf_id FROM sessions WHERE id = ?').get(sessionId)?.active_leaf_id !== resumeRow.id))
@@ -752,12 +760,21 @@ function registerIpcHandlers({
                 recoveryContinuation = true;
                 messageId = resumeRow.id;
             }
-            if (sessionId && !sender.prepareScheduledMessages) {
+            const rebuildStoredHistory = async () => {
                 const stored = require('./sessionManager').getActiveMessages(sessionId);
+                sessionTime = require('./baseSystemPrompt').localSessionTime(stored);
+                const localHistory = validateChatProvider(activeChatProvider).type === 'local';
+                const runtime = localHistory ? getEngineConfig?.(modelId) : null;
+                if (runtime?.modelPath && runtime.modelPath !== modelId) throw new Error('The selected local model is no longer loaded.');
+                const contextWindowLimit = runtime?.activeModelConfig?.contextLength;
+                const attachmentTokens = localHistory ? await require('./promptBuilder').measureAttachmentTokens(stored,
+                    { modelId, contextWindowLimit, port: runtime?.port }) : undefined;
                 if (stored.length) messages = rebuildChatMessages({ sessionId, modelId,
+                    localHistory, contextWindowLimit, attachmentTokens,
                     excludeMessageIds: !resumeRow && stored.some(message => message.id === messageId && message.role === 'assistant') ? [messageId] : [],
                     userText: stored.filter(message => message.role === 'user').at(-1)?.content ?? '' });
-            }
+            };
+            if (sessionId && !sender.prepareScheduledMessages) await rebuildStoredHistory();
             const cutoffNotice = /\n*\[System: Task incomplete: (output-truncated|context-overflow|incomplete-tool-call|provider-error)\.\]\s*$/;
             const resumedCutoff = cutoffNotice.test(resumeRow?.content ?? '');
             if (resumedCutoff) {
@@ -850,7 +867,7 @@ function registerIpcHandlers({
 			const persist = (status = "in_progress", immediate = false) => {
                 // An overflow before any generated data must not leave a blank
                 // assistant row on every attempt. Existing real output persists.
-                if (!persistence && sessionId && (materializeContent() || executionSteps.length || currentStats || stopReason)) {
+                if (!persistence && sessionId && (materializeContent() || executionSteps.length || currentStats || (stopReason && stopReason !== 'context-overflow'))) {
                     persistence = require('./engineManager').createMessagePersistence({ sessionId, modelId, modelName,
                         displayName: capturedDisplayName, agentName: capturedAgent?.name, agentAvatarUrl: capturedAgent?.avatar_url ?? null, runId, resumeMessageId: resumeRow?.id ?? null });
                     notify({ type: 'message-created', messageId: persistence.messageId });
@@ -870,7 +887,10 @@ function registerIpcHandlers({
             const finishEngineRequest = cloud ? undefined : beginEngineRequest?.(modelId);
 			let turnLease = null;
 			try {
-                if (sender.prepareScheduledMessages) messages = sender.prepareScheduledMessages();
+                if (sender.prepareScheduledMessages) {
+                    messages = sender.prepareScheduledMessages();
+                    if (sessionId) await rebuildStoredHistory();
+                }
                 // A local turn holds the model for its whole duration — every
                 // generation and every tool call. Cloud turns never touch the
                 // local engine, so they do not take a lease.
@@ -923,14 +943,15 @@ function registerIpcHandlers({
                 }
                 const usageProjectId = sessionId ? require('./db').db.prepare('SELECT project_id FROM sessions WHERE id = ?').get(sessionId)?.project_id ?? null : null;
 				const memoryEnabled = profiles.getSessionSettings(sessionId, modelId).effective.memoryEnabled;
-                const crewUserContent = [...messages].reverse().find(message => message.role === 'user')?.content;
+                const currentUserMessage = messages.findLast(message => message.role === 'user');
+                const crewUserContent = currentUserMessage?.attachmentQuestion ?? currentUserMessage?.content;
                 const crewUserText = typeof crewUserContent === 'string' ? crewUserContent
                     : Array.isArray(crewUserContent) ? crewUserContent.filter(part => part?.type === 'text').map(part => part.text).join('\n') : '';
                 require('./crew').begin(sessionId, runId, crewUserText, permissionMode, childBudgetScope);
 					const { wireTools: availableTools, pluginTokens, toolTokens } = getToolContext(mcpManager.getTools(sessionId), memoryEnabled, sessionId, permissionMode, modelId);
                     messages = messages.filter(message => !message.memoryContext);
                     const summaryIndex = messages.findIndex(message => message.role === 'system' && message.content?.startsWith(require('./conversationCompaction').MARKER));
-                    const currentUserContent = [...messages].reverse().find(message => message.role === 'user')?.content;
+                    const currentUserContent = crewUserContent;
                     const currentUserText = typeof currentUserContent === 'string' ? currentUserContent
                         : Array.isArray(currentUserContent) ? currentUserContent.filter(part => part?.type === 'text').map(part => part.text).join('\n') : '';
                     const filterTools = toolList => toolList.filter(tool => {
@@ -955,6 +976,8 @@ function registerIpcHandlers({
                             [name, server.definition, server.enabled, [...(server.disabledTools ?? [])]])) }), resolve: resolveAdvertisedIdentity });
                 const taskPermissionRevision = require('./lspExecutionContext').revision(sessionId);
                 const initialPlanRevision = usageProjectId ? getWorkspacePlan(sessionId)?.revision : null;
+                const currentContinuity = () => sessionId ? require('./promptContinuity').continuity(
+                  sessionId, cloud ? target.provider : config?.engine ?? 'local', modelId) : null;
                 let preparedFullProfile = null;
                 const prepareProfileBoundary = async history => {
                   const policy = require('./toolProfiles').boundary(sessionId);
@@ -972,7 +995,7 @@ function registerIpcHandlers({
                   if (controller.toolProfileNotice !== notice && !sender.isDestroyed()) {
                     controller.toolProfileNotice = notice; sender.send('tool-profiles:changed', { sessionId });
                   }
-                  return require('./promptBuilder').refreshProfilePrompt(history, { sessionId, modelId });
+                  return require('./promptBuilder').refreshProfilePrompt(history, { sessionId, modelId, chronological: !!sessionId });
                 };
                 const requestProfileChange = async (profileId, reason, stepId) => {
                   controller.profileSuggestions ??= new Set();
@@ -989,6 +1012,7 @@ function registerIpcHandlers({
                   return result;
                 };
 				let text = await runMemoryChat({
+                    promptContinuity: currentContinuity(),
                     initialState: resumeRow ? { text: savedResponse, executionSteps } : null,
                     onRecovery: recovery => notify({ type: 'recovery', sessionId, recovery }),
                     onRecoveryDecision: sender.scheduledBudget ? null : decision => new Promise(resolve => {
@@ -1024,6 +1048,7 @@ function registerIpcHandlers({
                                 fetchImpl = nextFetch;
                                 chatEngine = require('./subagents/modelSelection').buildChatEngine({ cloud, target, config, modelId });
                                 return { modelId, cloud, localModel,
+                                    promptContinuity: currentContinuity(),
                                     baseUrl: cloud ? 'https://cloud.invalid' : 'http://127.0.0.1:' + config.port,
                                     contextLength: cloud ? undefined : config.activeModelConfig?.contextLength ?? 32768 };
                             } };
@@ -1031,11 +1056,13 @@ function registerIpcHandlers({
                         notify({ type: 'recovery', sessionId, recovery: { ...decision, state: 'decision', decisionId: id } });
                     }),
                     executionLimits: sender.scheduledBudget ?? null,
-                    refreshMemoryContext: history => {
-                      const note = buildSessionDynamicNotesMessage({ sessionId, modelId,
+                    refreshMemoryContext: (history, continuity) => {
+                      const notes = sessionDynamicSections({ sessionId, modelId, separateMemories: true, continuity,
                         userText: require('./memoryRetrieval').activityQuery(currentUserText, history) });
-                      if (!controller.profileMcpFailures?.length || require('./toolProfiles').current(sessionId).minimal) return note;
-                      return [note, { role: 'system', sessionNotes: true,
+                      const preference = continuity?.responsePreference?.(responseSurface);
+                      if (preference) notes.push(preference);
+                      if (!controller.profileMcpFailures?.length || require('./toolProfiles').current(sessionId).minimal) return notes;
+                      return [...notes, { role: 'system', sessionNotes: true,
                         content: '[MCP PROFILE PREPARATION] Integrations unavailable: ' + controller.profileMcpFailures.map(row => row.server).join(', ') + '. Report missing integrations honestly; ask the user to inspect MCP Settings.' }].filter(Boolean);
                     },
                     getTaskState: usageProjectId ? () => {
@@ -1071,6 +1098,8 @@ function registerIpcHandlers({
                         takeSteeringInstructions: sessionId ? () => {
                             const requestId = require('node:crypto').randomUUID();
                             const batch = runSteering.takeSteering({ sessionId, runId, requestId });
+                            // Only claimed instructions affect the next inference. A withdrawn draft cannot change tone.
+                            if (batch.length) responseSurface = controller.floatingSteers?.has(batch.at(-1).id) ? 'floating' : 'main';
                             emitSteeringUpdates(sender, batch);
                             return batch;
                         } : null,
@@ -1122,14 +1151,14 @@ function registerIpcHandlers({
                         decodeImage: bytes => !nativeImage.createFromBuffer(Buffer.from(bytes)).isEmpty(),
                         loadedContextSize: cloud ? undefined : config.activeModelConfig?.contextLength ?? 32768,
                         getExecutionEnvironment: () => require("./toolProfiles").current(sessionId).minimal ? null : require("./promptBuilder").buildExecutionEnvironmentSection(sessionId),
-                        getTemporalContext: () => ({ role: "system", temporalContext: true, content: require("./baseSystemPrompt").buildTemporalAnchor() }),
+                        getTemporalContext: () => ({ role: "system", temporalContext: true, content: require("./baseSystemPrompt").buildTemporalAnchor(sessionTime) }),
                         getSessionPlanState: usageProjectId ? () => require('./workspacePlan').buildPlanSection(sessionId) ?? require('./workspacePlan').buildPlanStateSection(sessionId) : null,
                         compactContext: sessionId ? async boundary => {
                             // Flush the current row without completing it or changing run identity.
                             if (persistTimer !== null) clearTimeout(persistTimer);
                             persistTimer = null;
                             persistence?.update({ content: materializeContent(), executionSteps, stats: currentStats, status: 'in_progress' });
-                            const measurement = cloud ? require('./promptMeasurement').createCloudWorkspaceMeasurer(target)
+                            const measurement = cloud ? require('./promptMeasurement').createCloudWorkspaceMeasurer(target, { cacheIdentity: sessionId })
                                 : require('./contextBudget').createPromptMeasurer(require('./localEngineFetch').localEngineFetch);
                             const policyRevision = require('./lspExecutionContext').revision(sessionId);
                             const runtime = getEngineConfig?.(modelId);
@@ -1159,7 +1188,7 @@ function registerIpcHandlers({
                                     measure: payload => cloud ? measurement(payload) : measurement(`http://127.0.0.1:${config.port}/v1/chat/completions`, payload,
                                         { signal: controller.signal, contextWindowLimit: config.activeModelConfig?.contextLength ?? 32768 }, boundary.contextWindowLimit ?? undefined),
                                     generate: cloud ? async (candidateRequest, { signal, onProgress }) => {
-                                        const response = await createCloudFetch(target, { stream: true })('cloud:compaction-summary', {
+                                        const response = await createCloudFetch(target, { stream: true, cacheIdentity: sessionId })('cloud:compaction-summary', {
                                             body: JSON.stringify(candidateRequest), signal });
                                         return require('./subagents/providers/streamCompletion').readCompletion(response, onProgress);
                                     } : (candidateRequest, { signal, onProgress }) => generateCompactionSummary(candidateRequest, modelId, { signal, onProgress }),
@@ -1179,7 +1208,7 @@ function registerIpcHandlers({
 					getReasoning: resolveReasoningForRequest,
 					cloud,
 					localModel,
-					messages: require("./promptBuilder").refreshProfilePrompt(messages, { sessionId, modelId }),
+					messages: require("./promptBuilder").refreshProfilePrompt(messages, { sessionId, modelId, chronological: !!sessionId }),
                     onRequestBoundary: prepareProfileBoundary,
 					guardToolContent: truncateToolOutput,
 					chatTools: tools,
@@ -1215,8 +1244,8 @@ function registerIpcHandlers({
 					// legacy budget alias leaks into the provider payload.
 					getSamplingParams: () => profiles.getSessionSettings(sessionId, modelId).params,
 					retrieveDocuments: sessionId
-						? (question) => require("./toolProfiles").current(sessionId).minimal ? Promise.resolve([]) :
-								retrieveContext(sessionId, question, {
+						? (question, inlineVersions) => require("./toolProfiles").current(sessionId).minimal ? Promise.resolve([]) :
+								retrieveContext(sessionId, question, { inlineVersions,
 									signal: controller.signal,
 									onProgress: (progress) => notify({ type: "indexing", ...progress }),
 								}).finally(() => notify({ type: "indexing", progress: null }))
@@ -1288,10 +1317,10 @@ function registerIpcHandlers({
 					},
 					// Prompt telemetry is separate from the durable live usage snapshot.
                     // Only final measured stats enter token history.
-					onPhase: ({ round, promptTokens, completionTokens, cachedTokens, cacheCreationTokens,
+					onPhase: ({ round, cacheReport, promptTokens, completionTokens, cachedTokens, cacheCreationTokens,
 						reasoningTokens, visibleCompletionTokens, telemetry, method, budgetContract, timestamp, isEstimate, dispatched, requestSequence }) => {
 						if (controller.signal.aborted || activeStreams.get(streamKey) !== controller) return;
-						notify({ type: "phase", sessionId, runId, modelId, round, method, budgetContract, timestamp, isEstimate, dispatched, requestSequence,
+						notify({ type: "phase", sessionId, runId, modelId, cacheReport, round, method, budgetContract, timestamp, isEstimate, dispatched, requestSequence,
 							promptTokens: promptTokens ?? null,
 							completionTokens: completionTokens ?? null,
 							cachedTokens: cachedTokens ?? null,
@@ -1437,7 +1466,10 @@ function registerIpcHandlers({
 										signal: toolSignal, sessionId, permissionMode: lspExecutionContext?.permissionMode ?? permissionMode, permissionGranted: true, approval,
 									});
 							if (spawnChildId) attachChildSession(spawnChildId);
-							const output = sanitizeWebToolResult(rawOutput, call.name);
+							const settledOutput = isAgent && call.name === 'manage_crew' && activationRequest?.crewBatchEnd
+								? await require('./crewCollaboration').afterDispatch(sessionId,args,rawOutput,toolSignal)
+								: rawOutput;
+							const output = sanitizeWebToolResult(settledOutput, call.name);
 							// A durable plan change is pushed immediately so the
 							// sidebar card updates without polling. Other tabs
 							// receive the event but ignore a mismatched sessionId.
@@ -1546,6 +1578,7 @@ function registerIpcHandlers({
                     : turnLifecycle?.exitReason ? turnLifecycle.exitReason
                     : require('./engineManager').isContextLimitError(error) ? 'context-overflow'
                     : error.finishReason === 'content_filter' || error.finishReason === 'refusal' ? 'provider-safety-stop'
+                    : error.code === 'attachment-input' ? 'attachment-input'
                     : error.code === 'INCOMPLETE_TOOL_RESPONSE' ? 'incomplete-tool-call'
                     : ['generation-inactivity-timeout', 'STREAM_INTERRUPTED'].includes(error.code) ? error.code
                     : error.code === 'source-changed' ? 'source-changed'
@@ -1679,7 +1712,7 @@ function registerIpcHandlers({
             return shell.openPath(row.file_path);
         },
         "attachment:inspect": ({sessionId,attachment}) => require('./attachmentStore').inspect(attachment,sessionId),
-        "attachment:preview": ({sessionId,attachment}) => require('./attachmentStore').preview(attachment,sessionId),
+        "attachment:preview": ({sessionId,attachment,thumbnail}) => require('./attachmentStore').preview(attachment,sessionId,thumbnail === true),
         "attachment:recover": async ({sessionId,attachment,action}) => {
             const store=require('./attachmentStore'); store.checkSession(sessionId); store.authorize(attachment,sessionId);
             let selectedPath;
@@ -1941,7 +1974,7 @@ function registerIpcHandlers({
         "session:trigger-compression": () => ({ scheduled: false, reason: 'model-request-boundary' }),
 	};
 
-    for(const method of ['list','create','read','send','cancel','close','draft','settings','capabilities','attach','removeAttachment','approve','answer']) handlers[`work-side-chat:${method}`]=input=>sideChats[method](input);
+    for(const method of ['list','create','read','send','cancel','close','draft','settings','capabilities','attach','preview','removeAttachment','approve','answer']) handlers[`work-side-chat:${method}`]=input=>sideChats[method](input);
 	const registered = [];
     for(const channel of ['session:prepare-messages','engine:chat','engine:branch-and-execute','session:regenerate-last']) {
         const original=handlers[channel];

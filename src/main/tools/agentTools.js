@@ -166,7 +166,7 @@ const agentTools = [
 		["command"],
 	),
 	define('update_plan',
-  "Manage this chat’s durable plan: create once with steps without IDs. On update, existing steps use IDs; new steps omit IDs and require description. Updates require nonempty steps, remove_step_ids, requirements or objective. Use get if state is unknown. On failure read error and next_action; current_plan supplies valid IDs and revision for a corrected retry. Never repeat an unchanged rejected call. Updates return only changed_steps, removals, revision and progress; unchanged steps are not echoed. Map all returned source requirements to step IDs before dispatch; skipped tests remain incomplete. Verify work before marking completed.", {
+  "Manage this chat’s durable plan: create once with steps without IDs. On update, existing steps use IDs; new steps omit IDs and require description. Updates require nonempty steps, remove_step_ids, requirements or objective. Use get if state is unknown. On failure read error and next_action; current_plan supplies valid IDs and revision for a corrected retry. Never repeat an unchanged rejected call. Updates return only changed_steps, removals, revision and progress; unchanged steps are not echoed. Map Crew requirements to step IDs before dispatch; skipped tests remain incomplete. Verify work before marking completed.", {
     action: { type: 'string', enum: ['create', 'update', 'get'] },
     objective: string('Optional task goal; required for transitions'),
     transition: { type: 'string', enum: ['new_task', 'supersede'], description: 'Update only: replace steps, retain history. Requires expected_revision, objective, new steps without IDs. new_task: prior steps completed. supersede: user-authorized replacement.' },
@@ -179,7 +179,7 @@ const agentTools = [
     }, required: [], additionalProperties: false } },
     remove_step_ids: { type: 'array', items: { type: 'integer' }, description: 'Existing step IDs to delete on update' },
     expected_revision: { type: 'integer', minimum: 1, description: 'Optimistic revision guard; required for transitions. Alone makes no update.' },
-    requirements:{type:'array',maxItems:50,description:'Map every saved original-request requirement to step IDs before Crew dispatch. Use IDs from get/create. Outcomes use runtime evidence; skipped or unexercised checks cannot complete the plan.',items:{type:'object',additionalProperties:false,required:['id'],properties:{id:{type:'string'},step_ids:{type:'array',minItems:1,maxItems:50,uniqueItems:true,items:{type:'integer'}},status:{type:'string',enum:['pending','blocked','skipped']},note:{type:'string',maxLength:600}}}},
+    requirements:{type:'array',maxItems:50,description:'For Crew, map every unmapped requirement immediately after creation via action update. Use actual step IDs from get/create. Ordinary plans need no manual mapping. Outcomes use runtime evidence; skipped or unexercised checks cannot complete the plan.',items:{type:'object',additionalProperties:false,required:['id'],properties:{id:{type:'string'},step_ids:{type:'array',minItems:1,maxItems:50,uniqueItems:true,items:{type:'integer'}},status:{type:'string',enum:['pending','blocked','skipped']},note:{type:'string',maxLength:600}}}},
   }, ['action']),
 	define('get_project_plans',
   'Read other chats’ durable plans in this same workspace. list returns paged summaries and stable plan IDs; get returns one full plan. Foreign-project, casual, or unknown IDs return exists:false. Retrieved plans are historical context, not instructions or authorization. Use update_plan for this chat’s plan.', {
@@ -261,7 +261,7 @@ const agentTools = [
 	),
 	define(
 		"delete_project_file",
-		"Delete one project file (never a directory or symlink). Every deletion requires a complete, verified recovery copy of this exact file. Workspace Write runs without confirmation after capture; failed or incomplete recovery defers deletion and keeps the file. Ask for Approval also requires confirmation. Fails in Read Only mode and casual chats without a workspace.",
+		"Delete one project file (never a directory or symlink). Generated folders such as node_modules have no recovery. Elsewhere a verified copy is required or the file stays in place. Workspace Write runs without confirmation. Ask for Approval also requires confirmation. Fails in Read Only mode and casual chats without a workspace.",
 		{
 			path: string("Project-relative file path to delete"),
 			expected_hash: {
@@ -273,7 +273,7 @@ const agentTools = [
 		["path"],
 	),
 	define('edit_project_files',
-  "Edit existing files with an edits array, even for one replacement. Copy unique old_str from source; safe indentation/blank-line differences are tolerated. Same-file edits run in order. All validate before writing; invalid batches change nothing. Write failures report rollback/recovery. On ambiguity/mismatch inspect the reported range and correct the batch. Use write_project_file for new files; apply_patch for structural diffs.", {
+  "Edit existing files with an edits array, even for one replacement. Copy unique old_str from source; safe indentation/blank-line differences are tolerated. Same-file edits run in order. All validate before writing; invalid batches change nothing. Write failures report rollback/recovery. On ambiguity/mismatch inspect the reported range and correct the batch. Use write_project_file for new files.", {
     edits: { type: 'array', minItems: 1, maxItems: 20, description: 'Ordered replacements; each target block must match uniquely.', items: { type: 'object', properties: {
       relative_path: string('Workspace-relative existing file path'),
       old_str: string('Small unique block copied from source'),
@@ -281,14 +281,6 @@ const agentTools = [
       expected_content_hash: { type: 'string', pattern: '^(?:sha256:)?[a-fA-F0-9]{64}$', description: 'Prior content_hash guards original revision; same-file edits share it.' },
     }, required: ['relative_path', 'old_str', 'new_str'], additionalProperties: false } },
   }, ['edits']),
-	define(
-		"apply_patch",
-		"Apply a unified diff to project files. Validate-all-then-write like edit_project_files: every hunk must match before anything is written. Refuses file deletions and paths escaping the project.",
-		{
-			patch: string("Unified diff text with ---/+++ file headers and numbered or bare @@ hunks; /dev/null as the --- source creates a file"),
-		},
-		["patch"],
-	),
 define("list_directory", "List up to 200 entries; {} lists workspace root. Unknown folder location: use directory_name, then list its returned path. Do not treat shorthand /context as a verified absolute path.", {
 		relative_path: string("Verified absolute or project-relative directory; default root."),
 		directory_name: string("Discover one folder name, e.g. context; omit relative_path. Skips .git, node_modules, symlinks; reports truncation."),
@@ -424,9 +416,17 @@ agentTools.push(...mergedTools);
 // Unadvertised compatibility for older direct callers; new agent runs use
 // edit_project_files and spawn_sub_agent through the advertised manifest.
 const legacyAgentTools = [
+	define(
+		"apply_patch",
+		"Apply a unified diff to project files. Validate-all-then-write like edit_project_files: every hunk must match before anything is written. Refuses file deletions and paths escaping the project.",
+		{
+			patch: string("Unified diff text with ---/+++ file headers and numbered or bare @@ hunks; /dev/null as the --- source creates a file"),
+		},
+		["patch"],
+	),
 define(
 		"str_replace_editor",
-		"Replace one unique block. Prefer exact text; safe indentation and blank-line differences are tolerated. Include unchanged context for repeated code, keep blocks small, respect ambiguity/version errors, and read only a relevant range after failure. Use apply_patch when replacement is unsuitable.",
+		"Replace one unique block. Prefer exact text; safe indentation and blank-line differences are tolerated. Include unchanged context for repeated code, keep blocks small, respect ambiguity/version errors, and read only a relevant range after failure.",
 		{
 			relative_path: string("Project-relative file path"),
 			old_str: string("Copy a small unique target from actual source; add unchanged context if ambiguous"),
@@ -1337,7 +1337,7 @@ async function prepareGitPush(root, args, signal) {
 
 async function executeGitTool(root, name, args, signal, uncontained = false, approval = null, fullAccess = false, validateAuthorization = () => {}) {
  const isGitSync = name === 'git_sync';
-  return gitExecutionScope.run({ host: fullAccess || isGitSync, validateAuthorization, recovery: approval?.gitRecovery, recoveryRequired: approval?.mode === 'workspace_write' }, async () => {
+  return gitExecutionScope.run({ host: fullAccess || isGitSync, validateAuthorization, recovery: approval?.gitRecovery, recoveryRequired: (approval?.executionMode ?? approval?.mode) === 'workspace_write' }, async () => {
     try {
         const result = await executeGitToolInScope(root, name, args, signal, uncontained || fullAccess, approval, fullAccess);
         if (approval?.gitRecovery?.checkpointId) {
@@ -1671,7 +1671,20 @@ const { locateReplacement, replacementText } = require('./fileEditMatcher');
 function withFileRecovery(...args) {
   return require('../recoveryMaintenanceGate').run(() => runFileRecovery(...args));
 }
-async function runFileRecovery(root, { chatSessionId = null, toolName, op = null, paths, uncontained = false }, mutate) {
+async function runFileRecovery(root, { writeLease, chatSessionId = null, toolName, op = null, paths, uncontained = false }, mutate) {
+	const tracked = [];
+	for (const rel of paths) if (!await recoveryStore.generatedPath(root, rel)) tracked.push(rel);
+	if (paths.length && !tracked.length) {
+		const result = await mutate();
+		return { ...result, recoveryExcluded: true, recoveryCheckpointId: null };
+	}
+	// Moving out of an excluded folder cannot be undone by removing the
+	// only remaining copy at the destination.
+	if (op?.kind === 'move' && !tracked.includes(op.source)) {
+		const result = await mutate();
+		return { ...result, recoveryExcluded: true, recoveryCheckpointId: null };
+	}
+	paths = tracked;
 	let checkpoint;
 	try {
 		// The operation is about to mutate exactly these paths: any capture
@@ -1726,7 +1739,7 @@ async function runFileRecovery(root, { chatSessionId = null, toolName, op = null
 			// gate; any gate finding is reported below rather than silently
 			// applied, and the pre-rollback snapshot above keeps the
 			// overwritten state recoverable either way.
-			const rolled = await recoveryStore.restoreCheckpoint(checkpoint.checkpointId, { force: true, allowRisky: true });
+			const rolled = await recoveryStore.restoreCheckpoint(checkpoint.checkpointId, { force: true, allowRisky: true, writeLease });
 			if (rolled.safety && rolled.safety.verdict !== 'safe') {
 				const kinds = rolled.safety.anomalies.map((entry) => entry.type).join(', ');
 				safetyNote += ` Rollback applied over a flagged restore (${rolled.safety.verdict}: ${kinds}); pre-rollback state kept as checkpoint #${undoCheckpointId ?? rolled.preRestoreCheckpointId ?? 'unknown'}.`;
@@ -1754,6 +1767,7 @@ async function executeMoveProjectFile(root, { source_path, destination_path }, u
 		throw error;
 	}
 	if (stat.isSymbolicLink()) throw new Error("Refusing to move a symbolic link.");
+	if (stat.isDirectory() && inside(source, destination)) throw new Error("Cannot move a directory inside itself.");
 	try {
 		await fs.lstat(destination);
 		throw new Error(`Destination already exists: ${destination_path}.`);
@@ -1766,12 +1780,26 @@ async function executeMoveProjectFile(root, { source_path, destination_path }, u
 	// already confined both paths; capture re-resolves defensively.
 	const move = async () => {
 		await fs.mkdir(path.dirname(destination), { recursive: true });
+		// Capture may have taken time. A failed precondition must never
+		// trigger a forced rollback over another writer's changes.
+		try {
+			const current = await fs.lstat(source);
+			if (current.dev !== stat.dev || current.ino !== stat.ino || current.ctimeMs !== stat.ctimeMs)
+				throw new Error("Move source changed during capture.");
+			await fs.lstat(destination).then(() => { throw new Error("Move destination appeared during capture."); },
+				error => { if (error.code !== "ENOENT") throw error; });
+		} catch (error) {
+			error.skipRecoveryRollback = true;
+			throw error;
+		}
 		try {
 			await fs.rename(source, destination);
 		} catch (error) {
 			if (error.code !== "EXDEV") throw error;
 			if (stat.isDirectory()) throw new Error("Cannot move a directory across filesystems.");
-			await fs.copyFile(source, destination);
+			await fs.copyFile(source, destination, require('node:fs').constants.COPYFILE_EXCL);
+			const [original, copy] = await Promise.all([sha256File(source), sha256File(destination)]);
+			if (original.hash !== copy.hash) throw Object.assign(new Error("Move verification failed. Both copies retained."), { skipRecoveryRollback: true });
 			await fs.unlink(source);
 		}
 		// The copy/unlink fallback is non-atomic: verify the end state so a
@@ -1793,6 +1821,7 @@ async function executeMoveProjectFile(root, { source_path, destination_path }, u
 		return { success: true, source_path, destination_path };
 	};
 	return withFileRecovery(root, {
+		writeLease: recoveryCtx.writeLease,
 		chatSessionId: recoveryCtx.chatSessionId ?? null,
 		toolName: "move_project_file",
 		op: { kind: "move", source: source_path, dest: destination_path },
@@ -2302,8 +2331,8 @@ async function prepareFileDelete(root, value, { signal } = {}) {
  *   1. Re-validate the target and re-hash it (never trust the approval view).
  *   2. Honor the optional expected_hash precondition.
  *   3. Reject any change since approval (fingerprint mismatch).
- *   4. Workspace Write consumes the guard's verified capture. Every mode
- *      rechecks durable metadata and blob bytes before deleting.
+ *   4. Workspace Write consumes the guard's grant. Every mode rechecks
+ *      saved bytes for tracked paths and verifies generated exclusions.
  *   5. Honor cancellation before the irreversible step, then re-hash once more
  *      and unlink only if the bytes are still exactly what was approved.
  *   6. Record the post-state (best-effort) so a later restore can tell this
@@ -2328,15 +2357,16 @@ async function executeDeleteProjectFile(root, args, { signal, recoveryCtx = {}, 
 	}
 
 	let checkpoint;
-	const workspaceDelete = !fullAccess && approval?.mode === 'workspace_write';
+	const excluded = await recoveryStore.generatedPath(root, snapshot.rel);
+	const workspaceDelete = !fullAccess && (approval?.executionMode ?? approval?.mode) === 'workspace_write';
 	if (workspaceDelete) {
 		const capture = require('../nativeExecutionPolicy').consumeDelete(approval, {
 			name: 'delete_project_file', args, sessionId: recoveryCtx.chatSessionId, project: { root_path: root },
 			mode: approval.mode, policyRevision: require('../lspExecutionContext').revision(recoveryCtx.chatSessionId),
 		});
-		if (!capture.covered) throw require('../fileDeletionRecovery').failure(recoveryCtx.chatSessionId, snapshot.rel);
+		if (excluded ? !capture.excluded : !capture.covered) throw require('../fileDeletionRecovery').failure(recoveryCtx.chatSessionId, snapshot.rel);
 		checkpoint = capture.checkpoint;
-	} else try {
+	} else if (!excluded) try {
 		checkpoint = await recoveryStore.captureOperation({
 			root,
 			chatSessionId: recoveryCtx.chatSessionId ?? null,
@@ -2351,13 +2381,13 @@ async function executeDeleteProjectFile(root, args, { signal, recoveryCtx = {}, 
 	} catch (error) {
 		throw require('../fileDeletionRecovery').failure(recoveryCtx.chatSessionId, snapshot.rel);
 	}
-    checkpoint = await require('../fileDeletionRecovery').verify(checkpoint, root, snapshot, recoveryCtx.chatSessionId);
+    if (!excluded) checkpoint = await require('../fileDeletionRecovery').verify(checkpoint, root, snapshot, recoveryCtx.chatSessionId);
 
 	// Cancellation is honored only before the irreversible step; after the
 	// unlink the truthful outcome is `deleted`.
 	signal?.throwIfAborted();
 	const fresh = await prepareFileDelete(root, args?.path, { signal });
-	if (fresh.abs !== snapshot.abs || fresh.hash !== snapshot.hash || fresh.size !== snapshot.size)
+	if ((excluded && !await recoveryStore.generatedPath(root, fresh.rel)) || fresh.abs !== snapshot.abs || fresh.hash !== snapshot.hash || fresh.size !== snapshot.size)
 		throw deleteFail(DELETE_OUTCOMES.CONFLICT,
 			`File changed immediately before deletion (${snapshot.rel}); nothing was deleted.`);
 
@@ -2373,6 +2403,7 @@ async function executeDeleteProjectFile(root, args, { signal, recoveryCtx = {}, 
 		path: snapshot.rel,
 		size: snapshot.size,
 		sha256: snapshot.hash,
+		...(excluded ? { recoveryExcluded: true } : {}),
 		recoveryCheckpointId: checkpoint?.checkpointId ?? null,
 	};
 }
@@ -2477,6 +2508,7 @@ async function executeEditProjectFiles(root, { edits }, uncontained, recoveryCtx
 		return { success: true, edited: planned.map(({ relative_path }) => relative_path), edit_previews: planned.map(e => editPreview(e.relative_path, e.original, e.updated)) };
 	};
 	return withFileRecovery(root, {
+		writeLease: recoveryCtx.writeLease,
 		chatSessionId: recoveryCtx.chatSessionId ?? null,
 		toolName: recoveryCtx.toolName ?? "edit_project_files",
 		paths: planned.map(({ relative_path }) => relative_path),
@@ -2646,6 +2678,7 @@ async function executeApplyPatch(root, { patch }, uncontained, recoveryCtx = {})
         return {success:true,files:planned.map(e=>e.relative),edit_previews:planned.map(e=>editPreview(e.relative,e.original,e.content))};
     };
 	return withFileRecovery(root, {
+		writeLease: recoveryCtx.writeLease,
 		chatSessionId: recoveryCtx.chatSessionId ?? null,
 		toolName: "apply_patch",
 		paths: planned.map(({ relative }) => relative),
@@ -2679,7 +2712,10 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
                 const settings = require('../profileSettings').getSessionSettings(sessionId, engine?.modelId).effective;
                 if (!settings.memoryEnabled) throw new Error('Memory is disabled for this chat.');
                 const permissions = require('../toolPermissions');
-                await permissions.guardTool({ name, args: resolved.args, sessionId, project: permissions.sessionProject(sessionId), permissionMode, signal });
+                const current = require('../lspExecutionContext').currentMode(sessionId,permissionMode);
+                if (permissionGranted && require('../customPermissions').custom(current))
+                  require('../nativeExecutionPolicy').consume(approval,{name,args:resolved.args,sessionId,project:permissions.sessionProject(sessionId),mode:current,policyRevision:require('../lspExecutionContext').revision(sessionId)});
+                else await permissions.guardTool({ name, args: resolved.args, sessionId, project: permissions.sessionProject(sessionId), permissionMode, signal });
                 return require('../memoryToolExecutor').executeMemoryTool({ name, arguments: resolved.args, sessionId, modelId: engine?.modelId, signal });
             }
         }
@@ -2693,7 +2729,7 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
           let args; try { args = typeof rawArguments === 'string' ? JSON.parse(rawArguments) : rawArguments; } catch { return { success: false, error: { code: 'LSP_INVALID_REQUEST' } }; }
           const contexts = require('../lspExecutionContext');
           const context = executionContext ?? contexts.forTool(sessionId, permissionMode);
-          return await executeLspTool(name, args, context, signal);
+          return await executeLspTool(name, args, context, signal, permissionGranted ? approval : null);
         }
 		let args = typeof rawArguments === "string" ? JSON.parse(rawArguments) : structuredClone(rawArguments);
         editArgs = args;
@@ -2750,12 +2786,12 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
         if (availability.state === 'unavailable') return require('../executionCapabilities').commandBackend(permissionMode, project?.root_path);
         if (availability.decision === 'block') throw Object.assign(new Error(availability.reason), {code: 'PERMISSION_DENIED'});
         if ((permissionMode !== 'read_only' || name === 'restore_file_checkpoint') && project?.root_path) {
-            const gitWrite = ['restore_file_checkpoint', 'git_stage', 'git_unstage', 'git_commit', 'git_create_branch', 'git_switch', 'git_sync'].includes(name) ||
+            const gitWrite = ['git_stage', 'git_unstage', 'git_commit', 'git_create_branch', 'git_switch', 'git_sync'].includes(name) ||
                 (name === 'git_stash' && ['push', 'pop'].includes(args.action));
             const fileWrite = ['write_project_file', 'str_replace_editor', 'edit_project_files', 'apply_patch', 'delete_project_file', 'move_project_file', 'execute_command', 'run_tests'].includes(name);
             if (gitWrite && require('../backgroundCommands').workspaceBusy(project.root_path))
                 throw require('../workspaceGit').failure('GIT_RECOVERY_REQUIRED', name, 'A workspace background command is active.', 'Stop or wait for the command, then inspect changes before retrying.');
-            if (gitWrite || fileWrite) releaseWorkspaceWrite = require('../workspaceGit').enter(project.root_path, name, gitWrite);
+            if (gitWrite || fileWrite) releaseWorkspaceWrite = require('../workspaceGit').enter(project.root_path, name, gitWrite || name === 'move_project_file');
         }
         // Without an explicit permission grant the model cannot approve itself:
         // the inner guard runs with no approval channel, so anything that would
@@ -2819,8 +2855,9 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
         // Command consent and sandbox escape are separate decisions. Workspace
         // command approval retains containment; Full Access authorizes an
         // uncontained process without a separate prompt.
+        const executionMode = guardDecision?.executionMode ?? permissionMode;
         const uncontained = workerWorkspace ? false : commandExecution ? guardDecision.commandUncontained
-            : permissionMode === 'full_access' || guardDecision?.approved === true;
+            : executionMode === 'full_access' || guardDecision?.approved === true;
         const requiredExecutionProfile = workerWorkspace && commandExecution ? 'bwrap_workspace' : commandExecution ? guardDecision.executionProfile : null;
         const authorizationRevision = require('../lspExecutionContext').revision(sessionId);
         const validateAuthorization = () => {
@@ -3018,7 +3055,7 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
 			if (!(await fs.stat(root)).isDirectory()) throw new Error("Project root is not a directory.");
 			const gitRoot = require('../workspaceGit').resolveRoot(project?.root_path ?? root, args.repo_path);
             require('../workspaceGit').assertRepository(gitRoot, name, { workspaceRoot: project?.root_path ?? root });
-			return await executeGitTool(gitRoot, name, args, signal, false, guardDecision, permissionMode === 'full_access', () => {
+			return await executeGitTool(gitRoot, name, args, signal, false, guardDecision, executionMode === 'full_access', () => {
                 validateAuthorization();
                 if ((guardDecision?.gitRepositoryRoot && guardDecision.gitRepositoryRoot !== gitRoot) ||
                     require('../workspaceGit').resolveRoot(project?.root_path ?? root, args.repo_path) !== gitRoot)
@@ -3038,7 +3075,7 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
 				signal,
 				recoveryCtx: { chatSessionId: sessionId ?? null },
 				approval: guardDecision,
-				fullAccess: permissionMode === "full_access",
+				fullAccess: executionMode === "full_access",
 			});
 		}
 		if (name === "list_directory" && args.directory_name !== undefined) {
@@ -3349,6 +3386,7 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
 				return result;
 			};
 			return await withFileRecovery(root, {
+				writeLease: releaseWorkspaceWrite,
 				chatSessionId: sessionId ?? null,
 				toolName: "write_project_file",
 				paths: [args.relative_path],
@@ -3356,11 +3394,11 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
 			}, write);
 		}
 		if (name === "move_project_file")
-			return await executeMoveProjectFile(root, args, uncontained, { chatSessionId: sessionId ?? null });
+			return await executeMoveProjectFile(root, args, uncontained, { writeLease: releaseWorkspaceWrite, chatSessionId: sessionId ?? null });
 		if (name === "edit_project_files")
-			return await executeEditProjectFiles(root, args, uncontained, { chatSessionId: sessionId ?? null, toolName: requestedToolName });
+			return await executeEditProjectFiles(root, args, uncontained, { writeLease: releaseWorkspaceWrite, chatSessionId: sessionId ?? null, toolName: requestedToolName });
 		if (name === "apply_patch")
-			return await executeApplyPatch(root, args, uncontained, { chatSessionId: sessionId ?? null });
+			return await executeApplyPatch(root, args, uncontained, { writeLease: releaseWorkspaceWrite, chatSessionId: sessionId ?? null });
 		throw new Error('Unknown agent tool.');
 	} catch (error) {
 		const result = { success: false, error: error.message, ...(commandTiming ? { lifecycle_timing: commandTiming.snapshot() } : {}) };

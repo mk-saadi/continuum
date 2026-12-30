@@ -423,6 +423,7 @@ function deleteSession(sessionId) {
   requireIdentifier(sessionId, 'sessionId');
   if (require('./engineManager').activeStreams.has(sessionId)) throw new Error('Stop the active run before deleting this conversation.');
   const crewCopies = require('./crewWorkspace').ownedCopies(sessionId);
+  require('./promptContinuity').forget(sessionId);
   const result = db.transaction(() => {
     requireMutableSession(sessionId);
     const cleanup = require('./deletionCleanup');
@@ -527,6 +528,7 @@ function normalizeStats(stats) {
       (key.endsWith('Tokens') && !Number.isSafeInteger(value)))) throw new TypeError(`Invalid generation stat: ${key}.`);
     result[key] = value;
   }
+  if (Number.isSafeInteger(stats.finishedAtMs) && stats.finishedAtMs > 0) result.finishedAtMs = stats.finishedAtMs;
   // Reasoning and visible output are optional extensions. Keep an explicitly
   // reported null (the provider did not separate them), but do not invent the
   // keys for older callers that never tracked reasoning at all.
@@ -650,6 +652,7 @@ function deleteMessage(sessionId, messageId) {
   requireIdentifier(sessionId, 'sessionId');
   if (!Number.isSafeInteger(messageId) || messageId <= 0) throw new TypeError('Invalid messageId.');
   if (require('./engineManager').activeStreams.has(sessionId)) throw new Error('Stop the active run before deleting messages.');
+  require('./promptContinuity').forget(sessionId);
   const result = db.transaction(() => {
     requireMutableSession(sessionId);
     const target = db.prepare('SELECT parent_id FROM messages WHERE id = ? AND session_id = ?').get(messageId, sessionId);

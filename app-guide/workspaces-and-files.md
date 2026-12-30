@@ -36,7 +36,7 @@ Workspace Write supports remote Git fetch, pull, and push through the dedicated 
 
 **Settings → Tools & Permissions → Git publication → Allow agent Git pushes** defaults to enabled. Turning it off blocks native pushes in every permission mode while keeping local commits, fetch, pull, and verification available under their existing permissions. Runs report unpublished work instead of prompting to override the setting. This controls Continuum's Git tools; arbitrary shell programs and user-configured external MCP servers have separate access.
 
-Native file deletion requires a complete recovery checkpoint whose saved bytes are verified before deletion. If capture is incomplete, unavailable, or corrupt, the file remains in place and the deletion is reported as unfinished. Recovery can later restore a successfully captured deletion, subject to retention. Arbitrary shell deletions are covered by the existing workspace boundary capture and its scope and size limits, not this single-file guarantee.
+Outside the generated folders listed below, native file deletion requires a complete recovery checkpoint whose saved bytes are verified before deletion. If capture is incomplete, unavailable, or corrupt, the file remains in place and the deletion is reported as unfinished. Recovery can later restore a successfully captured deletion, subject to retention. Arbitrary shell deletions are covered by the existing workspace boundary capture and its scope and size limits, not this single-file guarantee.
 
 ## Automatic approval review
 
@@ -51,6 +51,18 @@ The reviewer can approve, decline, or request a human decision. Its reason and m
 Git review shows uncommitted changes in unified or synchronized side-by-side diffs. **Settings → General → Git identity** configures commit name/email; repository identity takes priority, with blank fields using the global identity captured on startup. The About section's author link is the app author's identity, not the user's Git credentials or login.
 
 Recovery checkpoints preserve eligible file state and offer diff/restore controls. Inspect what a checkpoint covers before restoring. Recovery is not a complete backup: it cannot reverse remote publication, external side effects, or every arbitrary command. Retention is under **Settings → Storage & Data → Workspace recovery storage**.
+
+### Which files does recovery skip?
+
+Continuum skips dependency, build and cache directories named `node_modules`,
+`dist`, `build`, `__pycache__`, `.venv`, `.pytest_cache`, `.next`, `.nuxt`,
+`.turbo`, `.vite` and `.parcel-cache` at any depth. Deleting a file there still
+requires the usual permissions and file checks, but creates **no undo copy**.
+Keep original work outside those directories.
+
+Hidden files and folders such as `.env`, `.gitignore` and `.github/workflows`
+remain eligible. Recovery copies may therefore contain secrets. Workspace scans
+also skip Git internals and Continuum’s own working directories.
 
 ## Recover files using the recovery window
 
@@ -80,7 +92,11 @@ Ask the Workspace agent to “undo your last edit to this file” or “bring ba
 
 Workspace Compact, Dynamic and Full include `read_file_checkpoints` (operations `list` and `inspect`) and `restore_file_checkpoint` directly. In custom profiles, include the recovery group or allow discovery to activate it; otherwise select a profile that contains these tools. List checkpoints for the specific path, inspect the desired state, then restore only the intended paths. Prefer the edit or deletion operation’s returned `recoveryCheckpointId`.
 
-Checkpoints store state **before** an operation. A checkpoint before file creation records `absent`; restoring it removes the file or leaves it absent. To recover deleted bytes, choose a checkpoint whose saved state holds file content. Listings show the saved state and byte size; inspection provides bounded saved text and a restore preview.
+Checkpoints store state **before** an operation. A checkpoint before file creation records `absent`. Normal restore removes the file only if it still matches the recorded result. Missing evidence of that result causes a conflict. A skipped directory cannot establish that its children were absent. To recover deleted bytes, choose a checkpoint whose saved state holds file content. Listings show the saved state and byte size; inspection provides bounded saved text and a restore preview.
+
+**Restoring a move.** Select the entire move to rename an unchanged file or folder back. Recovery checks the old location is vacant and the destination still matches, including its contents and permissions. If a file was added or edited, recovery can copy saved content back to the old location while keeping the destination intact. Check both locations before removing duplicates. Selecting just the destination never deletes the moved copy. The undo checkpoint for a successful rename can reverse it again.
+
+**Concurrent changes.** Wait for conflicting writes and workspace commands to finish before restoring. During a restore, Continuum blocks conflicting agent writes, explorer saves, renames, and deletions in that workspace. Other applications can still edit files. If the workspace changes, preview the restore again.
 
 Agent restores require workspace write permission and a complete undo checkpoint before applying changes. Files changed since the recorded post-operation state are skipped as conflicts; creating an undo checkpoint does not itself cause a conflict. Risky restores and conflict overwrites require user review in Workspace Recovery. Read the per-path outcomes and changed count: an unchanged absent path does not mean a deleted file was recovered.
 
@@ -137,14 +153,88 @@ history; terminal and side-chat content is not stored in the chat database.
 
 Continuum has a **shared built-in browser**: you and the main agent operate the same tabs and website sessions, with an agent cursor showing interaction targets. The agent can click, type, select, press keys, scroll, take screenshots, and resize the viewport for responsive checks. Text-only models navigate through page text and element references; vision-capable models can also inspect screenshot images. This browser is built into Continuum and does not require an external browser MCP server. Optional Playwright automation uses a separate browser environment.
 
+### Website icons and local files
+
+A website’s icon (favicon) appears before the tab title and stays visible while
+the tab sleeps. A globe means the icon was unavailable. Local previews use a file icon.
+
+To open a file, choose **Browser** on Work panel home, paste its path into the
+address bar and press **Enter**. If the bar is hidden, choose **Work panel menu
+→ Show address bar**. Spaces are fine with or without surrounding quotes.
+
+- On Linux or macOS, try `~/Pictures/Screen shot.png` or an absolute path.
+- On Windows, use a drive path such as `C:\Users\Alex\Pictures\Screen shot.png`.
+- A local file URL such as `file:///home/alex/Downloads/report.pdf` also works.
+
+Images, PDFs, plain text and supported audio and video open in the tab.
+Standalone HTML can run inline JavaScript and load scripts, styles, images and
+fonts over HTTPS. Open only HTML you trust. Pages that use a CDN need an internet
+connection. The isolated preview cannot read neighboring files. For projects
+with relative asset paths or API calls, open the running development server.
+
+SVG previews keep scripts disabled. HTML, SVG, Markdown, JSON and source code
+previews have a 4 MB limit.
+
+Missing files, directories and unsupported formats produce a local error. Continuum
+keeps these paths out of web search. Local previews are unavailable to the agent
+and do not appear in recent sites or reopen after an app restart.
+
+### Ad and tracker blocking
+
+Blocking starts on for manual browsing. The address bar shield switches it on or off across chats.
+Its badge counts blocked requests on this page. Open the Work panel menu and choose
+**Allow ads on this site** to exempt the current hostname across chats. Choose
+**Resume blocking on this site** to undo it. Changes apply to future requests.
+Reload manually when needed so a form or sign-in is never resubmitted automatically.
+
+Agent browsing is exempt unless you select **Apply blocking to agent** in the same
+menu. Select **Exclude agent from blocking** to restore the default. The shield must also be on for agent filtering. Pages opened by an agent retain this exemption
+between actions. A manual reload or address-bar navigation returns to normal browsing.
+
+Continuum uses Ghostery locally with bundled EasyList and EasyPrivacy snapshots.
+It checks new windows and their initial redirects for ad destinations and hides
+matching ad containers with CSS. The badge counts canceled requests, including
+blocked popups. Hidden elements do not increase the count. Rules change with
+app releases. Local previews, private network addresses, ordinary address-bar
+navigation, POST submissions and recognized sign-in flows bypass filtering.
+Some ads and empty ad spaces may remain.
+
+**To check what the shield does**, compare the same page after reloading with
+blocking on and off. A zero count can still mean the browser hid an ad with CSS.
+If a page breaks, try **Allow ads on this site** and reload. For an embedded
+sign-in that still fails, check [cookie permissions](appearance-and-settings.md#website-data-and-cache)
+before clearing site data, which can sign you out.
+
+### How the agent reads a page
+
+The single `browser` tool offers six inspection modes. The model can choose one without enabling another tool.
+
+| Mode | What the agent receives |
+| --- | --- |
+| `auto` | Page text and numbered controls together |
+| `interactive` | Controls, field states and available dropdown options |
+| `read` | Readable text, including long paragraphs, without control metadata |
+| `structure` | Chromium accessibility outline of headings and landmarks, with a DOM fallback for scoped views |
+| `table` | Rows with cell and header text separated by vertical bars |
+| `search` | Matching text and controls with context around the requested phrase |
+
+The agent can narrow inspection to a heading section, search loaded content, or wait up to 10 seconds for a match. Results are paginated. Each inspection replaces the previous control references. An updated observation after an action can show that the page changed, but a change alone does not confirm success.
+
+Open shadow roots and same-origin frames are supported. Cross-origin frames, closed shadow roots, canvas pixels and content that has not loaded may be unavailable to text inspection. The agent may need to scroll to load more items. A vision model can request a screenshot together with an inspection mode. A model without image support receives text instead.
+
+### Using browser tabs
+
+Closing the active browser tab returns you to the most recently used open browser tab in that chat. Closing a background tab keeps your current selection.
+
+Sign-in popups open as connected tabs and can close themselves when sign-in finishes. If an embedded site asks for cookie access, check both site names before choosing **Allow** or **Deny**. Both choices persist across tabs and restarts for that exact pair of sites. Choose **Not now** to decline once. To ask again, reset the pair under **Settings → Storage & Data → Website data → Embedded cookie permissions** and reload the site. Some providers restrict sign-in inside embedded browsers. If that happens, use another sign-in method offered by the site.
+
 Sign in inside Continuum and the browser retains cookies and website data across app restarts, subject to the website’s session rules and your data clearing. The agent can work in those signed-in tabs under the chat’s permissions. Continuum does not automatically import your external browser’s logins. Use the takeover controls below when you want to interact yourself.
 
 Choose **Browser** on Work panel home to open a website tab. Enter an address or
-search in the address bar. **Toggle browser navigation** (the compass button)
-shows or hides the back/forward/reload and address row without closing the page.
-Chat links offer **Copy link** and **Open in browser**; the latter opens in
-Continuum's Work panel. **Open in external browser** in the navigation row opens
-the selected page in your normal browser.
+search in the address bar. Under **Work panel menu**, choose **Hide address bar**
+or **Show address bar** to change the navigation row without closing the page.
+Chat links offer **Copy link** and **Open in browser**. To send the current
+website to your system browser, choose **Work panel menu → Open externally**.
 
 **Recent sites** on home lists up to 12 sites from this chat's browsing history,
 with titles and visit counts where available. Selecting a recent site activates
@@ -158,7 +248,7 @@ within the panel. Default bindings include **Ctrl+T**, **Ctrl+W**,
 **Ctrl+Shift+W**, and **Ctrl+PageUp/PageDown**. Shell input has its own handling;
 see [Terminal](#terminal).
 
-Use **Toggle browser controls** for agent control, zoom and viewport options.
+Use **Toggle browser controls** or **Work panel menu → Viewport & zoom** to adjust the page. During agent activity, **Take control** and **Allow agent control** appear separately in the toolbar.
 **Fit pane** uses the available space. A fixed width/height with **Apply viewport**
 preserves those CSS layout dimensions while scaling the page to fit; this is not
 full mobile-device emulation. Website scrollbars use Continuum's theme styling
@@ -336,5 +426,6 @@ src/components/browser/WorkTerminal.jsx; src/components/browser/WorkSideChat.jsx
 src/components/chat/AttachmentPreview.jsx; src/main/browserPane.js;
 src/main/workPanelStore.js; src/main/workPanelTerminal.js; src/main/workPanelSideChat.js;
 src/main/ipcHandlers.js; src/components/ChatInputBar.jsx; src/main/attachmentStore.js;
-src/main/browserStorage.js; src/main/tools/recoveryTools.js; src/main/recoveryStore.js;
+src/main/browserStorage.js; src/main/browserAddress.js; src/main/browserAdBlock.js;
+src/main/browserPermissions.js; src/main/tools/recoveryTools.js; src/main/recoveryStore.js;
 src/main/workspacePlan.js; src/components/chat/WorkspacePlanCard.jsx.

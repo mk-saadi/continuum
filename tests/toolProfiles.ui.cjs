@@ -11,6 +11,7 @@ app.whenReady().then(async () => {
     await require('esbuild').build({ stdin: { resolveDir: process.cwd(), loader: 'jsx', contents: `
       import React from 'react'; import { createRoot } from 'react-dom/client';
       import Panel from './src/components/settings/ToolProfilesSettings.jsx';
+      import { AgentSettingsPopover } from './src/components/AgentSettingsPopover.jsx';
       import Selector from './src/components/ToolProfileSelector.jsx';
       import { SettingsMaterialContext } from './src/components/settings/SettingsSection.jsx';
       const custom = [], defaults = { casual: 'dynamic', workspace: 'compact' };
@@ -24,7 +25,7 @@ app.whenReady().then(async () => {
         deleteToolProfile:async id=>{custom.splice(0);window.calls.push(['delete',id]);},setDefaultToolProfile:async(type,id)=>{defaults[type]=id;window.calls.push(['default',id]);},
         selectToolProfile:async()=>{},onToolProfileChanged:()=>()=>{}};
       document.documentElement.dataset.theme='dark'; document.documentElement.dataset.themeMode='dark';
-      createRoot(document.getElementById('root')).render(<main className="settings-modal material-dialog sk-window mx-auto max-w-4xl p-5 text-[var(--text-primary)]"><h1 className="mb-3 text-xl">Tool Profiles</h1><SettingsMaterialContext.Provider value={true}><Panel /></SettingsMaterialContext.Provider><div className="mt-3"><Selector sessionId="chat"/></div></main>);
+      createRoot(document.getElementById('root')).render(<main className="settings-modal material-dialog sk-window mx-auto max-w-4xl p-5 text-[var(--text-primary)]"><h1 className="mb-3 text-xl">Tool Profiles</h1><SettingsMaterialContext.Provider value={true}><Panel /></SettingsMaterialContext.Provider><div className="mt-3"><AgentSettingsPopover compact disabled profileControl={<Selector sessionId="chat"/>}/></div></main>);
     ` }, bundle: true, loader: { '.png': 'dataurl' }, outfile: path.join(directory, 'fixture.js'), define: { 'process.env.NODE_ENV': '"test"' } });
     const assets = path.resolve('dist/assets'), styles = (await fs.readdir(assets)).filter(name => name.endsWith('.css'));
     await fs.writeFile(path.join(directory, 'index.html'), `<html><head>${styles.map(name=>`<link rel="stylesheet" href="${pathToFileURL(path.join(assets,name)).href}">`).join('')}</head><body style="background:var(--bg-primary)"><div id="root"></div><script src="fixture.js"></script></body></html>`);
@@ -34,7 +35,7 @@ app.whenReady().then(async () => {
       for(let i=0;i<30&&!document.querySelector('[aria-label="Custom profile name"]');i++)await wait(); await wait();
       const name=document.querySelector('[aria-label="Custom profile name"]');
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(name,'My research tools');name.dispatchEvent(new Event('input',{bubbles:true}));
-      const input=[...document.querySelectorAll('label')].find(e=>e.textContent.includes('files ·')).querySelector('input');input.click();await wait();
+      const input=[...document.querySelectorAll('label')].find(e=>e.textContent.includes('Files')).querySelector('input');input.click();await wait();
       check(document.body.textContent.includes('~400 native tool-schema tokens'),'estimate updates when selecting a group');
       [...document.querySelectorAll('button')].find(b=>b.textContent==='Create profile').click();await wait();
       check(window.calls[0][0]==='save'&&window.calls[0][1].groups[0]==='files','create selected tool group');
@@ -42,7 +43,14 @@ app.whenReady().then(async () => {
       [...document.querySelectorAll('button')].find(b=>b.textContent==='Delete profile').click();await wait();
       check(!window.calls.some(c=>c[0]==='delete'),'delete requires confirmation');
       [...document.querySelectorAll('button')].find(b=>b.textContent==='Cancel').click();await wait();
-      check(document.querySelector('[aria-label="Tool profile"]'),'composer selector renders');
+      const trigger=document.querySelector('button[aria-label^="Agent Run Settings"]');
+      trigger.click();await wait();
+      const picker=document.querySelector('button[aria-label="Tool profile"]');
+      check(picker && !document.querySelector('select:not(.sr-only)'),'profile selectors use SelectField');
+      picker.click();await wait();
+      check([...document.querySelectorAll('[role="option"]')].some(o=>o.textContent.includes('My research tools')),'custom profile is selectable');
+      document.querySelector('[role="option"]').click();await wait();
+      trigger.click();await wait();
       return 'Create, live estimate, Boolean checkbox, delete confirmation and selector passed';
     })()`));
     for (const appearance of ['flat','skeu']) for (const theme of ['light','dark']) {

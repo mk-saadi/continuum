@@ -39,13 +39,16 @@ function validate(name, args) {
   } else if (Object.keys(args).some(key => !['cursor', 'page_size'].includes(key))) return false;
   return true;
 }
-async function executeLspTool(name, args, context, signal) {
+async function executeLspTool(name, args, context, signal, approval) {
   if (!validate(name, args)) return fail('LSP_INVALID_REQUEST');
   if (!isTrusted(context) || !eligible(context.permissionMode)) return fail('LSP_PERMISSION_DENIED');
   if (signal?.aborted) return fail('LSP_CANCELLED');
   try {
     const permissions = require('../toolPermissions');
-    await permissions.guardTool({ name, args, permissionMode: context.permissionMode, project: permissions.sessionProject(context.sessionId), signal });
+    if (approval && require('../customPermissions').custom(context.permissionMode))
+      require('../nativeExecutionPolicy').consume(approval,{name,args,mode:context.permissionMode,sessionId:context.sessionId,
+        project:permissions.sessionProject(context.sessionId),policyRevision:require('../lspExecutionContext').revision(context.sessionId)});
+    else await permissions.guardTool({ name, args, permissionMode: context.permissionMode, project: permissions.sessionProject(context.sessionId), signal });
   } catch (error) {
     const result = fail(signal?.aborted ? 'LSP_CANCELLED' : ['PERMISSION_DENIED', 'PERMISSION_REVOKED', 'APPROVAL_DENIED'].includes(error.code) ? 'LSP_PERMISSION_DENIED' : 'LSP_SERVER_UNAVAILABLE');
     return { ...result, language: 'JavaScript/TypeScript', phase: 'authorization',

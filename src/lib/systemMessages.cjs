@@ -70,7 +70,7 @@ function mergeSystemMessages(messages) {
 // that never touch those tools never pay for them. Each string is
 // self-contained: it is read without its original section around it.
 const CASUAL_FILE_OPS_REMINDER = [
-  'Terminal and file guardrails: use edit_project_files with an edits array for small replacements anchored on unique source context; use apply_patch for structural diffs.',
+  'Terminal and file guardrails: use edit_project_files with an edits array for small replacements anchored on unique source context and write_project_file for new files.',
   'Restrict test-data deletions to this run\u2019s document ids; preview and confirm any other bulk delete first.',
   'Contained commands run sandboxed; system-affecting or outside-workspace actions need approval.',
 ].join(' ');
@@ -80,7 +80,26 @@ const CASUAL_SUBAGENT_PATTERN_REMINDER = 'Sub-agent call shape: {"tool": "spawn_
 // Tool names whose first use in a turn triggers the file-ops reminder.
 const FILE_OPS_TOOL_NAMES = new Set(['execute_command', 'run_tests', 'edit_project_files', 'str_replace_editor', 'write_project_file', 'write_file', 'edit_file', 'delete_file']);
 
+// A chat's clock belongs to its first retained user turn, never to a tool result.
+function localTimeIndex(messages) {
+  const first = messages.findIndex(message => message.role === 'user');
+  return first < 0 ? messages.length : first + 1;
+}
+
+// Muse also renders its own calendar date ahead of the tool schemas. Use
+// the trusted anchor, never a date parsed from arbitrary user messages.
+function applyLocalTemplateDate(payload, model, temporal) {
+  if (model?.architecture !== 'museglimmer' && !/\bcurrent_date\b/.test(model?.chatTemplate ?? '')) return;
+  const date = temporal?.content?.match?.(/^\[TEMPORAL CONTEXT\]\nToday's Date: [^\n]*\((\d{4}-\d{2}-\d{2})\)/)?.[1];
+  if (date) payload.chat_template_kwargs = { ...payload.chat_template_kwargs, current_date: date };
+}
+
+const PLAN_RECONCILIATION = '[Plan reconciliation] Before your final answer, reconcile this task’s plan with the results already obtained. Use update_plan to batch supported status changes; retain genuinely unfinished steps or record blockers honestly. Do not execute or repeat task work, add scope, or mark unsupported completion. Only plan tools are available for this single checkpoint (at most two tool rounds, including a get if needed). Then give the final answer even if steps remain unfinished.';
+
 module.exports = {
+  PLAN_RECONCILIATION,
+  applyLocalTemplateDate,
+  localTimeIndex,
   mergeSystemMessages,
   DYNAMIC_TAIL,
   markDynamicTail,

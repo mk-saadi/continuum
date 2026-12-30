@@ -35,11 +35,38 @@ const RECOVERY_MAX_OP_BYTES = 100 * 1024 * 1024; // per-operation byte cap (targ
 // partial coverage, never silent omission.
 const RECOVERY_SCAN_MAX_FILES = 20000;
 const RECOVERY_SCAN_MAX_BYTES = 1024 * 1024 * 1024;
-// Scope excludes: version-control internals, our own scratch space, and
-// regenerable dependency/build output. Applied at every depth, recorded in
-// coverage.excluded (never silent). Explicitly listed tool paths bypass this
-// (an agent asked to write dist/bundle.js still gets it captured).
-const RECOVERY_SCOPE_EXCLUDES = new Set(['.git', '.llm_workspace', '.continuum-local', 'node_modules', 'dist', 'build']);
+// Generated folders are excluded even for explicit operations. Dotfiles
+// and ordinary hidden directories are workspace content by default.
+const generatedFolders = new Set([
+  'node_modules', 'dist', 'build', '__pycache__', '.venv', '.pytest_cache',
+  '.next', '.nuxt', '.turbo', '.vite', '.parcel-cache',
+]);
+const RECOVERY_SCOPE_EXCLUDES = new Set(['.git', '.llm_workspace', '.continuum-local', ...generatedFolders]);
+
+function excludeEntry(entry) {
+  return RECOVERY_SCOPE_EXCLUDES.has(entry.name) && (entry.isDirectory() || !generatedFolders.has(entry.name));
+}
+
+async function generatedPath(root, rel) {
+  const abs = path.resolve(root, rel);
+  const matches = relative => relative.split(path.sep).some(part => generatedFolders.has(part));
+  if (!insideRoot(root, abs) || !matches(path.relative(root, abs))) return false;
+  // A regular file named "build" or "dist" is not a generated directory.
+  const folder = generatedFolders.has(path.basename(abs)) && await fs.lstat(abs).then(st => st.isDirectory(), () => false);
+  if (!folder && !matches(path.relative(root, path.dirname(abs)))) return false;
+  // A dependency folder may itself be a link into a real source tree.
+  const realRoot = await fs.realpath(root);
+  let parent = abs;
+  for (;;) {
+    try {
+      const resolved = path.resolve(await fs.realpath(parent), path.relative(parent, abs));
+      return insideRoot(realRoot, resolved) && matches(path.relative(realRoot, folder ? resolved : path.dirname(resolved)));
+    } catch (error) {
+      if (error.code !== 'ENOENT' || parent === root || path.dirname(parent) === parent) return false;
+      parent = path.dirname(parent);
+    }
+  }
+}
 // A file modified within this window at capture time may still be changing;
 // flag it volatile rather than pretending the bytes are settled.
 const RECOVERY_VOLATILE_MS = 2000;
@@ -69,8 +96,8 @@ function recoveryBaseDir() {
   return path.join(appDataDirectory(), 'recovery');
 }
 
-function blobPath(hash) {
-  return path.join(recoveryBaseDir(), 'blobs', hash.slice(0, 2), hash);
+function blobPath(hash, base = recoveryBaseDir()) {
+  return path.join(base, 'blobs', hash.slice(0, 2), hash);
 }
 
 function connection() {
@@ -276,15 +303,28 @@ async function getOrCreateRecoverySession(projectRoot) {
 // `opts.knownShards` (a per-scan Set of shard dirs already ensured to exist)
 // skips the redundant recursive mkdir on every blob; the call stays correct
 // without it (mkdir is idempotent), so single-path callers omit it.
+// Reuse a successful hash verification only while the same physical
+// file is unchanged. Keep the cache bounded even across many workspaces.
+const verifiedBlobs = new Map();
+async function verifiedBlob(hash, size, file) {
+  if (!/^[0-9a-f]{64}$/.test(hash)) return false;
+  let st;
+  try { st = await fs.lstat(file, {bigint:true}); }
+  catch (error) { if (error.code === 'ENOENT') return false; throw error; }
+  if (!st.isFile() || st.size !== BigInt(size)) throw Error('Recovery blob corrupted: ' + hash);
+  const identity = [st.dev,st.ino,st.size,st.ctimeNs,st.mtimeNs].join(':');
+  if (verifiedBlobs.get(file) !== identity) {
+    await readVerifiedFile(hash, file);
+    if (verifiedBlobs.size >= 25000) verifiedBlobs.delete(verifiedBlobs.keys().next().value);
+    verifiedBlobs.set(file, identity);
+  }
+  return true;
+}
+
 async function putBlob(bytes, opts = {}) {
   const hash = sha256Hex(bytes);
-  const final = blobPath(hash);
-  try {
-    const st = await fs.stat(final);
-    if (st.isFile() && st.size === bytes.length) return { hash, size: bytes.length, deduplicated: true };
-  } catch (error) {
-    if (error.code !== 'ENOENT') throw error;
-  }
+  const final = blobPath(hash, opts.base);
+  if (await verifiedBlob(hash, bytes.length, final)) return { hash, size: bytes.length, deduplicated: true };
   const shard = path.dirname(final);
   if (!opts.knownShards?.has(shard)) {
     await fs.mkdir(shard, { recursive: true });
@@ -299,14 +339,19 @@ async function putBlob(bytes, opts = {}) {
     await handle.close();
   }
   await fs.rename(temporary, final);
+  if (!await verifiedBlob(hash, bytes.length, final)) throw new Error('Recovery blob missing after capture: ' + hash);
   return { hash, size: bytes.length, deduplicated: false };
 }
 
 async function readBlob(hash) {
   if (typeof hash !== 'string' || !/^[0-9a-f]{64}$/.test(hash)) throw new Error(`Invalid blob hash: ${hash}.`);
+  return readVerifiedFile(hash, blobPath(hash));
+}
+
+async function readVerifiedFile(hash, file) {
   let bytes;
   try {
-    bytes = await fs.readFile(blobPath(hash));
+    bytes = await fs.readFile(file);
   } catch (error) {
     if (error.code === 'ENOENT') throw new Error(`Recovery blob missing: ${hash}.`);
     throw error;
@@ -344,7 +389,7 @@ async function recordScanEntries(root, parent, entries, manifest, skipped, budge
     if (failed) throw failed.reason;
   };
   const eligible = entries.filter(entry => {
-    if ((parent || !uncontained) && RECOVERY_SCOPE_EXCLUDES.has(entry.name)) {
+    if (excludeEntry(entry)) {
       opts.excluded.push({ path: path.join(parent, entry.name), reason: 'scope-excluded' });
       return false;
     }
@@ -377,8 +422,6 @@ async function recordScanEntries(root, parent, entries, manifest, skipped, budge
 }
 
 // Record one path's state. Directories walk recursively. Options:
-// - explicit: an explicitly listed path (tool target), honored even when
-//   exclude-named; discovered children are never explicit.
 // - excluded: array collecting scope-excluded entries (policy, not failure).
 // - hardCaps: true (targeted captures) throws on cap overflow to block the
 //   operation; false (boundary scans) marks truncation and unwinds.
@@ -389,7 +432,7 @@ async function recordScanEntries(root, parent, entries, manifest, skipped, budge
 // Unreadable/oversized/unsupported files are recorded as `uncaptured` (never
 // as `absent` — a failed read is not proof of absence) AND listed in skipped.
 async function recordPath(root, rel, manifest, skipped, budget, uncontained = false, opts = {}) {
-  const { explicit = false, excluded = null, hardCaps = true, index = null, now = Date.now(), validated = null, shards = null } = opts;
+  const { excluded = null, hardCaps = true, index = null, now = Date.now(), validated = null, shards = null } = opts;
   const abs = path.resolve(root, rel);
   if (!uncontained) {
     if (!insideRoot(root, abs)) {
@@ -432,22 +475,22 @@ async function recordPath(root, rel, manifest, skipped, budget, uncontained = fa
     manifest.paths[rel] = { kind: 'dir', mode };
     let entries;
     try {
-      entries = await fs.readdir(abs, opts.scanParallel ? { withFileTypes: true } : undefined);
+      entries = await fs.readdir(abs, { withFileTypes: true });
     } catch {
       skipped.push({ path: rel, reason: 'unreadable' });
       manifest.paths[rel] = { kind: 'uncaptured', reason: 'unreadable' };
       return;
     }
     if (opts.scanParallel) {
-      await recordScanEntries(root, rel, entries, manifest, skipped, budget, uncontained, { ...opts, explicit: false });
+      await recordScanEntries(root, rel, entries, manifest, skipped, budget, uncontained, opts);
       return;
     }
     for (const entry of entries) {
-      if (!explicit && RECOVERY_SCOPE_EXCLUDES.has(entry)) {
-        if (excluded) excluded.push({ path: path.join(rel, entry), reason: 'scope-excluded' });
+      if (excludeEntry(entry)) {
+        if (excluded) excluded.push({ path: path.join(rel, entry.name), reason: 'scope-excluded' });
         continue;
       }
-      await recordPath(root, path.join(rel, entry), manifest, skipped, budget, uncontained, { ...opts, explicit: false });
+      await recordPath(root, path.join(rel, entry.name), manifest, skipped, budget, uncontained, opts);
     }
     return;
   }
@@ -480,9 +523,12 @@ async function recordPath(root, rel, manifest, skipped, budget, uncontained = fa
   // rehash. The blob-existence check keeps the core guarantee (no dangling
   // manifest references) even if GC or another process removed the file.
   // Rows predating the ctime column (NULL) always miss: safe direction.
+  // Resolving app data reads the config synchronously. Keep one location
+  // for this capture, including verification of already published blobs.
+  budget.blobBase ??= recoveryBaseDir();
   const known = index?.get(rel);
   if (known && known.size === stat.size && known.mtime_ms === mtimeMs && known.ctime_ms === ctimeMs && typeof known.hash === 'string') {
-    if (await blobExists(known.hash)) {
+    if (await verifiedBlob(known.hash, stat.size, blobPath(known.hash, budget.blobBase))) {
       manifest.paths[rel] = { kind: 'file', hash: known.hash, size: stat.size, mode, mtimeMs, ctimeMs, ...(volatile ? { volatile: true } : {}) };
       budget.blobs.push({ hash: known.hash, size: stat.size });
       return;
@@ -506,7 +552,7 @@ async function recordPath(root, rel, manifest, skipped, budget, uncontained = fa
   } catch {
     settled = false;
   }
-  const { hash } = await putBlob(bytes, { knownShards: shards });
+  const { hash } = await putBlob(bytes, { knownShards: shards, base: budget.blobBase });
   manifest.paths[rel] = { kind: 'file', hash, size: bytes.length, mode, mtimeMs, ctimeMs, ...(volatile || !settled ? { volatile: true } : {}) };
   budget.blobs.push({ hash, size: bytes.length });
 }
@@ -533,7 +579,7 @@ async function missingAncestors(root, absTarget) {
 // Capture before-images for `paths` (workspace-relative; directories walk
 // recursively). Blobs land on disk first; the checkpoint row + blob rows
 // commit atomically. Never returns a manifest referencing unwritten blobs.
-async function captureOperation({ root, chatSessionId = null, toolName = null, kind = 'op', op = null, paths = [], required = [], uncontained = false, explicitPaths = true }) {
+async function captureOperation({ root, chatSessionId = null, toolName = null, kind = 'op', op = null, paths = [], required = [], uncontained = false }) {
   chatSessionId=require('./sideChatToolContext').parent(chatSessionId)||chatSessionId;
   if (!root || typeof root !== 'string') throw new Error('Recovery capture requires a project root.');
   const realRoot = await fs.realpath(root).catch(() => { throw new Error('Project root is not a directory.'); });
@@ -557,9 +603,13 @@ async function captureOperation({ root, chatSessionId = null, toolName = null, k
       skipped.push({ path: rel, reason: 'escape' });
       continue;
     }
+    if (kind !== 'pre-restore' && await generatedPath(realRoot, rel)) {
+      excluded.push({ path: rel, reason: 'scope-excluded' });
+      continue;
+    }
     for (const ancestor of await missingAncestors(realRoot, abs)) parentSet.add(ancestor);
     await recordPath(realRoot, rel, manifest, skipped, budget, uncontained,
-      { explicit: explicitPaths, excluded, now, validated, shards });
+      { excluded, now, validated, shards });
   }
   manifest.parentsCreated = [...parentSet].sort();
   const volatile = Object.entries(manifest.paths)
@@ -631,8 +681,8 @@ function insertBlobRows(blobs) {
 // tree minus scope excludes; same caps and honesty rules as captureOperation.
 async function createManualCheckpoint(root, { chatSessionId = null, label = null } = {}) {
   const realRoot = await fs.realpath(root).catch(() => { throw new Error('Project root is not a directory.'); });
-  const entries = await fs.readdir(realRoot).catch(() => { throw new Error('Project root is not a directory.'); });
-  const paths = entries.filter((entry) => !RECOVERY_SCOPE_EXCLUDES.has(entry));
+  const entries = await fs.readdir(realRoot, { withFileTypes: true }).catch(() => { throw new Error('Project root is not a directory.'); });
+  const paths = entries.filter(entry => !excludeEntry(entry)).map(entry => entry.name);
   return captureOperation({ root: realRoot, chatSessionId, toolName: label ?? 'manual', kind: 'manual', paths });
 }
 
@@ -701,7 +751,7 @@ async function scanWorkspaceState(root, { uncontained = false } = {}) {
   const shards = new Set();
   try {
     await recordScanEntries(realRoot, '', topEntries, manifest, skipped, budget, uncontained,
-      { explicit: false, excluded, hardCaps: false, index, now, validated, shards, scanParallel: true });
+      { excluded, hardCaps: false, index, now, validated, shards, scanParallel: true });
   } catch (error) {
     if (!(error instanceof ScanCapExceeded)) throw error;
     budget.truncated = true;
@@ -807,6 +857,16 @@ function diffStates(prePaths, postPaths) {
   return changed;
 }
 
+// An unreadable or unvisited directory says nothing about its children.
+function unknownPathCheck(coverage) {
+  const gaps = new Set([...(coverage.skipped || []), ...(coverage.excluded || [])].map(entry => path.normalize(entry.path)));
+  return rel => {
+    for (let part = path.normalize(rel); part !== path.dirname(part); part = path.dirname(part))
+      if (gaps.has(part)) return true;
+    return coverage.complete !== true && !coverage.skipped?.length;
+  };
+}
+
 // Merge a post-operation scan into a boundary checkpoint: created paths gain
 // `absent` records (they did not exist at pre-state, so removal restores it),
 // and the op record carries the change list plus post-scan honesty flags.
@@ -818,6 +878,7 @@ async function finalizeBoundaryCheckpoint(preCheckpointId, { postPaths = null, p
   if (!row) throw new Error(`Unknown recovery checkpoint: ${preCheckpointId}.`);
   const manifest = JSON.parse(row.manifest_json);
   const priorOp = row.op_json ? JSON.parse(row.op_json) : {};
+  const unknownBefore = unknownPathCheck(JSON.parse(row.coverage_json));
   let manifestTouched = false;
   if (postFailed) {
     priorOp.postFailed = String(postFailed).slice(0, 300);
@@ -829,6 +890,13 @@ async function finalizeBoundaryCheckpoint(preCheckpointId, { postPaths = null, p
     // full ~MB-scale re-serialization + row rewrite per boundary.
     for (const entry of changed) {
       if ((entry.change === 'created' || entry.change === 'renamed') && !manifest.paths[entry.path]) {
+        if (unknownBefore(entry.path)) {
+          manifestTouched = true;
+          entry.change = 'unknown-before';
+          entry.captured = false;
+          manifest.paths[entry.path] = { kind: 'uncaptured', reason: 'unknown-before' };
+          continue;
+        }
         manifest.paths[entry.path] = { kind: 'absent' };
         manifestTouched = true;
       }
@@ -873,6 +941,12 @@ function getCheckpoint(checkpointId) {
     manifest: JSON.parse(row.manifest_json),
     coverage: JSON.parse(row.coverage_json),
   };
+  // Older boundaries could infer absence below a skipped directory.
+  if (['shell','mcp'].includes(checkpoint.kind) && !checkpoint.coverage.complete) {
+    const unknown = unknownPathCheck(checkpoint.coverage);
+    for (const [rel, record] of Object.entries(checkpoint.manifest.paths))
+      if (record.kind === 'absent' && unknown(rel)) checkpoint.manifest.paths[rel] = {kind:'uncaptured',reason:'unknown-before'};
+  }
   if (checkpoint.op?.postStateBase === 'manifest') {
     const base = Object.fromEntries(Object.entries(checkpoint.manifest.paths)
       .map(([rel, record]) => [rel, compressStateRecord(record)]));
@@ -900,6 +974,7 @@ function compressStateRecord(rec) {
   if (!rec) return { k: 'absent' };
   if (rec.kind === 'file' && typeof rec.hash === 'string') return { k: 'file', h: rec.hash };
   if (rec.kind === 'absent') return { k: 'absent' };
+  if (rec.kind === 'dir') return { k: 'dir' };
   if (rec.kind === 'symlink') return { k: 'symlink', t: rec.target };
   return { k: 'other' };
 }
@@ -908,6 +983,7 @@ function postMatchesCurrent(post, current) {
   if (!post) return false;
   if (post.k === 'file') return current.kind === 'file' && current.hash === post.h;
   if (post.k === 'absent') return current.kind === 'absent';
+  if (post.k === 'dir') return current.kind === 'dir';
   if (post.k === 'symlink') return current.kind === 'symlink' && current.target === post.t;
   return false;
 }
@@ -1006,17 +1082,26 @@ async function atomicWriteRestored(abs, bytes, mode) {
 // recorded post-operation state) needs no force; genuinely later edits
 // conflict unless forced. Without post-state (old/manual checkpoints),
 // any difference stays conservative.
-async function restoreOne(root, rel, rec, { force, uncontained = false, dryRun = false, post = undefined }) {
+async function restoreOne(root, rel, rec, { force, uncontained = false, dryRun = false, post = undefined, verifiedUndo = null }) {
   const abs = await resolveRestoreTarget(root, rel, { uncontained });
   const current = await currentRecord(abs);
+  // Never turn a previously skipped path into an unprotected destructive
+  // write, even when the user approved overwriting an earlier conflict.
+  const protectedCurrent = () => {
+    if (!verifiedUndo || current.kind === 'absent') return true;
+    const prior = verifiedUndo.get(rel);
+    return prior && postMatchesCurrent(compressStateRecord(prior), current);
+  };
   if (rec.kind === 'absent') {
     if (current.kind === 'absent') return 'unchanged';
     if (current.kind === 'file' || current.kind === 'symlink') {
-      if (post !== undefined && !postMatchesCurrent(post, current) && !force) return 'skip:conflict';
-      if (!dryRun) await fs.rm(abs, { force: true });
+      if (!postMatchesCurrent(post, current) && !force) return 'skip:conflict';
+      if (!protectedCurrent()) return 'skip:conflict';
+      if (!dryRun) await fs.unlink(abs);
       return 'removed';
     }
     if (current.kind === 'dir') {
+      if (!postMatchesCurrent(post, current) && !force) return 'skip:conflict';
       if (dryRun) {
         const empty = await fs.readdir(abs).then((entries) => entries.length === 0).catch(() => false);
         return empty ? 'removed' : 'skip:non_empty_directory';
@@ -1042,11 +1127,16 @@ async function restoreOne(root, rel, rec, { force, uncontained = false, dryRun =
   }
   if (rec.kind === 'symlink') {
     if (current.kind === 'symlink' && current.target === rec.target) return 'unchanged';
+    // Never recursively erase a directory to recreate a link.
+    if (!['absent','file','symlink'].includes(current.kind)) return 'skip:conflict';
     if (current.kind !== 'absent' && !force) return 'skip:conflict';
+    if (!protectedCurrent()) return 'skip:conflict';
     if (!dryRun) {
-      await fs.rm(abs, { force: true, recursive: true });
       await fs.mkdir(path.dirname(abs), { recursive: true });
-      await fs.symlink(rec.target, abs);
+      const temporary = abs + '.restore-' + crypto.randomUUID();
+      await fs.symlink(rec.target, temporary);
+      try { await fs.rename(temporary, abs); }
+      catch (error) { await fs.unlink(temporary).catch(() => {}); throw error; }
     }
     return 'restored';
   }
@@ -1058,8 +1148,7 @@ async function restoreOne(root, rel, rec, { force, uncontained = false, dryRun =
     // Fresh write below.
   } else if (current.kind === 'symlink') {
     if (!postMatchesCurrent(post, current) && !force) return 'skip:conflict';
-    // Never write through a link: remove the link itself, then write.
-    if (!dryRun) await fs.rm(abs, { force: true });
+    // Atomic rename replaces the link itself after the blob has been verified.
   } else {
     return 'skip:conflict';
   }
@@ -1073,8 +1162,9 @@ async function restoreOne(root, rel, rec, { force, uncontained = false, dryRun =
   if (dryRun) return 'restored';
   // Brief §5: resolveRestoreTarget + lstat discipline above guarantees `abs`
   // itself is not a link here, so the write cannot pass through one.
+  if (!protectedCurrent()) return 'skip:conflict';
   await atomicWriteRestored(abs, bytes, rec.mode);
-  if (sha256Hex(bytes) !== rec.hash) {
+  if (sha256Hex(await fs.readFile(abs)) !== rec.hash) {
     throw new Error(`Restore verification failed for ${rel}.`);
   }
   return current.kind === 'absent' ? 'restored' : 'restored';
@@ -1167,8 +1257,24 @@ async function analyzeRestoreSafety(root, manifest, wanted, { force = false, unc
 // needs { force: true }). The refusal itself writes nothing — not even a
 // pre-restore snapshot. Results carry a `safety` report distinguishing safe,
 // authorization-required, refused, and failed (thrown) outcomes.
-async function restoreCheckpoint(checkpointId, { paths = null, force = false, preRestore = true, uncontained = false, dryRun = false, allowRisky = false, requireCompleteUndo = false } = {}) {
+async function restoreCheckpoint(checkpointId, options = {}) {
   const checkpoint = getCheckpoint(checkpointId);
+  const root = checkpoint.manifest.root;
+  if (options.dryRun) return applyCheckpoint(checkpoint, options);
+  const release = require('./workspaceGit').enterRestore(root, options.writeLease);
+  trackRestoreStart(checkpointId);
+  try {
+    if (require('./backgroundCommands').workspaceBusy(root))
+      throw new Error('Wait for workspace background commands before restoring.');
+    return await applyCheckpoint(checkpoint, options);
+  } finally {
+    trackRestoreEnd(checkpointId);
+    release();
+  }
+}
+
+async function applyCheckpoint(checkpoint, { paths = null, force = false, preRestore = true, uncontained = false, dryRun = false, allowRisky = false, requireCompleteUndo = false } = {}) {
+  const checkpointId = checkpoint.id;
   const root = checkpoint.manifest.root;
   if (checkpoint.manifest.uncontained && !(uncontained && force)) {
     throw new Error(
@@ -1184,6 +1290,18 @@ async function restoreCheckpoint(checkpointId, { paths = null, force = false, pr
   }
   const postState = checkpoint.op?.postState ?? null;
   const safety = await analyzeRestoreSafety(root, checkpoint.manifest, wanted, { force, uncontained: scopeUncontained, postState });
+  const op = checkpoint.manifest.op;
+  const move = op?.kind === 'move' && checkpoint.manifest.paths[op.dest]?.kind === 'absent';
+  const fullMove = move && wanted.length === Object.keys(checkpoint.manifest.paths).length;
+  const exactMove = fullMove && safety.verdict === 'safe' &&
+    safety.perPath.every(item => item.action === 'restored' ||
+      (item.path === op.dest && ['removed','skip:non_empty_directory'].includes(item.action))) &&
+    await matchesMove(root, op, checkpoint.manifest, postState, scopeUncontained);
+  if (move) {
+    const dest = safety.perPath.find(item => item.path === op.dest);
+    if (dest && dest.currentKind !== 'absent')
+      dest.action = exactMove ? 'removed' : 'skip:move_destination_preserved';
+  }
   // A refused verdict (likely captured damage) needs double opt-in; anything
   // else risky needs explicit authorization. Neither writes anything.
   const authorized = allowRisky === true && (safety.verdict === 'authorization-required' || force === true);
@@ -1195,26 +1313,61 @@ async function restoreCheckpoint(checkpointId, { paths = null, force = false, pr
     };
   }
   let preRestoreCheckpointId = null;
+  const verifiedUndo = new Map();
   if (preRestore && !dryRun) {
+    const changing = safety.perPath.filter(item => ['removed','restored'].includes(item.action)).map(item => item.path);
     const pre = await captureOperation({
       root, chatSessionId: checkpoint.chat_session_id, toolName: 'restore',
-      kind: 'pre-restore', paths: wanted, required: requireCompleteUndo ? wanted : [], uncontained: scopeUncontained,
+      op: exactMove ? { kind: 'move', source: op.dest, dest: op.source } : null,
+      // Capturing both roots walks the destination and records the source
+      // as absent once. Synthetic absent children would break the reverse move.
+      kind: 'pre-restore', paths: exactMove ? [op.source, op.dest] : wanted,
+      required: requireCompleteUndo ? wanted : changing, uncontained: scopeUncontained,
     });
+    const undo = getCheckpoint(pre.checkpointId);
+    const checked = new Set();
+    // A directory rename also changes every descendant at the destination.
+    for (const rel of exactMove ? Object.keys(undo.manifest.paths) : changing) {
+      const record = undo.manifest.paths[rel];
+      if (!record || !['absent','file','dir','symlink'].includes(record.kind))
+        throw new Error('Incomplete recovery copy before restore: ' + rel);
+      if (record.kind === 'file' && !checked.has(record.hash)) {
+        const bytes = await readBlob(record.hash);
+        if (bytes.length !== record.size) throw new Error('Invalid recovery copy before restore: ' + rel);
+        checked.add(record.hash);
+      }
+      verifiedUndo.set(rel, record);
+    }
     preRestoreCheckpointId = pre.checkpointId;
   }
-  // Move fast path: when the moved tree is untouched since the move, one
-  // rename reverses the operation atomically instead of replaying blobs.
-  // Skipped for dry runs (which must not mutate) — per-path actions instead.
-  const op = checkpoint.manifest.op;
-  if (op?.kind === 'move' && paths === null && !force && !dryRun) {
-    const fast = await tryMoveBack(root, op, checkpoint.manifest, scopeUncontained);
-    if (fast) {
-      return {
-        complete: fast.skipped.length === 0, restored: fast.restored, removed: fast.removed,
-        skipped: fast.skipped, warnings: safety.warnings, preRestoreCheckpointId, strategy: 'move-back',
-        safety,
-      };
+  if (exactMove && !dryRun) {
+    const source = await resolveRestoreTarget(root, op.source, { uncontained: scopeUncontained });
+    const dest = await resolveRestoreTarget(root, op.dest, { uncontained: scopeUncontained });
+    await fs.mkdir(path.dirname(source), { recursive: true });
+    // Capture can take time. Check both sides again just before renaming.
+    if (!await matchesMove(root, op, checkpoint.manifest, postState, scopeUncontained, preRestoreCheckpointId ? verifiedUndo : null))
+      throw new Error('Move changed during recovery. Preview again before restoring.');
+    try {
+      await fs.rename(dest, source);
+    } catch (error) {
+      if (error.code !== 'EXDEV' || checkpoint.manifest.paths[op.source].kind !== 'file') throw error;
+      // Publish without overwriting a source that appeared during the copy.
+      await fs.copyFile(dest, source, require('node:fs').constants.COPYFILE_EXCL);
+      const hash = checkpoint.manifest.paths[op.source].hash;
+      if ((await currentRecord(source)).hash !== hash || (await currentRecord(dest)).hash !== hash)
+        throw new Error('Move changed during recovery. Both copies were retained.');
+      await fs.unlink(dest);
     }
+    const removed = [{ path: op.dest }, ...await cleanupCreatedParents(root, checkpoint.manifest, scopeUncontained)];
+    if (preRestoreCheckpointId) {
+      try {
+        await recordOpPostState(preRestoreCheckpointId, {
+          [op.source]: compressStateRecord(checkpoint.manifest.paths[op.source]), [op.dest]: { k: 'absent' },
+        });
+      } catch { safety.warnings.push('Unable to record the reverse move. Review the undo checkpoint before restoring.'); }
+    }
+    return { complete: true, restored: wanted.filter(rel => rel !== op.dest).map(path => ({ path, action: 'moved-back' })), removed,
+      skipped: [], warnings: safety.warnings, preRestoreCheckpointId, strategy: 'move-back', safety };
   }
   const restored = [];
   const removed = [];
@@ -1224,42 +1377,40 @@ async function restoreCheckpoint(checkpointId, { paths = null, force = false, pr
   // precede removing its (then-empty) created directory. Per-path writes are
   // independent (parents are mkdir -p'd as needed), so depth order is safe.
   const ordered = [...wanted].sort((a, b) => b.split('/').length - a.split('/').length);
-  trackRestoreStart(checkpointId);
-  try {
-    for (const rel of ordered) {
-      const rec = checkpoint.manifest.paths[rel];
+  for (const rel of ordered) {
+    const rec = checkpoint.manifest.paths[rel];
+    try {
+      // Never delete a moved file independently of recovering its source.
+      const action = move && rel === op.dest ? safety.perPath.find(item => item.path === rel).action
+        : await restoreOne(root, rel, rec, { force, uncontained: scopeUncontained, dryRun, post: postState?.[rel], verifiedUndo: preRestoreCheckpointId ? verifiedUndo : null });
+      if (action === 'unchanged') restored.push({ path: rel, action });
+      else if (action === 'removed') removed.push({ path: rel });
+      else if (action === 'restored') restored.push({ path: rel, action });
+      else if (action.startsWith('skip:')) skipped.push({ path: rel, reason: action.slice(5) });
+    } catch (error) {
+      skipped.push({ path: rel, reason: `restore_failed: ${error.message.slice(0, 200)}` });
+    }
+  }
+  // Destination-parent cleanup: remove ancestors the operation created when
+  // they are still empty. Non-empty directories hold user content and stay.
+  // Dry runs report planned removals without touching anything: empty
+  // created parents would go, parents holding content would stay.
+  const cleanupParents = (paths === null || fullMove) && !skipped.length;
+  if (dryRun && cleanupParents) {
+    for (const rel of [...(checkpoint.manifest.parentsCreated ?? [])].reverse()) {
       try {
-        const action = await restoreOne(root, rel, rec, { force, uncontained: scopeUncontained, dryRun, post: postState?.[rel] });
-        if (action === 'unchanged') restored.push({ path: rel, action });
-        else if (action === 'removed') removed.push({ path: rel });
-        else if (action === 'restored') restored.push({ path: rel, action });
-        else if (action.startsWith('skip:')) skipped.push({ path: rel, reason: action.slice(5) });
-      } catch (error) {
-        skipped.push({ path: rel, reason: `restore_failed: ${error.message.slice(0, 200)}` });
-      }
-    }
-    // Destination-parent cleanup: remove ancestors the operation created when
-    // they are still empty. Non-empty directories hold user content and stay.
-    // Dry runs report planned removals without touching anything: empty
-    // created parents would go, parents holding content would stay.
-    if (dryRun) {
-      for (const rel of [...(checkpoint.manifest.parentsCreated ?? [])].reverse()) {
-        try {
-          const abs = await resolveRestoreTarget(root, rel, { uncontained: scopeUncontained });
-          const st = await fs.lstat(abs).catch(() => null);
-          if (st && st.isDirectory()) {
-            const empty = (await fs.readdir(abs).catch(() => ['?'])).length === 0;
-            removed.push({ path: rel, planned: true, wouldRemove: empty });
-          }
-        } catch {
-          /* Unresolvable: nothing to report. */
+        const abs = await resolveRestoreTarget(root, rel, { uncontained: scopeUncontained });
+        const st = await fs.lstat(abs).catch(() => null);
+        if (st && st.isDirectory()) {
+          const empty = (await fs.readdir(abs).catch(() => ['?'])).length === 0;
+          removed.push({ path: rel, planned: true, wouldRemove: empty });
         }
+      } catch {
+        /* Unresolvable: nothing to report. */
       }
-    } else {
-      for (const entry of await cleanupCreatedParents(root, checkpoint.manifest, scopeUncontained)) removed.push(entry);
     }
-  } finally {
-    trackRestoreEnd(checkpointId);
+  } else if (!dryRun && cleanupParents) {
+    for (const entry of await cleanupCreatedParents(root, checkpoint.manifest, scopeUncontained)) removed.push(entry);
   }
   // An authorized risky restore overwrites content the gate flagged: pin the
   // pre-restore snapshot so the last-known state survives retention pruning
@@ -1299,39 +1450,30 @@ async function cleanupCreatedParents(root, manifest, uncontained = false) {
   return removed;
 }
 
-// Attempt an atomic rename-back for a captured move. Returns null when the
-// tree changed since the move (caller falls back to per-path restore).
-async function tryMoveBack(root, op, manifest, uncontained = false) {
-  const source = await resolveRestoreTarget(root, op.source, { uncontained }).catch(() => null);
-  const dest = await resolveRestoreTarget(root, op.dest, { uncontained }).catch(() => null);
-  if (!source || !dest) return null;
-  const sourceNow = await currentRecord(source).catch(() => null);
-  if (sourceNow && sourceNow.kind !== 'absent') return null;
-  // Every captured file under the old source must exist under dest with
-  // identical content; otherwise the tree changed and rename-back is unsafe.
-  const rels = Object.keys(manifest.paths).filter((rel) =>
-    rel === op.source || rel.startsWith(`${op.source}/`));
-  if (!rels.length) return null;
-  for (const rel of rels) {
+// Compare both directions. An extra entry (including an excluded folder)
+// belongs at the destination and must never ride along with a rename.
+async function matchesMove(root, op, manifest, post, uncontained, undo = null) {
+  const source = await resolveRestoreTarget(root, op.source, { uncontained });
+  const dest = await resolveRestoreTarget(root, op.dest, { uncontained });
+  if (post?.[op.source]?.k !== 'absent' || !postMatchesCurrent(post?.[op.dest], manifest.paths[op.source])) return false;
+  if (undo && (undo.get(op.source)?.kind !== 'absent' || undo.size !== Object.keys(manifest.paths).length)) return false;
+  const pending = [[op.source, dest, op.dest]];
+  let count = 0;
+  while (pending.length) {
+    const [rel, abs, counterpart] = pending.pop();
     const rec = manifest.paths[rel];
-    const counterpart = path.join(op.dest, path.relative(op.source, rel));
-    const abs = path.resolve(root, counterpart);
-    if (!uncontained && !insideRoot(root, abs)) return null;
-    const now = await currentRecord(abs).catch(() => null);
-    if (rec.kind === 'file') {
-      if (!now || now.kind !== 'file' || now.hash !== rec.hash) return null;
-    } else if (rec.kind === 'dir') {
-      if (!now || now.kind !== 'dir') return null;
-    } else if (rec.kind === 'absent') {
-      if (now && now.kind !== 'absent') return null;
-    } else {
-      return null;
+    if (!rec || !postMatchesCurrent(compressStateRecord(rec), await currentRecord(abs))) return false;
+    if (undo) {
+      const saved = undo.get(counterpart);
+      if (!saved || saved.mode !== rec.mode || !postMatchesCurrent(compressStateRecord(rec), saved)) return false;
+    }
+    if (rec.mode !== undefined && ((await fs.lstat(abs)).mode & 0o7777) !== rec.mode) return false;
+    count++;
+    if (rec.kind === 'dir') {
+      for (const name of await fs.readdir(abs)) pending.push([path.join(rel, name), path.join(abs, name), path.join(counterpart, name)]);
     }
   }
-  await fs.mkdir(path.dirname(source), { recursive: true });
-  await fs.rename(dest, source);
-  const removed = await cleanupCreatedParents(root, manifest, uncontained);
-  return { restored: [{ path: op.source, action: 'moved-back' }], removed, skipped: [] };
+  return count + 1 === Object.keys(manifest.paths).length && (await currentRecord(source)).kind === 'absent';
 }
 
 // Mark-and-sweep: delete blob rows + files referenced by no retained
@@ -1362,7 +1504,7 @@ async function gcRecoveryBlobs(retainCheckpointIds = null) {
       for (const hash of stale) del.run(hash);
     })();
   }
-  const orphans = await gcOrphanBlobFiles();
+  const orphans = await gcOrphanBlobFiles(referenced);
   return { deletedBlobs: stale.length, orphanFiles: orphans.orphanFiles, kept: orphans.kept };
 }
 
@@ -1378,7 +1520,15 @@ async function collectReferencedHashes(retainCheckpointIds = null) {
   const add = (id) => {
     const row = connection().prepare('SELECT manifest_json FROM recovery_checkpoints WHERE id = ?').get(id);
     if (!row) return;
-    for (const hash of checkpointBlobHashes(parseManifest(row.manifest_json))) referenced.add(hash);
+    const manifest = parseManifest(row.manifest_json);
+    const paths = manifest?.paths;
+    if (!paths || typeof paths !== 'object' || Array.isArray(paths) ||
+        Object.values(paths).some(rec => !['file','dir','absent','symlink','uncaptured','unsupported'].includes(rec?.kind) ||
+          (rec.kind === 'file' && !/^[0-9a-f]{64}$/.test(rec.hash)))) {
+      throw Object.assign(new Error('Recovery cleanup stopped: invalid manifest for checkpoint #' + id),
+        { code: 'RECOVERY_MANIFEST_INVALID' });
+    }
+    for (const hash of checkpointBlobHashes(manifest)) referenced.add(hash);
   };
   for (const id of activeRestores.keys()) ids.push(id);
   let batchStarted = performance.now();
@@ -1394,7 +1544,7 @@ async function collectReferencedHashes(retainCheckpointIds = null) {
 }
 
 // Sweep blob files that have no row (orphans from interrupted captures).
-async function gcOrphanBlobFiles() {
+async function gcOrphanBlobFiles(referenced) {
   let orphanFiles = 0;
   const shardDir = path.join(recoveryBaseDir(), 'blobs');
   const shards = await fs.readdir(shardDir).catch(() => []);
@@ -1408,7 +1558,7 @@ async function gcOrphanBlobFiles() {
         orphanFiles += 1;
         continue;
       }
-      if (!known.has(`${shard}${file}`) && !known.has(file)) {
+      if (!known.has(`${shard}${file}`) && !known.has(file) && !referenced.has(file)) {
         await fs.rm(path.join(shardDir, shard, file), { force: true }).catch(() => {});
         orphanFiles += 1;
       }
@@ -1853,11 +2003,9 @@ function assertCheckpointInRoot(checkpointId, root) {
 }
 
 // Display filtering only: capture, preview, safety checks and restore retain
-// their full scope, including paths explicitly written in generated folders.
+// the original scope of existing checkpoints, including legacy generated paths.
 const RECOVERY_DETAIL_HIDDEN_DIRS = new Set([
-  '.git', '.llm_workspace', 'node_modules', 'release', 'dist', 'build',
-  'out', 'coverage', '.next', '.nuxt', '.output', '.cache', '.turbo',
-  '.vite', '.parcel-cache', '__pycache__', '.venv', 'venv',
+  ...RECOVERY_SCOPE_EXCLUDES, 'release', 'out', 'coverage', '.output', '.cache', 'venv',
 ]);
 const DETAIL_PATH_CAP = 500;
 const DIFF_SIZE_CAP = 512 * 1024;
@@ -1872,7 +2020,7 @@ async function getCheckpointDetail(root, checkpointId) {
   const allRels = Object.keys(manifestPaths);
   // Filter before the cap so old release trees cannot crowd out source files.
   const rels = allRels.filter((rel) => !rel.replace(/\\/g, '/').split('/').some(
-    (part) => RECOVERY_DETAIL_HIDDEN_DIRS.has(part),
+    (part, i, parts) => RECOVERY_DETAIL_HIDDEN_DIRS.has(part) && (i < parts.length - 1 || manifestPaths[rel].kind === 'dir'),
   ));
   const detail = {
     id: checkpoint.id, kind: checkpoint.kind, tool: checkpoint.tool_name,
@@ -1937,6 +2085,7 @@ module.exports = {
   RECOVERY_SCAN_MAX_FILES,
   RECOVERY_SCAN_MAX_BYTES,
   RECOVERY_SCOPE_EXCLUDES,
+  generatedPath,
   RECOVERY_VOLATILE_MS,
   EMPTY_SHA256,
   ScanCapExceeded,
@@ -1983,7 +2132,8 @@ function scheduleRecoveryMaintenance() {
     // scheduled it, otherwise the maintenance lock treats it as reentrant.
     require('./recoveryMaintenanceGate').withoutWorkflow(() => module.exports.enforceRecoveryPolicy()).catch(error => {
       console.warn('Recovery cleanup failed:', error.message);
-      scheduleRecoveryMaintenance();
+      // Persistent corruption can wait for the next periodic maintenance pass.
+      if (error.code !== 'RECOVERY_MANIFEST_INVALID') scheduleRecoveryMaintenance();
     });
   }, 250);
   maintenanceTimer.unref?.();

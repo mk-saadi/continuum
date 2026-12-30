@@ -35,7 +35,21 @@ function owner(sessionId, context) {
     throw fail('ATTACHMENT_UNAUTHORIZED', 'Delegated attachment access is no longer valid.');
   return context.sessionId;
 }
+// Read-only pages of a compacted user message. Resolve against the current
+// branch on every read so an edit, branch switch or deletion revokes access.
+function messageReference(row) {
+  const hash = require('node:crypto').createHash('sha256').update(row.content).digest('hex');
+  return 'msg_' + row.id + '_' + hash;
+}
 function resolve(attachmentId, sessionId, context) {
+  if (typeof attachmentId === 'string' && /^msg_\d+_[a-f0-9]{64}$/.test(attachmentId)) {
+    if (!sessionId || context?.childSessionId) throw fail('ATTACHMENT_UNAUTHORIZED', 'Original prompt pages require the owning chat.');
+    require('./sessionDeletion').assertAvailable(sessionId);
+    const id = Number(attachmentId.split('_')[1]);
+    const row = require('./sessionManager').activePath(sessionId).find(m => m.id === id && m.role === 'user');
+    if (!row || messageReference(row) !== attachmentId) throw fail('ATTACHMENT_UNAVAILABLE', 'Original request unavailable.');
+    return { mime_type: 'text/plain', originalRequest: row.content };
+  }
   if (typeof attachmentId !== 'string' || !/^att_[a-f0-9]{32}$/.test(attachmentId))
     throw fail('ATTACHMENT_INVALID_REFERENCE', 'Use the exact attachment_id supplied with the user attachment; filesystem paths are not attachment references.');
   const authorizedSession = owner(sessionId, context);
@@ -53,6 +67,15 @@ function resolve(attachmentId, sessionId, context) {
 function read({ attachment_id, start_line, end_line, ...other }, sessionId, context, mediaPolicy, captured) {
   if (Object.keys(other).some(key => other[key] !== undefined)) throw fail('ATTACHMENT_INVALID_REQUEST', 'Attachment reads accept attachment_id and optional text line bounds only; omit paths and revision arguments.');
   const row = resolve(attachment_id, sessionId, context);
+  if (row.originalRequest !== undefined) {
+    const start = start_line ?? 1, end = end_line ?? start + 15;
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 1 || end < start || end - start >= 16)
+      throw fail('INVALID_LINE_RANGE', 'Use start_line with up to 16 consecutive text blocks.');
+    const blocks = row.originalRequest.match(/[\s\S]{1,1000}/gu) ?? [];
+    return { success: true, attachment_id, inspection: 'original user request', start_line: start,
+      end_line: Math.min(end, blocks.length), total_lines: blocks.length, has_more: end < blocks.length,
+      ...(end < blocks.length ? { next_start_line: end + 1 } : {}), content: blocks.slice(start - 1, end).join('') };
+  }
   let fd;
   try {
     // O_NOFOLLOW and the managed-directory check prevent a replaced symlink
@@ -108,4 +131,4 @@ function read({ attachment_id, start_line, end_line, ...other }, sessionId, cont
     throw fail('ATTACHMENT_UNREADABLE', 'Attachment could not be decoded or safely read. The original file was not modified.');
   } finally { if (fd !== undefined) fs.closeSync(fd); }
 }
-module.exports = { reference, describe, resolve, read };
+module.exports = { messageReference, reference, describe, resolve, read };

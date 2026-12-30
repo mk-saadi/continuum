@@ -97,3 +97,47 @@ test('the mail loop safeguard still blocks the thirteenth mail wakeup',async()=>
   }
   assert.equal(crew.inspect(f.id,{task_id:f.taskId}).tasks[0].status,'completed');
 });
+
+test('automatic dispatch wait stays quiet during progress and returns verified settlement',async()=>{
+  const f=fixture({autoComplete:true});
+  await until(()=>f.child()?.status==='running');
+  const pending=collab.afterDispatch(f.id,{operation:'add_tasks',dispatch:true},
+    {success:true,assignments:[{task_id:f.taskId}]});
+  assert.ok(collab.waitingSessions().includes(f.id));
+  collab.childTool(f.child(),{operation:'append_board',entry:'Routine work underway'});
+  await new Promise(r=>setTimeout(r,30));
+  assert.ok(collab.waitingSessions().includes(f.id));
+  f.release();
+  const result=await pending;
+  assert.equal(result.automatic_wait,true);
+  assert.equal(result.wait_state.reason,'idle');
+  assert.equal(result.assignments[0].task_id,f.taskId);
+  assert.equal(result.tasks[0].status,'completed');
+  assert.ok(!collab.waitingSessions().includes(f.id));
+});
+
+test('automatic lead suspension never blocks the next unassigned task or swallows a failed call',async()=>{
+  const f=fixture();
+  await until(()=>f.child()?.status==='running');
+  const next=op(f.id,'add_task',{description:'Separate inspection of another source',plan_step_id:plans.getPlan(f.id).steps[0].id});
+  assert.ok(next.success);
+  const result={success:true,queued_task_id:f.taskId};
+  assert.equal(await collab.afterDispatch(f.id,{operation:'dispatch'},result),result);
+  const failure={success:false,error:'not dispatched'};
+  assert.equal(await collab.afterDispatch(f.id,{operation:'dispatch'},failure),failure);
+  assert.ok(!collab.waitingSessions().includes(f.id));
+  f.release();
+});
+
+test('new steering interrupts a suspended lead, even if queued just before wait registration',async()=>{
+  const f=fixture();
+  await until(()=>f.child()?.status==='running');
+  const pending=collab.afterDispatch(f.id,{operation:'dispatch'},{success:true});
+  assert.ok(collab.waitingSessions().includes(f.id));
+  require('../src/main/runSteering').submitSteering({sessionId:f.id,runId:'run',content:'Change priority',idempotencyKey:'crew-steering-test'});
+  collab.wakeForSteering(f.id,'run');
+  assert.equal((await pending).wait_state.reason,'steering');
+  assert.equal((await collab.wait(f.id)).wait_state.reason,'steering');
+  assert.ok(!collab.waitingSessions().includes(f.id));
+  f.release();
+});

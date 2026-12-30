@@ -29,7 +29,7 @@ const DEFAULT_MAX_CONCURRENCY = 4;
 // URL). It only has to be a well-formed absolute URL.
 const REQUEST_URL = 'https://cloud.invalid/v1/chat/completions';
 
-async function chatCompletion({ engine, payload, signal, allowTools = false, onProgress, budgetState, retryOptions = {} }) {
+async function chatCompletion({ engine, payload, signal, allowTools = false, cacheIdentity, onProgress, budgetState, retryOptions = {} }) {
   const retryState = { retries: 0 };
   const onRetry = recovery => onProgress?.({ type: 'recovery', recovery });
   // Fail closed: an allowTools caller without tool schemas gets a tool-free
@@ -37,7 +37,7 @@ async function chatCompletion({ engine, payload, signal, allowTools = false, onP
   const toolsAllowed = allowTools === true && Array.isArray(payload.tools) && payload.tools.length > 0;
   // createCloudFetch validates the target (saved provider, stored model) and
   // throws a clean, credential-safe error when it is gone or has no API key.
-  let fetchImpl = cloudProviders.createCloudFetch(engine.chatTarget, { retry: true, retryOptions, stream: typeof onProgress === 'function',
+  let fetchImpl = cloudProviders.createCloudFetch(engine.chatTarget, { cacheIdentity, retry: true, retryOptions, stream: typeof onProgress === 'function',
     onRetry,
     onErrorResponse: async response => {
       if (response.status !== 400) return;
@@ -60,7 +60,7 @@ async function chatCompletion({ engine, payload, signal, allowTools = false, onP
     retryState,
     body: JSON.stringify({
       ...payload,
-      messages: payload.messages.map(({ compactionContinuation, compactionHistory, executionOnly, ...message }) => message),
+      messages: payload.messages.map(({ compactionContinuation, compactionHistory, compactionExcerpt, workspacePlanState, planRevision, executionOnly, ...message }) => message),
       stream: typeof onProgress === 'function',
       ...(toolsAllowed
         ? { tool_choice: payload.tool_choice ?? 'auto' }

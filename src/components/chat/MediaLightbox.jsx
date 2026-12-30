@@ -6,6 +6,18 @@ import { FiChevronLeft, FiChevronRight, FiX } from "react-icons/fi";
 export default function MediaLightbox({ items, index, onIndexChange, onClose }) {
 	const dialogRef = useRef(null);
 	const item = items[index];
+    const [loaded, setLoaded] = React.useState(null);
+    useEffect(() => {
+        if (!item?.load) return;
+        let active = true;
+        setLoaded(null);
+        item.load().then(src => {
+            if (active) setLoaded({item, src});
+        }).catch(() => {
+            if (active) setLoaded({item, src:null});
+        });
+        return () => { active = false; };
+    }, [item]);
 
 	useEffect(() => {
 		const element = dialogRef.current;
@@ -23,6 +35,7 @@ export default function MediaLightbox({ items, index, onIndexChange, onClose }) 
 
 	if (!item) return null;
 
+	const src = item.load ? (loaded?.item === item ? loaded.src : undefined) : item.src;
 	const multiple = items.length > 1;
 	const move = (delta) => {
 		if (!multiple) return;
@@ -78,10 +91,10 @@ export default function MediaLightbox({ items, index, onIndexChange, onClose }) 
 					>
 						<FiChevronLeft aria-hidden="true" />
 					</button>
-					{item.video ? (
+					{!src ? <span role="status">{src === undefined ? "Loading…" : "File unavailable"}</span> : item.video ? (
 						<video
-							key={item.src}
-							src={item.src}
+							key={src}
+							src={src}
 							controls
 							playsInline
 							preload="metadata"
@@ -90,8 +103,8 @@ export default function MediaLightbox({ items, index, onIndexChange, onClose }) 
 						/>
 					) : (
 						<img
-							key={item.src}
-							src={item.src}
+							key={src}
+							src={src}
 							alt={label}
 							className="media-lightbox-media"
 						/>

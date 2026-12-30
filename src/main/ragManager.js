@@ -197,7 +197,7 @@ async function retrieveContext(sessionId, question, options = {}) {
     JOIN messages m ON m.id = a.message_id WHERE m.session_id = ? AND a.omitted = 0`,
 		)
 		.all(sessionId)
-		.filter((file) => DOCUMENT_MIMES.includes(file.mime_type));
+		.filter(file => DOCUMENT_MIMES.includes(file.mime_type) && !options.inlineVersions?.includes(file.version_id));
 	if (!attachments.length) return [];
 	const embedder = options.embedder ?? (await createEmbedder(options));
 	// Historical documents may span many upload batches; validate each managed file.

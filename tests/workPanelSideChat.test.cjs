@@ -66,3 +66,21 @@ test('side rich text recovers valid unfenced blocks without changing fenced exam
  assert.equal(normalize('json:choices: {broken}'),'json:choices: {broken}');
  assert.equal(normalize('Example json:choices: '+json),'Example json:choices: '+json);
 });
+
+test('side chat returns only thumbnails until the owner opens an image',async()=>{
+  const image={id:'photo',name:'image.png',mime:'image/png',dataUrl:'data:image/png;base64,original',thumbnail:'small'};
+  const service=createSideChatService({snapshot:()=>[],pickFiles:async()=>[image],complete:async request=>{
+    assert.equal(request.messages.at(-1).content[1].image_url.url,image.dataUrl);
+    return 'Done';
+  }});
+  const {id}=service.create({sessionId:'a',modelId:'model'});
+  const owner={id,sessionId:'a',fileId:image.id};
+  const draft=await service.attach(owner);
+  assert.equal(draft.attachments[0].thumbnail,'small');
+  assert.equal(service.preview(owner),image.dataUrl);
+  assert.throws(()=>service.preview({...owner,sessionId:'b'}),/another chat/);
+  const sent=await service.send({...owner,text:'Inspect'});
+  assert.equal(sent.messages[0].files[0].thumbnail,'small');
+  assert.ok(!JSON.stringify([draft,sent]).includes(image.dataUrl));
+  assert.equal(service.preview(owner),image.dataUrl);
+});

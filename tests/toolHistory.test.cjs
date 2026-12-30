@@ -40,3 +40,18 @@ test('legacy calls and long results survive reconstruction without display trunc
   assert.equal(history[1].content, result);
   assert.equal(history.at(-1).content, 'Answer');
 });
+
+test('command completion remains after its delivery round and preserves the original startup result', () => {
+  const event = '[Runtime background command events; no new user instruction]\ncommand finished';
+  const start = { command_id: 'cmd', status: 'running' };
+  const executionSteps = [
+    { type: 'tool_call', id: 'a', toolName: 'execute_command', status: 'complete',
+      commandStartResult: start, result: { command_id: 'cmd', status: 'completed' } },
+    { type: 'tool_call', id: 'b', toolName: 'read', status: 'complete', result: 'ok', commandEvents: [event] },
+  ];
+  const rows = assistantHistory({ content: 'Done', executionSteps });
+  assert.deepEqual(rows.map(m => m.role), ['assistant', 'tool', 'assistant', 'tool', 'user', 'assistant']);
+  assert.deepEqual(JSON.parse(rows[1].content), start);
+  assert.equal(rows[4].content, event);
+  assert.equal(executionSteps[0].result.status, 'completed');
+});

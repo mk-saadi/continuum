@@ -605,3 +605,9 @@ test('direct Claude preserves thinking and reports cutoff before tool-use preced
   assert.equal(choice.message.reasoning_content, 'A visible reasoning summary.');
   assert.equal(choice.message.tool_calls[0].id, 'truncated');
 });
+
+test('Anthropic compaction suppresses callable tools when tool choice is none', () => {
+  const request = { messages: [{role:'user',content:'Summarize'}], tools: [{type:'function',function:{name:'read',parameters:{type:'object', properties:{}}}}] };
+  assert.equal(anthropicPayload({...request,tool_choice:'none'}, 'test').tools, undefined);
+  assert.equal(anthropicPayload(request, 'test').tools.length, 1);
+});

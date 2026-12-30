@@ -308,7 +308,7 @@ async function runTurn(sessionId,runtime,name,job,signal,controller) {
     return continuations.runMemberTurn(child.id,(job.resuming&&!job.repair?`Continue your suspended Crew assignment ${job.taskId}. Retain its original objective and handle this incoming message.\n`:'')+job.instruction,{parentSessionId:sessionId,signal,resumeInterrupted:job.recovering===true});
   }
   const reservation=crew().assignment(sessionId,job.taskId,member.profile);
-  const result = await require('./subagents').runInvestigation({task:`You are Crew member ${name}. Use manage_crew to inspect or message named teammates and lead. Do not spawn agents or change task ownership.\n${job.instruction}`,
+  const result = await require('./subagents').runInvestigation({task:`You are Crew member ${name}. Use manage_crew append_board for routine progress. Message the lead only for blockers or decisions, not status or acknowledgments. Do not spawn agents or change task ownership.\n${job.instruction}`,
     profile:member.profile,modelScope:'crew',...(role&&Object.hasOwn(role,'model')?{modelSelection:role.model}:{}),engine:options.engine,fetchImpl:options.fetchImpl,rootPath:options.rootPath,parentSessionId:sessionId,budgetScope:state.run.budgetScope,signal,
     onSpawn:id=>{
       try {
@@ -349,6 +349,28 @@ function leadActions(sessionId){
   const runtime=runtimes.get(sessionId);if(runtime?.error)actions.push({kind:'coordination_error',error:runtime.error});
   return actions;
 }
+// Called only at the end of a successful lead tool batch. Never suspend
+// between sibling dispatches or while the lead still has tasks to assign.
+async function afterDispatch(sessionId,args,result,signal) {
+  if (!result?.success || !(args.operation==='dispatch' || args.operation==='resume' ||
+      (args.operation==='add_tasks' && args.dispatch))) return result;
+  const runtime=runtimes.get(sessionId);
+  if (!runtime || crew().cancelled(sessionId)) return result;
+  const state=context(sessionId);
+  if (state.run.runId!==runtime.runId) return result;
+  const unassigned=db.prepare(`SELECT 1 FROM crew_tasks t LEFT JOIN crew_dispatches d ON d.task_id=t.id
+    WHERE t.crew_id=? AND (t.status IN ('pending','running') AND
+      (d.run_id IS NULL OR d.run_id<>? OR d.status='sleeping')) LIMIT 1`).get(state.crew.id,runtime.runId);
+  if (unassigned || !waitingWork(sessionId).productive) return result;
+  // An already delivered decision may still need action. Never bury it
+  // behind a wait for another member.
+  if (leadActions(sessionId).some(action=>action.kind!=='message')) return result;
+  const wake=await wait(sessionId,signal);
+  return {...result, ...wake, automatic_wait:true};
+}
+function wakeForSteering(sessionId,runId) {
+  if (runtimes.get(sessionId)?.runId === runId) events.emit(sessionId);
+}
 function wait(sessionId,signal,{until='action'}={}) {
   context(sessionId);
   if(!['action','event'].includes(until))throw Object.assign(new Error('wait until must be action or event.'),{code:'CREW_INVALID_ARGUMENT'});
@@ -363,10 +385,15 @@ function wait(sessionId,signal,{until='action'}={}) {
       if(reason==='idle'&&snapshot.wait_state.pending_work){snapshot.wait_state.needs_attention=true;snapshot.next_action='No runnable Crew work remains. Resolve waiting dependencies or member messages; do not poll unchanged idle state.';}
       snapshot.actions=actions;
       if(!snapshot.wait_state.needs_attention)snapshot.next_action='Act on the returned integration, proposal, completion or blocker decisions. Routine worker/check/review updates were handled without waking the lead. Do not duplicate automatic reviewer reads or complete linked plan steps before assignment completion. If no actionable work remains, reconcile the main plan once and report actual outcomes.';
+      if(reason==='steering')snapshot.next_action='Apply the new user instruction before continuing Crew work.';
       resolve(snapshot);
     }catch(error){reject(error);}};
     const abort=()=>{if(settled)return;settled=true;cleanup();reject(signal.reason);};
+    const steeringQueued=()=>db.prepare("SELECT 1 FROM run_steering_messages WHERE session_id=? AND run_id=? AND state='queued' LIMIT 1").get(sessionId,runtime.runId);
     const evaluate=()=>{scheduled=null;if(settled)return;try{
+      if(runtimes.get(sessionId)!==runtime)throw new Error('Crew request ended while waiting.');
+      if(crew().cancelled(sessionId))return finish('cancelled');
+      if(steeringQueued())return finish('steering');
       if(until==='event')return finish('event');
       const actions=leadActions(sessionId),keys=new Set(actions.map(action=>action.kind+':'+(action.task_id??action.proposal_id??action.message_id??'')));
       for(const key of runtime.lastActions.keys())if(!keys.has(key))runtime.lastActions.delete(key);
@@ -457,4 +484,4 @@ function waitSnapshot(sessionId,reason) {
 }
 function memberBusy(sessionId,name){return runtimes.get(sessionId)?.jobs.has(name)===true;}
 function isSettling(sessionId){return settling.has(sessionId);}
-module.exports={waitingSessions:()=>[...waitingLeads.keys()],isSettling,memberBusy,readMessages,waitSnapshot,cancelQueued,configure,bind,memberIdentity,childTool,message,dispatch,resume,changed,wait,end,snapshot};
+module.exports={wakeForSteering,afterDispatch,waitingSessions:()=>[...waitingLeads.keys()],isSettling,memberBusy,readMessages,waitSnapshot,cancelQueued,configure,bind,memberIdentity,childTool,message,dispatch,resume,changed,wait,end,snapshot};

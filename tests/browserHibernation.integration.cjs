@@ -8,7 +8,8 @@ const {createBrowserPane}=require('../src/main/browserPane');
 app.setPath('userData',fs.mkdtempSync(path.join(os.tmpdir(),'browser-sleep-')));
 app.whenReady().then(async()=>{
   let requests=0,busy=false;
-  const server=http.createServer((req,res)=>{requests++;res.end('<title>Sleep fixture</title><h1>Awake</h1>');});
+  const server=http.createServer((req,res)=>{if(req.url==='/favicon.ico'){res.setHeader('Content-Type','image/svg+xml');return res.end('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><circle cx="8" cy="8" r="7"/></svg>');}
+    requests++;res.end('<title>Sleep fixture</title><h1>Awake</h1>');});
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   const url=`http://127.0.0.1:${server.address().port}/`;
   const win=new BrowserWindow({show:false,webPreferences:{sandbox:true}});
@@ -28,12 +29,15 @@ app.whenReady().then(async()=>{
     show('saved-24'); await until(()=>requests>0);
     assert.equal(views.length,1,'only selected page wakes');
     await wait(180);assert.equal(pane.list({sessionId:'chat-24'})[0].hibernated,false,'visible tab stays alive');
+    await until(()=>pane.list({sessionId:'chat-24'})[0].favicon);
+    const icon=pane.list({sessionId:'chat-24'})[0].favicon;
     const firstContents=views[0].webContents;
     busy=true;assert.equal(pane.canHibernate({sessionId:'chat-24'}),false);pane.present({hidden:true});await wait(180);
     assert.equal(pane.list({sessionId:'chat-24'})[0].hibernated,false,'ongoing work prevents sleep');
     busy=false;await until(()=>pane.list({sessionId:'chat-24'})[0].hibernated);
     await until(()=>firstContents.isDestroyed());
     assert.equal(pane.list({sessionId:'chat-24'})[0].title,'Sleep fixture');
+    assert.equal(pane.list({sessionId:'chat-24'})[0].favicon,icon);
     show('saved-24');await until(()=>requests>=2);
     assert.equal(views.length,2,'wake recreates a view');
     assert.equal(pane.list({sessionId:'chat-0'})[0].hibernated,true,'other panels remain asleep');

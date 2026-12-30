@@ -155,8 +155,8 @@ async function readBasaltMetadata(filePath, stats) {
     // inside gguf, rather than the separate component sections used by other packs.
     const museTensors = arch === 'museglimmer' && meta.tensors && typeof meta.tensors === 'object'
       ? Object.entries(meta.tensors) : [];
-    const hasMuseTensor = prefix => museTensors.some(([name, tensor]) =>
-      name.startsWith(prefix) && tensor?.section === 'gguf' && sections.has('gguf') && tensor.bytes > 0);
+    const hasMuseTensor = prefix => sections.has('gguf') && museTensors.some(([name, tensor]) =>
+      name.startsWith(prefix) && (tensor?.section === undefined || tensor.section === 'gguf') && tensor?.bytes > 0);
     const mtp = [...sections.keys()].some(name => /^(mtp|dspark|dfly2|dflash2)(?:\/|$)/.test(name)) || hasMuseTensor('dflash.');
     const hasVision = sections.has('vision/mmproj') || hasMuseTensor('v.');
     return { engine: 'basalt', format: 'basalt', metadataStatus: 'parsed', architecture: arch ?? null,

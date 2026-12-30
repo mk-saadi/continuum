@@ -24,3 +24,15 @@ test('uncertain tool execution blocks automatic recovery', () => {
     assert.equal(state.uncertain, true);
   }
 });
+
+test('attachment failures explain the error without suggesting a shutdown, including old unknown runs', async () => {
+  const { interruptedReplyDisplay } = await import('../src/lib/runStopDisplay.mjs');
+  const detail = 'Cannot prepare attachment input: Encoded media must be supplied as structured content parts.';
+  for (const stopReason of ['unknown', 'attachment-input']) {
+    const message = { status: 'interrupted', stopReason, stats: { interruptionHistory: [{ detail }] } };
+    assert.equal(interruptedReplyDisplay(message).message, detail);
+    assert.equal(restartRecoveryState(message).available, false);
+    assert.equal(restartRecoveryState({ status: 'interrupted', variants: [message] }).available, false);
+  }
+  assert.match(interruptedReplyDisplay({ stopReason: 'attachment-input' }).message, /attachment input/);
+});

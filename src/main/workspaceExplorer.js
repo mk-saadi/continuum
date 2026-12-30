@@ -211,15 +211,19 @@ async function readGitStatus(projectId) {
       try { const url = new URL(remote); return ['https:', 'ssh:', 'git:'].includes(url.protocol) && url.hostname.toLowerCase() === 'github.com'; } catch { return false; }
     });
     if (!connected) return { connected: false, modified: [] };
-    const entries = (await git(['status', '--porcelain=v1', '-z', '--untracked-files=no'])).split('\0');
+    const entries = (await git(['status', '--porcelain=v1', '--branch', '-z', '--untracked-files=no'])).split('\0');
+    const header = entries.shift().slice(3);
+    const branch = header.split('...')[0].replace(/^(No commits yet on |Initial commit on )/, '');
+    let changed = 0;
     const modified = [];
     for (let i = 0; i < entries.length; i++) {
       const code = entries[i].slice(0, 2);
       const file = entries[i].slice(3);
+      if (file) changed++;
       if (file && code.includes('M')) modified.push(file);
       if (/[RC]/.test(code)) i++; // NUL status lists the rename/copy source separately.
     }
-    return { connected: true, modified };
+    return { connected: true, modified, branch, changed };
   } catch { return { connected: false, modified: [] }; }
 }
 // Concurrent tabs share the same pending read; settled results are never retained.
@@ -282,4 +286,15 @@ async function deleteEntry(projectId, relativePath) {
   await require('electron').shell.trashItem(target);
   return { deleted: true };
 }
-module.exports = { renameEntry, deleteEntry, searchText, searchFiles, writeFile, resolvePreviewFile, revealFile, listDirectory, readFile, gitStatus, repositoryInfo, gitSummary };
+// Join the same workspace write lock as agent tools before resolving a
+// target. An open editor must not save through an in-progress restore.
+function workspaceWrite(operation) {
+  return async (projectId, ...args) => {
+    const root = await targetFor(projectId);
+    const release = require('./workspaceGit').enter(root, operation.name, false);
+    try { return await operation(projectId, ...args); }
+    finally { release(); }
+  };
+}
+module.exports = { renameEntry: workspaceWrite(renameEntry), deleteEntry: workspaceWrite(deleteEntry),
+  searchText, searchFiles, writeFile: workspaceWrite(writeFile), resolvePreviewFile, revealFile, listDirectory, readFile, gitStatus, repositoryInfo, gitSummary };

@@ -4,17 +4,18 @@ import { useModalActions } from "../context/UIStateContext.jsx";
 import { headerModelName } from "../lib/headerModelName.mjs";
 import ModelLoadProgress from "./ModelLoadProgress.jsx";
 
-function readFavorites() {
+export function readFavorites() {
   try {
     const value = JSON.parse(localStorage.getItem("cloud-model-favorites") || "{}");
     return value && typeof value === "object" && !Array.isArray(value) ? value : {};
   } catch { return {}; }
 }
 
-export default memo(function ComposerModelSelect({ modelId, models = [], cloudProviders = [], engines = [], engineRunning,
+export default memo(function ComposerModelSelect({ cloudFavorites, modelId, models = [], cloudProviders = [], engines = [], engineRunning,
   contextStatus, loadProgress = 0, loadWarning, serverError, onSelectModel, onLoadModel, onUnloadModel, onOpenModelSelector, disabled }) {
   const modals = useModalActions();
-  const [favorites, setFavorites] = useState(readFavorites);
+  const [storedFavorites, setFavorites] = useState(readFavorites);
+  const favorites = cloudFavorites ?? storedFavorites;
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
   const [error, setError] = useState("");

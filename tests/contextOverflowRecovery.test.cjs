@@ -58,7 +58,7 @@ test('real main IPC forces one compaction after overflow, keeps originals, rebui
   assert.equal(result.text, 'Done [TASK COMPLETE]'); assert.equal(transport.calls.length, 2); assert.equal(summaries, 1);
   assert.equal(db.prepare("SELECT count(*) n FROM messages WHERE session_id='success' AND archived=1").get().n, 0);
   assert.equal(sessions.loadSession('success').messages.length, 21);
-  assert.ok(transport.calls[1].messages[0].content.includes('[COMPACTION SUMMARY]'));
+  assert.equal(transport.calls[1].messages.filter(m => m.content?.startsWith('[COMPACTION SUMMARY]')).length, 1);
   assert.ok(!transport.calls[1].messages.some(m => m.content === '0'.padEnd(100, 'x')));
 });
 test('mandatory overflow fails without dispatch or accumulation of blank interrupted replies', async () => {

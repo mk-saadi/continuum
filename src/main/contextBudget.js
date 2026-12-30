@@ -143,6 +143,16 @@ function templateIncludesSchema(prompt, schema) {
 // SHA-256 cache keyed on model/template/context/payload, and the documented
 // approximate fallback (explicitly labeled, never exact). Lets pre-commit
 // verification measure a prospective prompt without sending it.
+// Keep only block digests from an existing tokenizer probe. Never retain
+// prompt text or token IDs or perform an extra inference for diagnostics.
+const renderedBlocks = Symbol.for('continuum.renderedBlocks');
+function blockDigests(tokens) {
+  const ids = Uint32Array.from(tokens);
+  const blocks = [];
+  for (let end = 512; end <= ids.length; end += 512)
+    blocks.push(createHash('sha256').update(ids.subarray(end - 512, end)).digest('base64'));
+  return blocks;
+}
 function createPromptMeasurer(fetchImpl) {
   const counts = new Map();
   const pending = new Map();
@@ -184,13 +194,13 @@ function createPromptMeasurer(fetchImpl) {
       }
     } catch { signal?.throwIfAborted(); }
     if (!Number.isSafeInteger(limit) || limit <= 0) limit = 8192;
-    let tokens, method = 'approximate-full-request', note = null;
+    let tokens, blocks, method = 'approximate-full-request', note = null;
     const multimodal = payload.messages.some(message => Array.isArray(message.content) && message.content.some(part => ['image_url', 'input_audio', 'input_video', 'audio_url', 'video_url'].includes(part?.type)));
     // Reuse only after verifying the same server model/template/context through
     // props. Cache is bounded; unavailable props and images are never cached.
     const identity = typeof props?.model_path === 'string' && typeof props?.chat_template === 'string' && JSON.stringify([props.model_path, props.chat_template, props.default_generation_settings?.n_ctx]);
     const key = !multimodal && identity && createHash('sha256').update(url + (options.runtimeIdentity ?? runtimeAtStart ?? '') + identity + JSON.stringify(payload)).digest('hex');
-    if (!multimodal && key && counts.has(key) && (counts.get(key).expiresAt ?? Infinity) > Date.now()) { ({ tokens, method, note } = counts.get(key)); }
+    if (!multimodal && key && counts.has(key) && (counts.get(key).expiresAt ?? Infinity) > Date.now()) { ({ tokens, method, note, blocks } = counts.get(key)); }
     else if (!multimodal) {
       try {
         // Strict templates (e.g. Qwen) accept a single leading system turn
@@ -201,13 +211,14 @@ function createPromptMeasurer(fetchImpl) {
         if (typeof rendered.prompt !== 'string' || !rendered.prompt.length) throw new Error('Missing template');
         // Old servers may ignore tools in /apply-template. Never claim their
         // message-only template measures a tool-bearing request.
-        if ((payload.tools ?? []).some(tool => !rendered.prompt.includes(tool.function?.name) || (tool.function?.description &&
+        if (payload.tool_choice !== 'none' && (payload.tools ?? []).some(tool => !rendered.prompt.includes(tool.function?.name) || (tool.function?.description &&
           !rendered.prompt.includes(tool.function.description) && !rendered.prompt.includes(JSON.stringify(tool.function.description).slice(1, -1))) ||
           !templateIncludesSchema(rendered.prompt, tool.function?.parameters))) throw new Error('Tools absent from template');
         const counted = await probe('/tokenize', { content: rendered.prompt, add_special: true, parse_special: true });
         if (!Array.isArray(counted.tokens)) throw new Error('Missing token count');
         tokens = counted.tokens.length; method = 'server-template-tokenizer';
-        if (key) { if (counts.size >= 64) counts.delete(counts.keys().next().value); counts.set(key, { tokens, method, note }); }
+        blocks = blockDigests(counted.tokens);
+        if (key) { if (counts.size >= 64) counts.delete(counts.keys().next().value); counts.set(key, { tokens, method, note, blocks }); }
       } catch (error) {
         signal?.throwIfAborted();
         // A template rejection must stay a labeled fallback, never the silent
@@ -236,7 +247,7 @@ function createPromptMeasurer(fetchImpl) {
     }
     const imageCount = payload.messages.reduce((n, message) => n + (Array.isArray(message.content)
       ? message.content.filter(part => part?.type === 'image_url').length : 0), 0);
-    return { tokens, method, measurementStatus: method === 'server-template-tokenizer' ? 'verified' : note === 'tokenizer-operation-unsupported' ? 'unsupported' : note === 'tokenizer-measurement-failed' ? 'temporarily-unavailable' : 'estimated', limit: budgetContract.capacityTokens, budget: budgetContract.usableInputTokens,
+    return { ...(blocks ? { [renderedBlocks]: blocks } : {}), tokens, method, measurementStatus: method === 'server-template-tokenizer' ? 'verified' : note === 'tokenizer-operation-unsupported' ? 'unsupported' : note === 'tokenizer-measurement-failed' ? 'temporarily-unavailable' : 'estimated', limit: budgetContract.capacityTokens, budget: budgetContract.usableInputTokens,
       modelOutputLimit: loaded?.modelMetadata?.maxOutputTokens ?? null, budgetContract, imageCount, imageAllowanceTokens: imageCount * 4096,
       ...(multimodal ? { note: payload.messages.some(message => Array.isArray(message.content) && message.content.some(part => ['input_audio', 'input_video', 'audio_url', 'video_url'].includes(part?.type))) ? 'media-tokens-estimated' : 'image-tokens-estimated' } : note ? { note } : {}) };
   }
@@ -312,13 +323,10 @@ function createContextGuardedFetch(fetchImpl) {
         if (wirePayload.max_tokens >= 128) wirePayload.reasoning_budget_message = 'Wrap up your reasoning now and provide the answer or next tool call.';
       }
       options.signal?.throwIfAborted();
-      const usableInputTokens = measured.limit - wirePayload.max_tokens - safety;
-      onRequestMeasurement?.({ ...measured, ...(measured.budgetContract ? { budgetContract: {
-        ...measured.budgetContract, currentInputTokens: measured.tokens,
-        reservedOutputTokens: wirePayload.max_tokens, reservedSafetyTokens: safety, usableInputTokens,
-        autoCompactionTriggerTokens: triggerTokens(measured.limit, usableInputTokens, measured.method),
-        autoCompactionThresholdRatio: triggerTokens(measured.limit, usableInputTokens, measured.method) / usableInputTokens,
-      } } : {}), timestamp: new Date().toISOString() });
+      // A fitted reply may consume every remaining token. Its ceiling is
+      // request-specific and must never redefine the input/compaction policy.
+      onRequestMeasurement?.({ ...measured, dispatchedMaxTokens: wirePayload.max_tokens,
+        timestamp: new Date().toISOString() });
       const response = await fetchImpl(url, { ...wireOptions, body: JSON.stringify(wirePayload) });
       if (reservation) modelRequestBudget.trackResponse(response, reservation);
       return response;

@@ -6,7 +6,7 @@ function fail(category, content, candidates, strategies, old = "", reason = null
  const details = { category, strategies_attempted: strategies, changed_since_read: null,
   candidates: candidates.slice(0, 5).map(({start,end}) => ({ start_line: content.slice(0,start).split('\n').length, end_line: content.slice(0,end).split('\n').length, excerpt: content.slice(start,end).slice(0,240) })),
   nearby_source: reason && candidates.length ? candidates.slice(0,1).map(({start,end})=>({start_line:content.slice(0,start).split('\n').length,end_line:content.slice(0,end).split('\n').length,excerpt:content.slice(start,end).slice(0,2000)})) : nearby(content,old), explanation: reason?.message || mismatchExplanation(content,old), normalization_blocker: reason, zero_writes: true,
-  suggested_action: category === 'ambiguous-match' ? 'Provide more unchanged surrounding lines to identify one target.' : 'Provide complete surrounding lines from a small relevant range or use apply_patch.' };
+  suggested_action: category === 'ambiguous-match' ? 'Provide more unchanged surrounding lines to identify one target.' : 'Provide complete surrounding lines from a small relevant range.' };
  const description = reason?.message || details.explanation || (category === 'ambiguous-match' ? 'old_str matches multiple locations.' : 'No source range matches old_str using the attempted strategies.');
  const error = new Error(`${category}: ${description} ${details.suggested_action}`);
  error.editDetails = details; throw error;

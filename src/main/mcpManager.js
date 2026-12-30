@@ -745,9 +745,10 @@ class McpManager extends EventEmitter {
     }
     const availability = this.permissionFor(server, server.tools.find(t => t.name === toolName), sessionId, permissionMode);
     if (availability.decision === 'block') throw Object.assign(new Error(availability.reason), {code: 'PERMISSION_DENIED'});
-    const workspaceMcp = permissionMode === 'workspace_write' && sessionId && require('./toolPermissions').sessionProject(sessionId)?.root_path;
+    const dispatchMode = approval?.executionMode ?? permissionMode;
+    const workspaceMcp = dispatchMode === 'workspace_write' && sessionId && require('./toolPermissions').sessionProject(sessionId)?.root_path;
     const policyInput = { workspaceMcp, workspaceRoot: require('./toolPermissions').projectRoot(require('./toolPermissions').sessionProject(sessionId)) || workspaceMcp || null,
-      remembered: require('./rememberedToolRules').list(require('./toolPermissions').sessionProject(sessionId)?.id, sessionId), tool: toolName, args, mode: permissionMode, native: false, serverName,
+      remembered: require('./rememberedToolRules').list(require('./toolPermissions').sessionProject(sessionId)?.id, sessionId), tool: toolName, args, mode: dispatchMode, native: false, serverName,
       approved: Boolean(approval?.approved) && !approval?.savedRule, permissionGranted, ...this.getApprovalFacts(serverName, toolName), stage: 'mcp_dispatch' };
     // Preserve independent deletion/outbound enforcement before SQL gating.
     const deletion = decideToolApproval({ ...policyInput, dispatchPhase: 'deletion' });
@@ -761,8 +762,8 @@ class McpManager extends EventEmitter {
         savedRule: approval?.savedRule, approved: approval?.approved });
     }
     const dispatchPolicy = decideToolApproval({ ...policyInput, workspaceMcp,
-      mutationRequiresConfirmation: permissionMode !== 'full_access' && !workspaceMcp &&
-        !(permissionGranted && permissionMode === 'ask_approval') && requiresConfirmation(payload) });
+      mutationRequiresConfirmation: dispatchMode !== 'full_access' && !workspaceMcp &&
+        !(permissionGranted && dispatchMode === 'ask_approval') && requiresConfirmation(payload) });
     if (dispatchPolicy.decision === 'ask' && dispatchPolicy.route !== 'mutation_challenge')
       throw new Error(`Execution blocked: ${dispatchPolicy.reason}`);
     if (dispatchPolicy.route === 'mutation_challenge') {

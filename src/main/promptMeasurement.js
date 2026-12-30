@@ -110,9 +110,21 @@ async function measurePreparedContextOnce({
   const lastUser = activeMessages.findLast(message => message.role === 'user')?.content;
   const currentUserText = userText || (typeof lastUser === 'string' ? lastUser : Array.isArray(lastUser)
     ? lastUser.filter(part => part.type === 'text').map(part => part.text).join('\n') : '');
-  const messages = rebuildChatMessages({ sessionId, modelId,
+  const attachmentTokens = cloud || (engine?.modelPath && engine.modelPath !== modelId) ? undefined : await require('./promptBuilder').measureAttachmentTokens(activeMessages,
+    { port: engine?.port, modelId, contextWindowLimit: contextWindowLimit ?? engine?.contextLength, signal });
+  const messages = rebuildChatMessages({ sessionId, modelId, localHistory: !cloud, attachmentTokens, contextWindowLimit: contextWindowLimit ?? engine?.contextLength,
     delegationAvailable: tools.some(tool => tool.function?.name === 'spawn_sub_agent'),
     userText: currentUserText });
+  const { localTimeIndex, applyLocalTemplateDate } = require('../lib/systemMessages.cjs');
+  if (!cloud) {
+    const { buildTemporalAnchor, localSessionTime } = require('./baseSystemPrompt');
+    const temporal = messages.find(m => m.temporalContext);
+    if (temporal) {
+      temporal.content = buildTemporalAnchor(localSessionTime(activeMessages));
+      messages.splice(messages.indexOf(temporal), 1);
+      messages.splice(localTimeIndex(messages), 0, temporal);
+    }
+  }
   let { maxTokens, reasoningBudget } = samplingCaps(sessionId, modelId);
   let reasoningFields = {};
   try {
@@ -127,11 +139,15 @@ async function measurePreparedContextOnce({
     } else reasoningFields = controls.localRequestFields(resolution);
     reasoningBudget = resolution.effective?.mode === 'budget' ? resolution.effective.budget : null;
   } catch { /* Explicit sampling reservations remain conservative if resolution is unavailable. */ }
-  const payload = { model: modelId, messages, tools, tool_choice: 'auto', cache_prompt: true,
+  // Preparation metadata must not be counted as prompt text or sent to a provider.
+  const wireMessages = messages.map(({ attachmentQuestion, inlineVersions, localReasoning, ...message }) =>
+    !cloud && localReasoning ? { ...message, reasoning_content: localReasoning } : message);
+  const payload = { model: modelId, messages: wireMessages, tools, tool_choice: 'auto', cache_prompt: true,
     stream: true, stream_options: { include_usage: true },
     temperature: 0.7, top_p: 0.9, top_k: 40, repeat_penalty: 1.1, ...reasoningFields,
     ...(maxTokens != null ? { max_tokens: maxTokens } : {}),
     ...(reasoningBudget != null ? { reasoning_budget_tokens: reasoningBudget } : {}) };
+  if (!cloud) applyLocalTemplateDate(payload, engine?.localModel, messages.find(m => m.temporalContext));
 
   const historyIdentity = payloadHash(activeMessages);
   const backendId = cloud ? 'cloud' : engine && engine.port != null ? `${engine.port}::${engine.modelPath ?? ''}::${engine.runtimeIdentity ?? ''}::${engine.contextLength ?? ''}::${engine.parallelSlots ?? ''}` : 'offline';
@@ -269,7 +285,7 @@ function isPreparedContextCurrent(sessionId, modelId, identity) {
 }
 
 // Uses the transport's actual serializer; never the local GGUF tokenizer.
-function createCloudWorkspaceMeasurer(target, { getMetadata, getProvider } = {}) {
+function createCloudWorkspaceMeasurer(target, { getMetadata, getProvider, cacheIdentity = null } = {}) {
   const providers = require('./cloudProviders');
   getMetadata ??= providers.getCloudModelMetadata;
   getProvider ??= providers.getStoredProvider;
@@ -277,7 +293,7 @@ function createCloudWorkspaceMeasurer(target, { getMetadata, getProvider } = {})
     const provider = getProvider(target.provider);
     const metadata = (await getMetadata()).find(row => row.providerId === target.provider && row.modelId === target.model);
     const capacity = Number.isSafeInteger(metadata?.contextLength) && metadata.contextLength > 0 ? metadata.contextLength : null;
-    const body = providers.prepareCloudPayload(payload, target, provider, payload.stream !== false);
+    const body = providers.prepareCloudPayload(payload, target, provider, payload.stream !== false, cacheIdentity);
     const { approximateTokens, createRuntimeBudget } = require('./contextBudget');
     const tokens = approximateTokens(body);
     const method = 'provider-serialized-full-request-estimate';

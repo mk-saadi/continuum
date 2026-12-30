@@ -1,0 +1,18 @@
+{
+  "attribution": "The EasyList authors (https://easylist.to/)",
+  "license": "CC BY-SA 3.0 https://creativecommons.org/licenses/by-sa/3.0/",
+  "changes": "Compiled with Ghostery, with separate popup rules mapped to subdocuments. The compiled lists retain the same license.",
+  "sources": [
+    {
+      "url": "https://easylist.to/easylist/easylist.txt",
+      "version": "202612280134",
+      "sha256": "88f77c0f908282461757765d611e7c457e6f2bd17cc5e05a6ebbd0f086c451ec"
+    },
+    {
+      "url": "https://easylist.to/easylist/easyprivacy.txt",
+      "version": "202612280148",
+      "sha256": "ad0c8b64f02f716db16d915375c644b8009a910189701a72f84dd4e344a29184"
+    }
+  ],
+  "popupRules": 2767
+}

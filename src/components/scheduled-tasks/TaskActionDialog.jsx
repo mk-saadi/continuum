@@ -1,3 +1,5 @@
+import { PERMISSION_MODE_LABELS } from '../../lib/permissionModes.mjs';
+import { usePermissionCatalog } from '../usePermissionCatalog.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { FiX } from 'react-icons/fi';
 import { NumberField } from '../FormControls';
@@ -5,6 +7,7 @@ import { describeMissedPolicy, modelLabel } from '../../lib/scheduledTasks.mjs';
 import SchedulePreview from './SchedulePreview.jsx';
 
 export default function TaskActionDialog({ task, mode, models, onClose, onSnooze }) {
+  usePermissionCatalog();
   const ref = useRef(null);
   const [minutes, setMinutes] = useState('60');
   const [error, setError] = useState('');
@@ -22,7 +25,7 @@ export default function TaskActionDialog({ task, mode, models, onClose, onSnooze
         {mode === 'snooze' ? <><p>Delay the next run of “{task.name}”. Later runs keep their original schedule. Occurrences passed during the delay are combined into this run.</p><NumberField label="Delay (minutes)" min={1} max={10080} value={minutes} onChange={event => setMinutes(event.target.value)} required /></> : <>
           <p className="tasks-muted">{task.archivedAt ? 'Archived · restore returns this task paused.' : task.enabled ? 'Enabled' : 'Paused'}</p>
           <SchedulePreview schedule={task.schedule} timezone={task.timezone} enabled={task.enabled && !task.archivedAt} nextRunAt={task.nextRunAt} />
-          <dl className="tasks-info"><dt>Chat</dt><dd>{task.chatMode === 'same' ? 'Same chat for this task' : 'New chat each run'}</dd><dt>Model</dt><dd>{modelLabel(models, task.model)}</dd><dt>Permissions</dt><dd>{task.permissionMode.replaceAll('_', ' ')}</dd><dt>If missed</dt><dd>{describeMissedPolicy(task.missedPolicy)}</dd><dt>Runtime</dt><dd>{task.budget?.maxWallClockMs ? `${task.budget.maxWallClockMs / 60000} minutes` : 'No time limit'}</dd></dl>
+          <dl className="tasks-info"><dt>Chat</dt><dd>{task.chatMode === 'same' ? 'Same chat for this task' : 'New chat each run'}</dd><dt>Model</dt><dd>{modelLabel(models, task.model)}</dd><dt>Permissions</dt><dd>{PERMISSION_MODE_LABELS[task.permissionMode] ?? 'Read Only'}</dd><dt>If missed</dt><dd>{describeMissedPolicy(task.missedPolicy)}</dd><dt>Runtime</dt><dd>{task.budget?.maxWallClockMs ? `${task.budget.maxWallClockMs / 60000} minutes` : 'No time limit'}</dd></dl>
           <h3>Instructions</h3><p className="tasks-instructions">{task.prompt}</p>
         </>}
         {error && <p role="alert" className="tasks-form-error">{error}</p>}

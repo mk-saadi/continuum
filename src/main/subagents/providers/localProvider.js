@@ -30,7 +30,7 @@ async function chatCompletion({ engine, payload, signal, fetchImpl = localEngine
     body: JSON.stringify({
       ...payload,
       cache_prompt: true,
-      messages: payload.messages.map(({ compactionContinuation, compactionHistory, executionOnly, ...message }) => message),
+      messages: payload.messages.map(({ compactionContinuation, compactionHistory, compactionExcerpt, workspacePlanState, planRevision, executionOnly, ...message }) => message),
       stream: typeof onProgress === 'function',
       // Streaming usage arrives in a final, choice-free chunk. Without opting
       // in, successful requests retain their entire conservative reservation.

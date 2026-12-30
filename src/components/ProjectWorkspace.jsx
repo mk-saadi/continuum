@@ -1,3 +1,4 @@
+import { usePermissionCatalog } from './usePermissionCatalog.js';
 import ChatListEmpty from "./ChatListEmpty.jsx";
 import { focusComposerOnClick } from "../lib/composerFocus.mjs";
 import Tooltip from "./Tooltip.jsx";
@@ -17,7 +18,7 @@ import { LuMessageSquare, LuFiles, LuShield, LuSparkles, LuChevronRight } from "
 import ProjectSkillsCard from "./project/ProjectSkillsCard";
 import {
 	PERMISSION_MODE_LABELS,
-	availablePermissionModes,
+	availablePermissionModes, BUILTIN_MODES,
 	defaultPermissionMode,
 } from "../lib/permissionModes.mjs";
 import ChatInput from "./ChatInput";
@@ -50,6 +51,7 @@ export default function ProjectWorkspace({
 	const [dragging, setDragging] = useState(false);
 	const [version, setVersion] = useState(0);
 	const composerRef = useRef(null);
+	usePermissionCatalog();
 	const [permissionMode, setPermissionMode] = useState(null);
 	const [codeModeEnabled, setCodeModeEnabled] = useState(false);
 	useEffect(() => setCodeModeEnabled(false), [projectId]);
@@ -494,7 +496,7 @@ export default function ProjectWorkspace({
 												perform(() => save({ permissionMode: event.target.value }))
 											}
 										>
-											{availablePermissionModes(project).map((mode) => (
+											{availablePermissionModes(project).filter(mode => BUILTIN_MODES.includes(mode)).map((mode) => (
 												<option
 													key={mode}
 													value={mode}

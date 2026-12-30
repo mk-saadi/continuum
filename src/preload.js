@@ -120,6 +120,10 @@ contextBridge.exposeInMainWorld('api', {
   pickBackgroundImage: () => ipcRenderer.invoke('background:pick'),
   setBackgroundOpacity: opacity => ipcRenderer.invoke('background:set-opacity', { opacity }),
   removeBackgroundImage: () => ipcRenderer.invoke('background:remove'),
+  listPermissionModes: () => ipcRenderer.invoke('permission-modes:list'),
+  getPermissionModes: () => ipcRenderer.invoke('permission-modes:get'),
+  savePermissionMode: input => ipcRenderer.invoke('permission-modes:save', input),
+  deletePermissionMode: id => ipcRenderer.invoke('permission-modes:delete', { id }),
   getToolProfiles: (sessionId = null, chatType = 'casual', projectId = null) => ipcRenderer.invoke('tool-profiles:get', { sessionId, chatType, projectId }),
   previewToolProfile: value => ipcRenderer.invoke('tool-profiles:preview', value),
   saveToolProfile: value => ipcRenderer.invoke('tool-profiles:save', value),
@@ -444,8 +448,8 @@ contextBridge.exposeInMainWorld('chatAPI', {
   cancelSession: sessionId => ipcRenderer.invoke('engine:cancel-session', { sessionId }),
   // Phase 2.1 live steering. `runId` always comes from the main-process
   // generating status event; it is never invented by the renderer.
-  steer: ({ sessionId, runId, content, idempotencyKey }) =>
-    ipcRenderer.invoke('steering:submit', { sessionId, runId, content, idempotencyKey }),
+  steer: ({ sessionId, runId, content, idempotencyKey, responseSurface }) =>
+    ipcRenderer.invoke('steering:submit', { sessionId, runId, content, idempotencyKey, responseSurface }),
   getActiveRun: sessionId => ipcRenderer.invoke('steering:active', { sessionId }),
   getSteeringHistory: (sessionId, limit) => ipcRenderer.invoke('steering:history', { sessionId, limit }),
   cancelSteering: ({ sessionId, runId, steeringId }) =>
@@ -508,6 +512,7 @@ contextBridge.exposeInMainWorld("engineAPI", {
 contextBridge.exposeInMainWorld('continuumBrowser', {
   canHibernate: input => ipcRenderer.invoke('browser-pane:canHibernate', input),
   lifecycle: input => ipcRenderer.invoke('browser-pane:lifecycle', input),
+  resetCookieChoice: input => ipcRenderer.invoke('browser-pane:resetCookieChoice', input),
   storageInspect: () => ipcRenderer.invoke('browser-pane:storageInspect'),
   storageClear: input => ipcRenderer.invoke('browser-pane:storageClear', input),
   layout: input => ipcRenderer.invoke('browser-pane:layout', input),
@@ -535,5 +540,19 @@ contextBridge.exposeInMainWorld('workTerminal', {
 });
 
 contextBridge.exposeInMainWorld('workSideChat', Object.fromEntries(
-  ['list','create','read','send','cancel','close','draft','settings','capabilities','attach','removeAttachment','approve','answer'].map(method=>[method,input=>ipcRenderer.invoke('work-side-chat:'+method,input)])
+  ['list','create','read','send','cancel','close','draft','settings','capabilities','attach','preview','removeAttachment','approve','answer'].map(method=>[method,input=>ipcRenderer.invoke('work-side-chat:'+method,input)])
 ));
+
+contextBridge.exposeInMainWorld('desktopCompanion', {
+  preferences: patch => ipcRenderer.invoke('companion:preferences',patch),
+  open: (id, restore = false) => ipcRenderer.send('companion:open', { id, restore }),
+  init: () => ipcRenderer.send('companion:init'),
+  detach: key => ipcRenderer.send('companion:detach', key),
+  state: state => ipcRenderer.send('companion:state', state),
+  subscribe: (type, callback) => {
+    if (!['attached','summon','restore','command'].includes(type)) return;
+    const handler = (_, value) => callback(value);
+    ipcRenderer.on('companion:' + type, handler);
+    return () => ipcRenderer.removeListener('companion:' + type, handler);
+  }
+});

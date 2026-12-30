@@ -7,7 +7,7 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 function sameFrame(a, b) {
   return ['documentId', 'width', 'height', 'scrollX', 'scrollY'].every(key => a[key] === b[key]);
 }
-function sameClickState(a, b) { return sameFrame(a, b) && a.layout === b.layout; }
+function sameClickState(a, b) { return !a.limited && !b.limited && sameFrame(a, b) && a.layout === b.layout; }
 const KEYS = { Enter: ['Enter', 13], Tab: ['Tab', 9], Escape: ['Escape', 27], Backspace: ['Backspace', 8], Delete: ['Delete', 46], ArrowLeft: ['ArrowLeft', 37], ArrowUp: ['ArrowUp', 38], ArrowRight: ['ArrowRight', 39], ArrowDown: ['ArrowDown', 40], Home: ['Home', 36], End: ['End', 35], PageUp: ['PageUp', 33], PageDown: ['PageDown', 34], Space: ['Space', 32] };
 async function cdp(tab, method, params = {}) {
   const debug = tab.view.webContents.debugger;
@@ -76,19 +76,68 @@ async function fitPage(tab) {
   tab.fitPromise = work().finally(() => { tab.fitPromise = null; });
   return tab.fitPromise;
 }
+// Only expose landmark and heading names. AX values may contain private form data.
+function accessibilityOutline(nodes,query,offset) {
+  const roles = new Set(['heading','main','navigation','article','complementary','banner','contentinfo','region','form','table','list','dialog','search','tree','grid','toolbar']);
+  const byId = new Map(nodes.map(node=>[node.nodeId,node]));
+  const stack = nodes.length ? [[nodes[0],0]] : [];
+  const lines = [];
+  let matched=0, length=0, next=null;
+  while (stack.length) {
+    const [node,depth] = stack.pop();
+    if (!node) continue;
+    const role=node.role?.value;
+    const include=!node.ignored && roles.has(role);
+    for (let i=(node.childIds?.length || 0)-1;i>=0;i--) stack.push([byId.get(node.childIds[i]),depth+Number(include)]);
+    if (!include) continue;
+    const label=(role+' '+(node.name?.value || '')).replace(/\s+/g,' ').trim();
+    const index=label.toLowerCase().indexOf(query.toLowerCase());
+    if (index<0 || matched++<offset) continue;
+    const line='  '.repeat(Math.min(depth,8))+label.slice(Math.max(0,index-100),index+320);
+    if (lines.length>=150 || length+line.length+1>8000) { next=matched-1; break; }
+    lines.push(line); length+=line.length+1;
+  }
+  return {text:lines.join('\n'),next_offset:next,truncated:next!==null,scan_limited:false};
+}
 async function perform(tab, args, check, publish) {
   const wc = tab.view.webContents;
   await presentation(tab); await fitPage(tab); check();
   const read = async expression => { check(); const value = await world(wc, expression); check(); return value; };
   const send = async (name, params) => { check(); const value = await cdp(tab, name, params); check(); return value; };
+  async function observe() {
+    const {query='', scope='page', offset=0, mode='auto', section=''} = args;
+    const state = await read(`__continuumBrowser.snapshot(${[query,scope,offset,mode,section].map(v=>JSON.stringify(v)).join(',')})`);
+    // Request Chromium semantics only for an explicit page outline. DOM inspection
+    // handles scoped outlines because AX nodes lack reliable viewport bounds.
+    if (mode==='structure' && !section && scope==='page') {
+      try {
+        const {nodes} = await send('Accessibility.getFullAXTree', {depth:24});
+        const outline = accessibilityOutline(nodes,query,offset);
+        if (outline.text || offset) Object.assign(state,outline);
+      } catch { check(); } // DOM outline remains available when CDP is unavailable.
+    }
+    return state;
+  }
   const inspect = async () => {
-    const state = await read(`__continuumBrowser.snapshot(${JSON.stringify(args.query || '')}, ${JSON.stringify(args.scope || 'page')}, ${JSON.stringify(args.offset || 0)})`);
+    const deadline = Date.now()+(args.wait_ms || 0);
+    let state = await observe();
+    while (args.wait_ms && !state.text && Date.now()<deadline) {
+      await wait(Math.min(250,deadline-Date.now()));
+      state = await observe();
+    }
+    const previous = tab.inspection;
     tab.inspection = { id: randomUUID(), ...state };
+    const action = !['inspect','screenshot','viewport'].includes(args.operation);
+    const comparable = action && previous && previous.defaultView;
+    tab.inspection.defaultView = !args.query && !args.section && !args.offset && (!args.mode || args.mode==='auto') && state.scope==='page';
     return { success: true, tab_id: tab.id, url: tab.url, title: tab.title, snapshot_id: tab.inspection.id,
-      viewport: { width: state.width, height: state.height }, loading: wc.isLoading(), text: state.text, truncated: state.truncated, scope: state.scope, offset: state.offset, next_offset: state.next_offset, scan_limited: state.scan_limited, untrusted: true };
+      viewport: { width: state.width, height: state.height }, loading: wc.isLoading(), text: state.text, truncated: state.truncated, scope: state.scope, offset: state.offset, next_offset: state.next_offset, scan_limited: state.scan_limited, untrusted: true,
+      ...(args.wait_ms ? {timed_out:!state.text} : {}),
+      ...(comparable && tab.inspection.defaultView ? {observation_changed:previous.documentId!==state.documentId || previous.text!==state.text || !sameFrame(previous,state)} : {}) };
   };
   if (args.operation === 'inspect') return inspect();
   if (args.operation === 'screenshot') {
+    const observation = args.mode || args.query || args.section || args.wait_ms || args.scope || args.offset ? await inspect() : null;
     const before = await read('__continuumBrowser.stamp()');
     const epoch = tab.epoch;
     let data;
@@ -107,12 +156,14 @@ async function perform(tab, args, check, publish) {
     // coordinate-click authority if geometry/document identity changed.
     const coordinateClickable = epoch === tab.epoch && sameClickState(before, after);
     tab.shot = coordinateClickable ? { id: randomUUID(), stamp: after, epoch } : null;
-    return { success: true, tab_id: tab.id, screenshot_id: tab.shot?.id ?? null, coordinate_clickable: coordinateClickable,
-      ...(!coordinateClickable ? { message: 'Screenshot captured while page geometry changed. Use a fresh element inspection to interact; this image remains available for visual inspection.' } : {}),
+    const header = Buffer.from(data.slice(0,32),'base64');
+    const image_size = {width:header.readUInt32BE(16),height:header.readUInt32BE(20)};
+    return { ...observation, success: true, tab_id: tab.id, image_size, screenshot_id: tab.shot?.id ?? null, coordinate_clickable: coordinateClickable,
+      ...(!coordinateClickable ? { message: 'Screenshot captured but click geometry could not be verified. Use a fresh element inspection to interact; this image remains available for visual inspection.' } : {}),
       viewport: { width: before.width, height: before.height },
       ...require('./browserScreenshotFiles').save(data, args.purpose),
       screenshot_retention: args.purpose === 'user' ? 'persistent' : 'app_session',
-      coordinate_system: 'CSS pixels in this viewport; use screenshot_id for coordinate clicks.',
+      coordinate_system: 'Map image pixels proportionally to viewport CSS pixels. Use screenshot_id for coordinate clicks.',
       image: { type: 'image_url', image_url: { url: `data:image/png;base64,${data}` } } };
   }
   if (args.operation === 'viewport') {

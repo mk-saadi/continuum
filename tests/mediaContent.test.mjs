@@ -39,3 +39,31 @@ test('diagnostics do not expose structured audio/video bytes', () => {
     for (const data of [audio.input_audio.data, video.input_video.data, PNG_BASE64]) assert.ok(!safe.includes(data));
   }
 });
+
+test('saved attachment reads survive history replay and local transport with new images', async () => {
+  const { assistantHistory } = await import('../src/main/toolHistory.js');
+  const { prepareMediaMessages } = await import('../src/main/imageAttachments.js');
+  const result = { success: true, attachment_id: 'att_test', media_type: 'image/png',
+    name: 'shot.png', inspection: 'image', image: '[Image attached]' };
+  const history = assistantHistory({ content: 'Inspected.', executionSteps: [
+    { type: 'tool_call', id: 'read', toolName: 'read_project_file', args: {}, status: 'complete', result },
+  ] }, { local: true });
+  const messages = sanitizeChatMessages([...history, { role: 'user', content: [image] }]);
+  const prepared = await prepareMediaMessages(messages, { local: true });
+  assert.deepEqual(JSON.parse(prepared.find(m => m.role === 'tool').content), result);
+  assert.deepEqual(prepared.at(-1).content, [image]);
+});
+
+test('metadata-only attachment reads are text but embedded media still fails validation', async () => {
+  const { sanitizeMediaContent, hasAudioVideo } = await import('../src/lib/mediaContent.mjs');
+  for (const media_type of ['image/gif', 'audio/wav', 'video/mp4']) {
+    const receipt = { success: true, attachment_id: 'att_test', media_type, inspection: 'metadata' };
+    const text = JSON.stringify(receipt);
+    assert.equal(hasAudioVideo(text), false);
+    assert.equal(sanitizeMediaContent(text, 'tool'), text);
+    for (const extra of [{ data: 'PRIVATE_BYTES' }, { image }, { note: image.image_url.url }]) {
+      assert.throws(() => sanitizeMediaContent(JSON.stringify({ ...receipt, ...extra }), 'tool'),
+        { code: 'attachment-input' });
+    }
+  }
+});

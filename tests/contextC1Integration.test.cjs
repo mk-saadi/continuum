@@ -11,7 +11,7 @@ const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'c1-integration-'));
 const original = Module._load;
 Module._load = function(name, ...args) {
   if (name === 'electron') return { app: { isReady: () => true, getPath: () => directory } };
-  if (name === './mcpManager') return { getTools: () => [], getStatus: () => ({ servers: [] }) };
+  if (name === './mcpManager') return { resolveTool: toolName => ({toolName,serverName:'fixture'}), getApprovalFacts:()=>({}), getTools: () => [], getStatus: () => ({ servers: [] }) };
   return original.call(this, name, ...args);
 };
 const { initDatabase, closeDatabase, db } = require('../src/main/db');
@@ -29,6 +29,7 @@ test.after(() => { closeDatabase(); Module._load = original; fs.rmSync(directory
 
 test('prepared cache refreshes reported capacity on same model/port and all context inputs', async () => {
   const sessionId = session();
+  require('../src/main/toolProfiles').saveSelection(sessionId, 'full');
   const engine = { port: 18080, modelPath: modelId, contextLength: 70000, runtimeIdentity: 'load-one', parallelSlots: 2 };
   let capacity = 35072, props = 0, tokenizes = 0;
   const fetchImpl = async (url, options = {}) => {

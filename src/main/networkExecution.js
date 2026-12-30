@@ -268,7 +268,7 @@ function createService({ authorize, backend, readiness = policy.readiness, valid
 }
 function trustedIdentity(context, workspace) {
   const contexts = require('./lspExecutionContext');
-  if (!contexts.isTrusted(context) || context.childSessionId || context.permissionMode !== 'workspace_write') throw error('NETWORK_AUTHORIZATION_DENIED');
+  if (!contexts.isTrusted(context) || context.childSessionId || require('./customPermissions').shell(context.permissionMode,workspace) !== 'workspace_write') throw error('NETWORK_AUTHORIZATION_DENIED');
   const project = require('./toolPermissions').sessionProject(context.sessionId);
   const root = fs.realpathSync(workspace);
   if (!project?.root_path || fs.realpathSync(project.root_path) !== root) throw error('NETWORK_WORKSPACE_DENIED');

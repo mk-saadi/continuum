@@ -104,10 +104,18 @@ export function updateRequestTelemetry(previous, event) {
     isEstimate, lastMeasured,
     telemetry: { ...event.telemetry, peakPromptTokens: peak || null } };
 }
+// Cloud dispatch may only report an output ceiling. Never replace a full
+// measured contract with a partial one or use remaining input as capacity.
+export function contextDisplayBudget(prepared, live) {
+  if (!live?.capacityTokens) return prepared ?? null;
+  if (prepared?.capacityTokens && prepared.capacityTokens !== live.capacityTokens) return prepared;
+  return live.usableInputTokens != null ? live : prepared ?? live;
+}
+
 export function selectContextOccupancy({ prepared, preparedMethod, live, persisted, sessionId, modelId, limit }) {
   const valid = live && live.sessionId === sessionId && (!live.modelId || live.modelId === modelId)
     && Number.isSafeInteger(live.promptTokens)
-    && (!live.budgetContract || live.budgetContract.usableInputTokens === limit);
+    && (!limit || !live.budgetContract?.capacityTokens || live.budgetContract.capacityTokens === limit);
   const measured = valid ? live.lastMeasured ?? (!live.isEstimate ? live : null) : null;
   const saved = persisted && (!persisted.modelId || persisted.modelId === modelId)
     && (!persisted.sessionId || persisted.sessionId === sessionId)

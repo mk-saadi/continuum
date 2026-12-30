@@ -1,4 +1,5 @@
 import { createMascotIdleMotion } from './mascotIdleMotion.mjs';
+import { glassLayers } from './mascotSphere.mjs';
 import { createParticleDrag } from './particleDrag.mjs';
 // Canvas particle mascot, adapted from the finalized standalone prototype.
 // Every renderer owns its own clock, geometry, listeners and drawing buffers.
@@ -45,6 +46,7 @@ export function createParticleMascot(canvas, initial = {}) {
         original: { tint: 0, brightness: 1 },
         bright: { tint: .25, brightness: 1.12 }
     };
+    let glassSphere = false, glass = null;
     const dragMotion = createParticleDrag();
     const idleMotion = createMascotIdleMotion(performance.now());
     let gazeTarget = null;
@@ -1343,7 +1345,7 @@ export function createParticleMascot(canvas, initial = {}) {
                 )
             ];
 
-            const dragWeight = dragMotion.x || dragMotion.y ? dragMotion.weight(d.x, d.y) : 0;
+            const dragWeight = dragMotion.x || dragMotion.y ? dragMotion.weight(d.x, d.y) * (glassSphere ? .08 : 1) : 0;
             bucket.push(
                 CENTER + (rx * bodyCos - ry * bodySin) * perspective + idlePose.x + dragMotion.x * dragWeight,
                 CENTER + (rx * bodySin + ry * bodyCos) * perspective + idlePose.y + dragMotion.y * dragWeight,
@@ -1356,6 +1358,24 @@ export function createParticleMascot(canvas, initial = {}) {
         // Render all particles in batches.
 
         ctx.clearRect(0, 0, SIZE, SIZE);
+        if (glassSphere) {
+            const pixels = Math.round(canvas.width * .84);
+            if (glass?.pixels !== pixels) glass = glassLayers(pixels);
+            ctx.save();
+            // The window already follows the pointer. Let the shell give a
+            // little under the existing drag spring, with the face trailing.
+            const give = v => 21 * Math.tanh(v / 21);
+            ctx.translate(CENTER + give(dragMotion.x), CENTER + give(dragMotion.y));
+            ctx.scale(.84, .84);
+            ctx.translate(-CENTER, -CENTER);
+            ctx.drawImage(glass.body, -SIZE*.09, -SIZE*.09, SIZE*1.18, SIZE*1.18);
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(CENTER, CENTER, CENTER, 0, Math.PI * 2);
+            ctx.clip();
+            ctx.translate(.02 * SIZE, .02 * SIZE);
+            ctx.scale(.96, .96);
+        }
 
         for (let i = 0; i < LEVELS; i++) {
             const bk = buckets[i];
@@ -1380,6 +1400,11 @@ export function createParticleMascot(canvas, initial = {}) {
         }
 
         ctx.globalAlpha = 1;
+        if (glassSphere) {
+            ctx.restore();
+            ctx.drawImage(glass.gloss, 0, 0, SIZE, SIZE);
+            ctx.restore();
+        }
 
         // Reduced motion settles to a static image and wakes only for user changes.
         const settled = NAMES.every(n => Math.abs(weights[n] - (n === state ? 1 : 0)) < .0001 && Math.abs(blend.weights[n].velocity) < .001);
@@ -1398,7 +1423,8 @@ export function createParticleMascot(canvas, initial = {}) {
         }
         requestRender();
     }
-    function resetGaze() { pointer.x = pointer.y = 0; requestRender(); }
+    let desktopTracking = false;
+    function resetGaze() { if (desktopTracking) return; pointer.x = pointer.y = 0; requestRender(); }
     function move(event) {
         idleMotion.pointerMove(event.clientX, event.clientY, performance.now());
         if (reduced) return;
@@ -1419,6 +1445,8 @@ export function createParticleMascot(canvas, initial = {}) {
     function update(options = {}) {
         const nextState = Object.hasOwn(MASCOT_STATES, options.state) ? MASCOT_STATES[options.state] : 'idle';
         state = nextState;
+        glassSphere = options.glassSphere === true;
+        if (!glassSphere) glass = null;
         expressionColor = Array.isArray(options.color) && options.color.length === 3 && options.color.every(Number.isFinite)
             ? options.color.map(value => Math.max(0, Math.min(255, value))) : null;
         canvas.dataset.colorMode = options.colorMode === 'theme' ? 'theme' : 'expression';
@@ -1468,6 +1496,13 @@ export function createParticleMascot(canvas, initial = {}) {
     update(initial);
     return {
         update,
+        setDesktopTracking(enabled) {
+            desktopTracking = enabled;
+            if (!enabled) resetGaze();
+        },
+        trackCursor(x, y) {
+            if (desktopTracking) move({clientX:x, clientY:y});
+        },
         setGazeTarget(target) {
             if (target) {
                 const rect = canvas.getBoundingClientRect();

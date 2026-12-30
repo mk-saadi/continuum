@@ -1,11 +1,11 @@
 // Browser ESM entry point. Keep behavior aligned with mascotSettings.cjs.
-export const DEFAULT_MASCOT_SETTINGS = Object.freeze({ enabled: true, size: 156, hue: 0, colorMode: 'expression', shape: 'cat', depth: 65, particleStyle: 'dot', particleCount: 500, eyeSize: 100, shade: 'original', automaticFacing: true, facing: 'left', animation: 'system', sleep: 5, locked: false, positionMode: 'composer', position: { x: .5, y: 1 }, desktopPosition: null });
+export const DEFAULT_MASCOT_SETTINGS = Object.freeze({ enabled: true, glassSphere: false, size: 156, hue: 0, colorMode: 'expression', shape: 'cat', depth: 65, particleStyle: 'dot', particleCount: 500, eyeSize: 100, shade: 'original', automaticFacing: true, facing: 'left', animation: 'system', sleep: 5, locked: false, positionMode: 'composer', position: { x: .5, y: 1 }, desktopPosition: null });
 export function normalizeMascotSettings(value) {
     const v = value && typeof value === 'object' ? value : {};
     const number = (n, min, max, fallback) => Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
     const bool = (key) => typeof v[key] === 'boolean' ? v[key] : DEFAULT_MASCOT_SETTINGS[key];
     const desktopPosition = v.desktopPosition && Number.isFinite(v.desktopPosition.displayId) && Number.isFinite(v.desktopPosition.x) && Number.isFinite(v.desktopPosition.y) ? {displayId:v.desktopPosition.displayId,x:number(v.desktopPosition.x,0,1,1),y:number(v.desktopPosition.y,0,1,.75)} : null;
-    return { desktopPosition,
+    return { desktopPosition, glassSphere: bool('glassSphere'),
         positionMode: v.positionMode === 'composer' || (!v.positionMode && !v.position) ? 'composer' : 'custom',
         colorMode: v.colorMode === 'theme' ? 'theme' : 'expression',
         shape: ['circle', 'pill', 'squircle', 'robot', 'cloud', 'cat', 'bear', 'ghost', 'frog', 'star', 'crystal'].includes(v.shape) ? v.shape : 'cat',

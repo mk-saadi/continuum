@@ -22,9 +22,9 @@ const diagnostics = {
     action: 'Include relative_path for a workspace file or attachment_id for an uploaded file, never both. Line ranges and hashes do not identify a file. For an ordinary read omit hashes.',
   },
   EMPTY_UPDATE: {
-    field: 'steps / remove_step_ids / objective',
+    field: 'steps / remove_step_ids / requirements / objective',
     summary: 'Plan update contains no changes.',
-    action: 'Include non-empty steps, non-empty remove_step_ids, or an objective. To inspect the plan use action="get". expected_revision alone is not an update.',
+    action: 'Include non-empty steps, non-empty remove_step_ids, non-empty requirements, or an objective. To inspect the plan use action="get". expected_revision alone is not an update.',
   },
   EDIT_ARGUMENT_INVALID: {
     field: 'edits',
@@ -85,6 +85,7 @@ function invalidShape(toolName, args) {
     return `INVALID_READ_SOURCE:${has('relative_path') ? 'both' : 'missing'}`;
   if (toolName === 'update_plan' && args.action === 'update' && args.objective === undefined &&
       (args.steps === undefined || Array.isArray(args.steps) && !args.steps.length) &&
+      (args.requirements === undefined || Array.isArray(args.requirements) && !args.requirements.length) &&
       (args.remove_step_ids === undefined || Array.isArray(args.remove_step_ids) && !args.remove_step_ids.length))
     return 'EMPTY_UPDATE';
   if (toolName === 'edit_project_files' && !Array.isArray(args.edits)) return 'EDIT_ARGUMENT_INVALID:edits';

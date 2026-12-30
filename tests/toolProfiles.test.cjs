@@ -108,3 +108,140 @@ test('Full MCP preparation respects Auto/Manual, disabled servers, per-chat choi
   calls.length = 0; mode = 'manual'; manager.servers.get('ready').status = 'disconnected';
   const failures = await manager.prepareFullToolProfile('scope'); assert.equal(calls.length, 0); assert.equal(failures[0].server, 'ready');
 });
+
+test('explicit Crew runs advertise coordination in essential profiles only during the run',()=>{
+  const crew=require('../src/main/crew');
+  const id='workspace-profile';
+  for(const profile of ['compact','dynamic']){
+    profiles.saveSelection(id,profile);
+    assert.ok(!names(context(id)).includes('manage_crew'));
+    activation.begin(id,'crew-'+profile);
+    assert.throws(()=>activation.assertActive('manage_crew',id),/TOOL_PROFILE_RESTRICTED/);
+    crew.begin(id,'crew-'+profile,'@crew Check code','full_access');
+    try {
+      assert.ok(names(context(id)).includes('manage_crew'));
+      assert.doesNotThrow(()=>activation.assertActive('manage_crew',id));
+    }
+    finally {crew.end(id,'crew-'+profile);}
+    assert.throws(()=>activation.assertActive('manage_crew',id),/TOOL_PROFILE_RESTRICTED/);
+    activation.end(id,'crew-'+profile);
+    assert.ok(!names(context(id)).includes('manage_crew'));
+  }
+});
+
+test('Dynamic exact selections and profile survive subsequent runs in the same chat', () => {
+  const id = 'durable-profile';
+  sessions.getOrCreateSession(id, 'fixture', project.id);
+  profiles.saveSelection(id, 'dynamic');
+  activation.begin(id, 'one');
+  const full = builder.getToolContext([], true, id, 'full_access', 'fixture', { fullCatalog: true }).tools;
+  activation.manage({ action: 'activate', tool_names: ['get_project_plans'] }, id, full, 'one');
+  const expected = names(context(id));
+  assert.ok(expected.includes('get_project_plans'));
+  activation.end(id, 'one');
+  activation.forgetSession(id);
+  activation.begin(id, 'two');
+  assert.equal(profiles.current(id).id, 'dynamic');
+  assert.deepEqual(names(context(id)), expected);
+  assert.throws(() => activation.manage({ action: 'reset' }, id, full, 'one'), /owning/);
+  activation.end(id, 'two');
+});
+
+test('existing chats deliver the current persona on every request, including minimal profiles', async () => {
+  const agents = require('../src/main/agentManager');
+  const { runMemoryChat } = await import('../src/lib/memoryChat.mjs');
+  const one = agents.createAgent({ name: 'North', system_prompt: 'Respond using north-marker.', characteristics: { warmth: 'more' } });
+  const two = agents.createAgent({ name: 'South', system_prompt: 'Respond using south-marker.' });
+  const empty = agents.createAgent({ name: 'East' });
+  for (const workspace of [false, true]) {
+    for (const profile of [workspace ? 'compact' : 'none', 'dynamic', 'full']) {
+      const sessionId = 'switch-' + workspace + profile, modelId = 'fixture';
+      sessions.getOrCreateSession(sessionId, modelId, workspace ? project.id : null);
+      profiles.saveSelection(sessionId, profile);
+      const opts = { sessionId, modelId };
+      const history = [{ role: 'user', content: 'Hello' }, { role: 'assistant', content: 'Earlier reply' },
+        { role: 'user', content: 'Who are you?' }];
+      agents.applyAgent(sessionId, one.id, modelId);
+      const initial = builder.refreshProfilePrompt(history, opts);
+      for (const agent of [one, two, empty, null]) {
+        agents.applyAgent(sessionId, agent?.id ?? null, modelId);
+        let sent;
+        await runMemoryChat({ modelId, messages: initial, baseUrl: 'http://fixture.invalid',
+          onRequestBoundary: rows => builder.refreshProfilePrompt(rows, opts),
+          fetchImpl: async (_, req) => {
+            sent = JSON.parse(req.body).messages;
+            return Response.json({ choices: [{ finish_reason: 'stop', message: { content: 'Done' } }] });
+          } });
+        const system = sent[0].content;
+        assert.equal(system.includes('north-marker'), agent === one, sessionId);
+        assert.equal(system.includes('Be warm, considerate'), agent === one, sessionId);
+        assert.equal(system.includes('south-marker'), agent === two, sessionId);
+        for (const candidate of [one,two,empty])
+          assert.equal(system.includes('ACTIVE AGENT: ' + candidate.name), candidate === agent, sessionId);
+        assert.ok(sent.some(m => m.content === 'Earlier reply'));
+      }
+    }
+  }
+});
+
+test('persona switches append to actual local and cloud payloads without changing activated tools', async () => {
+  const agents = require('../src/main/agentManager');
+  const { runMemoryChat } = await import('../src/lib/memoryChat.mjs');
+  const { continuity } = require('../src/main/promptContinuity');
+  const cloud = require('../src/main/cloudProviders');
+  const first = agents.createAgent({ name: 'Pine', system_prompt: 'pine-directive' });
+  const second = agents.createAgent({ name: 'Oak', system_prompt: 'oak-directive' });
+  for (const [provider, apiType, baseUrl, modelId] of [
+    ['local', null, '', 'fixture'],
+    ['official', 'openai', 'https://api.openai.com/v1', 'gpt-4o'],
+    ['direct', 'anthropic', 'https://api.anthropic.com/v1', 'claude-sonnet-5'],
+    ['router', 'openai', 'https://openrouter.ai/api/v1', 'anthropic/claude-sonnet-5'],
+  ]) {
+    const sessionId = 'persona-wire-' + provider;
+    sessions.getOrCreateSession(sessionId, modelId, project.id);
+    profiles.saveSelection(sessionId, 'dynamic');
+    if (apiType) cloud.saveCloudProvider({ id: provider, name: provider, baseUrl, apiType, modelId, apiKey: 'fixture' });
+    const transcript = [], bodies = [];
+    const transport = async (_, options) => {
+      bodies.push(JSON.parse(options.body));
+      return Response.json(apiType === 'anthropic'
+        ? { content: [{ type: 'text', text: 'ok' }], usage: { input_tokens: 42, output_tokens: 1 } }
+        : { choices: [{ message: { role: 'assistant', content: 'ok' }, finish_reason: 'stop' }] });
+    };
+    let previous, tools;
+    for (const [index, agent] of [first, second, second, null, first].entries()) {
+      agents.applyAgent(sessionId, agent?.id ?? null, modelId);
+      const runId = 'r' + index;
+      activation.begin(sessionId, runId);
+      if (!index) activation.manage({ action: 'activate', tool_names: ['get_project_plans'] }, sessionId,
+        builder.getToolContext([], true, sessionId, 'full_access', modelId, { fullCatalog: true }).tools, runId);
+      const boundary = rows => builder.refreshProfilePrompt(rows, { sessionId, modelId, chronological: true });
+      transcript.push({ role: 'user', content: 'Question ' + index });
+      const answer = await runMemoryChat({
+        cloud: !!apiType, baseUrl: 'http://fixture.invalid', modelId, messages: boundary(transcript),
+        onRequestBoundary: boundary, promptContinuity: continuity(sessionId, provider, modelId),
+        refreshMemoryContext: (_, c) => builder.sessionDynamicSections({ sessionId, modelId, continuity: c, separateMemories: true }),
+        getChatTools: () => context(sessionId).wireTools,
+        fetchImpl: apiType ? cloud.createCloudFetch({ type: 'cloud', provider, model: modelId },
+          { stream: false, cacheIdentity: sessionId, fetchImpl: transport }) : transport,
+      });
+      const body = bodies.at(-1);
+      const clean = obj => JSON.parse(JSON.stringify(obj, (k, v) => k === 'cache_control' ? undefined : v));
+      const request = clean([body.system ?? null, ...body.messages]);
+      assert.doesNotMatch(JSON.stringify(body.system ?? body.messages[0]), /pine-directive|oak-directive/);
+      assert.match(JSON.stringify(body.tools), /get_project_plans/);
+      if (previous) {
+        assert.deepEqual(request.slice(0, previous.length), previous, provider);
+        assert.deepEqual(clean(body.tools), tools);
+      }
+      previous = request;
+      tools = clean(body.tools);
+      const serialized = JSON.stringify(request);
+      assert.equal(serialized.split('[Persona selection]').length - 1, [1,2,2,3,4][index]);
+      assert.match(serialized.split('[Persona selection]').at(-1), agent === first ? /pine-directive/ : agent === second ? /oak-directive/ : /Default assistant/);
+      transcript.push({ role: 'assistant', content: answer });
+      activation.end(sessionId, runId);
+      activation.forgetSession(sessionId);
+    }
+  }
+});

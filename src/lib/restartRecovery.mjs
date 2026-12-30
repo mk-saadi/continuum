@@ -1,3 +1,5 @@
+import { attachmentFailure } from './runStopDisplay.mjs';
+
 const restartReasons = new Set(['application-closed', 'application-restarted', 'renderer-destroyed', 'ipc-disposed']);
 
 export function restartRecoveryState(message) {
@@ -13,7 +15,7 @@ export function restartRecoveryState(message) {
       (restart && step.status === 'error' && /cancel|interrupt|stopp/i.test(step.error ?? ''))));
   return {
     automatic: !!restart && !uncertain,
-    available: !!interrupted && (!!restart || reason === 'unknown' || !reason),
+    available: !!interrupted && (!!restart || ((!reason || reason === 'unknown') && !attachmentFailure(message) && !attachmentFailure(variant))),
     uncertain,
   };
 }

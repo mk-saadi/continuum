@@ -78,3 +78,18 @@ test('cancellation before the final checkpoint aborts without another request', 
     getTaskState: async () => { controller.abort(); return { plan: { steps: [{ status: 'pending' }] } }; },
   }), { name: 'AbortError' });
 });
+
+test('local plan checkpoint preserves serialized tools while rejecting work outside the plan', async () => {
+  const { continuity } = await import('../src/main/promptContinuity.js');
+  const allowed = [];
+  const result = await run([answer('Finished.'), answer('', [call('bad', 'inspect')]),
+    answer('', [call('ok', 'update_plan', { action: 'get' })]), answer('Done.')], {
+    promptContinuity: continuity('bounded', 'basalt', 'test'),
+    getChatTools: () => [tool('inspect'), tool('update_plan')],
+    onAdvertisedTools: schemas => allowed.push(schemas.map(t => t.function.name)),
+  });
+  for (const request of result.requests) assert.deepEqual(request.tools, result.requests[0].tools);
+  assert.deepEqual(allowed, [['inspect','update_plan'], ['update_plan'], ['update_plan'], []]);
+  assert.deepEqual(result.executed.map(c => c.name), ['update_plan']);
+  assert.equal(result.requests.at(-1).tool_choice, 'none');
+});

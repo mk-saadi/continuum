@@ -23,6 +23,7 @@ function networkState() {
   } catch (error) { return { operational: false, code: 'NETWORK_STATUS_UNAVAILABLE', description: 'unavailable: network status could not be read. Do not assume package downloads will work.' }; }
 }
 function manifest(mode, cwd) {
+  mode = require('./customPermissions').shell(mode,cwd);
   const host = mode === 'full_access';
   const sandbox = !host && ['workspace_write', 'ask_approval'].includes(mode) && !!cwd;
   const network = sandbox ? mode === 'workspace_write' ? networkState() : { operational: false, selected: 'standard_outbound', code: 'NETWORK_MODE_NOT_AUTHORIZED', description: 'managed networking applies to Workspace Write only. Downloads are unavailable for the supervised shell; use local dependencies only.' } : null;
@@ -41,7 +42,9 @@ function manifest(mode, cwd) {
 function section(mode, cwd) {
   const m = manifest(mode, cwd);
   const runtime = m.sandboxed ? 'node/npm/python3/git unknown' : Object.entries(m.runtimes).map(([k,v]) => `${k} ${v}`).join(',');
-  const permissionInstructions = mode === 'read_only' ? '\nShell execution is disabled by Read Only permission mode, not a missing shell installation. No shell approval prompt is available in this mode. If the task requires a command, explain that the user must select an appropriate permission mode; Workspace Write supports eligible contained commands and Ask for Approval prompts unless a matching saved approval exists. Do not claim the shell backend is broken.\n' : '';
+  const permissionInstructions = require('./customPermissions').custom(mode)
+    ? '\nCustom permission rules apply per tool. Only use advertised capabilities and respect individual approval decisions.\n'
+    : mode === 'read_only' ? '\nShell execution is disabled by Read Only permission mode, not a missing shell installation. No shell approval prompt is available in this mode. If the task requires a command, explain that the user must select an appropriate permission mode; Workspace Write supports eligible contained commands and Ask for Approval prompts unless a matching saved approval exists. Do not claim the shell backend is broken.\n' : '';
   const filesystemInstructions = m.sandboxed ? `
 [WORKSPACE FILESYSTEM RULES]
 Project root: ${JSON.stringify(cwd)}. File tools use project-relative paths; commands use their cwd. Use verified in-project paths for authorized reads, edits and output. Workspace Write allows eligible contained operations; returned approval requirements still apply. Ask for Approval reviews commands.
@@ -76,6 +79,7 @@ function preflight(args, sandbox, runId, revision) {
 // Readiness already invalidates its verification cache when source/resources
 // change. Reuse it rather than latching a command-specific backend failure.
 function commandBackend(mode, cwd) {
+  mode = require('./customPermissions').shell(mode,cwd);
   if (mode !== 'workspace_write' || !cwd) return null;
   const network = networkState();
   // An uninitialized importer is not evidence that an app backend failed.

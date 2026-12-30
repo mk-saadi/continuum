@@ -1,3 +1,4 @@
+import { hasPlanWarning } from "../../lib/runStopDisplay.mjs";
 import { TextAreaField } from "../FormControls.jsx";
 import InteractionRecord, { hasInteractionOutcome } from "./InteractionRecord.jsx";
 import CompactionActivity from './CompactionActivity.jsx';
@@ -274,9 +275,10 @@ function RunHeader({
 				: "";
 	const showTechnical = technical && formatModelName(technical) !== readable;
 	const streaming = !!message.streaming;
+	const planWarning = message.status === "interrupted" && hasPlanWarning(message.variants?.[message.active_variant_index ?? 0] ?? message);
 	const interrupted = ["interrupted", "partial", "failed", "cancelled"].includes(message.status);
 	const terminalLabels = { interrupted: "Interrupted", partial: "Partial", failed: "Failed", cancelled: "Cancelled" };
-	const statusLabel = streaming ? "Generating" : terminalLabels[message.status] ?? "Completed";
+	const statusLabel = streaming ? "Generating" : planWarning ? "Plan checks pending" : terminalLabels[message.status] ?? "Completed";
 	const avatarModelId = fields.modelId || selectedModel;
 	const avatarUrl = assistantAvatarUrl(message);
 	const agentName =
@@ -311,11 +313,11 @@ function RunHeader({
 						className={`shrink-0 ui-radius-control px-1.5 py-0.5 text-[10px] font-medium ${
 							streaming
 								? "bg-amber-400/10 text-amber-500"
-								: message.status === "partial"
+								: planWarning || message.status === "partial"
                                     ? "bg-[var(--warning)]/10 text-[var(--warning)]"
                                 : interrupted
 									? "bg-[var(--error)]/10 text-[var(--error)]"
-									: "bg-[var(--bg-tertiary)] text-[var(--text-muted)]"
+									: "bg-emerald-500/10 text-emerald-500"
 						}`}
 					>
 						{statusLabel}

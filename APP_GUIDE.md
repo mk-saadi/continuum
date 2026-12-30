@@ -1,6 +1,6 @@
 # Continuum app guide
 
-Source-based guide; task plan, Crew, and subagent help updated December 21, 2026. This index and its topic files describe the source implementation, not a live inspection of the user's configuration. The agent is instructed to read this index and relevant topics on demand through read_project_file; these files are included in the package build configuration.
+This guide describes Continuum’s source implementation. Your settings and installed version may differ. Browser help was updated December 28, 2026. The app includes this index and its linked topics so the agent can read them on demand.
 
 ## Find the right topic
 
@@ -15,14 +15,19 @@ Read only the topic needed for the user's question. Paths below are relative to 
 | Personalizing the assistant, personality, tone, custom instructions, saved personas, names or avatars | [Personalization and settings](app-guide/appearance-and-settings.md) |
 | Sleeping/inactive chats, hibernation timeout, waking sidebars and Work panels, website-tab limits | [Tab hibernation](app-guide/appearance-and-settings.md#tab-hibernation) |
 | Remembering preferences, saved facts, past chats | [Memory](app-guide/memory.md) |
-| Shared built-in browser, persistent logins, screenshots, viewport resizing, text-only navigation, takeover, website data, Work panel, terminal, side chat, files, Git, recovery | [Workspaces and files](app-guide/workspaces-and-files.md) |
+| Browser tabs, persistent logins, screenshots, viewport resizing, text-only navigation, takeover | [Built-in browser](app-guide/workspaces-and-files.md#browser) |
+| Favicons, pasted file paths, local images and PDF previews | [Website icons and local files](app-guide/workspaces-and-files.md#website-icons-and-local-files) |
+| Ad blocker, shield badge, popups, site exceptions, agent browsing | [Ad and tracker blocking](app-guide/workspaces-and-files.md#ad-and-tracker-blocking) |
+| Website storage, clearing cache, resetting embedded cookie permissions | [Website data and cache](app-guide/appearance-and-settings.md#website-data-and-cache) |
+| Work panel, terminal, side chat, files, Git, recovery | [Workspaces and files](app-guide/workspaces-and-files.md) |
 | Saved Task plan, main-agent ownership, linked Crew assignments, progress and blockers | [Task plans](app-guide/workspaces-and-files.md#task-plans) |
+| Custom permission modes, native and MCP defaults, per-tool approvals | [Permission modes](app-guide/tools-and-permissions.md#custom-permission-modes) |
 | Approval queue, automatic reviewer, unattended runs, Git push setting, permission modes, commands, failures, Workspace Code Mode | [Tools and permissions](app-guide/tools-and-permissions.md) |
 | Crew workflow, @crew activation, enforced scopes, checks/review, reusable roles/personas, board/messages, quiet waiting, explicit resume and rollback | [Crew](app-guide/agents-and-skills.md#crew) |
 | Subagent profiles and model choices, optional token budgets, execution limits, skills | [Subagents and skills](app-guide/agents-and-skills.md#what-is-a-sub-agent) |
 | Scheduling future execution, all triggers, missed runs, background operation (separate from Task plans) | [Scheduled tasks](app-guide/scheduled-tasks.md) |
 | MCP servers, tool switches, web search | [MCP and web search](app-guide/mcp-and-web-search.md) |
-| All Settings tabs, configuring keyboard shortcuts, names, avatars, themes, mascot, alerts, storage | [Settings reference](app-guide/appearance-and-settings.md) |
+| All Settings tabs, configuring keyboard shortcuts, names, avatars, themes, floating window, desktop mascot, alerts, storage | [Settings reference](app-guide/appearance-and-settings.md) |
 | Tokens, costs, cache, pricing, missing usage | [Usage and costs](app-guide/usage-and-costs.md) |
 
 ## How to answer app-help questions

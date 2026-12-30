@@ -1,7 +1,7 @@
 'use strict';
 const {randomUUID}=require('node:crypto');
 const MAX_TURNS=32,MAX_TOOL_CALLS=64;
-const TOOL_NAMES=new Set(['read_project_file','list_directory','search_project_content','web_search','read_web_page','git_read','execute_command','run_tests','write_project_file','edit_project_files','apply_patch','move_project_file','delete_project_file']);
+const TOOL_NAMES=new Set(['read_project_file','list_directory','search_project_content','web_search','read_web_page','git_read','execute_command','run_tests','write_project_file','edit_project_files','move_project_file','delete_project_file']);
 function createSideChatRuntime({getEngineConfig,beginEngineRequest}) {
   const contexts=require('./sideChatToolContext'),permissions=require('./toolPermissions');
   const targetFor=modelId=>require('./cloudProviders').validateChatProvider(modelId.startsWith('cloud:')?{type:'cloud',provider:modelId.split(':')[1],model:modelId.split(':').slice(2).join(':')}:{type:'local'});
@@ -22,7 +22,10 @@ function createSideChatRuntime({getEngineConfig,beginEngineRequest}) {
       for(const file of filePaths){const mime=types[path.extname(file).toLowerCase()];if(!mime||/^(audio|video)\//.test(mime))throw new Error('Side chat supports text, PDF, spreadsheets and images. Audio/video attachments are not supported here yet.');const handle=await fs.open(file,'r');let bytes;
         try{const stat=await handle.stat();if(!stat.isFile()||stat.size>20*1024*1024||(total+=stat.size)>50*1024*1024)throw new Error('File limit: 20 MB each, 50 MB total.');bytes=await handle.readFile();if(bytes.length>20*1024*1024)throw new Error('File grew beyond the attachment limit.');}finally{await handle.close();}
         const entry={id:randomUUID(),name:path.basename(file),mime};
-        if(mime.startsWith('image/'))entry.dataUrl=`data:${mime};base64,${bytes.toString('base64')}`;
+        if(mime.startsWith('image/')) {
+          entry.dataUrl=`data:${mime};base64,${bytes.toString('base64')}`;
+          entry.thumbnail=await require('./chatThumbnail').chatThumbnail(bytes);
+        }
         else {entry.text=(await require('./attachmentDocuments').extractDocumentBytes(bytes,mime))??new TextDecoder('utf-8',{fatal:true}).decode(bytes);if(entry.text.length>60000)entry.text=entry.text.slice(0,60000)+'\n[Attachment text trimmed.]';}
         files.push(entry);
       }
@@ -47,7 +50,7 @@ function createSideChatRuntime({getEngineConfig,beginEngineRequest}) {
       const extend=async reason=>{const decision=await requestBudget({reason,turns:turn,toolCalls:toolCount});validate();if(decision!=='continue')return false;turnLimit=turn+MAX_TURNS;toolLimit=toolCount+MAX_TOOL_CALLS;return true;};
       const finish=async()=>{
         validate();onProgress?.({type:'reset'});
-        const response=await providers.resolveProvider(engine).chatCompletion({engine,signal,allowTools:false,onProgress,payload:{model:engine.modelId,messages:[...messages,{role:'user',content:'Stop using tools now. Write your final response to my original request using only the evidence already gathered. State what you learned, what remains incomplete, and any uncertainty. Do not request or invoke more tools.'}],max_tokens:2048,...reasoningFields}});
+        const response=await providers.resolveProvider(engine).chatCompletion({engine,signal,cacheIdentity:chat.id,allowTools:false,onProgress,payload:{model:engine.modelId,messages:[...messages,{role:'user',content:'Stop using tools now. Write your final response to my original request using only the evidence already gathered. State what you learned, what remains incomplete, and any uncertainty. Do not request or invoke more tools.'}],max_tokens:2048,...reasoningFields}});
         const message=response.result?.choices?.[0]?.message;
         if(!response.ok||!message?.content?.trim()||message.tool_calls?.length||message.streamInterrupted||message.toolMarkupIncomplete)throw new Error('Could not finish the summary. Saved tool progress is available.');
         return {content:message.content,thinking:message.reasoning_content||message.reasoning||null};
@@ -58,7 +61,7 @@ function createSideChatRuntime({getEngineConfig,beginEngineRequest}) {
           turn++;
           validate();
           onProgress?.({type:'reset'});
-          const response=await providers.resolveProvider(engine).chatCompletion({engine,signal,allowTools:true,onProgress,payload:{model:engine.modelId,messages,tools,max_tokens:2048,...reasoningFields}});
+          const response=await providers.resolveProvider(engine).chatCompletion({engine,signal,cacheIdentity:chat.id,allowTools:true,onProgress,payload:{model:engine.modelId,messages,tools,max_tokens:2048,...reasoningFields}});
           if(!response.ok)throw new Error(`Side chat failed (HTTP ${response.status}).`);
           const message=response.result?.choices?.[0]?.message;
           if(!message)throw new Error('The model returned no side-chat answer.');

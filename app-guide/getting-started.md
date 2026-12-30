@@ -38,7 +38,8 @@ These are the default bindings; you can change them in **Settings → Keyboard S
 | Ctrl+. | Open Settings |
 | Ctrl+M | Open model picker |
 | Ctrl+Shift+L | Open Models page |
-| Ctrl+Shift+M | Enable / disable the floating mascot |
+| Ctrl+Shift+M | Enable / disable the in-app mascot |
+| Ctrl+Shift+Space (Cmd+Shift+Space on macOS) | Open or focus the [floating window](appearance-and-settings.md#floating-window-and-desktop-mascot) globally |
 | Ctrl+[ | Toggle left sidebar |
 | Ctrl+] | Toggle right sidebar |
 | Ctrl+Shift+B | Show / hide Work panel |

@@ -40,3 +40,11 @@ export function assistantAvatarUrl(message) {
   const reply = activeReplyVariant(message);
   return (Object.hasOwn(reply, 'agent_avatar_url') ? reply.agent_avatar_url : reply.agentAvatarUrl) ?? null;
 }
+
+export function hasPromptOutput(message, hasLiveText) {
+  const reply = activeReplyVariant(message);
+  return hasLiveText || !!reply.content || !!reply.thinking || !!reply.thinkingText ||
+    !!reply.thinking_text || (reply.thinking_duration ?? reply.thinkingDuration ?? 0) > 0 ||
+    !!(reply.tool_calls ?? reply.toolCalls)?.length ||
+    reply.executionSteps?.some(step => ['text', 'thought', 'tool_call'].includes(step.type));
+}

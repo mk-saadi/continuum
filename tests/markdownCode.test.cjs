@@ -11,7 +11,7 @@ test('legacy mermaid fences use the standard copyable code block with line numbe
   try {
     esbuild.buildSync({
       entryPoints: [path.resolve(__dirname, '../src/components/ChatMessage.jsx')],
-      bundle: true,
+      bundle: true, loader: { '.png': 'dataurl' },
       platform: 'node',
       format: 'cjs',
       outfile,

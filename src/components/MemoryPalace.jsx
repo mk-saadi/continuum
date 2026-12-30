@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PALACE_POLL_INTERVAL_MS, isDocumentHidden, shouldPollTick, usageEqual } from '../lib/palacePolling.mjs';
-import { selectContextOccupancy, updateRequestTelemetry } from '../lib/contextDisplay.mjs';
+import { contextDisplayBudget, selectContextOccupancy, updateRequestTelemetry } from '../lib/contextDisplay.mjs';
 import { acceptsContextMeasurement } from '../lib/contextMeasurement.mjs';
 import { useCompressionEvents } from '../context/CompressionEventsContext.jsx';
 
@@ -58,7 +58,7 @@ export function useMemoryPalace(modelId, activeModelConfig, initialSessionId, on
   const [liveTelemetry, setLiveTelemetry] = useState(null);
   const [lastRunTelemetry, setLastRunTelemetry] = useState(null);
   const latestLiveTelemetry = useRef(null);
-  latestLiveTelemetry.current = liveTelemetry;
+
   const measureGeneration = useRef(0);
   const deletedSessions = useRef(new Set());
   const discardSession = useCallback(id => {
@@ -75,7 +75,6 @@ export function useMemoryPalace(modelId, activeModelConfig, initialSessionId, on
   const measure = useCallback(async () => {
     if (!api?.measureContext || !modelId || !isActive || (!isCloud && !engineReady) || deletedSessions.current.has(sessionId)) return;
     const version = ++measureGeneration.current;
-    setMeasured(null);
     try {
       const result = await api.measureContext(sessionId, modelId, { cloud: isCloud, permissionMode });
       if (version !== measureGeneration.current) return;
@@ -272,9 +271,8 @@ export function useMemoryPalace(modelId, activeModelConfig, initialSessionId, on
   // live MCP plugin tokens on top (matching the previous header behavior).
   const preparedBudget = measuredFresh ? measured.budgetContract : null;
   const liveBudget = liveTelemetry?.sessionId === sessionId && liveTelemetry?.modelId === modelId ? liveTelemetry.budgetContract : null;
-  const budgetContract = liveBudget && (!preparedBudget || liveBudget.capacityTokens === preparedBudget.capacityTokens)
-    ? liveBudget : preparedBudget;
-  const limit = budgetContract?.usableInputTokens ?? null;
+  const budgetContract = contextDisplayBudget(preparedBudget, liveBudget);
+  const limit = budgetContract?.capacityTokens ?? null;
   const preparedContextTokens = measuredFresh
     ? measured.tokens + draftTokens
     : fallbackTokens === null ? null : fallbackTokens + (pluginTokens || 0);

@@ -137,8 +137,8 @@ function normalizeMissedPolicy(value) {
 
 function normalizePermissionMode(value) {
   const mode = value === undefined || value === null ? 'read_only' : value;
-  if (typeof mode !== 'string' || !PERMISSION_MODES.includes(mode))
-    throw new TypeError(`Permission mode must be one of: ${PERMISSION_MODES.join(', ')}.`);
+  if (typeof mode !== 'string' || !require('./customPermissions').valid(mode))
+    throw new TypeError(`Permission mode must be one of: ${PERMISSION_MODES.join(', ')} or a saved custom mode.`);
   return mode;
 }
 
@@ -220,7 +220,7 @@ function taskFromRow(row) {
     model: parseJson(row.model_json, null),
     fallback: parseJson(row.fallback_json, []),
     missedPolicy: parseJson(row.missed_policy_json, { policy: 'until_next', graceHours: DEFAULT_GRACE_HOURS, maxOverdueDays: DEFAULT_MAX_OVERDUE_DAYS }),
-    permissionMode: row.permission_mode,
+    permissionMode: require('./customPermissions').custom(row.permission_mode) && !require('./customPermissions').valid(row.permission_mode) ? 'read_only' : row.permission_mode,
     budget: parseJson(row.budget_json, null),
     chatMode: row.chat_mode ?? 'new',
     showChatDate: Boolean(row.show_chat_date),

@@ -455,6 +455,15 @@ function chatApprovalDetails({ tool, native = true, serverName }) {
     chatRememberLabel: native ? tool : `${serverName}: ${tool}`, chatTool: true };
 }
 function decideToolApproval(input) {
+  const custom = require('./customPermissions');
+  if (custom.custom(input.mode)) {
+    const {mode,rule} = custom.resolve(input.mode,input.tool,input.native,input.serverName,input.workspaceRoot,input.args);
+    if (rule === 'deny') return {decision:'block',reason:'Denied by custom permission mode.'};
+    const result = decideToolApproval({...input,mode,remembered:rule === 'ask' ? [] : input.remembered});
+    if (rule === 'ask' && !input.approved && result.decision !== 'block')
+      return {...result,decision:'ask',explicitAsk:true,rememberable:false,reason:'This permission mode requires approval for each call.'};
+    return result;
+  }
   if (input.native !== false && Object.hasOwn(require('./consolidatedTools').families, input.tool)) {
     try {
       const family = require('./consolidatedTools').families[input.tool];

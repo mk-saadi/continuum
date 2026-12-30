@@ -468,7 +468,7 @@ test('compact results are derived from committed SQLite rows', async () => {
     action: 'update',
     steps: [{ id: created.plan.steps[0].id, status: 'blocked', note: 'persisted blocker' }],
   });
-  const row = db.prepare('SELECT id, position, description, status, note FROM workspace_plan_steps WHERE id = ?')
+  const row = db.prepare('SELECT id, position, description, status, note, crew_task_ids FROM workspace_plan_steps WHERE id = ?')
     .get(created.plan.steps[0].id);
   assert.deepEqual({ ...result.changed_steps[0] }, {
     id: row.id,
@@ -476,6 +476,7 @@ test('compact results are derived from committed SQLite rows', async () => {
     description: row.description,
     status: row.status,
     note: row.note,
+    crew_task_ids: JSON.parse(row.crew_task_ids) ?? [],
     change: 'updated',
   });
   assert.equal(row.note, 'persisted blocker');

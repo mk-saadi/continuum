@@ -114,7 +114,10 @@ app.whenReady().then(async () => {
     const { JPEG_BASE64 } = await import('./fixtures/visionImages.mjs');
     const optimized = await evaluate(`window.api.stageAttachments([{name:'image.jpg',dataUrl:${JSON.stringify('data:image/jpeg;base64,' + JPEG_BASE64)}}],{sessionId:'sandbox-session',modelId:'/test-model.gguf'})`);
     assert.equal(optimized[0].mime_type, 'image/jpeg');
-    assert.equal(optimized[0].storage_kind,'managed');
+    // Pathless bytes use a temporary reference, just like pasted documents.
+    assert.equal(optimized[0].storage_kind,'referenced');
+    assert.equal(path.dirname(path.dirname(optimized[0].file_path)), require('node:os').tmpdir());
+    assert.ok(path.basename(path.dirname(optimized[0].file_path)).startsWith('continuum-paste-'));
     assert.ok(fs.readFileSync(optimized[0].file_path).equals(Buffer.from(JPEG_BASE64, 'base64')));
     await evaluate(`document.querySelector('#media').src=${JSON.stringify('data:image/jpeg;base64,' + JPEG_BASE64)};new Promise((resolve,reject)=>{const image=document.querySelector('#media');image.onload=()=>resolve(true);image.onerror=reject})`);
     await evaluate('window.memoryPalace.getOrCreateSession("sandbox-session","test-model")');

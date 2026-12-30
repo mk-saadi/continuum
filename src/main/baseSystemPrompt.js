@@ -175,7 +175,8 @@ const PASTEL_SENTINEL = "soft pastel hues";
 
 function messageHasPastel(messages) {
 	return (messages || []).some((message) => {
-		const content = message?.content;
+		if (message?.role !== "system") return false;
+		const content = message.content;
 		if (typeof content === "string") return content.includes(PASTEL_SENTINEL);
 		if (Array.isArray(content))
 			return content.some((part) => typeof part?.text === "string" && part.text.includes(PASTEL_SENTINEL));
@@ -225,8 +226,16 @@ const TEMPORAL_HEADER_RE = new RegExp(
 	`^\\[TEMPORAL CONTEXT\\]\\nToday's Date: [^\\n]*\\nUser Timezone Offset: -?\\d+ mins\\n(?:Current Local Hour: (?:[1-9]|1[0-2]) (?:AM|PM)\\n)?(?:${escapeRegex(TEMPORAL_POLICY_LINE)}\\n)?`
 );
 
-function buildTemporalAnchor() {
-	const now = new Date();
+// SQLite CURRENT_TIMESTAMP is UTC. Use the first user row of the active
+// branch, even when its text has already been compacted out of the prompt.
+function localSessionTime(rows) {
+  const stamp = rows.find(row => row.role === 'user')?.created_at;
+  if (!stamp) return new Date();
+  const date = new Date(String(stamp).replace(/^(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d)$/, '$1T$2Z'));
+  return Number.isFinite(date.getTime()) ? date : new Date();
+}
+
+function buildTemporalAnchor(now = new Date()) {
 	const dateFormatted = now.toLocaleDateString("en-US", {
 		weekday: "long",
 		year: "numeric",
@@ -291,4 +300,4 @@ function prependBaseSystemPrompt(messages, memoryEnabled = true, mediaGeneration
 	];
 }
 
-module.exports = { richText, BASE_SYSTEM_PROMPT_WITH_TOOLS, MEDIA_GENERATION_RULES, MEDIA_GENERATION_TOOL_RULE, PASTEL_COLOR_RULE, RICH_BLOCKS_BASIC, RICH_BLOCKS_FULL, RICH_BLOCK_RULES, RICH_BLOCKS_BASIC_CORE_V1, RICH_BLOCKS_FLOW_V2, RICH_BLOCKS_FLOW_V1, buildTemporalAnchor, prependBaseSystemPrompt };
+module.exports = { richText, BASE_SYSTEM_PROMPT_WITH_TOOLS, MEDIA_GENERATION_RULES, MEDIA_GENERATION_TOOL_RULE, PASTEL_COLOR_RULE, RICH_BLOCKS_BASIC, RICH_BLOCKS_FULL, RICH_BLOCK_RULES, RICH_BLOCKS_BASIC_CORE_V1, RICH_BLOCKS_FLOW_V2, RICH_BLOCKS_FLOW_V1, buildTemporalAnchor, localSessionTime, prependBaseSystemPrompt };

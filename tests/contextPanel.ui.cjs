@@ -10,9 +10,18 @@ app.whenReady().then(async () => {
   try {
     await require('esbuild').build({ stdin: { contents: `
       import React from 'react'; import { createRoot } from 'react-dom/client';
+      import ContextUsage from './src/components/ContextUsage';
+      import {useMemoryPalace} from './src/components/MemoryPalace';
       import ContextPanel from './src/components/ContextPanel';
       import {updateRequestTelemetry} from './src/lib/contextDisplay.mjs';
       const root = createRoot(document.getElementById('root'));
+      function Both() {
+        const palace=useMemoryPalace('model', {contextLength:262000}, 'saved', null, {engineReady:true});
+        window.palace=palace;
+        return <><ContextUsage palace={palace}/><ContextPanel active sessionId="saved" modelId="model"
+          measurement={palace.measured} liveTelemetry={palace.liveTelemetry} runTelemetry={palace.turnTelemetry}/></>;
+      }
+      window.showBoth=()=>root.render(<Both/>);
       window.updateTelemetry = updateRequestTelemetry;
       window.renderPanel = (sessionId, props={}) => root.render(<ContextPanel sessionId={sessionId} modelId="model" active {...props}/>);
     `, loader: 'jsx', resolveDir: process.cwd() }, bundle: true, outfile: path.join(directory, 'fixture.js'), define: { 'process.env.NODE_ENV': '"test"' } });
@@ -58,7 +67,25 @@ app.whenReady().then(async () => {
       check(text().includes('Prepared next request (estimated): 237,630'), 'prepared estimate separate after completion');
       fail = true; for (const callback of window.compressionListeners) callback({sessionId:'saved', compressed:true}); await wait();
       check(text().includes('write unavailable') && document.querySelector('[role="alert"]'), 'failure is visible');
-      return { summaryRemoved: true, count: true, liveUpdate: true, isolated: true, failure: true };
+      fail=false;
+      window.api={getEffectiveSettings:async()=>({effective:{memoryEnabled:true}})};
+      const budgetContract={capacityTokens:262000,usableInputTokens:260848,reservedOutputTokens:1024,autoCompactionTriggerTokens:234763};
+      window.memoryPalace.getCoreMemories=async()=>[];
+      window.memoryPalace.measureContext=async()=>({...measurement,tokens:27553,budgetContract});
+      window.showBoth();await wait();
+      const phase={sessionId:'saved',modelId:'model',runId:'local',requestSequence:1};
+      const ring=()=>document.querySelector('[aria-label="Context usage"]').getAttribute('aria-valuenow');
+      window.palace.noteLivePhase({...phase,promptTokens:27809,dispatched:true,isEstimate:false,budgetContract});await wait();
+      check(ring()==='11' && text().includes('27,809 / 262,000'), 'ring and sidebar use full capacity');
+      window.palace.noteLivePhase({...phase,promptTokens:27809,cachedTokens:25500});await wait();
+      window.palace.noteLivePhase({...phase,requestSequence:2,promptTokens:99000,dispatched:true,isEstimate:true,budgetContract:{reservedOutputTokens:8000}});await wait();
+      check(ring()==='11' && text().includes('Cached input: 25,500') && text().includes('234,763'), 'estimate preserves measured context and cache');
+      window.palace.noteLivePhase({...phase,requestSequence:2,promptTokens:200000,cachedTokens:27809});await wait();
+      check(ring()==='76' && text().includes('200,000 / 262,000'), 'measured growth');
+      window.palace.noteLivePhase({...phase,requestSequence:3,promptTokens:27809,budgetContract});await wait();
+      window.palace.clearLiveTelemetry();await wait();
+      check(ring()==='11' && text().includes('27,809 / 262,000'), 'real compaction drop and completion');
+      return { ring:true, summaryRemoved: true, count: true, liveUpdate: true, isolated: true, failure: true };
     })()`);
     assert.ok(result.isolated && result.summaryRemoved && result.count && result.liveUpdate && result.failure); console.log(JSON.stringify(result));
   } finally { window.destroy(); await fs.rm(directory, { recursive: true, force: true }); app.quit(); }

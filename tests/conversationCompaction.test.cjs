@@ -63,7 +63,10 @@ test('rejected proactive summary is deferred once for an unchanged source and ca
 test('oversized single complete historical unit never silently disappears', async () => {
   const f = fixture(); f.payload.messages[1].content = 'X'.repeat(40000);
   const result = await core.compact(f);
-  assert.equal(result.compressed, false); assert.equal(result.reason, 'historical-unit-exceeds-summary-capacity'); assert.equal(f.saved.length, 0);
+  assert.equal(result.compressed, true);
+  const fragments = f.requests.flatMap(p => JSON.parse(p.messages[1].content).conversation).filter(m => m.transcriptFragment);
+  assert.ok(fragments.length > 1);
+  assert.deepEqual(JSON.parse(fragments.map(m => m.content).join('')), [f.payload.messages[1]]);
 });
 test('legacy oversized prior summary is fully staged before newer history', async () => {
   const f = fixture(2000); f.oldSummary = 'LEGACY'.repeat(4000);
@@ -115,19 +118,20 @@ test('mixed counting methods allow a genuinely smaller fitting replacement', asy
   assert.equal(f.saved.length, 1);
 });
 
-test('large model windows still leave fewer than 5000 conversational tokens, excluding system and tools', async () => {
+test('large windows preserve a longer tail within the adaptive budget excluding system and tools', async () => {
   const f = fixture(70000);
   f.payload.messages[0].content = 'System context '.repeat(4000);
   for (let i = 1; i < f.payload.messages.length; i++) f.payload.messages[i].content += ' history'.repeat(500);
   const result = await core.compact(f);
   assert.equal(result.compressed, true);
-  assert.ok(f.saved[0].conversationTokens < 5000);
-  assert.ok(result.after.tokens > 5000, 'protected system context is excluded from the conversation ceiling');
+  assert.ok(f.saved[0].conversationTokens <= require('../src/main/compactionPolicy').conversationLimit(core.available(result.before, f.payload)));
+  assert.ok(f.saved[0].conversationTokens > 5000);
+  assert.ok(result.after.tokens > f.saved[0].conversationTokens, 'protected system context is excluded from the conversation ceiling');
   assert.ok(result.tail.length > 0);
 });
 test('an oversized most-recent unit never commits a result above the conversation ceiling', async () => {
   const f = fixture(70000);
-  f.payload.messages.at(-1).content = 'pending input '.repeat(3000);
+  f.payload.messages.at(-1).content = 'pending input '.repeat(4000);
   const result = await core.compact(f);
   assert.equal(result.compressed, false);
   assert.equal(result.reason, 'recent-unit-exceeds-conversation-budget');
@@ -137,10 +141,10 @@ test('an oversized most-recent unit never commits a result above the conversatio
 test('a settled oversized recent tool round is summarized completely instead of retained above the ceiling', async () => {
   const f = fixture(70000);
   f.payload.messages.push({ role: 'assistant', tool_calls: [{ id: 'huge', type: 'function', function: { name: 'read', arguments: '{}' } }] },
-    { role: 'tool', tool_call_id: 'huge', content: 'Z'.repeat(24000) });
+    { role: 'tool', tool_call_id: 'huge', content: 'Z'.repeat(44000) });
   const result = await core.compact(f);
   assert.equal(result.compressed, true);
-  assert.ok(f.saved[0].conversationTokens < 5000);
+  assert.ok(f.saved[0].conversationTokens <= require('../src/main/compactionPolicy').conversationLimit(core.available(result.before, f.payload)));
   assert.ok(f.requests.some(p => p.messages.some(m => m.tool_call_id === 'huge') || p.messages[0].content === core.PROMPT && JSON.parse(p.messages[1].content).conversation.some(m => m.tool_call_id === 'huge')));
 });
 
@@ -216,7 +220,8 @@ test('75K replay starts with fitted generation room and preserves the native cac
   const f = fixture(75321), original = f.payload;
   for (let i = 1; i < original.messages.length - 1; i++) original.messages[i].content = `evidence-${i} ` + 'x'.repeat(25000);
   original.messages.at(-1).content = 'Read-only audit; continue with the report.';
-  original.reasoning_budget_tokens = 256; // normal response tuning is independent
+  original.reasoning_budget_tokens = 256;
+  original.tool_choice = 'auto';
   f.force = false;
   f.measure = async p => ({ tokens: Math.ceil(JSON.stringify(p).length / 4), limit: 75321,
     reserve: p.max_tokens + 128, method: 'server-template-tokenizer' });
@@ -225,8 +230,8 @@ test('75K replay starts with fitted generation room and preserves the native cac
     f.requests.push(p);
     assert.deepEqual(p.messages.slice(0, -1), original.messages);
     assert.deepEqual(p.tools, original.tools);
-    assert.equal(p.tool_choice, 'none');
-    assert.equal(p.reasoning_budget_tokens, undefined);
+    assert.equal(p.tool_choice, original.tool_choice);
+    assert.equal(p.reasoning_budget_tokens, original.reasoning_budget_tokens);
     assert.ok(p.max_tokens > 0 && p.max_tokens <= 4096);
     const count = await f.measure(p); assert.ok(count.tokens + count.reserve <= count.limit);
     controls.onProgress({ type: 'thinking', text: 'private reasoning, never persist this text' });
@@ -242,7 +247,7 @@ test('75K replay starts with fitted generation room and preserves the native cac
   assert.ok(usage.requests[0].firstActivityMs != null && usage.requests[0].firstTextMs != null);
   assert.ok(events.some(e => e.phase === 'thinking'));
   assert.ok(!JSON.stringify(events).includes('private reasoning'));
-  assert.ok(f.saved[0].conversationTokens < 5000);
+  assert.ok(f.saved[0].conversationTokens <= require('../src/main/compactionPolicy').conversationLimit(core.available(result.before, f.payload)));
 });
 
 test('known model output capability bounds compaction independently of ordinary response settings', async () => {
@@ -258,7 +263,7 @@ test('oversized complete summary gets one short-input correction without rereadi
   f.onStatus = (status, details) => events.push({ status, ...structuredClone(details) });
   f.generate = async p => {
     f.requests.push(p);
-    return { ...reply(f.requests.length === 1 ? 'L'.repeat(24000) : 'Concise complete summary.'), usage: { completion_tokens: 25 } };
+    return { ...reply(f.requests.length === 1 ? 'L'.repeat(44000) : 'Concise complete summary.'), usage: { completion_tokens: 25 } };
   };
   assert.equal((await core.compact(f)).compressed, true);
   assert.equal(f.requests.length, 2);
@@ -317,8 +322,9 @@ test('compaction uses independent reasoning controls for staged requests, withou
   assert.equal(result.payload.reasoning_budget_tokens, 32000);
   assert.equal(result.payload.chat_template_kwargs.enable_thinking, true);
 });
-test('large-context summary retry stays bounded and retains its own thinking controls', async () => {
+test('large-context summary retry stays bounded and preserves the chat template', async () => {
   const f = fixture(75321);
+  f.payload.reasoning_budget_tokens = 384;
   f.summaryRequestFields = { reasoning_effort: 'none', reasoning_budget_tokens: 0 };
   f.generate = async request => {
     f.requests.push(request);
@@ -326,7 +332,7 @@ test('large-context summary retry stays bounded and retains its own thinking con
   };
   await assert.rejects(core.compact(f), /incomplete-summary/);
   assert.deepEqual(f.requests.map(r => r.max_tokens), [4096, 8192]);
-  assert.ok(f.requests.every(r => r.reasoning_budget_tokens === 0));
+  assert.ok(f.requests.every(r => r.reasoning_budget_tokens === 384));
   assert.equal(f.saved.length, 0);
 });
 
@@ -345,4 +351,207 @@ test('a mixed reasoning/content stream chunk publishes summary text immediately,
   assert.equal(result.choices[0].message.content, 'Visible summary continues.');
   assert.ok(events.filter(event => event.type === 'responding').every(event => !event.text.includes('PRIVATE')));
   assert.equal(result.usage.completion_tokens, 42);
+});
+
+test('a small tool increment across runs waits for meaningful growth, forced recovery still runs', async () => {
+  const f = fixture(2300);
+  f.force = false;
+  f.payload.max_tokens = 400;
+  f.retryState = {};
+  f.generate = async p => { f.requests.push(p); throw Error('transient'); };
+  await core.compact(f);
+  f.owner = {};
+  f.payload.messages.push({ role: 'assistant', content: 'checking' });
+  assert.equal((await core.compact(f)).reason, 'retry-cooldown');
+  assert.equal(f.requests.length, 1);
+  f.force = true;
+  await assert.rejects(core.compact(f), /transient/);
+  assert.equal(f.requests.length, 2);
+});
+
+test('only validated stages with identical covered history are resumed', async () => {
+  for (const changed of [false, true]) {
+    const f = fixture(1400);
+    const run = f.generate;
+    f.generate = async p => {
+      if (f.requests.length === 1) throw Error('offline');
+      return run(p);
+    };
+    await assert.rejects(core.compact(f), /offline/);
+    assert.equal(f.saved.length, 0);
+    if (changed) f.payload.messages[1].content += ' edit';
+    f.generate = run;
+    assert.ok((await core.compact(f)).compressed);
+    const next = JSON.parse(f.requests[1].messages[1].content);
+    assert.equal(Boolean(next.previousSummary), !changed);
+    assert.equal(Boolean(f.saved[0].compactionUsage.resumedUnits), !changed);
+  }
+});
+
+test('summary failures report a specific safe code and never archive partial responses', async () => {
+  for (const [code, response] of [
+    ['output-truncated',{choices:[{finish_reason:'length',message:{content:'partial'}}]}],
+    ['summary-tool-call',{choices:[{finish_reason:'tool_calls',message:{tool_calls:[{}]}}]}],
+    ['empty-response',reply('')], ['provider-error',null]
+  ]) {
+    const f = fixture();
+    let reason;
+    f.onStatus = (status, detail) => { if (status === 'failed') reason = detail.reason; };
+    f.generate = async () => { if (!response) throw Error('internal'); return response; };
+    await assert.rejects(core.compact(f));
+    assert.equal(reason, code);
+    assert.equal(f.saved.length, 0);
+  }
+});
+
+test('fragmented tool history resumes without losing a character or exposing partial calls', async () => {
+  const f = fixture(2400);
+  const round = [{ role:'assistant', tool_calls:[{id:'a',function:{name:'read',arguments:'{}'}}] },
+    {role:'tool',tool_call_id:'a',content:'🪐 abc'.repeat(25000)}];
+  f.payload.messages.push(...round);
+  const generate = f.generate;
+  let seen = 0;
+  f.generate = async p => {
+    if (JSON.parse(p.messages[1].content).conversation[0].transcriptFragment && ++seen === 2) throw Error('offline');
+    return generate(p);
+  };
+  await assert.rejects(core.compact(f),/offline/);
+  f.generate = generate;
+  const result = await core.compact(f);
+  assert.equal(result.compressed,true);
+  assert.doesNotThrow(()=>core.units(result.payload.messages));
+  assert.equal(result.tail.some(m=>m.role==='tool'),false);
+  const parts = f.requests.flatMap(p=>JSON.parse(p.messages[1].content).conversation).filter(m=>m.transcriptFragment);
+  assert.deepEqual(JSON.parse(parts.map(m=>m.content).join('')),round);
+});
+
+test('million-token windows cap the recent transcript independently of pinned instructions', async () => {
+  const f = fixture(1000000);
+  for (const msg of f.payload.messages.slice(1)) msg.content += 'X'.repeat(24000);
+  const result = await core.compact(f);
+  assert.ok(result.compressed);
+  const recent = result.tail.filter(m => !m.compactionContinuation);
+  const count = await f.measure({...f.payload,messages:recent,tools:[],tool_choice:'none'});
+  assert.ok(count.tokens / .95 <= 15000);
+  assert.deepEqual(recent,f.payload.messages.slice(-2));
+});
+
+test('large settled results retain a complete bounded call/result pair after summary', async () => {
+  const f = fixture(64000);
+  f.protection = () => [{role:'user', compactionTask:true,content:'Only report the current total.'}];
+  const call = {role:'assistant', tool_calls:[{id:'report',type:'function',function:{name:'read_report',arguments:'{}'}}]};
+  const observation = {role:'tool',tool_call_id:'report',content:'total=6\n'+'archived data '.repeat(20000)+'\nend=6'};
+  f.payload.messages.push(call, observation);
+  const result = await core.compact(f);
+  assert.ok(result.compressed);
+  const last = core.units(result.payload.messages).at(-1);
+  assert.deepEqual(last[0],call);
+  assert.equal(last[1].tool_call_id,'report');
+  assert.match(last[1].content,/total=6[\s\S]*omitted[\s\S]*end=6/);
+  assert.ok(last[1].content.length > 12000);
+  assert.ok(last[1].content.length < 24000);
+  assert.ok(observation.content.length > 200000);
+});
+
+for (const method of ['server-template-tokenizer','provider-serialized-full-request-estimate']) {
+  test('partial history shares measured space, preserves boundaries and keeps originals intact: '+method, async () => {
+    const f = fixture(307200);
+    f.protection = () => [{role:'user',compactionTask:true,content:'task'}];
+    const originalMeasure = f.measure;
+    f.measure = async p => {
+      assert.notEqual(p.messages[0]?.role === 'assistant' && p.messages.length === 1 && p.max_tokens!==1,true);
+      return {...await originalMeasure(p),method};
+    };
+    const make = role => ({role,content:role+' BEGIN '+'🌳'.repeat(61000)+'HIDDEN_MIDDLE'+'x'.repeat(110000)+' END '+role});
+    const originals=[make('assistant'),make('user')];
+    f.payload.messages.push(...originals);
+    const snapshot = structuredClone(f.payload);
+    const result = await core.compact(f);
+    assert.ok(result.compressed);
+    const partial=result.tail.filter(m=>m.compactionExcerpt);
+    assert.deepEqual(partial.map(m=>m.role),['assistant','user']);
+    for(const m of partial) {
+      assert.ok(m.content.includes(m.role+' BEGIN '));
+      assert.ok(m.content.endsWith(' END '+m.role));
+      assert.ok(m.content.isWellFormed());
+      assert.doesNotMatch(m.content,/HIDDEN_MIDDLE/);
+      assert.ok(m.content.length>12000);
+    }
+    const cost = await originalMeasure({...f.payload,messages:partial,tools:[],tool_choice:'none'});
+    assert.ok(cost.tokens <= 15000 && cost.tokens > 13600, String(cost.tokens));
+    assert.deepEqual(snapshot,f.payload);
+  });
+}
+
+test('a complete recent turn follows a partial multi-tool round with all IDs intact', async () => {
+  const f=fixture(100000);
+  f.protection=()=>[];
+  const calls=['foo','bar'].map(id=>({id,type:'function',function:{name:'read',arguments:'{}'}}));
+  const short={role:'tool',tool_call_id:'bar',content:'small result'};
+  const latest={role:'user',content:'Next task'};
+  f.payload.messages.push({role:'assistant',content:null,tool_calls:calls},short,
+    {role:'tool',tool_call_id:'foo',content:'prefix'+'a'.repeat(220000)+'suffix'},latest);
+  const result=await core.compact(f);
+  assert.ok(result.compressed);
+  const [round,next]=core.units(result.tail).slice(-2);
+  assert.deepEqual(round[0].tool_calls,calls);
+  assert.deepEqual(round[1],short);
+  assert.equal(round[2].tool_call_id,'foo');
+  assert.match(round[2].content,/prefix[\s\S]*omitted[\s\S]*suffix/);
+  assert.deepEqual(next,[latest]);
+});
+
+test('large pinned instructions leave less room for optional excerpts', async () => {
+  const f = fixture(64000);
+  f.protection = () => [];
+  f.payload.messages[0].content = 's'.repeat(230000);
+  f.payload.messages.push({role:'assistant',content:'a'.repeat(230000)});
+  const result = await core.compact(f);
+  assert.ok(result.compressed);
+  assert.equal(result.payload.messages[0].content.length,230000);
+  assert.ok(result.after.tokens < 60500);
+});
+
+test('a summary cannot execute a proposed call and only retries with tools disabled', async () => {
+  const f = fixture(65536);
+  f.payload.tool_choice = 'auto';
+  f.generate = async request => {
+    f.requests.push(request);
+    if (f.requests.length === 1) return { usage: { completion_tokens: 25 }, choices: [{ finish_reason: 'tool_calls', message: {
+      tool_calls: [{ id: 'never', type: 'function', function: { name: 'read', arguments: '{}' } }] } }] };
+    return reply('Safe checkpoint');
+  };
+  const result = await core.compact(f);
+  assert.ok(result.compressed);
+  assert.deepEqual(f.requests.map(r => r.tool_choice), ['auto', 'none']);
+  assert.deepEqual(f.requests[1].tools, []);
+  assert.equal(f.saved[0].summary, 'Safe checkpoint');
+  assert.equal(f.saved[0].compactionUsage.outputTokens, 25 + Math.ceil('Safe checkpoint'.length / 4));
+  assert.ok(!JSON.stringify(result.payload).includes('never'));
+});
+
+test('warm summary preserves the exact prefix before a pending steering batch', async () => {
+  const f = fixture(65536);
+  const prefix = [...f.payload.messages, { role: 'user', content: 'User steering instruction received during this run: historical' },
+    { role: 'assistant', content: null, tool_calls: [{ id: 'r', type: 'function', function: { name: 'read', arguments: '{}' } }] },
+    { role: 'tool', tool_call_id: 'r', content: 'completed read' }];
+  const batch = ['new direction', 'second correction'].map(content =>
+    ({ role: 'user', content, [Symbol.for('continuum.pendingSteering')]: true }));
+  f.payload.messages = [...prefix, ...batch];
+  const result = await core.compact(f);
+  assert.equal(result.compressed, true, result.reason);
+  assert.equal(f.requests.length, 1);
+  assert.deepEqual(f.requests[0].messages.slice(0, -1), prefix);
+  assert.deepEqual(f.requests[0].tools, f.payload.tools);
+  assert.deepEqual(result.payload.messages.slice(-2), batch);
+});
+
+test('an oversized pending instruction is never replaced by an excerpt or summarized', async () => {
+  const f = fixture(8192);
+  f.protection = () => [];
+  f.payload.messages.push({ role: 'user', content: 'x'.repeat(40000), [Symbol.for('continuum.pendingSteering')]: true });
+  const result = await core.compact(f);
+  assert.equal(result.compressed, false);
+  assert.equal(f.requests.length, 0);
+  assert.equal(f.saved.length, 0);
 });

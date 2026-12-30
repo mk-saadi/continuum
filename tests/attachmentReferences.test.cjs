@@ -336,6 +336,21 @@ test('referenced original images and mixed audio/video reach production cloud/lo
   await assert.rejects(ipc('engine:chat',{requestId:'stale-projection',sessionId:'reference-wire',modelId:'fixture',messages,activeChatProvider:{type:'local'}}),/source has changed/);
 });
 
+test('thumbnail previews are bounded and cannot replace or bypass the original',async()=>{
+  const sharp=require('sharp');
+  const bytes=await sharp({create:{width:1920,height:1080,channels:3,background:'blue'}}).png().toBuffer();
+  const source=write('large.png',bytes);
+  const [file]=await stage(source,'thumbnail-owner');
+  const request={sessionId:'thumbnail-owner',attachment:file,thumbnail:true};
+  const thumb=await ipc('attachment:preview',request);
+  const metadata=await sharp(Buffer.from(thumb.dataUrl.split(',')[1],'base64')).metadata();
+  assert.deepEqual([metadata.width,metadata.height],[320,180]);
+  await assert.rejects(store.preview(file,'foreign',true),/Invalid attachment draft grant/);
+  assert.deepEqual(Buffer.from((await store.preview(file,'thumbnail-owner')).dataUrl.split(',')[1],'base64'),bytes);
+  fs.unlinkSync(source);
+  assert.equal((await ipc('attachment:preview',request)).unavailable,true);
+});
+
 test('raw media URLs cannot bypass attachment ownership, including changed symlink targets inside an allowed project',async()=>{
   const workspace=path.join(root,'public-media');fs.mkdirSync(workspace);
   require('../src/main/projectManager').createProject({name:'Media boundary',root_path:workspace});

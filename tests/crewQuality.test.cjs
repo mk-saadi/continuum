@@ -117,7 +117,9 @@ test('a wrong test cwd blocks without spending another repair; verify corrects t
     if(options.rawResult&&options.session.parentSessionId===f.id&&options.name==='run_tests'){
       const args=JSON.parse(options.rawArguments);commands.push(args);
       assert.equal(args.command,'node --test test/value.test.cjs');
-      const result=require('node:child_process').spawnSync(process.execPath,['--test','test/value.test.cjs'],{cwd:path.resolve(options.rootPath,args.cwd),encoding:'utf8'});
+      // A nested node --test otherwise inherits the parent test runner and skips the file.
+      const env={...process.env};delete env.NODE_TEST_CONTEXT;
+      const result=require('node:child_process').spawnSync(process.execPath,['--test','--test-reporter=tap','test/value.test.cjs'],{cwd:path.resolve(options.rootPath,args.cwd),encoding:'utf8',env});
       if(result.error)throw result.error;
       const testEvidence=require('../src/main/testVerification').inspectTap(result.stdout);
       return {exitCode:result.status,stdout:result.stdout,stderr:result.stderr,testEvidence,executionStarted:true,executionStatus:'completed',verificationStatus:result.status===0&&testEvidence.complete&&!testEvidence.failures?'passed':'failed'};

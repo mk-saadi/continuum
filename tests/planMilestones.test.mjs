@@ -173,3 +173,23 @@ test('dynamic tool refresh retains only plan tools until the checkpoint complete
   assert.deepEqual(forced(result)[0].tools.map(t => t.function.name), ['update_plan']);
   assert.ok(result.requests.at(-1).tools.some(t => t.function.name === 'write_project_file'));
 });
+
+test('local milestone appends its release and retains the restricted validation manifest', async () => {
+  const { continuity } = await import('../src/main/promptContinuity.js');
+  const result = await run([
+    answer('', [create]), answer('', [write('source')]),
+    answer('', [call('wrong-id', 'update_plan', { action: 'update', steps: [{ id: 99, status: 'completed' }] })]),
+    answer('', [update('done', complete)]), answer('Finished.'),
+  ], { manifest: true, hooks: { getChatTools: () => tools,
+    promptContinuity: continuity('milestone', 'local', 'fixture') } });
+  assert.equal(result.failures.length, 1);
+  assert.match(result.failures[0], /allowedValues.*1,2,3/);
+  for (const [i, request] of result.requests.entries()) {
+    assert.deepEqual(request.tools, tools);
+    if (i) {
+      const earlier = result.requests[i-1].messages;
+      assert.deepEqual(request.messages.slice(0, earlier.length), earlier);
+    }
+  }
+  assert.match(result.requests.at(-1).messages.at(-1).content, /milestone ended/);
+});

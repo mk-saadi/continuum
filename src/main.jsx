@@ -4,7 +4,13 @@ import { applyTheme } from "./lib/themes.mjs";
 import { initializeTabMotion } from "./lib/tabMotion.mjs";
 import { initializeAppearance } from "./lib/appearance.mjs";
 import ReactDOM from "react-dom/client";
-const Root = React.lazy(() => import('./App.jsx'));
+import { setCustomModes } from './lib/permissionModes.mjs';
+const Root = React.lazy(async () => {
+  const app = import('./App.jsx');
+  try { setCustomModes(await window.api?.listPermissionModes?.() ?? []); }
+  catch (error) { console.error('Could not load permission modes', error); }
+  return app;
+});
 import "./index.css";
 import "./styles/shared-ui.css";
 import "./styles/appearance.css";

@@ -1,6 +1,6 @@
 import { useViewActive, useActiveEffect } from "../context/ViewActivity.jsx";
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { buildContextTooltip, selectContextOccupancy } from '../lib/contextDisplay.mjs';
+import { contextDisplayBudget, buildContextTooltip, selectContextOccupancy } from '../lib/contextDisplay.mjs';
 import { useCompressionEvents } from '../context/CompressionEventsContext.jsx';
 
 const cardClass = 'sidebar-section ui-card material-panel sk-panel min-w-0 p-3';
@@ -35,11 +35,11 @@ export default function ContextPanel({ sessionId, modelId = null, active = false
   const current = measurement?.sessionId === sessionId && measurement?.modelId === modelId ? measurement : null;
   const live = liveTelemetry && (!liveTelemetry.sessionId || liveTelemetry.sessionId === sessionId) &&
     (!liveTelemetry.modelId || liveTelemetry.modelId === modelId) ? liveTelemetry : null;
-  const contract = live?.budgetContract ?? current?.budgetContract;
+  const contract = contextDisplayBudget(current?.budgetContract, live?.budgetContract);
   const selection = selectContextOccupancy({ prepared: current?.tokens ?? null, live,
     preparedMethod: current?.method,
     persisted: runTelemetry ?? usage?.telemetry, sessionId, modelId,
-    limit: contract?.usableInputTokens ?? null });
+    limit: contract?.capacityTokens ?? null });
   const input = selection.tokens;
   const estimated = !selection.measured;
   const contextLabel = selection.mode === 'Prepared measured' ? 'Prepared input:' : selection.measured ? 'Last measured input:' : 'Estimated input:';
@@ -63,7 +63,7 @@ export default function ContextPanel({ sessionId, modelId = null, active = false
         {nextEstimate != null && <p>In-flight request estimate: {number(nextEstimate)} tokens</p>}
         {current?.tokens != null && <p>Prepared next request {current.confidence === 'measured' ? '(measured)' : '(estimated)'}: {number(current.tokens)} tokens</p>}
         <p>The last measured input stays visible until another request reports a measured count.</p>
-        <p>Input budget: {number(contract?.usableInputTokens)} · generation headroom: {number(contract?.reservedOutputTokens)}</p>
+        <p>Input budget: {number(contract?.usableInputTokens)} · output reserve: {number(contract?.reservedOutputTokens)}</p>
         <p>Thinking limits cap generation; each request is limited to the remaining context space.</p>
         {contract ? <p>Compaction trigger: {number(contract.autoCompactionTriggerTokens)} tokens</p> : <p>Current request budget pending.</p>}
         {current?.imageCount > 0 && <p>Image allowance: {number(current.imageAllowanceTokens)} estimated tokens</p>}

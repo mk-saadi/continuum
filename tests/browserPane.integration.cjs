@@ -20,6 +20,8 @@ app.whenReady().then(async () => {
   const loaded = view => new Promise((resolve, reject) => { if (!view.webContents.isLoading()) return resolve(); view.webContents.once('did-stop-loading', resolve); setTimeout(() => reject(new Error('Load timed out')), 10000).unref(); });
   try {
     service.create({ id: 'first', url }); await loaded(views[0]);
+    // Exercise native responsive sizing explicitly. The default emulates a desktop viewport.
+    service.action({id:'first',action:'viewport',width:null});
     service.present({ id: 'first', bounds: { x: 400, y: 80, width: 500, height: 550 } });
     assert.deepEqual(await views[0].webContents.executeJavaScript('[innerWidth, innerHeight]'), [500, 550]);
     assert.equal(await views[0].webContents.executeJavaScript('typeof require'), 'undefined');

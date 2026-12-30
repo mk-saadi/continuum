@@ -9,7 +9,7 @@ app.on('window-all-closed', (event) => event.preventDefault());
 async function renderCase(window, directory, name, contents) {
   await esbuild.build({
     stdin: { contents, loader: 'jsx', resolveDir: process.cwd() },
-    bundle: true,
+    bundle: true, loader: { '.png': 'dataurl' },
     outfile: path.join(directory, `${name}.js`),
     define: { 'process.env.NODE_ENV': '"test"' },
   });
@@ -52,7 +52,9 @@ const UPDATED_PLAN = {
 
 const TABS_SOURCE = `
   import React from 'react';
-  import { createRoot } from 'react-dom/client';
+  import { createRoot as reactRoot } from 'react-dom/client';
+  import { ToastProvider } from 'react-toast-master';
+  const createRoot = node => ({render: children => reactRoot(node).render(<ToastProvider>{children}</ToastProvider>)});
   import WorkspacePlanCard from './src/components/chat/WorkspacePlanCard';
   window.__plans = { a: ${JSON.stringify(TAB_PLAN)}, b: ${JSON.stringify(OTHER_PLAN)} };
   window.__planListeners = [];
@@ -79,7 +81,9 @@ const TABS_SOURCE = `
 
 const STATES_SOURCE = `
   import React, { useState } from 'react';
-  import { createRoot } from 'react-dom/client';
+  import { createRoot as reactRoot } from 'react-dom/client';
+  import { ToastProvider } from 'react-toast-master';
+  const createRoot = node => ({render: children => reactRoot(node).render(<ToastProvider>{children}</ToastProvider>)});
   import WorkspacePlanCard from './src/components/chat/WorkspacePlanCard';
   window.__plans = {
     'chat-1': ${JSON.stringify(TAB_PLAN)},
@@ -117,7 +121,9 @@ const STATES_SOURCE = `
 
 const SWITCH_SOURCE = `
   import React, { useState } from 'react';
-  import { createRoot } from 'react-dom/client';
+  import { createRoot as reactRoot } from 'react-dom/client';
+  import { ToastProvider } from 'react-toast-master';
+  const createRoot = node => ({render: children => reactRoot(node).render(<ToastProvider>{children}</ToastProvider>)});
   import WorkspacePlanCard from './src/components/chat/WorkspacePlanCard';
   window.__plans = {
     old: { objective: 'Old task', revision: 1, steps: [{ id: 41, position: 1, description: 'Old step', status: 'pending', note: '' }] },
@@ -162,6 +168,8 @@ app.whenReady().then(async () => {
       check(progress.getAttribute('aria-valuemax') === '4', 'progress maximum tracks total steps');
       check(card('b').textContent.includes('All steps completed.'), 'completed tab shows completion state');
       check(card('b').textContent.includes('2 of 2 complete'), 'completed tab progress shown');
+      check(card('b').querySelector('[data-plan-progress]').classList.contains('text-emerald-500'), 'completed plan is green');
+      check(!card('a').querySelector('[data-plan-progress]').classList.contains('text-emerald-500'), 'blocked plan is not green');
 
       const beforeA = window.__renderCounts.a;
       const beforeB = window.__renderCounts.b;
@@ -189,7 +197,7 @@ app.whenReady().then(async () => {
       const check = (condition, message) => { if (!condition) throw new Error(message); };
       const text = () => document.body.textContent;
       const waitFor = async (needle) => { for (let i = 0; i < 100 && !text().includes(needle); i++) await tick(); };
-      await waitFor('Could not load the plan');
+      await waitFor('backend unavailable');
       check(text().includes('backend unavailable'), 'error cause shown');
       const retry = [...document.querySelectorAll('button')].find(button => button.textContent.trim() === 'Retry');
       check(retry, 'retry affordance shown');
@@ -199,9 +207,9 @@ app.whenReady().then(async () => {
       check(!text().includes('Could not load the plan'), 'error cleared after retry');
 
       window.__switchTo('empty');
-      await waitFor('No plan yet');
+      await tick(100);
       check(!text().includes('Ship feature A'), 'previous plan cleared on session switch');
-      check(text().includes('stays available across turns'), 'empty state explains durability');
+      check(!document.querySelector('[data-plan-session]'), 'empty plan stays hidden');
 
       window.__switchTo('done');
       await waitFor('Finished task');
@@ -227,6 +235,29 @@ app.whenReady().then(async () => {
       check(!text().includes('Loading plan…'), 'loading cleared');
     })()`);
 
+    await renderCase(window, directory, 'replies', `
+      import React from 'react';
+      import { createRoot } from 'react-dom/client';
+      import { ToastProvider } from 'react-toast-master';
+      import { WorkspaceMessage } from './src/components/chat/WorkspaceTimeline';
+      const legacy = 'Answer delivered.\\n\\n[Requirement coverage: 0 verified by runtime evidence; 0 reported by the lead. INCOMPLETE: r1 (unmapped). Skipped and unexercised tests have not passed.]';
+      const cases = [
+        {status:'interrupted',stopReason:'plan-requirements-unverified',content:legacy},
+        {status:'completed',content:'Verified answer.'},
+        {status:'interrupted',stopReason:'user-cancelled',content:'Partial answer.'}
+      ];
+      createRoot(document.getElementById('root')).render(<ToastProvider>
+        {cases.map((item,i)=><WorkspaceMessage key={i} index={i} message={{id:i+1,role:'assistant',...item,executionSteps:[]}}/>)}
+      </ToastProvider>);
+    `);
+    await window.webContents.executeJavaScript(`(async()=>{
+      await new Promise(resolve=>setTimeout(resolve,350));
+      const text=document.body.textContent;
+      if (!text.includes('Answer delivered.') || text.includes('r1 (unmapped)') || !text.includes('Plan checks pending') ||
+          !text.includes('You stopped this run.') || !text.includes('Interrupted') ||
+          !document.querySelector('[aria-label="Run status: Completed"]')?.classList.contains('text-emerald-500'))
+        throw new Error('Unexpected response presentation '+text.slice(0,400));
+    })()`);
     console.log('Workspace plan UI: statuses, blocker notes, live updates, tab isolation, loading/error/retry/empty/completed, stale switch guard passed.');
   } finally {
     window.destroy();

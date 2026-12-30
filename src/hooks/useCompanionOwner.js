@@ -1,0 +1,184 @@
+import { watchMascotExpression } from '../lib/mascotActivity.mjs';
+import { readFavorites } from '../components/ComposerModelSelect.jsx';
+import { recentConversation, projectReply, companionActivity } from '../lib/companionDisplay.mjs';
+import { getMascotSettings, subscribeMascotSettings, initializeMascotSettings } from '../lib/mascotStore.mjs';
+import { useCallback, useLayoutEffect, useRef } from 'react';
+
+// The existing pane is the only execution owner. A companion cannot construct
+// a prompt, choose a session for a command, or supply approval arguments.
+export function useCompanionOwner(owner) {
+  const api = window.desktopCompanion;
+  const key = owner.companion?.id === owner.id ? owner.companion?.key : null;
+  const current = useRef();
+  const draft = useRef({revision: 0, text: ''});
+  const timer = useRef();
+  const previous = useRef({});
+  const onDraft = useCallback(text => {
+    if (!key) return;
+    const revision = draft.current.revision + 1;
+    draft.current = {revision,text};
+    api.state({key,draft:draft.current});
+  }, [api,key]);
+
+  const compact = !!owner.companion?.compact;
+  const schedule = useCallback(() => {
+    if (!key || compact || timer.current != null) return;
+    timer.current = setTimeout(() => {
+      timer.current = null;
+      const o = current.current;
+      if (!o) return;
+      const recent = recentConversation(o.messages);
+      const last = recent.at(-1);
+      const live = last?.streaming && last.id === o.activeStreamMessageIdRef.current
+        ? o.streamBuffer.getSnapshot() || undefined : undefined;
+      const activity = companionActivity(o,last,live);
+      const tool = activity === 'Working' ? last?.executionSteps?.at(-1)?.toolName : undefined;
+      const prev = previous.current;
+      const mc = o.modelControls || {};
+      const controls = {activity,tool,run:o.activeRunId,streaming:o.streaming,
+        busy:o.loading || o.agentLoading || o.historyPending || o.steeringBusy,
+        available:o.chatAvailable, model:o.selectedModel, title:o.title,
+        engineRunning:mc.engineRunning ?? (o.chatAvailable && !o.selectedModel?.startsWith('cloud:')),
+        contextStatus:mc.contextStatus, loadProgress:mc.loadProgress, loadWarning:mc.loadWarning,
+        serverError:mc.serverError, engines:mc.engines?.map(({modelPath,isLoaded})=>({modelPath,isLoaded})),
+        workspace:o.chatProjectId ? o.project?.name || 'Workspace' : '',
+        files:o.selectedFiles.map(f => f.name), questions:Object.values(o.pendingQuestions), approvals:o.toolApprovals,
+        queue:[...o.steeringForRun.filter(i => i.state !== 'delivered'),
+          ...o.steeringItems.filter(i => i.state === 'undelivered' && i.sessionId === o.id).slice(-3)],
+        notice:o.historyError || o.steeringError, quote:o.quotedSelection || o.choiceText };
+      const signature = JSON.stringify(controls);
+      const update = {key};
+      if (signature !== prev.signature) update.controls = controls;
+      const models = mc.models ?? o.models;
+      if (prev.models !== models || prev.providers !== mc.cloudProviders) {
+        update.models = models.map(({id,name})=>({id,name}));
+        update.cloudProviders = mc.cloudProviders?.map(({id,name,configured})=>({id,name,configured}));
+        update.cloudFavorites = readFavorites();
+      }
+      const projection = recent.map((m,i) => {
+        const text = m === last ? live : undefined;
+        if (prev.recent?.[i] === m && prev.avatarSettings === o.avatarSettings && prev.model === o.selectedModel &&
+            (!m.streaming || text === prev.live)) return prev.projection[i];
+        return projectReply(m,o,text);
+      });
+      let keep = 0;
+      while (keep < projection.length && prev.projection?.[keep] === projection[keep]) keep++;
+      if (keep !== projection.length || prev.projection?.length !== keep) {
+        const before = prev.projection?.[keep], after = projection[keep];
+        // Avoid repeatedly transferring the growing response and avatar.
+        if (after?.streaming && before?.streaming && keep === projection.length - 1 &&
+            prev.recent[keep]?.id === last.id && prev.projection.length === projection.length &&
+            before.avatar === after.avatar && before.name === after.name &&
+            after.content.startsWith(before.content)) {
+          update.append = after.content.slice(before.content.length);
+        } else {
+          update.keep = keep;
+          update.messages = projection.slice(keep);
+        }
+      }
+      previous.current = {recent,projection,signature,models,providers:mc.cloudProviders,model:o.selectedModel,avatarSettings:o.avatarSettings,live};
+      if (update.controls || update.models || update.messages || update.append) api.state(update);
+    }, current.current?.streaming ? 180 : 35);
+  }, [api,key,compact]);
+  useLayoutEffect(() => {
+    if (!key) return;
+    current.current = { ...owner, localStream:owner.streaming, streaming:owner.streaming || !!owner.activeRunId };
+    schedule();
+  });
+  useLayoutEffect(() => {
+    if (!key) return;
+    if (compact) return watchMascotExpression(owner.id, expression => api.state({key, expression}));
+    const refresh = () => { previous.current.models = null; schedule(); };
+    window.addEventListener('cloud-model-favorites-changed',refresh);
+    const stop = owner.streamBuffer.subscribe(schedule);
+    return () => { window.removeEventListener('cloud-model-favorites-changed',refresh); stop(); clearTimeout(timer.current); timer.current = null; previous.current = {}; };
+  }, [api,key,compact,owner.id,schedule,owner.streamBuffer]);
+  useLayoutEffect(() => {
+    if (!key) return;
+    const syncMascot = () => api.state({key, mascot:getMascotSettings().settings, style:document.documentElement.dataset.appearance,
+      accent:getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()});
+    const unsubscribe = subscribeMascotSettings(syncMascot);
+    const observer = new MutationObserver(syncMascot);
+    observer.observe(document.documentElement, {attributes:true,attributeFilter:['data-appearance','data-theme','data-theme-mode']});
+    initializeMascotSettings();
+    syncMascot();
+    let submitting = false;
+    const off = api.subscribe('command', async command => {
+      if (command.key !== key) return;
+      const o = current.current;
+      const {type,value,run,revision} = command;
+      const fail = error => api.state({key,error});
+      try {
+        if (type === 'draft') {
+          if (revision !== draft.current.revision || typeof value !== 'string' || !o.composerRef.current)
+            return api.state({key, conflict:true, draft:draft.current});
+          o.composerRef.current.setDraft(value);
+          if (value === draft.current.text) onDraft(value);
+          return;
+        }
+
+        if (type === 'decision') {
+          const request = o.toolApprovals.find(a => a.approvalId === value.id);
+          if (!request || request.state === 'reviewing' || !['allow','deny'].includes(value.choice)
+              || (request.casualTerminal && value.choice === 'allow')) return fail('Review this action in Continuum.');
+          await window.chatAPI.respondToToolApproval(request.requestId, request.approvalId, value.choice);
+          window.dispatchEvent(new Event('tool-approvals-changed'));
+          return;
+        }
+        if (type === 'answer') {
+          const question = Object.values(o.pendingQuestions).find(q => q.questionId === value.id);
+          if (question) await o.answerQuestion(question, value.text);
+          return;
+        }
+        if (type === 'withdraw') {
+          const item = o.steeringForRun.find(i => i.id === value && i.state === 'queued');
+          if (item) await o.withdrawSteering(item);
+          return;
+        }
+        if (type === 'stop' && run === o.activeRunId && o.streaming) {
+          if (o.localStream) o.handleStop();
+          else if (run) await window.chatAPI.cancelSession(o.id);
+          return;
+        }
+        if (type === 'send') {
+          if (submitting || revision !== draft.current.revision || o.streaming !== command.streaming || run !== o.activeRunId ||
+              o.loading || o.agentLoading || o.historyPending || o.steeringBusy || !o.composerRef.current)
+            return fail('Chat changed. Review the draft before sending again.');
+          const text = draft.current.text;
+          if (o.streaming) {
+            if (!run) return fail('Waiting for the run to start.');
+            submitting = true;
+            try { return await o.submitSteering(text, 'floating'); }
+            finally { submitting = false; }
+          }
+          if (!o.chatAvailable || !o.selectedModel || o.busyRef.current) return fail('Check the model and try again.');
+          return await o.sendMessage(null, false, text, o.id, false, false, null, 'floating');
+        }
+        if (o.streaming || o.loading || o.busyRef.current) return;
+        if (type === 'model') {
+          const providers = o.modelControls?.cloudProviders || [];
+          const favorites = readFavorites();
+          const validCloud = providers.some(p => p.configured && Array.isArray(favorites[p.id]) &&
+            favorites[p.id].some(id => value === 'cloud:' + p.id + ':' + id));
+          if (validCloud || o.models.some(m => m.id === value)) o.onSelectModel(value);
+        }
+        if (type === 'load' && o.modelControls?.models?.some(m => m.id === value) && !value.startsWith('cloud:'))
+          await o.modelControls.onLoadModel(value, {throwOnError:true});
+        if (type === 'unload' && value === o.selectedModel && o.modelControls?.engineRunning)
+          await o.modelControls.onUnloadModel(value);
+        if (type === 'files') {
+          const files = value.map(f => new File([f.bytes],f.name,{type:f.type || 'application/octet-stream'}));
+          await o.addAttachments(files);
+        }
+        if (type === 'remove' && Number.isInteger(value)) {
+          const file = o.selectedFiles[value];
+          if (file?.draft_token) await window.api.recoverAttachment({
+            sessionId:file.session_id ?? o.id,attachment:file,action:'omit'});
+          o.setSelectedFiles(files => files.filter(f => f !== file));
+        }
+      } catch (error) { fail(error.message); }
+    });
+    return () => { unsubscribe(); observer.disconnect(); off(); current.current = null; };
+  }, [key,api,onDraft]);
+  return key ? onDraft : undefined;
+}

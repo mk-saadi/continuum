@@ -1,12 +1,12 @@
 'use strict';
 
-// Exposure is run-scoped. Authorization remains in toolPermissions and the
+// Disclosure is saved per chat. Changes require the current run. Authorization remains in toolPermissions and the
 // existing dispatcher. No tool operations are performed by activation.
 const runs = new Map();
 const groups = Object.freeze({
   files: ['list_directory', 'search_project_content', 'read_project_file'],
   recovery: ['read_file_checkpoints', 'restore_file_checkpoint'],
-  editing: ['edit_project_files', 'write_project_file', 'apply_patch', 'move_project_file', 'delete_project_file'],
+  editing: ['edit_project_files', 'write_project_file', 'move_project_file', 'delete_project_file'],
   lsp: ['code_intelligence'],
   commands: ['execute_command', 'get_command_status', 'stop_background_command'],
   code: ['execute_code'],
@@ -26,7 +26,7 @@ const groups = Object.freeze({
 });
 const tool = { type: 'function', function: {
   name: 'manage_native_tools',
-  description: 'Discover optional tools with list/query; activate exact tool_names or groups. request_profile proposes a user-approved tool-list change for a concrete blocker. Reset/deactivate clear optional selections. Schemas update next request; permissions never change.',
+  description: 'Discover optional tools with list/query; activate exact tool_names or groups. request_profile proposes a user-approved tool-list change for a concrete blocker. Selections persist across turns and runs. Keep them active unless the user requests reset or deactivation. Schemas update next request; permissions never change.',
   parameters: { type: 'object', properties: {
     action: { type: 'string', enum: ['list', 'activate', 'deactivate', 'reset', 'request_profile'] },
     profile: { type: 'string', maxLength: 100, description: 'request_profile: suggested profile ID.' },
@@ -55,7 +55,7 @@ function end(sessionId, runId) {
 }
 function snapshot(sessionId) {
   const state = runs.get(sessionId);
-  return { dynamicToolActivationCount: state?.count ?? 0, activatedToolGroups: [...(state?.groups ?? [])], activatedToolNames: [...(state?.tools ?? [])] };
+  return { crewEnabled: Boolean(sessionId && require('./crew').enabled(sessionId)), dynamicToolActivationCount: state?.count ?? 0, activatedToolGroups: [...(state?.groups ?? [])], activatedToolNames: [...(state?.tools ?? [])] };
 }
 function filter(tools, sessionId, modelId) {
   if (!sessionId || (!modelId && !runs.has(sessionId))) return tools;
@@ -83,7 +83,7 @@ function manage({ action, groups: requested = [], tool_names: requestedTools = [
     crew: 'Opt-in Crew membership and shared assignments; start a Workspace request with @crew',
     recovery: 'Inspect and restore workspace file checkpoints without Git',
     code: 'Execute Code Mode with the profile’s available read tools', questions: 'Ask for user input or propose a user-approved tool-profile change',
-    files: 'List, search and read source files', editing: 'Exact replacement, atomic batch edits, patch, move and delete files',
+    files: 'List, search and read source files', editing: 'Exact replacement, atomic batch edits, move and delete files',
     lsp: 'code_intelligence operation: definition, references, document_symbols, workspace_symbols, hover or diagnostics', commands: 'Run tests and manage background commands',
     git_read: 'git_read operations: status, diff, log, show, branches, blame', git_write: 'git_index stage/unstage; git_checkout create/switch; git_commit, git_sync and git_stash. Supply operation for merged tools; original approvals apply',
     scheduled_tasks: 'Create, inspect and manage local scheduled tasks, archive and restore',

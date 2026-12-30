@@ -122,3 +122,8 @@ test('temporal anchor is present and rebuilding never duplicates the base', () =
   assert.match(rebuilt.at(-1).content, /^\[TEMPORAL CONTEXT\]/);
   assert.equal(rebuilt.at(-1).temporalContext, true);
 });
+
+test('a quote in tool output cannot alter the base system instructions', () => {
+  const initial = prependBaseSystemPrompt([], true, false, "full")[0].content;
+  assert.equal(prependBaseSystemPrompt([{ role: 'tool', content: 'soft pastel hues' }], true, false, "full")[0].content, initial);
+});

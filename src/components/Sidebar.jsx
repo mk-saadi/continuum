@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from "react";
 import { WorkspaceFiles } from "./WorkspaceFiles.jsx";
-import { FiFolder, FiGrid, FiMessageSquare, FiStar, FiSettings, FiHome } from "react-icons/fi";
+import { FiGrid, FiStar, FiHome } from "react-icons/fi";
 import { useModalActions } from "../context/UIStateContext.jsx";
 import ChatHistory from "./ChatHistory";
 import { mapSessionGroups, sessionsForProject, sessionsWithoutProject } from "../lib/sidebarHistory.mjs";
 import "./projects.css";
+import "./sidebar.css";
 
 export default function Sidebar({
 	projects = [],
@@ -27,9 +28,9 @@ export default function Sidebar({
 	...history
 }) {
 	const modals = useModalActions();
-    const settings = <button type="button" className="sidebar-settings-button" aria-label="Open settings" onClick={() => modals?.openSettings()}><FiSettings aria-hidden="true" /> Settings</button>;
+    const settings = <button type="button" className="sidebar-settings-button" aria-label="Open settings" onClick={() => modals?.openSettings()}>Settings</button>;
     const workspaceControls = workspaceNavigation && (
-        <div className="flex shrink-0 items-center gap-2 border-b border-[var(--border)] p-2">
+        <div className="sidebar-workspace flex shrink-0 items-center gap-2">
             <button type="button" className="titlebar-panel-button" aria-label="Workspace Home" title="Workspace Home" onClick={workspaceNavigation.onOpenHome}><FiHome /></button>
             {workspaceNavigation.name && <button type="button" className="min-w-0 truncate text-xs" onClick={workspaceNavigation.onOpenWorkspace} aria-label="Open workspace">{workspaceNavigation.name}</button>}
         </div>
@@ -65,10 +66,10 @@ export default function Sidebar({
 						activeId={view === "chat" ? history.activeId : null}
 					/>
 				</div>
-				<details className="sidebar-project-switcher relative shrink-0 border-t border-[var(--border)]">
+				<footer className="sidebar-footer">
+                <details className="sidebar-project-switcher">
 					<summary className="sk-hover-surface flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)]">
-						<FiGrid className="shrink-0" />
-						<span className="min-w-0 flex-1 truncate text-left">
+						<span className="truncate">
 							Projects ({projects.length})
 						</span>
 					</summary>
@@ -99,6 +100,7 @@ export default function Sidebar({
 					</div>
 				</details>
                 {settings}
+                </footer>
 			</aside>
 		);
 	}
@@ -113,9 +115,9 @@ export default function Sidebar({
 		>
 			{workspaceControls}
 			<div className="ui-tab-strip left-sidebar-tabs flex shrink-0 gap-1 p-2" aria-label="Workspace sidebar views">
-                {[['chats', 'Chats', FiMessageSquare], ['files', 'Files', FiFolder]].map(([id, label, Icon]) =>
+                {[['chats', 'Chats'], ['files', 'Files']].map(([id, label]) =>
                     <button key={id} type="button" aria-label={label} title={label} aria-pressed={section === id} onClick={() => setSection(id)}
-                        className={`flex flex-1 cursor-pointer items-center justify-center gap-2 ui-radius-control px-3 py-2 text-xs ${section === id ? 'bg-[var(--surface-hover)] text-[var(--accent)]' : 'text-[var(--text-muted)]'}`}><Icon aria-hidden="true" /><span className="sr-only">{label}</span></button>)}
+                        className="flex-1 cursor-pointer ui-radius-control py-2 text-xs">{label}</button>)}
             </div>
             {section === "files" ? <div className="min-h-0 flex-1"><WorkspaceFiles active={explorerActive} projectId={chatProjectId} projectName={workspaceProject?.name} selectedPath={selectedFilePath} onSelect={onSelectFile} /></div> : <>
 

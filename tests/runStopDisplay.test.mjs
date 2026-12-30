@@ -30,3 +30,12 @@ test('worker notices distinguish truncated output, filtering, and an unknown int
   assert.match(childRunStopMessage({ status: 'interrupted' }), /reason is unavailable/);
   assert.equal(childRunStopMessage({ status: 'completed', stopReason: 'completed' }), null);
 });
+
+test('saved plan audit stays out of the answer while an open check still has a status', () => {
+  const reply={stopReason:'plan-requirements-unverified',content:'Final report\n\n[Requirement coverage: 0 verified by runtime evidence; 0 reported by the lead. INCOMPLETE: r1 (unmapped), r2 (unmapped). Skipped and unexercised tests have not passed.]'};
+  const rendered=interruptedReplyDisplay(reply);
+  assert.equal(rendered.content,'Final report');
+  assert.match(rendered.message,/plan checks still open/);
+  assert.match(reply.content,/r1/);
+  assert.equal(interruptedReplyDisplay({...reply,stopReason:'user-cancelled'}).content,reply.content);
+});

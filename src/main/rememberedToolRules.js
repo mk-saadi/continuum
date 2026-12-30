@@ -128,4 +128,7 @@ function track(entry) { pending.add(entry); return () => pending.delete(entry); 
 // Deleting the conversation removes its rules through the session foreign key.
 function forget(sessionId) {}
 function providerKey(provider) { return JSON.stringify([provider.id ?? provider.providerId ?? null, provider.apiType, provider.baseUrl ?? null]); }
-module.exports = { providerKey, list, save, remove, removeAll, used, track, consumeReceipt, forget };
+function cancelPending(sessionId) {
+  for (const entry of [...pending]) if (entry.sessionId === sessionId) entry.stop();
+}
+module.exports = { cancelPending, providerKey, list, save, remove, removeAll, used, track, consumeReceipt, forget };

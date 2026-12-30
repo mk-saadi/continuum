@@ -62,3 +62,15 @@ test('activity discovers Git memory once without feeding injected facts back int
   assert.doesNotMatch(activityQuery('', history), /Python/);
   db.close();
 });
+
+test('historical retrieval survives relevance changes but honors deactivation and scope', () => {
+  const { db, add, get } = fixture();
+  const id = add('cobalt', 'model');
+  add('quartz');
+  const options = { previouslySelected: row => row.id === id, maxCount: 1 };
+  assert.deepEqual(get('quartz', options).map(m => m.content), ['quartz','cobalt']);
+  assert.deepEqual(get('quartz', { ...options, modelId: 'other' }).map(m => m.content), ['quartz']);
+  db.prepare('UPDATE permanent_memories SET is_active=0 WHERE id=?').run(id);
+  assert.deepEqual(get('quartz', options).map(m => m.content), ['quartz']);
+  db.close();
+});

@@ -779,3 +779,51 @@ for (const mode of ['partial', 'degraded']) test(`R4 ${mode} checkpoint rebuild 
  assert.match(resumed.find(m => m.workspacePlanState).content, /Revision: 2/);
  assert.match(resumed.find(m => m.workspacePlanState).content, /separate objective/);
 });
+
+test('ordinary multi-phase work can finish after compaction without a second checklist', () => {
+  const id = workspaceSession();
+  const source = 'PHASE 1 — Inspection\n\nInspect the data. This is a large dataset.\n\n' +
+    'PHASE 2 — Verification\n\nPerform an independent review.\n\nEXECUTION RULES\n\n' +
+    'If automatic compaction occurs, resume the existing plan.\n\nFINAL RESPONSE\n\nReport totals.';
+  sessions.saveMessage(id, 'user', source);
+  const created = plan.updatePlan(id, { action: 'create', steps: ['Read', 'Verify', 'Report'].map(description => ({ description })) });
+  assert.equal(created.success, true);
+  assert.equal(created.plan.coverage, undefined);
+  for (const step of created.plan.steps) {
+    const result = plan.updatePlan(id, { action: 'update', steps: [{ id: step.id, status: 'completed' }] });
+    assert.equal(result.success, true, result.error);
+  }
+  assert.equal(plan.planState(id).fully_completed, true);
+  assert.doesNotMatch(plan.buildPlanStateSection(id).content, /unmapped|not_exercised/);
+});
+
+test('legacy ordinary plans recover from spurious resume checks without mutating saved rows on read', () => {
+  const id = workspaceSession();
+  const { steps } = plan.updatePlan(id, { action: 'create', steps: [{ description: 'Report' }] }).plan;
+  const source = 'FINAL RESPONSE\n\nAfter compaction resume the plan.';
+  const items = source.split('\n\n').map((text, i) => ({ id: 'r'+(i+1), text, step_ids: [], checks: i ? [{kind:'resume'}] : [] }));
+  const saved = JSON.stringify({source,items,after:0});
+  db.prepare('UPDATE workspace_plans SET requirement_state=? WHERE session_id=?').run(saved,id);
+  assert.equal(plan.getPlan(id).coverage, undefined);
+  assert.equal(db.prepare('SELECT requirement_state FROM workspace_plans WHERE session_id=?').get(id).requirement_state,saved);
+  assert.equal(plan.updatePlan(id, {action:'update',steps:[{id:steps[0].id,status:'completed'}]}).success,true);
+  assert.equal(plan.planState(id).fully_completed,true);
+});
+
+test('ordinary explicit command evidence guards completion while allowing earlier milestones', () => {
+  const id = workspaceSession();
+  sessions.saveMessage(id,'user','Prepare a change. Run node verify.js. Report the result.');
+  const created = plan.updatePlan(id,{action:'create',steps:[{description:'Prepare'},{description:'Validate'}]});
+  assert.match(created.next_action,/r1 command/);
+  const [first,last]=created.plan.steps;
+  const finish = step => plan.updatePlan(id,{action:'update',steps:[{id:step.id,status:'completed'}]});
+  assert.equal(finish(first).success,true);
+  const evidence=require('../src/main/planRequirements');
+  evidence.command(id,{command:'node verify.js'},{exitCode:1},workspace);
+  const refused=finish(last);
+  assert.equal(refused.code,'PLAN_REQUIREMENTS_UNVERIFIED');
+  assert.match(refused.next_action,/command/);
+  evidence.command(id,{command:'node verify.js'},{exitCode:0,stdout:'verified'},workspace);
+  assert.equal(finish(last).success,true);
+  assert.equal(plan.planState(id).fully_completed,true);
+});

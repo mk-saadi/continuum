@@ -196,7 +196,7 @@ function createChildContextAdapter({ session, messages, engine, state, fetchImpl
   const estimate = text => Math.ceil(String(text ?? '').length / 4);
   const local = !engine.chatTarget && engine.provider !== 'cloud';
   const measureLocal = local ? createPromptMeasurer(fetchImpl ?? require('../localEngineFetch').localEngineFetch) : null;
-  const measureCloud = !local && engine.chatTarget ? require('../promptMeasurement').createCloudWorkspaceMeasurer(engine.chatTarget) : null;
+  const measureCloud = !local && engine.chatTarget ? require('../promptMeasurement').createCloudWorkspaceMeasurer(engine.chatTarget, { cacheIdentity: session.id }) : null;
   const measure = async payload => {
     signal?.throwIfAborted();
     if (!local) { const capacity = await require('./budgets').resolveEngineContextLength(engine); refreshCapacity(capacity.contextLength); }
@@ -229,14 +229,17 @@ function createChildContextAdapter({ session, messages, engine, state, fetchImpl
       // Legacy checkpoint data is migration input exactly once, without a model
       // call on open. A successful consolidation replaces both old artifacts.
       const oldSummary = [prior, meta.checkpoint ? JSON.stringify(meta.checkpoint) : ''].filter(Boolean).join('\n\n');
-      const clean = { ...payload, messages: payload.messages.filter(m => !isDerived(m)) };
-      if (oldSummary) clean.messages.unshift({ role: 'system', content: `${core.MARKER}\n${oldSummary}` });
+      // Keep an existing summary exactly where the previous generation saw it.
+      const marker = core.MARKER + '\n' + oldSummary;
+      const existing = payload.messages.find(m => m.role === 'system' && m.content === marker);
+      const clean = { ...payload, messages: payload.messages.filter(m => !isDerived(m) || m === existing || m.compactionContinuation) };
+      if (oldSummary && !existing) clean.messages.unshift({ role: 'system', content: marker });
       const reasoningRuntime = require('../reasoningRuntime');
       const summaryReasoning = await reasoningRuntime.resolveCompactionReasoning({
         target: reasoningRuntime.targetFromEngine(engine), modelId: engine.modelId,
         localModel: engine.localModel, contextSize: limit,
       });
-      return core.compact({ owner: session, payload: clean, oldSummary, force, measure, signal,
+      return core.compact({ owner: session, retainToolRound: true, payload: clean, oldSummary, force, measure, signal,
         summaryRequestFields: reasoningRuntime.requestFieldsForEngine(engine, summaryReasoning),
         modelOutputLimit: engine.localModel?.maxOutputTokens ?? engine.maxOutputTokens,
         isCurrent: () => isCurrent() && configuration === configurationIdentity() && fingerprint === JSON.stringify(messages) && rawLength === session.rawContext.length && identity === JSON.stringify(engine) && runtimeIdentity() === currentRuntime,
@@ -251,7 +254,10 @@ function createChildContextAdapter({ session, messages, engine, state, fetchImpl
             throw new budgets.ExecutionBudgetError('input_budget');
           budgets.setBudgetPersistence(state, persistAccounting);
           const prepared = budgets.stopBeforeRequest(state, request);
-          const reply = await scheduler.scheduleInference({ session, engine, payload: prepared, signal, fetchImpl, budgetState: state });
+          const reply = await scheduler.scheduleInference({ session, engine, payload: prepared, signal, fetchImpl,
+            // Advertise the same catalog only for prefix-preserving summaries.
+            // The reply goes directly to summary validation, never the agent loop.
+            allowTools: request.tool_choice === 'auto' && !!request.tools?.length, budgetState: state });
           if (!reply.ok) throw compactionError('provider-error');
           if (state.overrun) throw new budgets.ExecutionBudgetError(state.overrun);
           return reply.result;
@@ -259,11 +265,17 @@ function createChildContextAdapter({ session, messages, engine, state, fetchImpl
         save: async candidate => {
           signal?.throwIfAborted();
           const previousMessages = [...messages], previousMeta = structuredClone(meta);
+          for (const m of candidate.tail) {
+            if (m.role !== 'tool' || !m.compactionExcerpt) continue;
+            const original = messages.find(row => row.role === 'tool' && row.tool_call_id === m.tool_call_id);
+            const id = session.rawMessageIds.get(original);
+            if (id) session.rawMessageIds.set(m, id);
+          }
           messages.splice(0, messages.length, ...candidate.payload.messages);
           meta.version++; meta.summary = candidate.summary; meta.checkpoint = null;
           meta.boundary = { rawLength, retainedRawIds: candidate.tail.map(m => session.rawMessageIds.get(m)).filter(Boolean) };
           meta.events.push({ version: meta.version, reason: force ? 'overflow' : 'pressure', before: candidate.before, after: candidate.after,
-            generations: candidate.generations, ledgerAfter: budgets.totals(state) });
+            generations: candidate.generations, compactionUsage: candidate.compactionUsage, ledgerAfter: budgets.totals(state) });
           let durable = false;
           try { durable = persist(); } catch {}
           if (!durable) {

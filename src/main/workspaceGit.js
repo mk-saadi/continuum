@@ -106,13 +106,59 @@ function section(mode, root) {
   return ' Git: project root by default; repo_path explicitly selects a nested repository and makes Git paths repository-relative. Workspace Git tools (git_status, git_diff, git_log, git_show, git_branch, git_blame, git_stage, git_unstage, git_commit, git_create_branch, git_switch, git_sync, git_stash); hooks disabled; stash needs coverage; remote fetch policy, pull/push review; destructive history approval.';
 }
 const writes = new Map();
+const leases = new WeakMap();
+function lockRoot(root) {
+  try { return fs.realpathSync(root); }
+  catch (error) {
+    // A shell command may have deleted the workspace being recovered.
+    if (error.code !== 'ENOENT') throw error;
+    return path.resolve(root);
+  }
+}
 function enter(root, operation, git) {
-  root = fs.realpathSync(root);
+  root = lockRoot(root);
   const state = writes.get(root) || { files: 0, git: false };
-  if (state.git || (git && state.files)) throw failure('GIT_RECOVERY_REQUIRED', operation,
+  if (state.git || (git && state.files) || overlapsRestore(root)) throw failure('GIT_RECOVERY_REQUIRED', operation,
     'A conflicting workspace write is active.', 'Wait for that operation to finish, inspect changes and retry with fresh authorization.');
   if (git) state.git = true; else state.files++;
   writes.set(root, state);
-  return () => { if (git) state.git = false; else state.files--; if (!state.git && !state.files) writes.delete(root); };
+  const release = () => {
+    if (!leases.delete(release)) return;
+    if (git) state.git = false; else state.files--;
+    if (!state.git && !state.files) writes.delete(root);
+  };
+  leases.set(release, { root, state, exclusive: git });
+  return release;
 }
-module.exports = { enter, repository, assertRepository, resolveRoot, discover, failure, section };
+
+// A rollback can borrow its caller's exclusive lock, or temporarily upgrade
+// its own file write only when no other writer is active.
+const restoring = new Set();
+function overlapsRestore(root) {
+  for (const other of restoring) if (inside(root, other) || inside(other, root)) return true;
+  return false;
+}
+function enterRestore(root, owner) {
+  if (lockRoot(root) !== path.resolve(root)) throw new Error("Workspace location changed since capture.");
+  root = path.resolve(root);
+  const lease = leases.get(owner);
+  const own = lease?.root === root;
+  for (const other of writes.keys()) {
+    if (other !== root && (inside(root, other) || inside(other, root)))
+      throw new Error('A conflicting workspace write is active in an overlapping folder.');
+  }
+  if (overlapsRestore(root)) throw new Error('A conflicting workspace write is active. Wait for recovery to finish.');
+  let release;
+  if (!own) release = enter(root, 'Workspace restore', true);
+  else if (!lease.exclusive) {
+    if (lease.state.git || lease.state.files !== 1) throw new Error('Workspace busy. Wait for other writes before rolling back.');
+    lease.state.git = true;
+    release = () => { lease.state.git = false; };
+  }
+  restoring.add(root);
+  return () => {
+    restoring.delete(root);
+    release?.();
+  };
+}
+module.exports = { enter, enterRestore, repository, assertRepository, resolveRoot, discover, failure, section };

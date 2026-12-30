@@ -1,5 +1,8 @@
+import { useCompanionOwner } from "../../hooks/useCompanionOwner.js";
+import { usePermissionCatalog } from '../usePermissionCatalog.js';
 import { commitDraftToolProfile } from '../ToolProfileSelector.jsx';
 import ContextUsage from "../ContextUsage.jsx";
+import { attachmentFailure } from '../../lib/runStopDisplay.mjs';
 import { restartRecoveryState } from '../../lib/restartRecovery.mjs';
 import { prepareRecoveryModel } from '../../lib/prepareRecoveryModel.mjs';
 import RecoveryModelSwitch from '../chat/RecoveryModelSwitch.jsx';
@@ -38,7 +41,7 @@ import ResizableSidebar from "../ResizableSidebar.jsx";
 import { WorkspaceSplit, WorkspaceFilePreview } from "../WorkspaceFiles.jsx";
 import React, { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from "react";
 import { attachmentPolicy, assertAttachmentNames } from "../../lib/attachmentPolicy.mjs";
-import { FiArrowDown, FiChevronDown, FiMessageSquare } from "react-icons/fi";
+import { FiArrowDown, FiChevronDown, FiMessageSquare, FiRefreshCw } from "react-icons/fi";
 import ChatInput from "../ChatInput";
 import { composerFileName } from "../../utils/composerAttachments.mjs";
 import { FiFile, FiFilm } from "react-icons/fi";
@@ -88,7 +91,7 @@ function SelectedFilePreview({ file, onRemove, onChange, disabled }) {
 		if (file.version_id) {
 			let active = true;
 			window.api
-				.previewAttachment({ sessionId: file.session_id, attachment: file })
+				.previewAttachment({ sessionId: file.session_id, attachment: file, thumbnail: true })
 				.then((result) => {
 					if (active) setPreviewUrl(result.dataUrl);
 				})
@@ -99,14 +102,6 @@ function SelectedFilePreview({ file, onRemove, onChange, disabled }) {
 				active = false;
 			};
 		}
-		if (file.dataUrl) {
-			setPreviewUrl(file.dataUrl);
-			return;
-		}
-		if (!/\.(png|jpe?g|gif|webp)$/i.test(file.name)) return;
-		const url = URL.createObjectURL(file);
-		setPreviewUrl(url);
-		return () => URL.revokeObjectURL(url);
 	}, [file]);
 	return (
 		<div className="composer-attachment relative flex w-28 shrink-0 flex-col gap-1 ui-radius-control border border-[var(--border)] bg-[var(--surface)] p-2">
@@ -174,7 +169,7 @@ export function ChatInterface({
 	onTasks = null,
 	renderWorkspace,
 	selectedModel,
-    modelControls,
+    companion, companionTitle, modelControls,
     workspaceNavigation,
 	baseUrl,
 	activeChatProvider = { type: "local" },
@@ -194,6 +189,7 @@ export function ChatInterface({
 	tabActive = false,
 	navigationTarget,
 }) {
+	usePermissionCatalog();
 	const [permissionBySession, setPermissionBySession] = useState({});
     const [approvalQueue, setApprovalQueue] = useState({ pending: [], deferred: [] });
     const toolApprovals = approvalQueue.pending;
@@ -592,7 +588,7 @@ export function ChatInterface({
 		});
 		return off;
 	}, []);
-	const submitSteering = useCallback(async (content) => {
+	const submitSteering = useCallback(async (content, responseSurface = "main") => {
 		const text = typeof content === "string" ? content : "";
 		if (!text.trim()) return false;
 		const sessionId = sessionIdRef.current;
@@ -616,6 +612,7 @@ export function ChatInterface({
 				sessionId,
 				runId,
 				content: text.trim(),
+                responseSurface,
 				idempotencyKey: crypto.randomUUID(),
 			});
 			if (result?.record) {
@@ -1626,7 +1623,7 @@ export function ChatInterface({
 			if (!window.api?.stageAttachments)
 				throw new Error("Attachment references require the updated desktop application.");
 			const originals = await window.api.stageAttachments(files, attachmentTarget);
-			const documents = originals.filter((file) => /\.(pdf|txt|md|csv)$/i.test(file.name));
+			const documents = originals.filter((file) => /\.pdf$/i.test(file.name));
 			if (documents.length) {
 				const uploaded = documents;
 				await indexDesktopDocuments(uploaded, {
@@ -1655,6 +1652,7 @@ export function ChatInterface({
 			queued = false,
             recoveryContinuation = false,
             resumeMessageId = null,
+            responseSurface = "main",
 		) => {
 			// A quoted transcript selection travels as context above fresh prompts
 			// (never on edits, retries, or queued sends, which bake it in at
@@ -1801,7 +1799,7 @@ export function ChatInterface({
 				setProviderRecovery(null);
 				const result = await runDesktopChat({
 					activeChatProvider,
-                    recoveryContinuation, resumeMessageId,
+                    recoveryContinuation, resumeMessageId, responseSurface,
 					permissionMode,
 					sessionId: palace.sessionId,
 					onIndexing: setIndexing,
@@ -1870,6 +1868,7 @@ export function ChatInterface({
 			} catch (err) {
 				failed = true;
 				if (err.name !== "AbortError" && !controller.signal.aborted) {
+					if (err.message?.includes('Cannot prepare attachment input:')) terminalReply = { status: 'interrupted', stopReason: 'attachment-input' };
 					if (!persistedMessageId) setHistoryError(err.message);
 					mascotRequestFailure(palace.sessionId, assistantMsg.id, err.message);
 				}
@@ -1889,6 +1888,7 @@ export function ChatInterface({
 								}
 							: step,
 					);
+					if (assistantStats) assistantStats = { ...assistantStats, finishedAtMs: Date.now() };
 					// Publish the completed reply before awaiting persistence. Stats belong
 					// to this request, so they do not depend on a React state update flushing.
 					setMessages((prev) =>
@@ -2224,6 +2224,9 @@ export function ChatInterface({
 			setLoading(false);
 		}
 	};
+	const lastReply = messages.at(-1);
+	const retryAttachment = lastReply?.status === 'interrupted' &&
+		(attachmentFailure(lastReply) || attachmentFailure(lastReply.variants?.[lastReply.active_variant_index ?? 0]));
 	const hasUnrepliedMessage = messages.at(-1)?.role === "user" && !streaming;
 	const generateReply = useCallback(() => {
 		if (hasUnrepliedMessage && !loading) sendMessage(null, true);
@@ -2244,6 +2247,14 @@ export function ChatInterface({
 			abortRef.current.abort({ code: "user-cancelled" });
 		}
 	};
+    const companionDraft = useCompanionOwner({
+        companion, streamBuffer, activeStreamMessageIdRef, avatarSettings, activeModelName, id:palace.sessionId, title:sessionRow?.title || companionTitle, chatProjectId, project,
+        streaming, loading, agentLoading, historyPending, activeRunId, selectedModel, models, modelControls,
+        onSelectModel, chatAvailable, messages, selectedFiles, setSelectedFiles, addAttachments, composerRef,
+        pendingQuestions, toolApprovals, answerQuestion, steeringForRun, steeringItems, steeringError, steeringBusy,
+        historyError, sendMessage, submitSteering, withdrawSteering, handleStop, busyRef, compactionActivity,
+        quotedSelection, choiceText, pausedLoop, toolLimit
+    });
 	// Stage a transcript excerpt as a quoted block above the composer (the
 	// Selection chip). The user reviews it, optionally types alongside it, and
 	// submits manually; sendMessage prepends the quote to fresh sends and
@@ -2823,8 +2834,8 @@ export function ChatInterface({
                             }}>Resume saved run</button>
                           </div>}
                         {!streaming && messages.at(-1)?.status === 'interrupted' &&
-                          /\[System: Task incomplete: (output-truncated|context-overflow|incomplete-tool-call|provider-error)\.\]/.test(messages.at(-1)?.content ?? '') &&
-                          <button type="button" className="mt-2 rounded border px-3 py-1"
+                          (retryAttachment || /\[System: Task incomplete: (output-truncated|context-overflow|incomplete-tool-call|provider-error)\.\]/.test(messages.at(-1)?.content ?? '')) &&
+                          <button type="button" className="mb-2 inline-flex w-fit shrink-0 cursor-pointer items-center gap-1.5 self-center rounded-md px-2.5 py-1.5 text-xs text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] focus-visible:outline focus-visible:outline-2"
                             onClick={async () => {
                               try {
                                 if (activeChatProvider.type === 'local') await prepareRecoveryModel(selectedModel, {
@@ -2834,7 +2845,8 @@ export function ChatInterface({
                                   resumeMessageId: messages.at(-1).id }, ...previous]);
                               } catch (error) { setHistoryError(error.message); }
                             }}>
-                            Continue
+                            {retryAttachment && <FiRefreshCw aria-hidden="true" />}
+                            {retryAttachment ? "Retry request" : "Continue"}
                           </button>}
                         {streaming && providerRecovery?.state === 'decision' && (
                           <div className="px-4 py-2 text-sm text-[var(--text-muted)]">
@@ -3133,6 +3145,8 @@ export function ChatInterface({
 								gitActive={presentationActive}
 								onComposingChange={handleComposingChange}
 								modernComposer
+                                onDraftChange={companionDraft}
+                                onOpenCompanion={window.desktopCompanion && (() => window.desktopCompanion.open(palace.sessionId))}
                                 beforeSend={<ContextUsage palace={palace} />}
 								modelId={selectedModel}
 								permissionMode={permissionMode}

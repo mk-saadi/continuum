@@ -29,6 +29,8 @@ A selected MCP provider uses its existing approval rules. Select a Search capabi
 
 Continuum’s [shared built-in browser](workspaces-and-files.md#browser) supports user/agent tabs, persistent logins, screenshots, viewport resizing, and text/element navigation without an external MCP server or Playwright installation. Prefer it for work in the user’s browser session. Optional bundled Playwright automation is separate and uses compatible browser assets. Initial browser setup may need a download; Linux may require Chromium system libraries. Connection failure can come from missing executables/assets, authentication, networking, transport mismatch, or server errors. Read the specific status/error before diagnosing it.
 
+If the agent sees different ads from you, check [the browser shield and agent setting](workspaces-and-files.md#ad-and-tracker-blocking). The built-in browser exempts agent browsing by default. Its shield does not configure separate Playwright sessions. [Local file previews](workspaces-and-files.md#website-icons-and-local-files) are for manual use. To share a file with the agent, attach it to the chat or use the workspace’s file tools under the current permission mode.
+
 A configured server can have no discovered tools. Enabling the server, discovering its tools, enabling relevant tools, and authorizing a particular action are distinct steps. Do not direct users to the old Memory Palace/Server Config tab layout described in older docs.
 
 Sources: src/components/settings/McpSettingsTab.jsx; src/components/IntegrationsTab.jsx; src/components/ServerConfigTab.jsx; MCP.md (transport/lifecycle details only).

@@ -30,7 +30,7 @@ function expanded(terms) {
 // UTF-8 bytes are a conservative token proxy, including formatting. Whole facts
 // only; oversized core facts are skipped, never silently allowed past the cap.
 function memoryLine(row) { return `- [${row.category.toUpperCase()}] ${row.content}\n`; }
-function retrieveMemories(connection, { modelId, projectId, query = '', maxCount = POLICY.maxCount, maxTokens = POLICY.maxTokens } = {}) {
+function retrieveMemories(connection, { modelId, projectId, query = '', maxCount = POLICY.maxCount, maxTokens = POLICY.maxTokens, previouslySelected } = {}) {
   if (typeof modelId !== 'string' || !modelId.trim()) throw new TypeError('modelId is required');
   if (![maxCount, maxTokens].every(n => Number.isSafeInteger(n) && n >= 0)) throw new TypeError('Invalid memory budget');
   connection.prepare('CREATE TABLE IF NOT EXISTS memory_keyword_index (memory_id INTEGER PRIMARY KEY, data TEXT NOT NULL)').run();
@@ -73,6 +73,19 @@ function retrieveMemories(connection, { modelId, projectId, query = '', maxCount
     tokens += cost;
     const { index, score, ...memory } = row;
     memories.push(memory);
+  }
+  // Only replay facts that are still active, unmodified and in scope.
+  // The relevance budget applies to new selections, never evict earlier
+  // observations just because a tool has changed the search query.
+  if (previouslySelected) {
+    const selected = new Set(memories.map(row => row.id));
+    for (const row of scoped) {
+      if (!selected.has(row.id) && previouslySelected(row)) {
+        const { index, score, ...memory } = row;
+        memories.push({ ...memory, replayOnly: true });
+        tokens += Buffer.byteLength(memoryLine(row), 'utf8');
+      }
+    }
   }
   return { memories, tokens, policy: { maxCount, maxTokens } };
 }

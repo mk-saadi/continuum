@@ -9,8 +9,8 @@ app.whenReady().then(async () => {
   const browser = new BrowserWindow({ show: false, webPreferences: { sandbox: true } });
   try {
     const appSource = await fs.readFile('src/App.jsx', 'utf8');
-    const paneKey = appSource.match(/<TabPane\s+(?:\/\/[^\n]*\n\s*)?key=\{([^\n]+)\}/)[1];
-    await esbuild.build({ entryPoints: [path.resolve('tests/fixtures/chatPagination.jsx')], bundle: true,
+    const paneKey = appSource.match(/<TabPane\s+(?:\/\/[^\n]*\n\s*)*key=\{([^\n]+)\}/)[1];
+    await esbuild.build({ entryPoints: [path.resolve('tests/fixtures/chatPagination.jsx')], bundle: true, loader: { '.png': 'dataurl' },
       outfile: path.join(dir, 'fixture.js'), define: { 'process.env.NODE_ENV': '"test"' }, plugins: [{ name: 'workspace-submit', setup(build) {
         build.onResolve({ filter: /desktopChat\.mjs$/ }, () => ({ path: path.resolve('tests/fixtures/desktopChatStub.mjs') }));
         build.onLoad({ filter: /chatPagination\.jsx$/ }, async ({ path: filename }) => {
@@ -19,8 +19,8 @@ app.whenReady().then(async () => {
             .replace('const [sessionId, setSessionId] = useState(initialSessionId);', 'const [sessionId, setLocalSessionId] = useState(initialSessionId); const setSessionId = id => { setLocalSessionId(id); window.paneSessionChanged(id); }; const [view, setView] = useState("project");')
             .replace('view="chat"', 'view={view}')
             .replace('onChat={() => {}}', 'onChat={() => setView("chat")}')
-            .replace('renderWorkspace={() => null}', 'renderWorkspace={({startProjectChat, busy}) => <button disabled={busy} onClick={() => startProjectChat("project", "workspace prompt", "ask_approval")}>Send workspace prompt</button>}')
-            .replace('root.render(<ToastProvider><Fixture key={key} initialSessionId={sessionId} messages={messages} tabSaved={tabSaved} /></ToastProvider>);', 'root.render(<Shell initialSessionId={sessionId} messages={messages} />);');
+            .replace('renderWorkspace={() => null}', 'renderWorkspace={({startProjectChat, busy}) => view === "project" ? <button disabled={busy} onClick={() => startProjectChat("project", "workspace prompt", "ask_approval")}>Send workspace prompt</button> : null}')
+            .replace(/root\.render\(<ToastProvider><Fixture [^\n]+<\/ToastProvider>\);/, 'root.render(<Shell initialSessionId={sessionId} messages={messages} />);');
           source += `\nfunction Shell({initialSessionId, messages}) { const [sessionId, setSessionId] = useState(initialSessionId); window.paneSessionChanged = setSessionId; const tab = {id: 'pane', sessionId}; return <ToastProvider><Fixture key={${paneKey}} initialSessionId={sessionId} messages={messages} tabSaved={false} /></ToastProvider>; }`;
           return { loader: 'jsx', contents: source };
         });

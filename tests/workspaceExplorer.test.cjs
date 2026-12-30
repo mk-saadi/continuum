@@ -28,6 +28,12 @@ test('workspace browsing bounds reads and rejects paths outside the project', as
       } } : name === './tools/fileMutationQueue' ? require('../src/main/tools/fileMutationQueue') : name === './workspaceGit' ? require('../src/main/workspaceGit') : name === './toolPermissions' ? require('../src/main/toolPermissions') : require(name),
     });
     const { listDirectory, readFile, gitStatus, repositoryInfo } = service.exports;
+    const release = require('../src/main/workspaceGit').enterRestore(root);
+    try {
+      await assert.rejects(service.exports.writeFile('project','hello.txt','changed','Hello workspace'), /conflicting workspace write/);
+      await assert.rejects(service.exports.renameEntry('project','hello.txt','changed'), /conflicting workspace write/);
+      await assert.rejects(service.exports.deleteEntry('project','hello.txt'), /conflicting workspace write/);
+    } finally { release(); }
     await fs.mkdir(path.join(root, 'rename-folder'));
     await fs.writeFile(path.join(root, 'rename-folder', 'draft.txt'), 'draft');
     assert.equal((await service.exports.renameEntry('project', 'rename-folder', 'renamed')).path, 'renamed');
@@ -105,7 +111,10 @@ test('workspace browsing bounds reads and rejects paths outside the project', as
     git(['remote', 'add', 'origin', 'https://github.com/example/project.git']);
     const firstRead = gitStatus('project');
     assert.equal(gitStatus('project'), firstRead, 'concurrent status requests share one pending read');
-    assert.equal((await firstRead).connected, true);
+    const status = await firstRead;
+    assert.equal(status.connected, true);
+    assert.equal(status.branch, git(['branch', '--show-current']).toString().trim());
+    assert.equal(status.changed, 1, 'only tracked changes count toward the sidebar summary');
     assert.ok((await gitStatus('project')).modified.includes('hello.txt'));
     git(['add', 'hello.txt']);
     assert.ok((await gitStatus('project')).modified.includes('hello.txt'), 'staged modifications included');

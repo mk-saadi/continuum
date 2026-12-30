@@ -9,8 +9,10 @@ Continuum is a local-first desktop AI assistant for chat, coding, and scheduled 
 ## What you can do
 
 - **Chat with your files.** Attach a document in Casual Chat, ask questions, and save preferences across conversations. [Chat and context](app-guide/chat-and-context.md) · [Memory](app-guide/memory.md)
-- **Work on a project.** Open a folder in Workspace, ask for a change, inspect the diff, and try the result in the built-in browser. File checkpoints let you inspect or restore earlier content even outside Git. [Workspaces and files](app-guide/workspaces-and-files.md)
-- **Coordinate longer tasks.** Keep a [task plan](app-guide/workspaces-and-files.md#task-plans) in the conversation, delegate independent checks to [subagents](app-guide/agents-and-skills.md), or start a request with `@crew` for [shared assignments](app-guide/agents-and-skills.md#crew).
+- **Work on a project.** Open a folder in Workspace, ask for a change, inspect the diff, and try the result in the built-in browser. File checkpoints let you inspect or restore earlier content even outside Git. Recovery checks for conflicting writes and can reverse an unchanged move. [Generated folders](app-guide/workspaces-and-files.md#which-files-does-recovery-skip) such as `node_modules` are excluded. [Workspaces and files](app-guide/workspaces-and-files.md)
+- **Block ads and trackers.** The browser shield uses Ghostery with bundled EasyList and EasyPrivacy rules to block ad requests and popunders and hide ad containers. Local previews and agent browsing are exempt by default.
+- **Browse with or without vision.** The built-in browser lets models read text and tables, find controls and interact with pages. Vision models can also inspect screenshots. [How the agent reads a page](app-guide/workspaces-and-files.md#how-the-agent-reads-a-page)
+- **Coordinate longer tasks.** Keep a [task plan](app-guide/workspaces-and-files.md#task-plans) in the conversation, delegate independent checks to [subagents](app-guide/agents-and-skills.md), or start a request with `@crew` for [shared assignments](app-guide/agents-and-skills.md#crew). In `@crew` runs, the lead can wait automatically while members work and resume for decisions or new user instructions.
 - **Schedule recurring work.** For example, ask for a weekly summary of changes in a project. The scheduler runs locally, so Continuum needs to be running when the task is due. [Scheduling and missed runs](app-guide/scheduled-tasks.md)
 
 ## Run from source
@@ -40,7 +42,7 @@ Select a model in the chat picker. For local models, wait for loading to finish.
 
 ## Control tools and data
 
-Use the composer’s **Tool profile** selector to choose which tools the model sees. Smaller tool lists reduce the initial prompt size.
+Use the composer’s **Run Settings → Tool profile** selector to choose which tools the model sees. Smaller tool lists reduce the initial prompt size.
 
 | Chat | Minimal or fixed | Dynamic | Full |
 | --- | --- | --- | --- |
@@ -48,6 +50,8 @@ Use the composer’s **Tool profile** selector to choose which tools the model s
 | Workspace | **Compact** (default) includes file editing, shell, Git, browser, recovery, and other essentials | Compact plus optional tool discovery | All available Workspace tools |
 
 Create custom groups of tools and compare estimated schema costs in **Settings → Tool Profiles**. Agent-suggested switches require your approval. A switch takes effect at the next model request and stays selected. Changing the tool list can reduce prompt cache reuse. [Tool profiles](app-guide/tools-and-permissions.md#tool-profiles) · [Usage and costs](app-guide/usage-and-costs.md)
+
+Under **Settings → Permission Modes**, create [custom execution rules](app-guide/tools-and-permissions.md#custom-permission-modes) for chats and scheduled tasks. For example, start with Read Only and allow Git staging, or require confirmation for file deletion in Workspace Write.
 
 **Permissions** control what tools may do. Review [execution modes and approvals](app-guide/tools-and-permissions.md) before allowing file changes or commands. Full respects disabled MCP integrations. Auto prepares eligible connections, while Manual uses connections you enabled. [MCP and web search](app-guide/mcp-and-web-search.md) · [MCP configuration](MCP.md)
 

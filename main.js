@@ -232,6 +232,7 @@ function configureExternalLinks(win) {
 	win.webContents.on("will-redirect", handleNavigation);
 }
 
+let desktopCompanion;
 function createWindow() {
 	mainWindow = new BrowserWindow({
 		width: 1200,
@@ -289,8 +290,10 @@ function createWindow() {
 	}
 
 	require("./src/main/localTaskBackground").attach(mainWindow);
+	mainWindow.webContents.on("render-process-gone", () => desktopCompanion?.disconnected());
 	mainWindow.on("closed", () => {
 		mainWindow = null;
+		desktopCompanion?.destroy();
 	});
 }
 
@@ -1203,6 +1206,7 @@ if (hasSingleInstanceLock)
             return require('./src/main/subagents/providers/streamCompletion').readCompletion(response, generation.onProgress);
         },
 	});
+	desktopCompanion = require("./src/main/companion").install(() => mainWindow);
 	createWindow();
 
 	// Start only after the renderer and the engine:chat handler exist. The
@@ -1230,7 +1234,7 @@ if (hasSingleInstanceLock)
 	});
 
 	app.on("activate", () => {
-		if (BrowserWindow.getAllWindows().length === 0) {
+		if (!mainWindow || mainWindow.isDestroyed()) {
 			createWindow();
 		} else if (mainWindow && !mainWindow.isDestroyed()) {
             mainWindow.show(); mainWindow.focus();

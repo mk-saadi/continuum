@@ -159,9 +159,10 @@ test('activation migrates old selections and supports narrowing whole groups and
   activation.manage({ action: 'activate', tool_names: ['git_log', 'run_tests'] }, f.id, all, 'owner');
   assert.deepEqual(activation.snapshot(f.id).activatedToolNames, ['git_read', 'execute_command']);
   activation.manage({ action: 'activate', groups: ['editing'] }, f.id, all, 'owner');
-  assert.ok(tools(f).some(t => t.function.name === 'apply_patch'));
-  activation.manage({ action: 'deactivate', tool_names: ['apply_patch'] }, f.id, all, 'owner');
-  assert.ok(!tools(f).some(t => t.function.name === 'apply_patch'));
+  assert.ok(!JSON.stringify(all).includes('apply_patch'));
+  assert.ok(tools(f).some(t => t.function.name === 'delete_project_file'));
+  activation.manage({ action: 'deactivate', tool_names: ['delete_project_file'] }, f.id, all, 'owner');
+  assert.ok(!tools(f).some(t => t.function.name === 'delete_project_file'));
   assert.ok(tools(f).some(t => t.function.name === 'move_project_file'));
   activation.manage({ action: 'reset' }, f.id, all, 'owner');
   assert.deepEqual(activation.snapshot(f.id).activatedToolNames, []);

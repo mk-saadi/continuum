@@ -7,7 +7,7 @@ const persistentRevision = sessionId => sessions.get(sessionId)?.persistentRevis
 const revision = sessionId => sessions.get(sessionId)?.revision ?? inactiveRevisions.get(sessionId) ?? null;
 const trusted = new WeakSet();
 const children = new WeakMap();
-const eligible = mode => mode === 'workspace_write' || mode === 'full_access';
+const eligible = mode => require('./customPermissions').lsp(mode);
 function currentMode(sessionId, fallback) {
   const p = require('./toolPermissions');
   return p.effectiveMode(sessions.get(sessionId)?.mode ?? fallback, p.sessionProject(sessionId));
@@ -28,7 +28,7 @@ function createContext(sessionId, permissionMode, runId = null) {
 }
 async function setMode(sessionId, mode) {
   const p = require('./toolPermissions');
-  if (!require('../lib/permissionModes.json').modes.includes(mode)) throw new Error('Invalid permission mode.');
+  if (!require('./customPermissions').valid(mode)) throw new Error('Invalid permission mode.');
   const project = p.sessionProject(sessionId);
   const previous = sessions.get(sessionId);
   const invalidateNetwork = previous?.mode !== p.effectiveMode(mode, project);
@@ -93,3 +93,11 @@ function invalidateRules(sessionIds) {
 function forget(sessionId) { void require('./networkExecution').service.invalidateSession(sessionId); sessions.delete(sessionId); inactiveRevisions.delete(sessionId); require('./rememberedToolRules').forget(sessionId); }
 function isTrusted(context) { return context != null && trusted.has(context); }
 module.exports = { persistentRevision, invalidateRules, revision, childMode, eligible, createContext, forTool, currentMode, setMode, authorizeChild, childContext, forgetChild, setChildMode, forget, isTrusted };
+
+module.exports.invalidateCustom = id => {
+  for (const [sessionId, state] of sessions) {
+    if (state.mode !== id) continue;
+    invalidateRules([sessionId]);
+    require('./rememberedToolRules').cancelPending(sessionId);
+  }
+};

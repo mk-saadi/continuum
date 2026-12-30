@@ -15,7 +15,7 @@ symlinkSync(new URL('../node_modules', import.meta.url).pathname, join(directory
 
 await esbuild.build({
 	entryPoints: [new URL('../src/components/ChatMessage.jsx', import.meta.url).pathname],
-	bundle: true,
+	bundle: true, loader: { '.png': 'dataurl' },
 	outfile,
 	format: 'esm',
 	banner: { js: "import {createRequire} from 'node:module'; const require = createRequire(import.meta.url);" },

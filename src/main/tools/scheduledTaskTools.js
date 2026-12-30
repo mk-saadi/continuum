@@ -12,7 +12,7 @@ const taskFields = {
   schedule: { type: 'object', description: 'once: {type, at UTC epoch ms}; interval: {type, intervalMinutes, startAt?}; calendar: {type: daily|every_n_days|weekdays|weekly|monthly, atTime: HH:MM, times?: HH:MM[], startAt?: YYYY-MM-DD, endAt?: UTC ms, count?: 1..1000, intervalDays?, intervalWeeks?, weekdays?: 0..6[], monthMode?: date|last_day|nth_weekday, monthDay?, weekday?, ordinal?: 1..5|-1}; file_change: {type, watchPath: relative workspace path}; intervalMode?: fixed|after_completion; after_task: {type, taskId, outcome?: either|success|failure, includeResult?}.' },
   model: { type: 'object', properties: { kind: { type: 'string', enum: ['local'] }, modelPath: str('Absolute installed local model path') }, required: ['kind', 'modelPath'], additionalProperties: false },
   projectId: str('Workspace ID; defaults to current workspace'),
-  permissionMode: { type: 'string', enum: ['read_only', 'workspace_write', 'ask_approval', 'full_access'] },
+  permissionMode: { type: 'string', pattern: '^(read_only|workspace_write|ask_approval|full_access|permission-[a-f0-9-]{36})$' },
   enabled: { type: 'boolean' },
   missedPolicy: { type: 'object', description: '{policy: until_next|skip|grace|catch_up, graceHours?, maxOverdueDays?}; latest-only until_next is the default.' },
   budget: { type: 'object', description: '{maxWallClockMs?, maxTurns?, maxToolCalls?}; zero wall time means unlimited.' },

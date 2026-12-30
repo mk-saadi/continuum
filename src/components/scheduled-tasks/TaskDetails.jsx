@@ -1,3 +1,5 @@
+import { PERMISSION_MODE_LABELS } from '../../lib/permissionModes.mjs';
+import { usePermissionCatalog } from '../usePermissionCatalog.js';
 import React from "react";
 import {
 	FiAlertTriangle,
@@ -67,6 +69,7 @@ export default function TaskDetails({
 	busy = null,
 	now = Date.now(),
 }) {
+  usePermissionCatalog();
 	const state = taskState(task, activeRun);
 	const next = nextRunSummary(task, now);
 	const project = task.projectId
@@ -183,7 +186,7 @@ export default function TaskDetails({
 					<ConfigRow label="Fallback">
 						{fallback ? modelLabel(models, fallback) : "None — waits and retries if the model is unavailable"}
 					</ConfigRow>
-					<ConfigRow label="Permissions">{task.permissionMode}</ConfigRow>
+					<ConfigRow label="Permissions">{PERMISSION_MODE_LABELS[task.permissionMode] ?? 'Read Only'}</ConfigRow>
 					<ConfigRow label="Missed runs">{describeMissedPolicy(task.missedPolicy)}</ConfigRow>
 					<ConfigRow label="Workspace">
 						{project ? project.name : task.projectId ? "Saved workspace (unavailable)" : "None (casual context)"}

@@ -463,7 +463,7 @@ test('a repeated blocked fetch does not block a different search in the same bat
   tools.executeAgentTool = async args => { executed.push(args.name); return args.name === 'web_search'
     ? { results: [{ title: 'Demo docs', url: 'https://example.com/docs', snippet: 'Toast setup documentation' }] }
     : { success: false, error: 'WEB_PAGE_NO_READABLE_CONTENT: JavaScript rendering required.' }; };
-  const fetchCall = id => ({ id, type: 'function', function: { name: 'get_single_web_page_content', arguments: '{"url":"https://example.com/demo"}' } });
+  const fetchCall = id => ({ id, type: 'function', function: { name: 'read_web_page', arguments: '{"operation":"read","url":"https://example.com/demo"}' } });
   const t = transport({ main: (p, requests) => {
     if (requests.length < 3) return response(null, [fetchCall(`fetch-${requests.length}`)], 'tool_calls');
     if (requests.length === 3) return response(null, [fetchCall('repeated-fetch'), { id: 'alternative-search', type: 'function', function: { name: 'web_search', arguments: '{"query":"demo docs"}' } }], 'tool_calls');
@@ -474,7 +474,7 @@ test('a repeated blocked fetch does not block a different search in the same bat
     const result = await runInvestigationExecution({ session: { id: `web-fallback-${randomUUID()}` }, task: 'Analyze the public demo.', rootPath: directory,
       engine: { ...engine, contextLength: 75000 }, fetchImpl: t.fetchImpl });
     assert.equal(result.outcome, 'completed');
-    assert.deepEqual(executed, ['get_single_web_page_content','get_single_web_page_content','web_search']);
+    assert.deepEqual(executed, ['read_web_page','read_web_page','web_search']);
   } finally { tools.executeAgentTool = original; }
 });
 test('a partial report is retained as a result without duplicating it as a runtime error', () => {

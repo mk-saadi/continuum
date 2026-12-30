@@ -3,11 +3,8 @@
 const path = require('node:path');
 const fs = require('node:fs/promises');
 
-// Shared catalog (single source of truth with the renderer's permission
-// selector in src/lib/permissionModes.mjs). The renderer reads the same JSON,
-// so the UI and this engine can never disagree about which modes exist or
-// what the per-context defaults are. tests/permissionSelector.test.mjs pins
-// the two sides together.
+// Built-in presets are shared with the renderer. Custom IDs resolve in the main process.
+const custom = require('./customPermissions');
 const { modes, defaults } = require('../lib/permissionModes.json');
 if (!Array.isArray(modes) || !modes.length ||
 	![defaults?.casual, defaults?.workspace].every(mode => modes.includes(mode))) {
@@ -38,6 +35,7 @@ const { CAPABILITIES, capabilityOf, baseDecision, decideToolApproval } = require
 
 function resolveMode(mode, project) {
 	const value = mode ?? project?.permissionMode ?? project?.permission_mode ?? (project ? defaults.workspace : defaults.casual);
+	if (custom.custom(value)) return custom.find(value) ? value : 'read_only';
 	if (!MODES.includes(value)) throw new Error('Invalid permission mode.');
 	return value;
 }
@@ -84,7 +82,7 @@ function effectiveMode(permissionMode, project) {
  */
 function availableModes(project) {
 	const root = projectRoot(project);
-	return MODES.filter(mode => normalizeMode(mode, root) === mode);
+	return [...MODES.filter(mode => normalizeMode(mode, root) === mode), ...custom.list().map(row => row.id)];
 }
 
 function sessionProject(sessionId) {
@@ -183,7 +181,7 @@ function toolAvailability(name, { permissionMode, project, native = true, args, 
   const mode = effectiveMode(permissionMode, project);
   // A mixed-action schema remains useful for discovery. Only the search
   // operation is promised here; actual operations always evaluate their args.
-  const operation = args ?? (native && name === 'manage_mcp_servers' ? { action: 'search' } : {});
+  const operation = args ?? (native && name === 'manage_mcp_servers' ? { action: custom.custom(mode) ? 'enable' : 'search' } : {});
   const result = decideToolApproval({ ...facts, ...(native ? nativeActivationFacts(name, operation) : {}), tool: name, args: operation, mode, native,
     workspaceRoot: projectRoot(project) });
   const backend = native && ['execute_command', 'run_tests'].includes(name) && result.decision !== 'block'
@@ -198,7 +196,7 @@ function describeAvailability(schema, options = {}) {
   const name = schema.function?.name;
   const availability = toolAvailability(name, options);
   const guidance = options.native !== false && name === 'manage_mcp_servers'
-    ? ' Search is inspection. Other actions are checked separately; in Read Only only search and permitted bundled-browser preparation are supported.'
+    ? ' Connection changes require authorization. Use mcp_tools for discovery.'
     : availability.decision === 'ask' ? ' Approval-required operations use the application approval flow; runtime and argument checks apply. Discovery or activation is not execution authorization.' : '';
   return guidance ? { ...schema, function: { ...schema.function, description: (schema.function.description || '') + guidance } } : schema;
 }
@@ -292,7 +290,7 @@ function requestToolApproval({ controller, sender, requestId, sessionId, name, a
     const approvalId = require('node:crypto').randomUUID();
     const queue = require('./toolApprovalQueue');
     const reviewer = require('./approvalReviewer');
-    const automatic = reviewer.eligible({ name, reviewContext, policy });
+    const automatic = !policy?.explicitAsk && reviewer.eligible({ name, reviewContext, policy });
     const reviewController = new AbortController();
     const payload = { requestId, runId: controller.runId ?? null, sessionId, approvalId, name, args, worker,
       waitingSince: new Date().toISOString(), state: automatic ? 'reviewing' : 'awaiting_approval',
@@ -429,7 +427,7 @@ async function requestApproval(kind, name, args, requestApprovalHandler, signal,
 // not remove workspace containment. guardTool issues a single-use capability.
 // ---------------------------------------------------------------------------
 
-async function evaluateTool({ name, args = {}, permissionMode, project, requestApproval: approvalHandlerFn, signal, native = true, serverName, annotations, serverTrusted = false, trustedNativePlaywright = false, sessionId }) {
+async function evaluateTool({ name, args = {}, permissionMode, project, requestApproval: approvalHandlerFn, signal, native = true, serverName, annotations, serverTrusted = false, trustedNativePlaywright = false, sessionId, explicitAsk }) {
 	const workspaceRoot = projectRoot(project);
 	const mode = normalizeMode(resolveMode(permissionMode, project), workspaceRoot);
     const root = native && name.startsWith('git_') && workspaceRoot
@@ -437,7 +435,7 @@ async function evaluateTool({ name, args = {}, permissionMode, project, requestA
     if (native && name === 'git_sync' && args.action === 'push' && mode !== 'read_only')
         require('./gitPushPolicy').assertAllowed(sessionId);
 	signal?.throwIfAborted();
-	const policyInput = { tool: name, args, mode, workspaceRoot: root, native, serverName, annotations, serverTrusted, trustedNativePlaywright, remembered: require('./rememberedToolRules').list(project?.id, sessionId) };
+	const policyInput = { tool: name, args, mode, workspaceRoot: root, native, serverName, annotations, serverTrusted, trustedNativePlaywright, remembered: explicitAsk ? [] : require('./rememberedToolRules').list(project?.id, sessionId) };
 	if (native) Object.assign(policyInput, nativeActivationFacts(name, args));
 	if (['generate_image', 'generate_video'].includes(name) && native && mode === 'workspace_write' && root && require('./db').isInitialized?.()) {
 		const provider = require('./cloudProviders').getActiveMediaModel(name === 'generate_video' ? 'video' : 'image');
@@ -549,6 +547,8 @@ async function evaluateTool({ name, args = {}, permissionMode, project, requestA
 		const snapshot = await require('./tools/agentTools').prepareFileDelete(root, args?.path, { signal });
 		if (mode === 'workspace_write') {
 			let checkpoint = null;
+			if (await require('./recoveryStore').generatedPath(root, snapshot.rel))
+				return { mode, approved: false, deleteFingerprint: snapshot.fingerprint, deleteCapture: { excluded: true } };
 			let checkpointCoverage = { path: snapshot.rel, complete: false, captured: false };
 			try {
 				checkpoint = await require('./recoveryStore').captureOperation({ root, chatSessionId: sessionId ?? null,
@@ -635,14 +635,21 @@ async function guardTool(options) {
    throw Object.assign(new Error('Execution blocked: Workspace changed before authorization.'), {code: 'PERMISSION_REVOKED'});
  let revision = contexts.revision(sessionId);
  const permissionMode = sessionId ? contexts.currentMode(sessionId, options.permissionMode) : options.permissionMode;
+ const {mode: executionMode, rule} = custom.resolve(permissionMode,options.name,options.native,options.serverName,projectRoot(options.project),options.args);
+ if (rule === 'deny') throw Object.assign(new Error('Execution blocked by custom permission mode.'), {code:'PERMISSION_DENIED'});
+ const explicitAsk = rule === 'ask';
+ let prompted = false;
  const handler = options.requestApproval;
  if (handler) options.requestApproval = async payload => {
   const identity = require('./toolApprovalPolicy').chatApprovalDetails({tool:options.name, native:options.native, serverName:options.serverName});
   const rows = require('./rememberedToolRules').list(options.project?.id, sessionId);
-  if (options.name !== 'delete_skill' && rows.some(rule => rule.scope === 'chat' && rule.rule_key === identity.chatRememberKey)) return true;
+  if (!explicitAsk && options.name !== 'delete_skill' && rows.some(rule => rule.scope === 'chat' && rule.rule_key === identity.chatRememberKey)) return true;
   const reviewContext = require('./approvalReviewer').facts({ arguments: options.name==='manage_crew'&&options.args.operation==='integrate' ? payload.reviewArgs : options.args, native: options.native !== false,
     serverName: options.serverName ?? null, permissionMode, workspaceRoot: projectRoot(options.project), policyRevision: revision });
-  const allowed = await handler({...payload, reviewContext, policy: {...identity, rememberable:true, chatOnly:true,
+  prompted = true;
+  const allowed = await handler({...payload, reviewContext, policy: explicitAsk
+    ? { explicitAsk:true, rememberable:false, reason:'This permission mode requires approval for each call.' }
+    : {...identity, rememberable:true, chatOnly:true,
     rememberLabel:identity.chatRememberLabel, ...payload.policy}});
   options.signal?.throwIfAborted();
   if (require('./rememberedToolRules').consumeReceipt(allowed)) {
@@ -654,7 +661,13 @@ async function guardTool(options) {
   return allowed;
  };
  let result;
- try { result = await evaluateTool({ ...options, permissionMode }); }
+ try {
+   result = await evaluateTool({ ...options, permissionMode:executionMode, explicitAsk });
+   if (explicitAsk && !prompted) {
+     const args = result.commandUncontained ? {...options.args, execution_scope:'Host command with filesystem and network access.'} : options.args;
+     await requestApproval('tool', options.name, args, options.requestApproval, options.signal);
+   }
+ }
  catch (error) {
   if (sessionId && contexts.revision(sessionId) !== revision)
    throw Object.assign(new Error('Execution blocked: Permission changed while authorizing this operation.'), { code: 'PERMISSION_REVOKED' });
@@ -663,7 +676,7 @@ async function guardTool(options) {
  // Git mutations may invoke repository-controlled filters/signers. Read-only
  // inspection uses fixed argv with helpers disabled; mutation is opaque.
  if (decideToolApproval({ tool: options.name, args: options.args, mode: result.mode, native: options.native,
-  workspaceRoot: projectRoot(options.project), stage: 'opaque_git', approved: result.approved,
+  workspaceRoot: projectRoot(options.project), stage: 'opaque_git', approved: result.approved || (explicitAsk && prompted),
   gitWorktreeDirty: options.name === 'git_switch' && result.gitWorktreeDirty }).decision === 'ask') {
   await requestApproval('tool', options.name, { ...options.args,
    execution_scope: 'Workspace Git mutation; repository configuration may execute filters or signing programs.' }, options.requestApproval, options.signal);
@@ -683,7 +696,9 @@ async function guardTool(options) {
    result.gitRepositoryRoot = gitRepositoryRoot;
  }
  const { deleteCapture, ...publicResult } = result;
- const decision = { ...publicResult, ...(sessionId ? { policyRevision: revision } : {}) };
+ const decision = { ...publicResult, ...(custom.custom(permissionMode) ? {mode:permissionMode, executionMode} : {}), ...(sessionId ? { policyRevision: revision } : {}) };
+ if (custom.custom(permissionMode) && (options.name === 'search_memory' || options.name.startsWith('lsp_')) && options.native !== false)
+   return require('./nativeExecutionPolicy').issue(decision, {...options,serverName:undefined});
  if (deleteCapture) require('./nativeExecutionPolicy').issueDelete(decision, deleteCapture, options);
  return (decision.savedRule || (options.native !== false && require('./nativeExecutionPolicy').isProtected(options.name)))
   ? require('./nativeExecutionPolicy').issue(decision, { ...options, serverName: options.native === false ? options.serverName : undefined }) : decision;

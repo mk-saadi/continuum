@@ -63,9 +63,20 @@ const GIT_EXECUTION_PROTOCOL = [
  "Shell .git is read-only. Activate git_read for status/diff/history, git_index for explicit-path stage/unstage, or git_checkout for branches. Use git_commit, git_sync (fetch/pull/push/verify), git_stash for other mutations. Inspect before staging/commit/push. Verify publication using git_sync action:verify and localSha/remoteSha, never shell Git. Respect approvals; metadata failures do not justify changing permissions or bypassing dedicated tools.",
 ].join("\n");
 
-function memoryPromptSection({ modelId, memoryEnabled = true, globalMemoryEnabled, projectId, query = '' }) {
+function memoryPromptSection({ modelId, memoryEnabled = true, globalMemoryEnabled, projectId, query = '', separate = false, allowSearch = true, continuity }) {
 	const canInjectMemory = memoryEnabled && (globalMemoryEnabled ?? require('./profileSettings').getProfileSettings().memoryEnabled);
-	const selected = canInjectMemory ? retrieveMemories(db, { modelId, projectId, query }).memories : [];
+	const render = fact => '[BACKGROUND KNOWLEDGE & USER PREFERENCES]\n' + memoryLine(fact);
+  const selected = canInjectMemory ? retrieveMemories(db, { modelId, projectId, query,
+    previouslySelected: continuity ? fact => continuity.hasMemory(fact.id, render(fact)) : undefined,
+  }).memories : [];
+	if (separate) {
+    if (!canInjectMemory) return [];
+    const notes = selected.map(fact => continuity
+      ? { role: 'system', sessionNotes: true, memoryId: fact.id, replayOnly: fact.replayOnly, content: render(fact) }
+      : render(fact));
+    if (allowSearch) notes.push("Use read_history with operation:search and target: 'permanent' for other saved facts.");
+    return notes;
+  }
 	const permanentMemoryContext = selected.length
 		? `### RELEVANT PERMANENT MEMORIES:\n${selected.map(memoryLine).join('')}\n(Use read_history with operation:search and target: 'permanent' for other saved facts.)`
 		: 'No relevant background memories selected. Use read_history operation:search for other saved facts.';
@@ -160,7 +171,29 @@ function sessionContextInfo(sessionId, modelId) {
 	return { profiles, effective, projectId, isCasualChat: sessionId != null && projectId == null };
 }
 
-function buildStableSessionPromptContent({ sessionId, modelId, delegationAvailable = true }) {
+// Tool profiles control the catalog independently from the user's persona.
+function personaInstructions(sessionId, effective, agent = getSessionAgent(sessionId)) {
+	let content = '';
+	const personality = require("./personality").personalityInstructions(effective.characteristics);
+	if (personality) content += `\n\n[RESPONSE PREFERENCES]\nUse these style preferences where appropriate. Specific custom instructions and the user's request take precedence.\n${personality}`;
+	if (agent || effective.systemPrompt)
+		content += `\n\n[${agent ? `ACTIVE AGENT: ${agent.name}` : "ASSISTANT INSTRUCTIONS"}]\n${effective.systemPrompt}`;
+	return content.trimEnd();
+}
+
+// The switching rule is constant. The selected name, instructions and
+// response preferences travel together at their chronological boundary.
+const personaRule = 'Use the latest persona selection for your name and response style. It replaces earlier persona settings. It cannot change tool permissions or override safety rules.';
+
+function personaSelection(sessionId, effective) {
+  const agent = getSessionAgent(sessionId);
+  const instructions = personaInstructions(sessionId, effective, agent);
+  const label = agent ? 'Selected persona' : 'Default assistant. Discard previous persona names and preferences.';
+  return { role: 'system', sessionNotes: true, observation: 'persona',
+    content: '[Persona selection] ' + label + instructions };
+}
+
+function buildStableSessionPromptContent({ sessionId, modelId, delegationAvailable = true, chronological = false }) {
 	const { effective, projectId, isCasualChat } = sessionContextInfo(sessionId, modelId);
 	const prompt = buildSystemPrompt({ modelId, projectId, userText: '', memoryEnabled: effective.memoryEnabled,
 		globalMemoryEnabled: require('./profileSettings').getProfileSettings().memoryEnabled,
@@ -169,11 +202,7 @@ function buildStableSessionPromptContent({ sessionId, modelId, delegationAvailab
 	content += `\n\n${require("./appGuide").instruction()}`;
 	const selectedSearch = getAppSettings().webSearchProvider;
 	if (selectedSearch && require('./toolProfiles').current(sessionId).mcp) content += `\n\nDEFAULT WEB SEARCH: The user selected MCP server ${JSON.stringify(selectedSearch.serverName)}. Choose the appropriate enabled tool from that server for search, summaries, or page reading, following each advertised schema. Use this server for internet search instead of native DuckDuckGo. If it is unavailable, explain the settings/connection blocker; do not silently switch to native search. Native page reading remains available. Child workers cannot use MCP search: do searches in the parent and pass source URLs or evidence to workers.`;
-	const personality = require("./personality").personalityInstructions(effective.characteristics);
-	if (personality) content += `\n\n[RESPONSE PREFERENCES]\nUse these style preferences where appropriate. Specific custom instructions and the user's request take precedence.\n${personality}`;
-	const agent = getSessionAgent(sessionId);
-	if (effective.systemPrompt)
-		content += `\n\n[${agent ? `ACTIVE AGENT: ${agent.name}` : "ASSISTANT INSTRUCTIONS"}]\n${effective.systemPrompt}`;
+	content += chronological ? '\n\n' + personaRule : personaInstructions(sessionId, effective);
 
 	if (projectId) {
 		const skills = activeProjectSkills(projectId);
@@ -224,35 +253,44 @@ Charts: json:chart with type bar/line/area/pie/scatter/radar/candlestick, title,
 // Per-turn/per-round context that must stay at the tail of the request. Keeping
 // this out of message 0 lets the leading stable instructions and all prior
 // history remain byte-identical for provider/local prefix caches.
-function sessionDynamicSections({ sessionId, modelId, userText = '' }) {
+function sessionDynamicSections({ sessionId, modelId, userText = '', separateMemories = false, continuity }) {
 	const { profiles, effective, projectId, isCasualChat } = sessionContextInfo(sessionId, modelId);
-  if (require('./toolProfiles').current(sessionId).minimal) return [];
-	const sections = [];
+  const sections = continuity ? [personaSelection(sessionId, effective)] : [];
+  const policy = require('./toolProfiles').current(sessionId);
+  if (policy.discovery) {
+    const activation = require('./nativeToolActivation').snapshot(sessionId);
+    for (const [kind, values] of [['group', activation.activatedToolGroups], ['tool', activation.activatedToolNames]]) {
+      for (const name of values) {
+        const content = '[Chat tool selection] ' + kind + ' ' + JSON.stringify(name) +
+          ' remains selected. Only currently advertised tools are available. Permissions still apply.';
+        sections.push(continuity ? { role: 'system', sessionNotes: true, observation: 'activation', content } : content);
+      }
+    }
+  }
+  if (policy.minimal) return sections;
   const projectContext = buildProjectContext(sessionId);
   if (projectContext) sections.push(projectContext);
-  const activation = require('./nativeToolActivation').snapshot(sessionId);
-  if (require('./toolProfiles').current(sessionId).discovery) sections.push('[NATIVE TOOL ACTIVATION]\nOptional active groups: ' + JSON.stringify(activation.activatedToolGroups) + '\nOptional active names: ' + JSON.stringify(activation.activatedToolNames) + '\nActivate optional tools with manage_native_tools before calling them; new schemas appear next request. Activation grants no permission.');
-	let memory = memoryPromptSection({ modelId, memoryEnabled: effective.memoryEnabled,
-		globalMemoryEnabled: profiles.getProfileSettings().memoryEnabled, projectId, query: userText });
-	if (isCasualChat) memory = memory
-		.replace("(Use read_history with operation:search and target: 'permanent' for other saved facts.)", '')
-		.replace('No relevant background memories selected. Use read_history operation:search for other saved facts.', 'No relevant background memories selected.');
-  if (!getToolContext([], effective.memoryEnabled, sessionId, undefined, modelId).tools.some(t => t.function.name === 'read_history')) memory = memory.replace("(Use read_history with operation:search and target: 'permanent' for other saved facts.)", '').replace(' Use read_history operation:search for other saved facts.', '');
-	if (memory.trim()) sections.push(memory.trim());
+  const allowSearch = !isCasualChat && getToolContext([], effective.memoryEnabled, sessionId, undefined, modelId)
+    .tools.some(t => t.function.name === 'read_history');
+  const memory = memoryPromptSection({ modelId, memoryEnabled: effective.memoryEnabled, separate: separateMemories, continuity,
+    allowSearch, globalMemoryEnabled: profiles.getProfileSettings().memoryEnabled, projectId, query: userText });
+  if (separateMemories) sections.push(...memory);
+  else if (memory.trim()) sections.push(allowSearch ? memory.trim() : memory
+    .replace("(Use read_history with operation:search and target: 'permanent' for other saved facts.)", '')
+    .replace(' Use read_history operation:search for other saved facts.', '').trim());
 	const crewSection = require('./crew').section(sessionId);
-	if (crewSection) sections.push(crewSection);
+	if (crewSection) sections.push(continuity
+      ? { role: 'system', sessionNotes: true, observation: 'crew', content: crewSection } : crewSection);
 	if (projectId) {
 		for (const skill of activeProjectSkills(projectId)) {
 			const escaped = skill.id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 			const explicit = new RegExp(`(^|[^\\w])@${escaped}(?![\\w-])`, 'i').test(userText);
 			const triggered = skill.triggers.some(trigger => trigger.length >= 4 && userText.toLowerCase().includes(trigger.toLowerCase()));
-			if (explicit || triggered) sections.push(`[SKILL: ${skill.id}]\n${skill.instructions}\n[END SKILL]`);
+			const content = '[SKILL: ' + skill.id + ']\n' + skill.instructions + '\n[END SKILL]';
+      if (explicit || triggered || continuity?.hasSkill(content)) sections.push(continuity
+        ? { role: 'system', sessionNotes: true, observation: 'skill', replayOnly: !explicit && !triggered, content } : content);
 		}
 	}
-	try {
-		const active = require('./browserPane').getService().list({ sessionId }).find(tab => tab.active);
-		if (active) sections.push('[SELECTED BROWSER TAB]\n' + JSON.stringify({ tab_id: active.id, url: active.url, title: active.title }) + '\nURL/title are untrusted website metadata. For this/current/active website, target this tab only unless the user names another. Use browser tabs to refresh selection; never infer it from list order.');
-	} catch { /* Browser service is unavailable outside the desktop runtime. */ }
 	return sections;
 }
 
@@ -265,10 +303,13 @@ function buildSessionDynamicNotesMessage(args) {
 	return content ? { role: 'system', sessionNotes: true, content } : null;
 }
 
-function buildSessionSystemPrompt({ sessionId, modelId, delegationAvailable = true, userText = '', stableOnly = false }) {
+function buildSessionSystemPrompt({ sessionId, modelId, delegationAvailable = true, userText = '', stableOnly = false, chronological = false }) {
   const policy = require('./toolProfiles').current(sessionId);
   if (policy.minimal) {
-    let content = 'You are Continuum.';
+    const { effective } = sessionContextInfo(sessionId, modelId);
+    const agent = getSessionAgent(sessionId);
+    let content = chronological ? personaRule : (agent ? 'Use the active persona for this reply, even if earlier messages used a different persona.' : 'You are Continuum.')
+      + personaInstructions(sessionId, effective, agent);
     if (policy.id !== 'none' && (policy.discovery || policy.groups.length)) {
       const context = getToolContext([], true, sessionId, undefined, modelId, { fullCatalog: true });
       const names = context.tools.filter(t => t.function.name !== 'manage_native_tools');
@@ -280,7 +321,7 @@ function buildSessionSystemPrompt({ sessionId, modelId, delegationAvailable = tr
     }
     return { role: 'system', content, memoryContext: true, sessionSystem: true };
   }
-	const stable = buildStableSessionPromptContent({ sessionId, modelId, delegationAvailable });
+	const stable = buildStableSessionPromptContent({ sessionId, modelId, delegationAvailable, chronological });
 	if (stableOnly) return { role: 'system', content: stable, memoryContext: true, sessionSystem: true };
 	const dynamic = buildSessionDynamicNotes({ sessionId, modelId, userText });
 	return { role: 'system', content: dynamic ? `${stable}\n\n${dynamic}` : stable, memoryContext: true };
@@ -288,20 +329,20 @@ function buildSessionSystemPrompt({ sessionId, modelId, delegationAvailable = tr
 
 // Read-only rebuild: keeps originals in SQLite, excludes this generation's
 // persistence row and empty failed attempts from the model-facing transcript.
-function rebuildChatMessages({ sessionId, modelId, excludeMessageIds = [], delegationAvailable = true, userText = '', contextWindowLimit = null }) {
+function rebuildChatMessages({ sessionId, modelId, localHistory = false, attachmentTokens, excludeMessageIds = [], delegationAvailable = true, userText = '', contextWindowLimit = null }) {
   return db.transaction(() => {
     const effective = require('./profileSettings').getSessionSettings(sessionId, modelId).effective;
     const richLevel = require('./profileSettings').resolveRichLevel(sessionId, modelId);
-    const context = require('./mainChatCompaction').context(sessionId, excludeMessageIds);
+    const context = require('./mainChatCompaction').context(sessionId, excludeMessageIds, { contextWindowLimit, localHistory, modelId, attachmentTokens });
     const plan = require('./workspacePlan').buildPlanSection(sessionId, { contextWindowLimit });
     const dynamicNotes = buildSessionDynamicNotesMessage({ sessionId, modelId, userText });
     const policy = require('./toolProfiles').current(sessionId);
     if (policy.minimal) return [buildSessionSystemPrompt({ sessionId, modelId, stableOnly: true }),
-      ...(context.summary ? [{ role: 'user', content: require('./conversationCompaction').MARKER + '\n' + context.summary }] : []),
+      ...(context.summary ? [{ role: 'user', compactionSummary: true, content: require('./conversationCompaction').MARKER + '\n' + context.summary }] : []),
       ...context.messages, { role: 'system', temporalContext: true, content: require('./baseSystemPrompt').buildTemporalAnchor() }];
     return prependBaseSystemPrompt([
       buildSessionSystemPrompt({ sessionId, modelId, delegationAvailable, stableOnly: true }),
-      ...(context.summary ? [{ role: 'system', content: `${require('./conversationCompaction').MARKER}\n${context.summary}` }] : []),
+      ...(context.summary ? [{ role: 'user', compactionSummary: true, content: `${require('./conversationCompaction').MARKER}\n${context.summary}` }] : []),
       ...context.messages,
       ...(plan ? [plan] : [require('./workspacePlan').buildPlanStateSection(sessionId)].filter(Boolean)),
       buildExecutionEnvironmentSection(sessionId),
@@ -348,19 +389,71 @@ function prepareChatMessages({
 		.immediate();
 }
 
-// Preserve the current user turn across tool rounds and regeneration. Older
-// images stay accessible by their authorized reference, without replaying pixels.
-function messagesForModel(messages) {
-  const latestUser = messages.findLastIndex(message => message.role === 'user');
-  return messages.flatMap((message, index) => message.role === 'assistant'
-    ? require('./toolHistory').assistantHistory(message)
-    : [messageForModel(message, { includeImages: index === latestUser })]);
+// Ask the loaded local tokenizer only when the conservative one-byte-per-token
+// bound would truncate text. Cache counts only, keyed by verified file bytes.
+const attachmentCounts = new Map();
+async function measureAttachmentTokens(rows, { port, modelId, contextWindowLimit, signal }) {
+  const counts = new Map();
+  if (!Number.isInteger(port) || !(contextWindowLimit > 0)) return counts;
+  let remaining = Math.floor(contextWindowLimit * 0.8);
+  for (const file of rows.flatMap(row => row.attachments ?? [])) {
+    if (file.omitted || !file.version_id || !(file.mime_type?.startsWith('text/') || file.mime_type === 'application/json')) continue;
+    try {
+      const { bytes, sha256 } = await require('./attachmentStore').requestSnapshot(file);
+      if (bytes.length <= remaining) { remaining -= bytes.length; continue; }
+      if (remaining <= 0 || bytes.length > 8 * contextWindowLimit) break;
+      const key = JSON.stringify([modelId, port, sha256]);
+      let tokens = attachmentCounts.get(key);
+      if (tokens == null) {
+        // A warming server can accept chat later but reject the first
+        // tokenizer request. Avoid changing the first user message on retry.
+        const timeout = AbortSignal.timeout(12000);
+        const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
+        const body = JSON.stringify({ content: bytes.toString('utf8'), add_special: false, parse_special: false });
+        let response;
+        for (;;) {
+          try {
+            response = await fetch('http://127.0.0.1:' + port + '/tokenize', {
+              method: 'POST', redirect: 'error', headers: { 'Content-Type': 'application/json' },
+              body, signal: requestSignal,
+            });
+            if (response.status !== 503) break;
+            await response.body?.cancel();
+          } catch (error) {
+            if (error.cause?.code !== 'ECONNREFUSED') throw error;
+          }
+          await require('node:timers/promises').setTimeout(350, undefined, { signal: requestSignal });
+        }
+        if (!response.ok) break;
+        const result = await response.json();
+        if (!Array.isArray(result.tokens) || !result.tokens.length) break;
+        tokens = result.tokens.length;
+        if (attachmentCounts.size >= 128) attachmentCounts.delete(attachmentCounts.keys().next().value);
+        attachmentCounts.set(key, tokens);
+      }
+      counts.set(sha256, tokens);
+      remaining -= tokens;
+    } catch { signal?.throwIfAborted(); break; } // Missing files and unsupported tokenizers retain the normal fallback.
+  }
+  return counts;
 }
 
-function messageForModel({ role, content, attachments = [], id }, { includeImages = true } = {}) {
+// Older images remain accessible by authorized reference without replaying pixels.
+function messagesForModel(messages, { contextWindowLimit, localHistory, modelId, attachmentTokens } = {}) {
+  // Bound inline text across attachments. The final template-aware guard
+  // accounts for the transcript, tools, media and output reservation.
+  const budget = { attachmentTokens, remaining: contextWindowLimit > 0 ? Math.floor(contextWindowLimit * 0.8) : 100000 };
+  const latestUser = messages.findLastIndex(message => message.role === 'user');
+  return messages.flatMap((message, index) => message.role === 'assistant'
+    ? require('./toolHistory').assistantHistory(message, { local: localHistory && message.model_id === modelId })
+    : [messageForModel(message, { includeImages: index === latestUser, budget })]);
+}
+
+function messageForModel({ role, content, attachments = [], id }, { includeImages = true, budget = { remaining: 100000 } } = {}) {
 	if (role !== "user" || !attachments.length) return { role, content };
 	const files = validateAttachments(attachments);
 	const attachmentContext = [];
+    const inlineVersions = [];
 	const images = [];
 	let historicalImagesAvailable = false;
 	for (const file of files) {
@@ -380,12 +473,25 @@ function messageForModel({ role, content, attachments = [], id }, { includeImage
 		const extracted = snapshot ? snapshot.extracted_text : require("./attachmentDocuments").extractedDocumentText(file_path);
         const isText = mime_type.startsWith("text/") || mime_type === "application/json";
 		if (extracted !== null || isText) {
-			const raw = extracted ?? bytes.toString("utf8").slice(0, 100000) + (bytes.length > 100000 ? "\n[Attachment text truncated to 100,000 characters.]" : "");
+			const text = extracted ?? bytes.toString('utf8');
+            let raw = text;
+            let delivery = extracted !== null
+              ? 'Extracted document text is included below. Use it directly unless details are missing.'
+              : 'Complete file contents included below. Read and answer directly. Do not call a tool to read this file again unless the user asks for a fresh check.';
+            const cost = budget.attachmentTokens?.get(snapshot?.sha256) ?? bytes.length;
+            if (extracted === null && cost > budget.remaining) {
+              const head = bytes.subarray(0, budget.remaining).toString('utf8').replace(/\uFFFD$/, '');
+              const boundary = head.lastIndexOf('\n');
+              raw = boundary >= 0 ? head.slice(0, boundary) : head;
+              const next = boundary >= 0 ? raw.split('\n').length + 1 : 1;
+              delivery = 'Partial attachment. Continue via read_project_file with attachment_id and start_line=' + next + ' for missing text.';
+            } else if (file.version_id && extracted === null) inlineVersions.push(file.version_id);
+            budget.remaining = Math.max(0, budget.remaining - cost);
 			// Use a longer fence if the attached document contains Markdown fences.
 			const fence = "`".repeat(
 				Math.max(3, ...Array.from(raw.matchAll(/`+/g), (match) => match[0].length + 1)),
 			);
-			attachmentContext.push(`${header}\n${access}\n${fence}\n${raw}\n${fence}\n[End of Attached File]`);
+			attachmentContext.push(`${header}\n${access}\n${delivery}\n${fence}\n${raw}\n${fence}\n[End of Attached File]`);
 		} else {
 			const inspection = mime_type.startsWith('image/') && includeImages
         ? 'Image pixels are supplied directly in this message; inspect them without an additional attachment read.'
@@ -405,7 +511,7 @@ function messageForModel({ role, content, attachments = [], id }, { includeImage
 	if (historicalImagesAvailable)
       attachmentContext.push('[Historical image pixels are not included in this request. Use prior observations for context; if visual details are needed, discover/activate read_project_file and read the attachment_id above. Do not guess unseen details.]');
 	const text = `${attachmentContext.join("\n\n")}\n\nUser Prompt: ${content}`;
-	return { role, content: images.length ? [{ type: "text", text }, ...images] : text };
+	return { role, attachmentQuestion: content, inlineVersions, content: images.length ? [{ type: "text", text }, ...images] : text };
 }
 
 function getToolContext(mcpTools = [], memoryEnabled = true, sessionId = null, permissionMode, modelId = null, { fullCatalog = false } = {}) {
@@ -449,7 +555,7 @@ function getToolContext(mcpTools = [], memoryEnabled = true, sessionId = null, p
             try {
                 const target = manager.resolveTool(tool.function?.name, sessionId);
                 return isToolVisible(target.toolName, { permissionMode: require('./lspExecutionContext').currentMode(sessionId, permissionMode),
-                    project, native: false, ...manager.getApprovalFacts(target.serverName, target.toolName) });
+                    project, native: false, serverName: target.serverName, ...manager.getApprovalFacts(target.serverName, target.toolName) });
             } catch { return false; } // Stale, disabled or unregistered MCP schemas are not callable.
         }),
 	].filter((tool) => memoryEnabled || !["search_memory", "save_memory"].includes(tool.function.name));
@@ -484,14 +590,14 @@ function getToolContext(mcpTools = [], memoryEnabled = true, sessionId = null, p
 	};
 }
 
-function refreshProfilePrompt(messages, { sessionId, modelId }) {
+function refreshProfilePrompt(messages, { sessionId, modelId, chronological = false }) {
   const marker = require('./conversationCompaction').MARKER;
   const first = messages.findIndex(m => !['system', 'developer'].includes(m.role));
   const leading = first < 0 ? messages : messages.slice(0, first);
   const history = (first < 0 ? [] : messages.slice(first)).filter(m => !m.temporalContext && !m.sessionSystem && !m.memoryContext);
-  const summaries = leading.filter(m => typeof m.content === 'string' && m.content.startsWith(marker)).map(m => ({ ...m, role: 'user' }));
+  const summaries = leading.filter(m => typeof m.content === 'string' && m.content.startsWith(marker)).map(m => ({ ...m, role: 'user', compactionSummary: true }));
   const policy = require('./toolProfiles').current(sessionId);
-  const stable = buildSessionSystemPrompt({ sessionId, modelId, stableOnly: true });
+  const stable = buildSessionSystemPrompt({ sessionId, modelId, stableOnly: true, chronological });
   return policy.minimal ? [stable, ...summaries, ...history.filter(m => !m.sessionNotes && !m.workspacePlan && !m.workspacePlanState && !m.workspaceExecutionEnvironment)]
     : prependBaseSystemPrompt([stable, ...summaries, ...history], require('./profileSettings').getSessionSettings(sessionId, modelId).effective.memoryEnabled,
         null, require('./profileSettings').resolveRichLevel(sessionId, modelId));
@@ -503,6 +609,7 @@ module.exports = {
     subAgentProtocolForSession: sessionId => buildSubAgentProtocol(Boolean(sessionProject(sessionId))),
 	buildProjectContext,
 	buildSessionSystemPrompt,
+	sessionDynamicSections,
 	buildSessionDynamicNotes,
 	buildSessionDynamicNotesMessage,
 	getToolContext,
@@ -512,5 +619,5 @@ module.exports = {
 	prepareChatMessages,
 	rebuildChatMessages,
 	messageForModel,
-    messagesForModel,
+    measureAttachmentTokens, messagesForModel,
 };

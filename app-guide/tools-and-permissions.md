@@ -11,6 +11,24 @@
 
 A how-to request does not authorize a mutation. A denied operation should be explained, not bypassed by another route. Containment uses Linux bubblewrap where supported; unavailable containment does not silently become unrestricted host execution.
 
+## Custom permission modes
+
+Open **Settings → Permission Modes**, choose **New custom mode**, enter a name and pick a base preset. The four built-in modes stay unchanged. Set separate defaults for native tools and external MCP tools, then filter the list to override individual tools. Click **Create mode**. Choose the saved name in the chat permission selector or the scheduled task editor.
+
+| Choice | Behavior |
+| --- | --- |
+| Default | Follow the category setting for native or external tools. |
+| Use preset | Follow the base preset for this tool, even if the category has a different default. |
+| Allow | Use Workspace Write rules for this operation when a workspace is present. A Full Access base keeps host access. Outside a workspace, normal approval requirements still apply unless the base is Full Access. |
+| Ask every time | Require a fresh human decision for each call. Saved approvals and automatic review cannot answer this prompt. Unattended runs defer the action. |
+| Deny | Hide the tool and block its invocation. |
+
+For a review chat that can stage files, start with **Read Only** and set `git_index` to **Allow**. This covers both stage and unstage. To review deletions while allowing routine sandbox commands, start with **Workspace Write** and set `delete_project_file` to **Ask every time**. Rules apply to the named tool. A shell with write access can also change files, so restrict `execute_command` separately if needed.
+
+A [tool profile](#tool-profiles) still determines which eligible tools the model sees. A mode cannot enable a disabled integration, remove a required checkpoint or override the Git push setting. External rules apply to one server and tool. Connect the server to see its tools. Mid-run questions use their own Run Settings control.
+
+Editing a mode updates every chat and scheduled task using it. Pending approvals for affected runs are invalidated. Deleting a mode makes those selections fall back to **Read Only**. Project-wide defaults still use the four built-in presets.
+
 ## Approval queue and unattended runs
 
 Main-chat, subagent, and Crew requests share the owning chat’s approval queue, with member/task labels for delegated work. A manual request’s two-minute decision timer starts when its prompt is shown, not while it waits in the queue. While an action awaits approval it has not executed; its child execution deadline pauses, but independent jobs can continue. Scheduled-task wall-clock limits still apply.
@@ -23,7 +41,7 @@ Expiration means no decision arrived; it is distinct from denial, cancellation, 
 
 [Automatic approval review](workspaces-and-files.md#automatic-approval-review) is optional and off by default under **Settings → Tools & Permissions**. A separate tool-free model reviews eligible exact tool calls for the main agent, subagents, and Crew. It cannot override policy blocks; shared-skill deletion and explicit MCP mutation confirmation remain human-only. Side chat has independent approvals. The linked guide covers reviewer models, history, costs, timeouts, and per-run limits.
 
-**Git publication → Allow agent Git pushes** defaults to enabled and controls native pushes in every permission mode. Disabling it leaves local commits and permitted fetch/pull available. It is not a universal restriction on arbitrary shell programs or external MCP servers. **Native file deletion** requires a complete, verified recovery capture; capture failure leaves the file in place. See [Git and recovery](workspaces-and-files.md#git-and-recovery) for scope and retention limits.
+**Git publication → Allow agent Git pushes** defaults to enabled and controls native pushes in every permission mode. Disabling it leaves local commits and permitted fetch/pull available. It is not a universal restriction on arbitrary shell programs or external MCP servers. **Native file deletion** requires a verified recovery copy for tracked files. [Generated directories](workspaces-and-files.md#which-files-does-recovery-skip) have no undo copy. The same permission rules apply in both cases. See [Git and recovery](workspaces-and-files.md#git-and-recovery) for scope and retention limits.
 
 ## Code Mode (experimental)
 
@@ -54,7 +72,7 @@ Sources: README.md; docs/permissions.md; src/main/toolPermissions.js; src/main/t
 
 ## Tool profiles
 
-Use **Tool profile** in the chat composer to choose this conversation’s tool list. Execution permissions are managed separately in Tools & Permissions; changing a profile does not grant access or approve an action.
+Use **Run Settings → Tool profile** in the chat composer to choose this conversation’s tool list. Execution permissions are managed separately in Tools & Permissions; changing a profile does not grant access or approve an action.
 
 | Chat | Profile | Starting tools |
 |---|---|---|
@@ -65,7 +83,7 @@ Use **Tool profile** in the chat composer to choose this conversation’s tool l
 | Workspace | Dynamic | Compact plus discovery/activation of optional tools. |
 | Workspace | Full | All available Workspace tools, directly callable. |
 
-Existing feature toggles, chat scope, permissions and integration availability still apply. Compact excludes web search, history/memory search, MCP and `apply_patch`. Casual Full remains limited to Casual capabilities; it does not provide Workspace tools. Dynamic remembers activated optional tools for the conversation.
+Existing feature toggles, chat scope, permissions and integration availability still apply. Compact excludes web search, history/memory search and MCP. Use `edit_project_files` for replacements and `write_project_file` for new files. Casual Full remains limited to Casual capabilities; it does not provide Workspace tools. Dynamic remembers activated optional tools for the conversation.
 
 **Settings → Tool Profiles** creates custom Casual or Workspace profiles. Select tool groups, expand a group to inspect its tools and estimates, and optionally allow discovery/activation. Set a global default for each chat type or choose a workspace scope for workspace-specific profiles and defaults. A conversation’s explicit selection takes precedence. Editing a custom profile updates conversations that use it at their next request; deleting it falls back to Casual Dynamic or Workspace Compact.
 

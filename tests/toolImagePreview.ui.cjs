@@ -73,13 +73,14 @@ app.whenReady().then(async () => {
       for (const name of ['read_project_file', 'browser_take_screenshot']) for (const legacy of [false, true]) {
         window.renderImages(name, legacy);
         await wait();
-        if (name !== 'read_project_file' && !legacy) {
-          document.querySelector('.tool-call-trigger').click(); await wait();
-        }
+        const trigger = document.querySelector(legacy ? '[aria-label="Tool executions"] > button' : '.tool-call-trigger');
+        check(trigger.getAttribute('aria-expanded') === 'false', name + ': starts collapsed');
+        check(!document.querySelector('img, pre'), name + ': collapsed rows must not mount media or code');
+        trigger.click(); await wait();
         for (let i = 0; i < 30 && !document.querySelector('img[alt="Image viewed by agent"]')?.naturalWidth; i++) await wait();
         const image = document.querySelector('img[alt="Image viewed by agent"]');
         check(image?.naturalWidth > 0, name + ': preview must decode');
-        check(image.getBoundingClientRect().height > 0, name + ': preview must be visible with collapsed details');
+        check(image.getBoundingClientRect().height > 0, name + ': preview must be visible after expansion');
         if (name === 'read_project_file') {
           check(image.getBoundingClientRect().width > 150 && image.getBoundingClientRect().width <= 420, 'read preview must be larger and bounded');
           if (!legacy) {
@@ -89,7 +90,7 @@ app.whenReady().then(async () => {
           }
           const toggle = () => document.querySelector(legacy ? '[aria-label="Tool executions"] > button' : '.tool-call-trigger');
           check(toggle().tagName === 'BUTTON', 'image read row must be a button');
-          check(toggle().getAttribute('aria-expanded') === 'true', 'image read must start open');
+          check(toggle().getAttribute('aria-expanded') === 'true', 'image read opens on demand');
           check(![...document.querySelectorAll('button')].some(button => /^(Hide|Show) image$/.test(button.textContent)), 'separate hide button must be removed');
           toggle().click(); await wait();
           check(!document.querySelector('img[alt="Image viewed by agent"]'), 'row collapse must unmount preview');
@@ -116,6 +117,8 @@ app.whenReady().then(async () => {
     await new Promise(resolve => setTimeout(resolve, 200));
     await fs.writeFile('/tmp/read-file-image-row.png', (await window.webContents.capturePage()).toPNG());
     await window.webContents.executeJavaScript('window.renderSavedScreenshot()');
+    await new Promise(resolve => setTimeout(resolve, 150));
+    await window.webContents.executeJavaScript(`document.querySelector('[aria-label="Tool executions"] > button').click()`);
     await new Promise(resolve => setTimeout(resolve, 500));
     const decoded = await window.webContents.executeJavaScript(`(()=>{const img=document.querySelector('img[alt="Image viewed by agent"]');return !!img&&img.complete&&img.naturalWidth>0})()`);
     if(!decoded) throw new Error('File-backed saved screenshot failed to render');
@@ -124,6 +127,8 @@ app.whenReady().then(async () => {
     await window.webContents.session.clearCache();
     await window.loadFile(path.join(directory, 'index.html'));
     await window.webContents.executeJavaScript('window.renderSavedScreenshot()');
+    await new Promise(resolve => setTimeout(resolve, 150));
+    await window.webContents.executeJavaScript(`document.querySelector('[aria-label="Tool executions"] > button').click()`);
     await new Promise(resolve => setTimeout(resolve, 500));
     if(!await window.webContents.executeJavaScript('document.body.textContent.includes("Screenshot unavailable")')) throw new Error('Deleted screenshot has no unavailable notice');
     console.log('Tool image preview UI, file-backed reload, migration, cleanup and missing-file checks passed');

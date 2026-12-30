@@ -3,10 +3,21 @@
 const path = require('node:path');
 const fs = require('node:fs');
 const { randomUUID } = require('node:crypto');
+const {localAddress, localPreview, siteIcon} = require('./browserAddress');
+const {fileURLToPath} = require('node:url');
+const localTab = tab => tab.url.startsWith('file:');
 let attachedService = null;
+// Chromium's PDF viewer loads the document stream in a nested extension frame.
+const PDF_VIEWER = 'chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/';
+function allowBrowserFrame(event) {
+  if (/^(https?:|about:blank$)/i.test(event.url)) return true;
+  return event.isMainFrame === false && event.url.startsWith(PDF_VIEWER)
+    && event.initiator?.url === PDF_VIEWER + 'index.html';
+}
 const PARTITION = 'persist:continuum-browser';
 function browserUrl(value) {
   if (typeof value !== 'string' || !value.trim() || value.length > 8192) throw new Error('Enter an address or search term.');
+  if (localAddress(value)) throw Error('Local files can only be opened from the address bar.');
   let input = value.trim();
   if (!/^[a-z][a-z\d+.-]*:/i.test(input) || /^[\w.-]+:\d+(?:\/|$)/i.test(input)) {
     input = /^(localhost(?::\d+)?|127\.\d+\.\d+\.\d+(?::\d+)?)(\/|$)/i.test(input) ? `http://${input}`
@@ -18,11 +29,11 @@ function browserUrl(value) {
   return url.href;
 }
 
-function createBrowserPane({ window, WebContentsView, session, openExternal, resolveNavigation = async url => ({ url }), storagePath = null, persistence = null, onSiteVisited = () => {}, isSessionBusy = () => false, hibernationDelay = 300000 }) {
+function createBrowserPane({ permissionDb, window, WebContentsView, session, openExternal, resolveNavigation = async url => ({ url }), storagePath = null, persistence = null, onSiteVisited = () => {}, isSessionBusy = () => false, hibernationDelay = 300000 }) {
   const tabs = new Map();
   let sleepDelay = hibernationDelay;
   const sessionBusy = id => isSessionBusy(id);
-  const record = tab => ({ id:tab.id, sessionId:tab.sessionId, url:tab.url, title:tab.title, ...(tab.html !== undefined ? {html:tab.html} : {}), ...(tab.commandId !== undefined ? {commandId:tab.commandId} : {}), viewport:tab.viewport, autoHeight:tab.autoHeight, zoom:tab.zoom });
+  const record = tab => ({ favicon:tab.favicon, automatedPage:!!tab.automatedPage, id:tab.id, sessionId:tab.sessionId, url:tab.url, title:tab.title, ...(tab.html !== undefined ? {html:tab.html} : {}), ...(tab.commandId !== undefined ? {commandId:tab.commandId} : {}), viewport:tab.viewport, autoHeight:tab.autoHeight, zoom:tab.zoom });
   function scheduleSleep(tab) {
     if (tab.sleepTimer || !sleepDelay || !tab.view || tab.presented) return;
     tab.sleepTimer = setTimeout(() => {
@@ -32,13 +43,15 @@ function createBrowserPane({ window, WebContentsView, session, openExternal, res
     tab.sleepTimer.unref?.();
   }
   function hibernate(tab) {
+    if (tab.url === 'about:blank') return false;
+    if ([...tabs.values()].some(child=>child.opener === tab.id && child.presented)) return false;
     if (!tab.view || tab.presented || tab.agentActive || tab.pendingJobs || tab.previewCapturing || sessionBusy(tab.sessionId)) return false;
     const saved = record(tab);
     clearTimeout(tab.sleepTimer); clearTimeout(tab.fitTimer);
     tabs.delete(tab.id);
     if (tab.shield) { window.contentView.removeChildView(tab.shield); tab.shield.webContents.close(); }
     window.contentView.removeChildView(tab.view); tab.view.webContents.close({waitForBeforeUnload:false});
-    const sleeping = {...saved, view:null, needsRestore:true, loading:false, error:"", paused:false};
+    const sleeping = {...saved, transient:tab.transient, view:null, needsRestore:true, loading:false, error:"", paused:false};
     tabs.set(tab.id, sleeping); publish(sleeping); return true;
   }
   function wake(id) {
@@ -46,12 +59,17 @@ function createBrowserPane({ window, WebContentsView, session, openExternal, res
     if (!saved) throw new Error("Browser tab is closed.");
     if (saved.view) return saved;
     tabs.delete(id);
-    try { create({...saved, deferLoad:true}); } catch(error) { tabs.set(id,saved); throw error; }
-    const tab=tabs.get(id); Object.assign(tab,{...record(saved),needsRestore:true}); return tab;
+    try { create({...saved, url:localTab(saved) ? 'https://continuum.invalid/' : saved.url, deferLoad:true}); } catch(error) { tabs.set(id,saved); throw error; }
+    const tab=tabs.get(id); Object.assign(tab,{...record(saved),transient:saved.transient,needsRestore:true}); return tab;
   }
   let storageMaintenance = false;
   const checkMaintenance = () => { if (storageMaintenance) throw new Error('Website data cleanup is running. Please wait.'); };
   const selectedByChat = new Map();
+  const recent = new Map();
+  function activate(chat,id) {
+    selectedByChat.set(chat,id);
+    recent.set(chat,[id,...(recent.get(chat) || []).filter(other=>other!==id)]);
+  }
   const visits = new Map();
   let browserBindings = {}, tabAliases = {next:true,previous:true};
   function shortcuts({ bindings, aliases }) {
@@ -104,7 +122,14 @@ function createBrowserPane({ window, WebContentsView, session, openExternal, res
     if ((!storagePath && !persistence) || restoring || restorePending) return;
     clearTimeout(saveTimer);
     try {
-      const data = { tabs: [...tabs.values()].map(record), selected: [...selectedByChat], visits: [...visits.values()] };
+      const saved = [...tabs.values()].filter(tab => !localTab(tab) && tab.url !== 'about:blank' && !tab.transient && !tab.announcePopup);
+      const ids = new Set(saved.map(tab => tab.id));
+      const selected = [];
+      for (const [chat, order] of recent) {
+        const id = order.find(candidate => ids.has(candidate));
+        if (id) selected.push([chat, id]);
+      }
+      const data = { tabs: saved.map(record), selected, visits: [...visits.values()] };
       if (persistence) { persistence.writeBrowser(data); return; }
       fs.mkdirSync(path.dirname(storagePath), { recursive: true });
       fs.writeFileSync(storagePath + '.tmp', JSON.stringify(data), { mode: 0o600 }); fs.renameSync(storagePath + '.tmp', storagePath);
@@ -122,34 +147,60 @@ function createBrowserPane({ window, WebContentsView, session, openExternal, res
         if (persistence && !persistence.hasSession(item.sessionId)) continue;
         try {
           create({ id: item.id, sessionId: item.sessionId, url: browserUrl(item.url), ...(typeof item.html === 'string' ? {html:item.html} : {}), ...(typeof item.commandId === 'string' ? {commandId:item.commandId} : {}), deferLoad: true, dormant: true });
-          const tab = tabs.get(item.id); tab.needsRestore = true; tab.loading = false; tab.title = String(item.title || tab.title).slice(0,160);
+          const tab = tabs.get(item.id); if (typeof item.favicon === 'string' && item.favicon.startsWith('data:image/png;base64,') && item.favicon.length < 16384) tab.favicon = item.favicon;
+          tab.automatedPage = !!item.automatedPage; tab.needsRestore = true; tab.loading = false; tab.title = String(item.title || tab.title).slice(0,160);
           if (item.viewport === null || (Number.isInteger(item.viewport?.width) && Number.isInteger(item.viewport?.height) && item.viewport.width >= 240 && item.viewport.width <= 2560 && item.viewport.height >= 240 && item.viewport.height <= 2560)) tab.viewport = item.viewport;
           tab.autoHeight = item.autoHeight !== false;
           if (tab.autoHeight && tab.viewport?.width === 1440) tab.viewport = { ...tab.viewport, width: 1280 };
           tab.zoom = typeof item.zoom === 'number' && item.zoom >= .5 && item.zoom <= 2 ? item.zoom : 1;
         } catch { /* Ignore invalid or obsolete saved entries. */ }
       }
-      for (const pair of Array.isArray(saved.selected) ? saved.selected : []) if (Array.isArray(pair) && tabs.get(pair[1])?.sessionId === pair[0]) selectedByChat.set(pair[0],pair[1]);
+      for (const pair of Array.isArray(saved.selected) ? saved.selected : []) if (Array.isArray(pair) && tabs.get(pair[1])?.sessionId === pair[0]) activate(pair[0],pair[1]);
     } catch (error) { console.warn('Could not restore browser tabs:', error.message); }
     finally { restoring = false; if (persistence) saveNow(); }
   }
   const profile = session.fromPartition(PARTITION);
-  profile.setPermissionRequestHandler((_wc, _permission, done) => done(false));
-  profile.setPermissionCheckHandler(() => false);
+  const cookieChoices = require('./browserPermissions').installBrowserPermissions(profile,
+    wc => [...tabs.values()].find(tab => tab.view?.webContents === wc),
+    async (frame, top) => {
+      const result = await require('electron').dialog.showMessageBox(window, {
+        type:'question', buttons:['Deny', 'Allow', 'Not now'], defaultId:2, cancelId:2,
+        message:`Allow ${frame} to use its cookies on ${top}?`,
+        detail:'This can help you sign in and lets the embedded site recognize you. Continuum remembers Allow or Deny for these two sites until you reset it in Settings → Storage & Data.'
+      });
+      return result.response === 2 ? null : result.response === 1;
+    }, permissionDb);
   const onDownload = (event, item, contents) => require('./browserContextMenu').download({ event, item, contents,
     owned: wc => [...tabs.values()].some(tab => tab.view?.webContents === wc), downloadsPath: require('electron').app.getPath('downloads') });
   profile.on('will-download', onDownload);
-  const snapshot = tab => ({ id: tab.id, active: selectedByChat.get(tab.sessionId) === tab.id, visible: !!tab.presented, sessionId: tab.sessionId, paused: tab.paused, lastAgentAt: tab.lastAgentAt || 0, lastOperation: tab.lastOperation || '', agentActive: !!tab.agentActive, viewport: tab.viewport, autoHeight: tab.autoHeight, zoom: tab.zoom || 1, url: tab.url, title: tab.title, loading: tab.loading, error: tab.error,
-    hibernated: !tab.view, back: tab.view?.webContents.navigationHistory.canGoBack() || false, forward: tab.view?.webContents.navigationHistory.canGoForward() || false });
-  const publish = tab => { if (tabs.get(tab.id) !== tab) return; saveSoon(); if (!window.isDestroyed()) window.webContents.send('browser-pane:changed', snapshot(tab)); };
+  const byContents = new Map();
+  const notifyBlock = tab => {
+    if (!window.isDestroyed()) window.webContents.send('browser-pane:changed', snapshot(tab));
+  };
+  const blocker = require('./browserAdBlock').installAdBlock(profile, PARTITION, permissionDb,
+    id => byContents.get(id), notifyBlock, child => { if (tabs.get(child.id) === child) close(child.id); });
+  window.once('closed', blocker.detach);
+  const snapshot = tab => ({ favicon:tab.favicon || null, adBlock:blocker.state(tab), id: tab.id, surround:tab.surround, active: selectedByChat.get(tab.sessionId) === tab.id, visible: !!tab.presented, sessionId: tab.sessionId, paused: tab.paused, lastAgentAt: tab.lastAgentAt || 0, lastOperation: tab.lastOperation || '', agentActive: !!tab.agentActive, viewport: tab.viewport, autoHeight: tab.autoHeight, zoom: tab.zoom || 1, url: tab.url, title: tab.title, loading: tab.loading, error: tab.error,
+    hibernated: !tab.view, back: tab.view?.webContents?.navigationHistory.canGoBack() || false, forward: tab.view?.webContents?.navigationHistory.canGoForward() || false });
+  const publish = tab => { if (tab.announcePopup || tabs.get(tab.id) !== tab) return; saveSoon(); if (!window.isDestroyed()) window.webContents.send('browser-pane:changed', snapshot(tab)); };
   const owned = id => wake(id);
   async function navigate(tab, value) {
     const request = Symbol(); tab.navigationRequest = request;
-    const url = browserUrl(value);
+    const local = value.startsWith('file:') ? value : null;
+    const url = local || browserUrl(value);
+    if (local) {
+      tab.title = path.basename(fileURLToPath(url));
+      tab.favicon = null;
+      tab.localHistory = true;
+    }
     tab.url = url; tab.error = ''; tab.loading = true; publish(tab);
     try {
       const check = () => { if (tabs.get(tab.id) !== tab || tab.navigationRequest !== request) throw Object.assign(new Error('Navigation superseded or tab closed.'), {code:'ERR_ABORTED'}); };
-      if (tab.html !== undefined) {
+      if (local) {
+        const target = await localPreview(local); check();
+        if (target !== local) (tab.localDocuments ??= new Map()).set(target.slice(target.lastIndexOf('#')),local);
+        await tab.view.webContents.loadURL(target);
+      } else if (tab.html !== undefined) {
         const { htmlPreviewDocument } = await import('../lib/htmlPreview.mjs'); check();
         const source = htmlPreviewDocument(tab.html, randomUUID());
         await tab.view.webContents.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(source));
@@ -158,29 +209,34 @@ function createBrowserPane({ window, WebContentsView, session, openExternal, res
         try { await tab.view.webContents.loadURL(target.url); } catch (error) { target.cleanupFailedHandoff?.(); throw error; }
       }
     } catch (error) {
-      if (tabs.has(tab.id) && error.code !== 'ERR_ABORTED' && error.errno !== -3) { tab.error = error.message || 'Could not load this page.'; tab.loading = false; publish(tab); }
+      if (tab.navigationRequest === request && tabs.has(tab.id) && error.code !== 'ERR_ABORTED' && error.errno !== -3) { tab.error = error.message || 'Could not load this page.'; tab.loading = false; publish(tab); }
     }
   }
-  function create({ id, url, sessionId = null, deferLoad = false, html, commandId, dormant = false }) {
+  function create({ id, url, sessionId = null, deferLoad = false, html, commandId, dormant = false }, popup = null) {
     checkMaintenance();
     restore();
     if (typeof id !== 'string' || !/^[\w-]{1,80}$/.test(id) || tabs.has(id)) throw new Error('Invalid or duplicate browser tab.');
     if (sessionId !== null && (typeof sessionId !== 'string' || !sessionId || sessionId.length > 160)) throw new Error('Invalid browser owner.');
     if (html !== undefined && (typeof html !== 'string' || Buffer.byteLength(html) > 1024 * 1024)) throw new Error('HTML preview must be at most 1 MiB.');
     if (commandId !== undefined && (typeof commandId !== 'string' || commandId.length > 160)) throw new Error('Invalid project command.');
-    const target = browserUrl(url);
+    const target = popup && url === "about:blank" ? url : browserUrl(url);
     if (dormant) {
       const tab={id,sessionId,url:target,title:new URL(target).host,html,commandId,view:null,needsRestore:true,loading:false,error:'',viewport:{width:1280,height:900},autoHeight:true,zoom:1};
-      tabs.set(id,tab); if (!selectedByChat.has(sessionId)) selectedByChat.set(sessionId,id); return snapshot(tab);
+      tabs.set(id,tab); if (!selectedByChat.has(sessionId)) activate(sessionId,id); return snapshot(tab);
     }
-    const view = new WebContentsView({ webPreferences: { partition: PARTITION, sandbox: true, contextIsolation: true,
+    const view = new WebContentsView({
+      ...(popup?.options.webContents ? {webContents:popup.options.webContents} : {}),
+      webPreferences: { ...popup?.options.webPreferences, partition: PARTITION, sandbox: true, contextIsolation: true,
       nodeIntegration: false, webSecurity: true, preload: path.join(__dirname, 'browserInputPreload.js'), backgroundThrottling: true } });
     view.setBackgroundColor('#303236');
-    const tab = { id, view, sessionId, ...(html !== undefined ? {html} : {}), commandId, paused: false, autoHeight: true, zoom: 1, epoch: 0, controlEpoch: 0, viewport: { width: 1280, height: 900 }, queue: Promise.resolve(), url: target, title: new URL(target).host, loading: true, error: '' };
+    const tab = { id, view, sessionId, opener: popup?.parent, transient: popup?.transient, ...(html !== undefined ? {html} : {}), commandId, paused: false, autoHeight: true, zoom: 1, epoch: 0, controlEpoch: 0, viewport: { width: 1280, height: 900 }, queue: Promise.resolve(), url: target, title: new URL(target).host, loading: true, error: '' };
     tabs.set(id, tab);
-    if (!selectedByChat.has(sessionId)) selectedByChat.set(sessionId, id);
+    if (!selectedByChat.has(sessionId)) activate(sessionId,id);
     window.contentView.addChildView(view); view.setBounds({ x: 0, y: 0, width: 1280, height: 900 }); view.setVisible(false);
     const wc = view.webContents;
+    const contentsId = wc.id;
+    byContents.set(contentsId, tab);
+    wc.once('destroyed', () => { byContents.delete(contentsId); clearTimeout(tab.blockTimer); });
     wc.on('context-menu', (_event, params) => {
       if (tab.agentActive && !tab.paused) return;
       const { Menu, clipboard } = require('electron');
@@ -198,24 +254,104 @@ function createBrowserPane({ window, WebContentsView, session, openExternal, res
     });
     const guard = (event, destination) => { try { browserUrl(destination); if (tab.html !== undefined) { delete tab.html; tab.commandId = undefined; } } catch { event.preventDefault(); } };
     wc.on('will-navigate', guard); wc.on('will-redirect', guard);
-    wc.on('will-frame-navigate', event => { if (!/^(https?:|about:blank$)/i.test(event.url)) event.preventDefault(); });
-    wc.setWindowOpenHandler(({ url }) => {
-      try { if (!window.isDestroyed()) window.webContents.send('browser-pane:open', { url: browserUrl(url), sessionId: tab.sessionId }); } catch {}
-      return { action: 'deny' };
+    wc.on('will-frame-navigate', event => { if (!allowBrowserFrame(event)) event.preventDefault(); });
+    wc.setWindowOpenHandler(({ url, disposition, frameName, postBody }) => {
+      if (window.isDestroyed() || storageMaintenance || tabs.get(id) !== tab) return {action:'deny'};
+      try { if (url !== 'about:blank' && url) browserUrl(new URL(url).href); }
+      catch { return {action:'deny'}; }
+      // Chromium owns the navigation, POST data, named target and opener.
+      return {action:'allow', outlivesOpener:true,
+        overrideBrowserWindowOptions:{ webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false,webSecurity:true,partition:PARTITION,preload:path.join(__dirname,'browserInputPreload.js')} },
+        createWindow(options) {
+          const childId = randomUUID();
+          const foreground = disposition !== 'background-tab' && !!tab.presented && selectedByChat.get(sessionId) === id && (!tab.agentActive || tab.paused);
+          // A callback or POST target cannot be safely restored as a GET.
+          const transient = !!postBody || !url || url === 'about:blank' || disposition === 'new-window'
+            || (!!frameName && frameName.toLowerCase() !== '_blank');
+          create({id:childId,sessionId,url:url || 'about:blank',deferLoad:true},{parent:id,options,transient});
+          const child = tabs.get(childId);
+          child.automatedPage = tab.agentActive || tab.automatedPage;
+          const announce = () => {
+            delete child.announcePopup;
+            if (tabs.get(childId) !== child || window.isDestroyed()) return;
+            if (foreground) activate(sessionId,childId);
+            window.webContents.send('browser-pane:changed',{...snapshot(child),opened:true,foreground});
+          };
+          // Check only the initial navigation chain, including about:blank
+          // handoffs. Preserve Chromium's opener and POST semantics.
+          if (!postBody) child.popupParent = contentsId;
+          let pending = false;
+          try { pending = !postBody && blocker.popupMatch(tab,url); }
+          catch (error) { console.warn('Popup filter unavailable:',error.message); }
+          if (pending) child.announcePopup = announce;
+          else announce();
+          return child.view.webContents;
+        }};
     });
-    const location = (_event, url) => { try { tab.url = browserUrl(url);
+    // Script-initiated window.close() destroys the guest before the host tab.
+    wc.once('destroyed', () => {
+      if (tabs.get(id) === tab) setImmediate(() => {
+        if (tabs.get(id) === tab) close(id);
+      });
+    });
+    const updateIcon = async urls => {
+      if (!/^https?:/.test(wc.getURL()) || localTab(tab)) return;
+      const token = tab.iconRequest = Symbol();
+      const icon = await siteIcon(wc,urls).catch(() => null);
+      if (icon && token === tab.iconRequest && tabs.get(id) === tab) {
+        tab.favicon = icon;
+        publish(tab);
+      }
+    };
+    wc.on('page-favicon-updated', (_event, urls) => updateIcon(urls));
+    const location = (_event, url) => {
+      const file = url.startsWith('file:') ? url : url.startsWith('data:') && tab.localDocuments?.get(url.slice(url.lastIndexOf('#')));
+      if (file && tab.localHistory) {
+        tab.url = file;
+        tab.title = path.basename(fileURLToPath(file));
+        tab.favicon = null;
+        publish(tab);
+        return;
+      }
+      try { tab.url = browserUrl(url);
       const key = `${tab.sessionId}:${tab.url}`, previous = visits.get(key);
-      if (tab.html === undefined) visits.set(key, {sessionId:tab.sessionId,url:tab.url,title:tab.title,count:(previous?.count || 0)+1,lastVisited:Date.now()});
+      if (tab.html === undefined && !tab.transient) visits.set(key, {sessionId:tab.sessionId,url:tab.url,title:tab.title,count:(previous?.count || 0)+1,lastVisited:Date.now()});
     } catch {} publish(tab); };
     wc.on('did-frame-navigate', (_event,url) => { try { onSiteVisited(url); } catch(error) { console.warn('Could not record browser origin:',error.message); } });
-    wc.on('did-navigate', location);
+    wc.on('did-navigate', (event,url) => {
+      tab.pendingPage = null;
+      if (url !== 'about:blank') {
+        delete tab.popupParent;
+        tab.announcePopup?.();
+      }
+      location(event,url);
+    });
     wc.on('did-navigate-in-page', (event, url, main) => { if (main) location(event, url); });
-    wc.on('page-title-updated', (_event, title) => { tab.title = String(title).slice(0, 160); const site = visits.get(`${tab.sessionId}:${tab.url}`); if (site) site.title = tab.title; publish(tab); });
-    wc.on('did-start-navigation', (_event, _url, _inPlace, main) => { if (main) { tab.appliedLayout = null; tab.fitRoom = null; tab.epoch++; tab.inspection = null; tab.shot = null; } });
+    wc.on('page-title-updated', (_event, title) => { if (localTab(tab)) return; tab.title = String(title).slice(0, 160); const site = visits.get(`${tab.sessionId}:${tab.url}`); if (site) site.title = tab.title; publish(tab); });
+    wc.on('did-start-navigation', (_event, url, inPlace, main) => {
+      if (!main) return;
+      if (!inPlace) {
+        tab.pendingPage = url;
+        view.setBackgroundColor(url.startsWith('data:text/html') && localTab(tab) ? '#ffffff' : '#303236');
+        tab.blocked = 0;
+        tab.iconRequest = null;
+        const origin = /^https?:/.test(url) ? URL.parse(url)?.origin : null;
+        if (origin !== tab.iconOrigin) tab.favicon = null;
+        tab.iconOrigin = origin;
+      }
+      tab.appliedLayout = null; tab.fitRoom = null; tab.epoch++; tab.inspection = null; tab.shot = null;
+    });
+    wc.on('did-redirect-navigation', (_event,url,_inPlace,main) => { if (main) tab.pendingPage = url; });
     wc.on('did-start-loading', () => { tab.loading = true; tab.error = ''; publish(tab); });
-    wc.on('dom-ready', () => applyScrollbars(tab));
-    wc.on('did-stop-loading', () => { scheduleFit(tab); tab.loading = false; publish(tab); });
-    wc.on('did-fail-load', (_event, code, _description, _url, main) => { if (main && code !== -3) { tab.error = 'Could not load this page. Check the address and connection.'; tab.loading = false; publish(tab); } });
+    wc.on('dom-ready', () => {
+      applyScrollbars(tab);
+      blocker.cosmetic(tab).catch(() => {}); // Navigation can destroy the isolated world.
+    });
+    wc.on('did-stop-loading', () => {
+      tab.pendingPage = null;
+      if (!tab.iconRequest && !tab.favicon && /^https?:/.test(wc.getURL())) updateIcon([new URL('/favicon.ico',wc.getURL()).href]);
+      scheduleFit(tab); tab.loading = false; sampleSurround(tab); publish(tab); });
+    wc.on('did-fail-load', (_event, code, _description, _url, main) => { if (main && code !== -3 && !(code === -20 && tab.popupParent)) { tab.announcePopup?.(); tab.error = 'Could not load this page. Check the address and connection.'; tab.loading = false; publish(tab); } });
     wc.on('render-process-gone', () => { tab.error = 'This tab stopped. Reload to try again.'; tab.loading = false; view.setVisible(false); publish(tab); });
     if (!deferLoad) navigate(tab, target);
     scheduleSleep(tab);
@@ -270,6 +406,35 @@ function createBrowserPane({ window, WebContentsView, session, openExternal, res
       if (!tab.view.getVisible()) tab.view.setVisible(true);
     } else if (tab.view.getVisible()) tab.view.setVisible(false);
   }
+  function sampleSurround(tab) {
+    clearTimeout(tab.colorTimer);
+    if (!tab.presented || !tab.inset || tab.loading) return;
+    const epoch = tab.epoch;
+    tab.colorTimer = setTimeout(async () => {
+      const current = () => tabs.get(tab.id) === tab && tab.presented && tab.inset && tab.epoch === epoch;
+      if (!current()) return;
+      try {
+        const {width,height} = tab.view.getBounds();
+        const image = await tab.view.webContents.capturePage({x:0,y:0,width,height});
+        if (!current() || image.isEmpty()) return;
+        // Group nearby colors, then average only the most common group.
+        const pixels = image.resize({width:48,height:48,quality:'good'}).toBitmap();
+        const groups = new Map();
+        let best;
+        for (let i=0; i<pixels.length; i+=4) {
+          const b=pixels[i], g=pixels[i+1], r=pixels[i+2];
+          const key = (r>>4)*256 + (g>>4)*16 + (b>>4);
+          const group = groups.get(key) || {n:0,r:0,g:0,b:0};
+          group.n++; group.r+=r; group.g+=g; group.b+=b;
+          groups.set(key,group);
+          if (!best || group.n>best.n) best=group;
+        }
+        if (!best) return;
+        const color = 'rgb(' + [best.r,best.g,best.b].map(v=>Math.round(v/best.n)).join(', ') + ')';
+        if (color !== tab.surround) { tab.surround=color; publish(tab); }
+      } catch { /* Guest closed or changed during capture. */ }
+    }, 180);
+  }
   function present({ id, selectedId, sessionId, bounds, hidden = false, overlay = false }) {
     restore();
     const selection = selectedId || (!hidden ? id : null);
@@ -277,7 +442,7 @@ function createBrowserPane({ window, WebContentsView, session, openExternal, res
       const target = tabs.get(selection);
       if (!target) { presentationKey=null; for(const tab of tabs.values()) background(tab); return; }
       if (sessionId !== undefined && target.sessionId !== sessionId) throw new Error('This browser tab belongs to another chat.');
-      selectedByChat.set(target.sessionId, selection); saveSoon();
+      activate(target.sessionId, selection); saveSoon();
     }
     // During reload/dock mounting there may be no measured website surface yet.
     // Hide native content until the next resize report, without loading a page.
@@ -285,7 +450,7 @@ function createBrowserPane({ window, WebContentsView, session, openExternal, res
       if (bounds && !['x','y','width','height'].every(key=>Number.isFinite(bounds[key]))) throw new Error('Invalid browser bounds.');
       if (!bounds || bounds.width <= 0 || bounds.height <= 0) hidden = true;
     }
-    const nextKey = JSON.stringify([hidden ? null : id, hidden, overlay, hidden ? null : bounds, window.webContents.getZoomFactor(), tabs.get(id)?.viewport, tabs.get(id)?.error]);
+    const nextKey = JSON.stringify([hidden ? null : id, hidden, overlay, hidden ? null : bounds, window.webContents.getZoomFactor(), tabs.get(id)?.viewport, tabs.get(id)?.autoHeight, tabs.get(id)?.error]);
     if (presentationKey === nextKey) return;
     presentationKey = nextKey;
     for (const tab of tabs.values()) if (hidden || tab.id !== id) background(tab, overlay && tab.id === selection);
@@ -294,9 +459,18 @@ function createBrowserPane({ window, WebContentsView, session, openExternal, res
     if (tab.error) return;
     if (tab.needsRestore) { tab.needsRestore = false; navigate(tab, tab.url); }
     const size = window.getContentBounds(), zoom = window.webContents.getZoomFactor();
-    const x = Math.max(0, Math.min(size.width, Math.round(bounds.x * zoom))), y = Math.max(0, Math.min(size.height, Math.round(bounds.y * zoom)));
-    const width = Math.max(0, Math.min(size.width - x, Math.round(bounds.width * zoom))), height = Math.max(0, Math.min(size.height - y, Math.round(bounds.height * zoom)));
+    let x = Math.max(0, Math.min(size.width, Math.round(bounds.x * zoom))), y = Math.max(0, Math.min(size.height, Math.round(bounds.y * zoom)));
+    let width = Math.max(0, Math.min(size.width - x, Math.round(bounds.width * zoom))), height = Math.max(0, Math.min(size.height - y, Math.round(bounds.height * zoom)));
     if (!width || !height) return;
+    tab.surface = {width,height};
+    if (tab.viewport && !tab.autoHeight) {
+      const scale = Math.min(1,width/tab.viewport.width,height/tab.viewport.height);
+      width = Math.round(tab.viewport.width * scale);
+      height = Math.round(tab.viewport.height * scale);
+      x += Math.round((tab.surface.width-width)/2);
+      y += Math.round((tab.surface.height-height)/2);
+    }
+    tab.inset = width < tab.surface.width || height < tab.surface.height;
     const previous = tab.view.getBounds();
     if (previous.width !== width || previous.height !== height) { tab.epoch++; tab.shot = null; }
     if (JSON.stringify(previous) !== JSON.stringify({ x, y, width, height })) tab.view.setBounds({ x, y, width, height });
@@ -305,21 +479,38 @@ function createBrowserPane({ window, WebContentsView, session, openExternal, res
     if (tab.viewport) require('./browserAutomation').presentation(tab).catch(() => {});
     shield(tab);
     if (!tab.viewport) scheduleFit(tab);
+    sampleSurround(tab);
   }
   function close(id) {
     const tab = tabs.get(id); if (!tab) return;
     clearTimeout(tab.fitTimer); clearTimeout(tab.sleepTimer);
-    if (!tab.view) { tabs.delete(id); if (selectedByChat.get(tab.sessionId) === id) { const next=[...tabs.values()].find(other=>other.sessionId===tab.sessionId); if(next)selectedByChat.set(tab.sessionId,next.id);else selectedByChat.delete(tab.sessionId); } saveSoon(); if(!window.isDestroyed())window.webContents.send("browser-pane:changed",{id,sessionId:tab.sessionId,closed:true}); return; }
+    tabs.delete(id);
+    const chat = tab.sessionId;
+    const order = (recent.get(chat) || []).filter(other=>tabs.has(other));
+    if (order.length) recent.set(chat,order); else recent.delete(chat);
+    const wasActive = selectedByChat.get(chat) === id;
+    if (wasActive) {
+      const next = order[0] || [...tabs.values()].find(other=>other.sessionId===chat)?.id;
+      if (next) activate(chat,next); else selectedByChat.delete(chat);
+    }
+    saveSoon();
+    if (!tab.announcePopup && !window.isDestroyed()) window.webContents.send('browser-pane:changed',
+      {id,sessionId:chat,closed:true,wasActive,nextId:selectedByChat.get(chat)});
+    if (!tab.view) return;
     if (tab.shield) { window.contentView.removeChildView(tab.shield); tab.shield.webContents.close(); }
     tab.epoch++; tab.paused = true; tab.cancel?.();
-    tabs.delete(id);
-    if (selectedByChat.get(tab.sessionId) === id) { const next = [...tabs.values()].find(other => other.sessionId === tab.sessionId); if (next) selectedByChat.set(tab.sessionId, next.id); else selectedByChat.delete(tab.sessionId); }
-    saveSoon();
-    if (!window.isDestroyed()) { window.webContents.send('browser-pane:changed', { id, sessionId: tab.sessionId, closed: true }); window.contentView.removeChildView(tab.view); } tab.view.webContents.close({ waitForBeforeUnload: false });
+    if (!window.isDestroyed()) window.contentView.removeChildView(tab.view);
+    if (tab.view.webContents && !tab.view.webContents.isDestroyed()) tab.view.webContents.close({waitForBeforeUnload:false});
   }
-  function action({ id, action, url, width, height }) {
+  function action({ id, action, url, width, height, preference }) {
     checkMaintenance();
     const tab = owned(id), wc = tab.view.webContents;
+    if (action === 'ad-block') {
+      blocker.toggle(tab, preference);
+      for (const item of tabs.values()) notifyBlock(item);
+      return snapshot(tab);
+    }
+    if (['navigate','reload','back','forward','takeover'].includes(action)) tab.automatedPage = false;
     if (tab.agentActive && !['takeover', 'resume', 'external', 'zoom-in', 'zoom-out', 'zoom-reset'].includes(action)) { tab.paused = true; tab.controlEpoch++; tab.cancel?.(); }
     if (action === 'takeover') { tab.paused = true; tab.controlEpoch++; tab.epoch++; tab.cancel?.(); wc.stop(); }
     else if (action === 'resume') { tab.paused = false; tab.controlEpoch++; tab.epoch++; }
@@ -337,7 +528,11 @@ function createBrowserPane({ window, WebContentsView, session, openExternal, res
       tab.epoch++; tab.shot = null; tab.inspection = null;
       if (!tab.viewport) scheduleFit(tab);
     }
-    else if (action === 'navigate') { delete tab.html; tab.commandId = undefined; navigate(tab, url); }
+    else if (action === 'navigate') {
+      const address = localAddress(url) || browserUrl(url);
+      tab.transient = false; delete tab.html; tab.commandId = undefined;
+      navigate(tab, address);
+    }
     else if (action === 'back' && wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack();
     else if (action === 'forward' && wc.navigationHistory.canGoForward()) wc.navigationHistory.goForward();
     else if (action === 'reload') { tab.error = ''; navigate(tab, tab.url); }
@@ -348,18 +543,26 @@ function createBrowserPane({ window, WebContentsView, session, openExternal, res
   }
   function dispose() { saveNow(); restoring = true; for (const id of [...tabs.keys()]) close(id); restoring = false; restorePending = !!(storagePath || persistence); presentationKey = null; clearTimeout(saveTimer); }
   window.once('closed', () => profile.removeListener('will-download', onDownload));
-  function list({ sessionId }) { restore(); return [...tabs.values()].filter(tab => tab.sessionId === sessionId).map(snapshot); }
+  function list({ sessionId }) { restore(); return [...tabs.values()].filter(tab => tab.sessionId === sessionId && !tab.announcePopup).map(snapshot); }
   async function agent(args, { sessionId, signal, retainControl = false, validate = () => {} }) {
     checkMaintenance();
     restore();
     require('./tools/browserTool').validate(args);
     if (!sessionId) throw new Error('Browser tools require an owning chat.');
     validate(); signal?.throwIfAborted();
-    if (args.operation === 'tabs') return { success: true, active_tab_id: selectedByChat.get(sessionId) || null, tabs: list({ sessionId }) };
+    if (args.operation === 'tabs') return { success: true, active_tab_id: selectedByChat.get(sessionId) || null, tabs: list({ sessionId }).filter(item => !localTab(item)).map(({ adBlock, favicon, ...info }) => info) };
     let tab;
     if (args.operation === 'open') {
       const result = create({ id: randomUUID(), url: args.url, sessionId, deferLoad: true }); tab = owned(result.id);
     } else { const existing=tabs.get(args.tab_id); if (existing && existing.sessionId !== sessionId) throw new Error('This browser tab belongs to another chat.'); tab = owned(args.tab_id); }
+    if (localTab(tab)) throw Error('Local file previews are available only to the user.');
+    if (tab.localHistory && ['back','forward'].includes(args.operation)) {
+      const history = tab.view.webContents.navigationHistory;
+      const index = history.getActiveIndex() + (args.operation === 'back' ? -1 : 1);
+      if (index >= 0 && index < history.length() && /^(file|data):/.test(history.getEntryAtIndex(index).url)) {
+        throw Error('Local file previews are available only to the user.');
+      }
+    }
     const admittedEpoch = tab.controlEpoch;
     tab.pendingJobs=(tab.pendingJobs||0)+1;
     const job = tab.queue.catch(() => {}).then(async () => {
@@ -367,7 +570,7 @@ function createBrowserPane({ window, WebContentsView, session, openExternal, res
       const interrupted = new Promise((_resolve, reject) => { interrupt = reject; });
       const check = () => {
         signal?.throwIfAborted(); validate(); checkMaintenance();
-        if (cancelled || tab.paused || !tabs.has(tab.id) || admittedEpoch !== tab.controlEpoch) throw Object.assign(new Error('Browser control interrupted. The user must allow agent control before retrying.'), { code: 'BROWSER_CONTROL_INTERRUPTED' });
+        if (cancelled || tab.paused || localTab(tab) || !tabs.has(tab.id) || admittedEpoch !== tab.controlEpoch) throw Object.assign(new Error('Browser control interrupted. The user must allow agent control before retrying.'), { code: 'BROWSER_CONTROL_INTERRUPTED' });
       };
       // Cancellation is local to the owning tab; never closes persistent pages.
       const stop = () => { cancelled = true; if (!tab.view.webContents?.isDestroyed()) tab.view.webContents?.stop(); interrupt(Object.assign(new Error('Browser action cancelled or control taken by the user.'), { code: 'BROWSER_CONTROL_INTERRUPTED' })); };
@@ -376,6 +579,7 @@ function createBrowserPane({ window, WebContentsView, session, openExternal, res
       tab.cancel = stop; signal?.addEventListener('abort', stop, { once: true });
       timer = setTimeout(stop, 30000); timer.unref?.();
       tab.lastAgentAt = Date.now(); tab.lastOperation = args.operation;
+      if (['open','navigate'].includes(args.operation) || tab.needsRestore) tab.automatedPage = true;
       tab.agentActive = true; shield(tab); tab.view.webContents.setBackgroundThrottling(false); if (!tab.presented) background(tab); publish(tab);
       const work = async () => {
         check();
@@ -389,7 +593,7 @@ function createBrowserPane({ window, WebContentsView, session, openExternal, res
             await tab.view.webContents.loadURL(target.url); check();
             if (tab.viewport && !tab.presented) { await require('./browserAutomation').viewport(tab, tab.viewport.width, tab.viewport.height, 1); check(); }
           } catch (error) { target.cleanupFailedHandoff?.(); throw error; }
-          return await require('./browserAutomation').perform(tab, { operation: 'inspect' }, check, publish);
+          return await require('./browserAutomation').perform(tab, { ...args, operation: 'inspect' }, check, publish);
         }
         return await require('./browserAutomation').perform(tab, args, check, publish);
       };
@@ -414,7 +618,8 @@ function createBrowserPane({ window, WebContentsView, session, openExternal, res
         // visible surface to avoid scaling the already-fitted page twice.
         const { width, height } = tab.view.getBounds();
         const image = await tab.view.webContents.capturePage({ x: 0, y: 0, width, height });
-        return image.isEmpty() ? null : { url: image.toDataURL() };
+        return image.isEmpty() ? null : { url: image.toDataURL(),
+          width: width/tab.surface.width, height: height/tab.surface.height };
       } catch { return null; }
     }
     if (tab.presented || !tab.lastAgentAt) return null;
@@ -442,7 +647,7 @@ function createBrowserPane({ window, WebContentsView, session, openExternal, res
     try { return await Promise.race([tab.previewPromise, new Promise(resolve => { timeout = setTimeout(() => resolve(null), 3000); })]); }
     finally { clearTimeout(timeout); }
   }
-  return { storageReadLocal: (wc,origin) => {
+  return { cookieChoices, storageReadLocal: (wc,origin) => {
       const tab=[...tabs.values()].find(item=>item.view?.webContents===wc);
       if(!tab) return Promise.reject(new Error('Website closed.'));
       const job=tab.queue.catch(()=>{}).then(async()=>{
@@ -472,7 +677,7 @@ function attach(window) {
   const db = require('./db').db;
   db.prepare('CREATE TABLE IF NOT EXISTS browser_storage_origins (origin TEXT PRIMARY KEY, last_visited INTEGER NOT NULL)').run();
   const recordOrigin = value => { const origin = require('./browserStorage').originOf(value); if(origin) db.prepare('INSERT INTO browser_storage_origins(origin,last_visited) VALUES (?,?) ON CONFLICT(origin) DO UPDATE SET last_visited=excluded.last_visited').run(origin,Date.now()); };
-  const service = createBrowserPane({ isSessionBusy: sessionId => require('./engineManager').activeStreams.has(sessionId) || require('./mcpManager').activeRuns.has(sessionId) || require('./workPanelSideChat').isSessionBusy(sessionId), onSiteVisited: recordOrigin, persistence, window, WebContentsView, session, storagePath: path.join(app.getPath('userData'), 'browser-tabs.json'), openExternal: url => shell.openExternal(url), resolveNavigation: async (url, sessionId, wc, check, commandId) => {
+  const service = createBrowserPane({ permissionDb:db, isSessionBusy: sessionId => require('./engineManager').activeStreams.has(sessionId) || require('./mcpManager').activeRuns.has(sessionId) || require('./workPanelSideChat').isSessionBusy(sessionId), onSiteVisited: recordOrigin, persistence, window, WebContentsView, session, storagePath: path.join(app.getPath('userData'), 'browser-tabs.json'), openExternal: url => shell.openExternal(url), resolveNavigation: async (url, sessionId, wc, check, commandId) => {
     check();
     const { isLocalPreviewUrl } = await import('../lib/previewRequests.mjs');
     if (!isLocalPreviewUrl(url) || !require('./toolPermissions').sessionProject(sessionId)?.root_path) return { url };
@@ -495,12 +700,16 @@ function attach(window) {
   const storage = require('./browserStorage').createBrowserStorage({profile:session.fromPartition(PARTITION), WebContentsView,
     knownSites:()=>[...(persistence.readBrowser()?.visits || []),...db.prepare('SELECT origin AS url,last_visited AS lastVisited FROM browser_storage_origins').all()],
     contents:service.storageContents, readLocal:service.storageReadLocal, maintenance:service.storageMaintenance});
-  service.storageInspect = storage.inspect; service.storageClear = storage.clear;
+  service.storageInspect = async () => ({...await storage.inspect(), cookieChoices:service.cookieChoices.list()});
+  service.resetCookieChoice = input => {
+    service.cookieChoices.reset(input);
+    return service.cookieChoices.list();
+  }; service.storageClear = storage.clear;
   attachedService = service;
   const input = (event, command) => { if (event.senderFrame === event.sender.mainFrame) service.guestInput(event.sender, command); };
   ipcMain.on('browser-pane:input', input);
   window.once('closed', () => ipcMain.removeListener('browser-pane:input', input));
-  for (const name of ['create', 'present', 'close', 'action', 'list', 'frame', 'shortcuts', 'theme', 'history', 'layout', 'storageInspect', 'storageClear', 'canHibernate', 'lifecycle']) ipcMain.handle(`browser-pane:${name}`, (event, input) => {
+  for (const name of ['create', 'present', 'close', 'action', 'list', 'frame', 'shortcuts', 'theme', 'history', 'layout', 'storageInspect', 'storageClear', 'resetCookieChoice', 'canHibernate', 'lifecycle']) ipcMain.handle(`browser-pane:${name}`, (event, input) => {
     if (event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame) throw new Error('Unauthorized browser request.');
     const data = input || {};
     if (['action', 'close'].includes(name) && data.sessionId !== undefined && !service.list({ sessionId: data.sessionId }).some(tab => tab.id === data.id)) { if (name === 'close' && !service.hasTab(data.id)) return; throw new Error('This browser tab is no longer available in this chat.'); }
@@ -508,6 +717,6 @@ function attach(window) {
   });
   window.webContents.on('did-start-navigation', (_event, _url, inPlace, main) => { if (main && !inPlace) service.dispose(); });
   window.once('close', () => service.dispose());
-  window.once('closed', () => { if (attachedService === service) attachedService = null; for (const name of ['create', 'present', 'close', 'action', 'list', 'frame', 'shortcuts', 'theme', 'history', 'layout', 'storageInspect', 'storageClear', 'canHibernate', 'lifecycle']) ipcMain.removeHandler(`browser-pane:${name}`); });
+  window.once('closed', () => { if (attachedService === service) attachedService = null; for (const name of ['create', 'present', 'close', 'action', 'list', 'frame', 'shortcuts', 'theme', 'history', 'layout', 'storageInspect', 'storageClear', 'resetCookieChoice', 'canHibernate', 'lifecycle']) ipcMain.removeHandler(`browser-pane:${name}`); });
 }
 module.exports = { endRun: sessionId => attachedService?.endRun(sessionId), browserUrl, createBrowserPane, attach, getService: () => { if (!attachedService) throw new Error('Built-in browser requires the running Continuum desktop app.'); return attachedService; } };

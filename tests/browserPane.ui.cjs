@@ -22,7 +22,8 @@ app.whenReady().then(async () => {
     if (req.url === '/fixture.css') { res.setHeader('Content-Type', 'text/css'); return res.end(fs.readFileSync(path.join(directory, 'fixture.css'))); }
     if (req.url === '/fixture-download') { res.setHeader('Content-Disposition','attachment; filename=fixture.txt'); return res.end('fixture download'); }
     if (req.url === '/slowproject') return setTimeout(()=>res.end('<h1>Slow</h1>'),1500);
-    if (req.url === '/project') { res.setHeader('Content-Type', 'text/html'); return res.end('<title>Local project</title><h1>Project</h1><input aria-label="Name">'); }
+    if (req.url === '/test-icon.svg') { res.setHeader('Content-Type','image/svg+xml'); return res.end('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="red"/></svg>'); }
+    if (req.url === '/project') { res.setHeader('Content-Type', 'text/html'); return res.end('<title>Local project</title><link rel="icon" href="/test-icon.svg"><h1>Project</h1><input aria-label="Name">'); }
     res.setHeader('Content-Type', 'text/html'); res.end('<html data-theme="dark" data-appearance="flat"><link rel="stylesheet" href="/app.css"><style>:root{--text-primary:#eee;--bg-primary:#19232c;--bg-secondary:#273541;--border:#586574;--accent:#d6b16b}body{margin:0;background:#19232c;color:#eee}button,input,select{color:inherit}button{cursor:pointer}</style><link rel="stylesheet" href="/fixture.css"><div id="root"></div><script src="/fixture.js"></script></html>');
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -47,6 +48,12 @@ app.whenReady().then(async () => {
     await new Promise(resolve => setTimeout(resolve, 50));
     await js('document.querySelector("form").dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}))');
     await until('document.querySelector("[role=tab]")?.textContent.includes("Local project")', 'Manual browsing did not load');
+    await until('document.querySelector(".browser-pane-tab-label > img:first-child")?.naturalWidth === 32', 'Website favicon missing before title');
+    const shield = `document.querySelector('[aria-label="Block ads and trackers"]')`;
+    for (const expected of ['false','true']) {
+      await js(shield + '.click()');
+      await until(shield + '.getAttribute("aria-pressed") === "' + expected + '"', 'Shield toggle did not update');
+    }
     assert.equal(await js('getComputedStyle(document.querySelector("#browser-controls")).display'), 'none', 'Browser controls must start hidden');
     assert.equal(await js('document.querySelectorAll(".browser-pane button[title]").length'),0,'Work panel buttons have no native titles');
     assert.equal(await js(`document.querySelector('[aria-label="Address or search"]').closest('.text-field-frame').classList.contains('material-well')`),true,'URL uses shared TextField material');
@@ -57,6 +64,10 @@ app.whenReady().then(async () => {
     assert.equal(await js('document.querySelectorAll("[role=tooltip]").length'),0,'Work panel hover tooltips suppressed');
     // A fixed marker detects double-scaling of the native emulated viewport.
     const markedView = win.contentView.children.find(view=>view.webContents?.getURL()===url+'/project');
+    await markedView.webContents.executeJavaScript("window.open('/project','fixtureLogin'); true",true);
+    await until('document.querySelectorAll(".browser-pane-tab")[1]?.dataset.active==="true"','Native popup did not become active');
+    await js('document.querySelectorAll(".browser-pane-tab-close")[1].click()');
+    await until('document.querySelectorAll(".browser-pane-tab").length===1 && document.querySelector(".browser-pane-tab").dataset.active==="true"','Opener did not regain selection');
     await markedView.webContents.executeJavaScript(`document.body.insertAdjacentHTML('beforeend','<div id="capture-marker" style="position:fixed;left:200px;top:100px;width:80px;height:60px;background:rgb(255,0,0);z-index:99999"></div>')`);
     await new Promise(resolve=>setTimeout(resolve,120));
     const capture = await service.frame({id:service.list({sessionId:'chat-a'})[0].id,sessionId:'chat-a',overlayPreview:true});
@@ -252,6 +263,24 @@ app.whenReady().then(async () => {
     await until(`!![...document.querySelectorAll('[role="option"]')].find(button=>button.textContent.includes('Mobile'))`,'Viewport select did not open');
     await js(`[...document.querySelectorAll('[role="option"]')].find(button=>button.textContent.includes('Mobile')).click()`);
     await until(`document.querySelector('[aria-label="Viewport width"]').value==='390'`,'Mobile preset did not apply');
+    await page.webContents.executeJavaScript("document.documentElement.style.background='#234567'");
+    const toggleControls = () => js(`document.querySelector('[aria-label="Toggle browser controls"]').click()`);
+    const toggleMenu = () => js(`document.querySelector('button[aria-label^="Work panel menu"]').click()`);
+    await toggleControls();
+    await until('getComputedStyle(document.querySelector(".browser-pane-surface")).backgroundColor==="rgb(35, 69, 103)"','Page color missing from margins');
+    const mobile = page.getBounds();
+    const area = await js('document.querySelector(".browser-pane-surface").getBoundingClientRect().toJSON()');
+    assert.ok(mobile.width<=390 && Math.abs(mobile.x+mobile.width/2-area.x-area.width/2)<=1,'Mobile viewport centered');
+    for (const toggle of [toggleMenu,toggleControls]) {
+      await toggle();
+      await until('!!document.querySelector(".browser-overlay-preview")?.complete','Missing mobile preview');
+      const preview = await js('document.querySelector(".browser-overlay-preview").getBoundingClientRect().toJSON()');
+      for(const dim of ['x','y','width','height']) assert.ok(Math.abs(preview[dim]-mobile[dim])<=1,'Mobile preview matches '+dim);
+      if(toggle===toggleMenu) {
+        await toggle();
+        await until('!document.querySelector(".browser-overlay-preview")','Menu did not close');
+      }
+    }
     await js(`document.querySelector('.browser-view-heading button').click()`);
     assert.equal(await js('!!document.querySelector(".browser-view-badge")'),false,'No viewport reset beside URL');
     await js(`document.querySelector('button[aria-label^="Work panel menu"]').click()`);

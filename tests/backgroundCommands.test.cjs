@@ -38,7 +38,9 @@ test.afterEach(async () => { for (const context of fixtureContexts.splice(0)) aw
 test.after(async () => { await manager.shutdown(); database.closeDatabase(); Module._load = originalLoad; fs.rmSync(temporary, { recursive: true, force: true }); });
 
 test('schemas and strict argument validation preserve foreground bounds', async () => {
-  for (const name of ['get_command_status', 'stop_background_command']) assert.deepEqual(agentTools.find(t => t.function.name === name).function.parameters.required, ['command_id']);
+  const required = name => agentTools.find(t => t.function.name === name).function.parameters.required;
+  assert.deepEqual(required('get_command_status'), []); // Without an ID this lists the session's commands.
+  assert.deepEqual(required('stop_background_command'), ['command_id']);
   const fixture = setup();
   for (const args of [{ wait_for_completion: 'yes' }, { wait_for_completion: false }, { background: true, wait_for_completion: false }, { background: 'yes' }, { background_lifetime_ms: 1000 }, { background: true, background_lifetime_ms: 86400001 }, { background: true, background_lifetime_ms: 1000, timeout_ms: 1000 }]) {
     assert.equal((await fixture.dispatch('execute_command', { command: 'echo forbidden', ...args })).success, false);
@@ -116,7 +118,13 @@ test('read-only denial and required ask approval preserved; child allowlist has 
   assert.ok(!allowlist.includes('get_command_status')); assert.ok(!allowlist.includes('stop_background_command'));
 });
 
-for (const cloud of [false, true]) for (const fail of [false, true]) test(`real model loop automatic completion, same run, steering, plan; cloud=${cloud} fail=${fail}`, { skip: !cloud && !sandboxAvailable ? 'Host denies bwrap namespaces; Workspace Write needs Linux user namespaces' : false }, async () => {
+for (const cloud of [false, true]) for (const fail of [false, true]) test(`real model loop automatic completion, same run, steering, plan; cloud=${cloud} fail=${fail}`, { skip: !cloud && !sandboxAvailable ? 'Host denies bwrap namespaces; Workspace Write needs Linux user namespaces' : false }, async t => {
+  // This fixture needs only local tools and no packaged outbound network helper.
+  if (!cloud) {
+    const config = require('../src/main/configStore');
+    const read = config.getConfig;
+    t.mock.method(config, 'getConfig', (...args) => ({ ...read(...args), workspaceNetwork: { version: 3, policy: 'isolated' } }));
+  }
   const f = setup(cloud ? 'full_access' : 'workspace_write');
   const { runMemoryChat } = await import('../src/lib/memoryChat.mjs');
   const plans = require('../src/main/workspacePlan');
@@ -138,7 +146,7 @@ for (const cloud of [false, true]) for (const fail of [false, true]) test(`real 
     fetchImpl: async (_url, request) => {
       const messages = JSON.parse(request.body).messages;
       const index = round++;
-      if (index === 0) return sse({ tool_calls: [call('start', 'execute_command', { command: node(`setTimeout(()=>{require('fs').writeSync(1,'BUILD_RESULT');process.exit(${fail ? 8 : 0})},1500)`), background: true })] });
+      if (index === 0) return sse({ tool_calls: [call('start', 'execute_command', { command: `sleep 1.5 && printf BUILD_RESULT; exit ${fail ? 8 : 0}`, background: true })] });
       if (index === 1) {
         assert.ok(messages.some(m => m.role === 'tool' && m.tool_call_id === 'start' && m.content.includes(commandId)));
         return sse({ tool_calls: [call('independent', 'list_directory', { path: '.' })] });

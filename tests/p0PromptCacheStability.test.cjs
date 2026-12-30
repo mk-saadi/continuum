@@ -90,7 +90,7 @@ test('schema slimming preserves all validation structure', () => {
     if (raw) assert.deepEqual(strip(slim(raw)), strip(raw));
   }
 });
-test('local tool rounds move temporal context behind newly appended history', async () => {
+test('local tool rounds keep the original time and full prior input prefix', async () => {
   const { runMemoryChat } = await import('../src/lib/memoryChat.mjs');
   const bodies = [], tool = { type: 'function', function: { name: 'read', description: 'read', parameters: { type: 'object' } } };
   const chunk = (delta, finish_reason = null) => ({ choices: [{ index: 0, delta, finish_reason }] });
@@ -104,8 +104,8 @@ test('local tool rounds move temporal context behind newly appended history', as
       : stream([chunk({ content: 'Done' }), chunk({}, 'stop')]); },
   });
   assert.equal(bodies.length, 2);
-  assert.deepEqual(bodies[0].messages.slice(0, -1), bodies[1].messages.slice(0, 2));
-  assert.equal(bodies[1].messages.at(-1).content, 'hour 1');
+  assert.deepEqual(bodies[0].messages, bodies[1].messages.slice(0, bodies[0].messages.length));
+  assert.deepEqual(bodies[1].messages.filter(m => m.content?.startsWith('hour')), [{ role: 'user', content: 'hour 0' }]);
   assert.ok(bodies.every(body => body.cache_prompt === true));
 });
 test('OpenRouter Claude marks stable content before its changing tail within four slots', async () => {
@@ -122,4 +122,59 @@ test('OpenRouter Claude marks stable content before its changing tail within fou
   assert.equal(typeof bodies[0].messages[2].content, 'string');
   assert.equal(bodies[0].session_id, bodies[1].session_id);
   assert.ok(JSON.stringify(bodies[0]).split('"cache_control"').length - 1 <= 4);
+});
+
+test('local session time survives subsequent dates and profile rebuilds while changed notices replace old ones', async () => {
+  const { runMemoryChat } = await import('../src/lib/memoryChat.mjs');
+  const { buildTemporalAnchor, localSessionTime } = require('../src/main/baseSystemPrompt');
+  const rows = [{ role: 'user', content: 'First', created_at: '2026-01-02 04:00:00' }];
+  const stamp = localSessionTime(rows);
+  assert.equal(stamp.toISOString(), '2026-01-02T04:00:00.000Z');
+  const requests = [];
+  const time = () => ({ role: 'system', temporalContext: true, content: buildTemporalAnchor(localSessionTime(rows)) });
+  const boundary = messages => builder.refreshProfilePrompt(messages, { sessionId, modelId });
+  const tool = { type: 'function', function: { name: 'read', parameters: { type: 'object' } } };
+  async function run(count) {
+    let calls = 0, clocks = 0;
+    await runMemoryChat({
+      baseUrl: 'http://localhost', modelId, messages: boundary(rows), onRequestBoundary: boundary, localModel: { architecture: 'museglimmer' },
+      getTemporalContext: () => { clocks++; return time(); }, chatTools: [tool],
+      getExecutionEnvironment: () => ({ role: 'system', workspaceExecutionEnvironment: true, content: calls < 2 ? 'ENV one' : 'ENV two' }),
+      refreshMemoryContext: () => calls < 2 ? 'MEM unchanged' : null,
+      getSessionPlanState: () => ({ role: 'system', workspacePlanState: true, content: 'PLAN unchanged' }),
+      executeTool: async () => 'ok',
+      fetchImpl: async (_, opts) => {
+        const body = JSON.parse(opts.body);
+        requests.push(body.messages);
+        assert.equal(body.chat_template_kwargs.current_date, buildTemporalAnchor(stamp).match(/\((\d{4}-\d{2}-\d{2})\)/)[1]);
+        assert.equal(body.messages.filter(m => m.content === buildTemporalAnchor(stamp)).length, 1);
+        return Response.json({ choices: [++calls < count ? { finish_reason: 'tool_calls', message: {
+          content: null, tool_calls: [{ id: 'read'+calls, type: 'function', function: { name: 'read', arguments: '{}' } }],
+        } } : { finish_reason: 'stop', message: { content: 'Done.' } }] });
+      },
+    });
+    assert.equal(clocks, 1);
+  }
+  await run(3);
+  assert.deepEqual(requests[1].slice(0, requests[0].length), requests[0]);
+  assert.doesNotMatch(JSON.stringify(requests[2]), /ENV one|MEM unchanged/);
+  assert.equal(requests[2].at(-1).content, 'ENV two');
+  rows.push({ role: 'assistant', content: 'Done.' }, { role: 'user', content: 'Later', created_at: '2026-03-04 05:00:00' });
+  await run(1);
+  const clockIndex = requests[0].findIndex(m => m.content === buildTemporalAnchor(stamp));
+  assert.ok(clockIndex > 0);
+  assert.deepEqual(requests[3].slice(0, clockIndex + 1), requests[0].slice(0, clockIndex + 1));
+  assert.notEqual(buildTemporalAnchor(localSessionTime(rows.slice(-1))), buildTemporalAnchor(stamp));
+});
+
+test('unrelated browser activity never reads active tab metadata into prompts', () => {
+  const pane = require('../src/main/browserPane');
+  const original = pane.getService;
+  let reads = 0;
+  try {
+    pane.getService = () => ({ list() { reads++; return [{ active: true, title: 'unrelated-tab' }]; } });
+    const notes = builder.sessionDynamicSections({ sessionId, modelId });
+    assert.equal(reads, 0);
+    assert.doesNotMatch(JSON.stringify(notes), /unrelated-tab/);
+  } finally { pane.getService = original; }
 });

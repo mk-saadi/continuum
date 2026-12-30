@@ -10,7 +10,6 @@ import { TOOL_DISPLAY_LIMIT } from '../lib/toolDisplay.mjs';
 import SubagentTranscriptModal from './chat/SubagentTranscriptModal.jsx';
 import SubagentLimitBadge from './chat/SubagentLimitBadge.jsx';
 import { useRowUiState } from "../hooks/useRowUiState.js";
-import { validateToolImageSource } from "../lib/imageValidation.mjs";
 import ToolImagePreview from './chat/ToolImagePreview.jsx';
 
 import lspLabels from '../lib/lspToolLabels.json';
@@ -57,8 +56,8 @@ const ToolCallBlock = React.memo(function ToolCallBlock({ step }) {
   const detailsId = useId();
   const previewId = useId();
   const imageRead = toolKind(step) === "read" && step.status === "complete" && !step.error &&
-    Array.isArray(step.toolImages) && step.toolImages.some(src => validateToolImageSource(src));
-  const [imageExpanded, setImageExpanded] = useRowUiState(step.id != null ? `tool:${step.id}:image-expanded` : null, true);
+    Array.isArray(step.toolImages) && step.toolImages.length > 0;
+  const [imageExpanded, setImageExpanded] = useRowUiState(step.id != null ? `tool:${step.id}:image-expanded` : null, false);
   const [userExpanded, setUserExpanded] = useState(null);
   const preparing = step.status === 'preparing';
   const streamRef = useRef(null);
@@ -76,10 +75,18 @@ const ToolCallBlock = React.memo(function ToolCallBlock({ step }) {
   const directory = step.status === 'complete' && !step.error && isDirectoryTool(step.toolName);
   const expanded = imageRead ? imageExpanded : userExpanded ?? running;
   const listing = expanded && directory ? parseDirectoryListing(step.result, step.args) : null;
-  const args = expanded ? formatValue(step.args ?? step.streamingArguments, 'No arguments') : null;
-  const result = expanded ? formatValue(Object.hasOwn(step, 'result') ? step.result : step.error, running ? 'Waiting for result…' : 'No result') : null;
+  const args = expanded && !imageRead ? formatValue(step.args ?? step.streamingArguments, 'No arguments') : null;
+  const result = expanded && !imageRead ? formatValue(Object.hasOwn(step, 'result') ? step.result : step.error, running ? 'Waiting for result…' : 'No result') : null;
   const preview = value => {
-    const text = typeof value === 'string' ? value : value == null ? '' : JSON.stringify(value);
+    // Never stringify an entire nested result just to draw a one-line label.
+    if (Array.isArray(value)) return value.length + ' items';
+    if (value && typeof value === 'object') {
+      return Object.keys(value).slice(0, 4).map(key => {
+        const field = value[key];
+        return typeof field === 'object' ? key : key + ': ' + String(field).slice(0, 60);
+      }).join(', ').slice(0, 180);
+    }
+    const text = String(value ?? '');
     return text.slice(0, 180).replace(/\s+/g, ' ') + (text.length > 180 ? '…' : '');
   };
   return (
@@ -100,10 +107,11 @@ const ToolCallBlock = React.memo(function ToolCallBlock({ step }) {
         <span className="min-w-0 flex-1 truncate"><span className="font-medium">Arguments:</span> {preview(step.args)}</span>
         <span className="min-w-0 flex-1 truncate"><span className="font-medium">Result:</span> {lspLabel ? lspSummary : preview(step.result ?? step.error)}</span>
       </div>}
-      <div id={previewId} hidden={imageRead && !expanded}>
-        {(!imageRead || expanded) && <ToolImagePreview images={step.toolImages} compact={imageRead} />}
+      <div id={previewId} hidden={!expanded}>
+        {expanded && <ToolImagePreview images={step.toolImages} compact={imageRead} />}
       </div>
       <div id={detailsId} hidden={imageRead || !expanded} className="space-y-3 border-t border-[var(--subtle-border)] p-3">
+      {expanded && !imageRead && <>
       {showTranscript && (
         <div className="flex flex-wrap items-center gap-2">
           <button
@@ -125,6 +133,7 @@ const ToolCallBlock = React.memo(function ToolCallBlock({ step }) {
           : <CodeSection title="Result" value={result} />}</>}
 
         {step.error && <p className="break-words text-[var(--error)]">{step.error}</p>}
+      </>}
       </div>
 
       {transcriptOpen && showTranscript && (

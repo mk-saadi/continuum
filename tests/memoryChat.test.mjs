@@ -194,7 +194,8 @@ test('usage-only final chunk supplies message stats and requests usage', async (
       return stream([chunk({ content: 'Hello' }, 'stop'), { choices: [], usage: { prompt_tokens: 10, completion_tokens: 20 } }]);
     },
   });
-  assert.deepEqual({ ...stats, raw: undefined }, { startTime: 1000, endTime: 3000, time: 2, timeToFirstToken: 1, engineTimeToFirstToken: 0.5, promptTokens: 10, completionTokens: 20, totalTokens: 30, tokensPerSecond: 10, lastPromptTokens: 10, peakPromptTokens: 10, peakRequestIndex: 1, promptRequests: 1, promptCoverage: 'complete', cachedTokens: null, cacheCreationTokens: null, lastCachedTokens: null, lastCacheCreationTokens: null, reasoningTokens: null, visibleCompletionTokens: null, reasoningCoverage: 'unreported', scope: 'all', raw: undefined,
+  assert.deepEqual({ ...stats, raw: undefined }, { usageCoverage: 'measured',
+    toolOutcomes: { failed_calls: 0, not_executed: 0, tool_calls: 0, validation_refusals: 0 }, startTime: 1000, endTime: 3000, time: 2, timeToFirstToken: 1, engineTimeToFirstToken: 0.5, promptTokens: 10, completionTokens: 20, totalTokens: 30, tokensPerSecond: 10, lastPromptTokens: 10, peakPromptTokens: 10, peakRequestIndex: 1, promptRequests: 1, promptCoverage: 'complete', cachedTokens: null, cacheCreationTokens: null, lastCachedTokens: null, lastCacheCreationTokens: null, reasoningTokens: null, visibleCompletionTokens: null, reasoningCoverage: 'unreported', scope: 'all', raw: undefined,
     grossInputTokens: 10, uncachedInputTokens: null, cacheReadTokens: null, cacheWriteTokens: null, outputTokens: 20,
     inputSource: 'provider', outputSource: 'provider', cacheReadSource: 'unavailable', cacheWriteSource: 'unavailable',
     inputCoverage: 'measured', outputCoverage: 'measured', totalCoverage: 'measured',
@@ -203,7 +204,7 @@ test('usage-only final chunk supplies message stats and requests usage', async (
     // rather than a fabricated zero. Coverage says no request reported one.
     providerCost: null, providerCostCoverage: 'unavailable', lastProviderCost: null,
     usageSemantics: 'per-request' });
-  assert.deepEqual(stats.raw, [{ usage: { prompt_tokens: 10, completion_tokens: 20 }, timings: null, finishReason: 'stop', maxTokens: -1 }]);
+  assert.deepEqual(stats.raw, [{ usage: { prompt_tokens: 10, completion_tokens: 20 }, timings: null, finishReason: 'stop', maxTokens: -1, dispatchedMaxTokens: null }]);
 });
 
 test('provider reasoning tokens are a measured subset of output, not a second total', async () => {
@@ -327,7 +328,8 @@ test('final answer stats survive a tool phase with no reported usage', async () 
     if (++requests === 1) return stream([chunk({ tool_calls: [{ index: 0, id: 'tool', function: { name: 'search_memory', arguments: '{}' } }] }, 'tool_calls')]);
     return stream([chunk({ content: 'Final [TASK COMPLETE]' }, 'stop'), { choices: [], usage: { prompt_tokens: 15, completion_tokens: 5 }, timings: { predicted_ms: 250 } }]);
   } });
-  assert.equal(stats.scope, 'final');
+  assert.equal(stats.scope, 'all');
+  assert.equal(stats.usageCoverage, 'partially_measured');
   assert.equal(stats.totalTokens, 20);
   assert.equal(stats.tokensPerSecond, 20);
 });

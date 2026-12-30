@@ -1,4 +1,5 @@
-import { interruptedReplyDisplay } from "../lib/runStopDisplay.mjs";
+import ChatMarkdown from "./ChatMarkdown.jsx";
+import { interruptedReplyDisplay, visibleReplyContent, hasPlanWarning } from "../lib/runStopDisplay.mjs";
 import { useActiveSubscription } from "../context/ViewActivity.jsx";
 import InteractionRecord from "./chat/InteractionRecord.jsx";
 import { recoverInterruptedStats } from "../lib/completionStats.mjs";
@@ -21,17 +22,11 @@ import LinkPopover from "./chat/LinkPopover.jsx";
 import TurnOutcomes from "./chat/TurnOutcomes.jsx";
 import { readSkillDecision } from "./chat/PendingInteractions.jsx";
 import { activeReplyVariant, assistantLabel } from "../lib/messageIdentity.mjs";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
 import { useMemo } from "react";
-import { normalizeLatexArrows } from "../lib/latexArrows.mjs";
-import { protectLocalPaths, remarkLocalPaths } from "../lib/remarkLocalPaths.mjs";
 import { classifyChatHref } from "../lib/chatLinks.mjs";
 import { costChipText, formatSignedUsd, formatUsd } from "../lib/costFormat.mjs";
 import { hasMultipleRequests } from "../lib/requestAccounting.mjs";
 import { progressTextOffset, toolDisplayName } from "../lib/executionEvents.mjs";
-import rehypeRaw from "rehype-raw";
-import rehypeSanitize from "rehype-sanitize";
 import InteractiveChart from "./InteractiveChart";
 import { RichBlock } from "./RichBlocks.jsx";
 import { MediaGalleryProvider, useRegisterMedia } from "./chat/MediaGallery.jsx";
@@ -40,9 +35,6 @@ import Tooltip from "./Tooltip.jsx";
 import {
 	mediaSource,
 	isVideoSource,
-	mediaUrlTransform,
-	rehypeMediaSources,
-	mediaSchema,
 } from "../lib/markdownMedia.mjs";
 
 // MIME hints for local video containers so Chromium selects the right demuxer.
@@ -479,7 +471,7 @@ const ChatMessage = React.memo(
 		const steps = hideSteps ? [] : activeVariant.executionSteps;
 		const textOffset = progressTextOffset(activeVariant.executionSteps);
 		const interruption = activeVariant.status === "interrupted" ? interruptedReplyDisplay(activeVariant) : null;
-		const remainingText = (interruption?.content ?? activeVariant.content ?? "").slice(textOffset);
+		const remainingText = (interruption?.content ?? visibleReplyContent(activeVariant) ?? "").slice(textOffset);
 		const responseText = mode === "casual" && !interruption ? finalAssistantResponse(message) : remainingText;
 		const chatSessionId = sessionId ?? message.session_id ?? null;
 		const renderStep = (step, idx) => {
@@ -550,7 +542,7 @@ const ChatMessage = React.memo(
 						thinking={thinking}
 						thinkingDuration={thinkingDuration}
 						streaming={!!message.streaming}
-						interrupted={activeVariant.status === "interrupted"}
+						interrupted={activeVariant.status === "interrupted" && !hasPlanWarning(activeVariant)}
 						renderStep={renderStep}
 						liveText={!message.streaming && !responseText && remainingText ? <ProgressText text={remainingText} sessionId={chatSessionId} /> : null}
 					/>
@@ -1180,38 +1172,14 @@ export function ThinkingAccordion({ text, duration, stateKey = null }) {
 	);
 }
 
-function rehypeLinkedImages() {
-  return tree => {
-    const visit = (node, linked = false) => {
-      if (node.tagName === 'img' && linked) node.properties = { ...node.properties, dataLinkedImage: 'true' };
-      for (const child of node.children || []) visit(child, linked || node.tagName === 'a');
-    };
-    visit(tree);
-  };
-}
-
 // Keep parsing and media DOM independent of message metadata and parent renders.
 const MarkdownContent = React.memo(function MarkdownContent({ text, sessionId = null, streaming = false }) {
-	// Bare paths are swapped for markers before markdown parses the message, so
-	// brackets and underscores inside a path are not eaten as link/emphasis
-	// syntax. remarkLocalPaths then turns each marker back into a real link.
-	const { text: source, paths } = useMemo(
-		() => protectLocalPaths(normalizeLatexArrows(text)),
-		[text],
-	);
 	// Link clicks resolve against the session's base directory in main, so the
 	// component map is keyed by session rather than shared module-wide.
 	const components = useMemo(() => makeComponents(streaming, sessionId), [streaming, sessionId]);
 	return (
 		<MediaGalleryProvider>
-			<ReactMarkdown
-				remarkPlugins={[remarkGfm, [remarkLocalPaths, { paths }]]}
-				rehypePlugins={[rehypeRaw, rehypeMediaSources, [rehypeSanitize, mediaSchema], rehypeLinkedImages]}
-				urlTransform={mediaUrlTransform}
-				components={components}
-			>
-				{source}
-			</ReactMarkdown>
+			<ChatMarkdown text={text} components={components} />
 		</MediaGalleryProvider>
 	);
 });

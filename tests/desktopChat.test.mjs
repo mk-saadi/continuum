@@ -28,6 +28,7 @@ test('chat IPC payload carries settings identity, never renderer reasoning wire 
     onEvent: () => () => {},
     run: async payload => {
       assert.equal(payload.sessionId, 'chat');
+      assert.equal(payload.responseSurface, 'floating');
       assert.equal(Object.hasOwn(payload, 'thinkingBudget'), false);
       assert.equal(Object.hasOwn(payload, 'reasoningEffort'), false);
       return { text: 'Done' };
@@ -35,7 +36,7 @@ test('chat IPC payload carries settings identity, never renderer reasoning wire 
   } };
   // Legacy callers may still pass them; the main process must resolve the
   // persisted intent itself instead of trusting these values.
-  try { await runDesktopChat({ modelId: 'test', messages: [], sessionId: 'chat', thinkingBudget: 2500, reasoningEffort: 'low' }); }
+  try { await runDesktopChat({ modelId: 'test', messages: [], sessionId: 'chat', responseSurface: 'floating', thinkingBudget: 2500, reasoningEffort: 'low' }); }
   finally { globalThis.window = oldWindow; }
 });
 

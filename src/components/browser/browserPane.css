@@ -220,7 +220,7 @@ html[data-style="skeu"] .work-side-chat .work-side-command { background:var(--sk
 .browser-view-popover { position:absolute; top:calc(100% + 5px); right:7px; z-index:40; width:min(280px,calc(100vw - 24px)); padding:12px; font-size:12px; }
 .browser-pane-chrome .browser-pane-controls { display:flex; flex-direction:column; align-items:stretch; gap:12px; white-space:normal; }
 .browser-pane-surface { position:relative; }
-.browser-overlay-preview { position:absolute; inset:0; width:100%; height:100%; object-fit:fill; pointer-events:none; }
+.browser-overlay-preview { position:absolute; inset:0; margin:auto; object-fit:contain; pointer-events:none; }
 .browser-work-menu { flex-shrink:0; }
 .browser-work-menu > div { display:flex; }
 .browser-work-menu button { width:28px; height:28px; min-width:0; min-height:0; padding:0; }
@@ -259,3 +259,11 @@ html[data-appearance="flat"] .browser-pane-chrome .browser-pane-button:is(:hover
 .browser-pane-chrome .browser-pane-navigation { height:40px; padding:4px 7px; }
 .browser-pane-chrome.is-wide .browser-pane-navigation { height:38px; padding:3px 4px; }
 @container work-panel (max-width:680px) { .browser-pane-chrome.is-wide .browser-pane-navigation { height:40px; padding:4px 7px; } }
+.browser-pane-navigation button[aria-pressed] { position:relative; }
+.browser-pane-navigation .browser-block-count {
+  position:absolute; right:-2px; bottom:-1px; pointer-events:none;
+  padding:0 3px; border-radius:6px; font:600 9px/12px system-ui;
+  background:var(--text-primary); color:var(--bg-primary);
+}
+.browser-pane-tab-label > .browser-tab-icon,
+.browser-pane-tab-label > svg { width:14px; height:14px; flex:none; object-fit:contain; }

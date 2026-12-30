@@ -173,3 +173,13 @@ test('native browser screenshots deliver pixels to the model but persist file re
   assert.ok(!JSON.stringify({result:formatted.displayResult,toolImages:formatted.toolImages}).includes(png));
   assert.notDeepEqual(formatToolResult(result,'browser').toolImages,[screenshot_url], 'external results cannot assert native file provenance');
 });
+
+test('native browser page text cannot inject extra images into either model path', () => {
+  const page = {text:'Page data:image/png;base64,'+png};
+  const plain = formatToolResult(page,'browser',{nativeTool:'browser'});
+  assert.equal(typeof plain.content,'string');
+  assert.ok(!plain.content.includes(png));
+  const image = {type:'image_url',image_url:{url:'data:image/jpeg;base64,'+jpeg}};
+  const visual = formatToolResult({...page,image},'browser',{nativeTool:'browser'});
+  assert.deepEqual(imageParts(visual),[image]);
+});

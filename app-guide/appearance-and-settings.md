@@ -94,9 +94,17 @@ Desktop switches cover task completion, execution errors/failures, context/token
 
 ### Mascot
 
-**Ctrl+Shift+M** toggles **Enable mascot** and saves the change immediately. Customize the binding in **Settings → Keyboard Shortcuts**. This controls the floating companion; the new-chat illustration still appears.
+**Ctrl+Shift+M** toggles **Enable mascot** and saves the change immediately. Customize the binding in **Settings → Keyboard Shortcuts**. This controls the in-app mascot; the new-chat illustration still appears.
 
-The cursor-following particle mascot stays inside Continuum and remains visible above dialogs. Size is 80–240 px. Shape defaults to Cat and offers Circle/Pill/Squircle/Robot/Cloud/Cat/Bear/Ghost/Frog/Star/Crystal; particle style offers Dots/Asterisks/Squircles/Mixed. Particle count targets 200–2,400 on a complete grid, with actual counts varying slightly by shape. Curvature & depth is 0–100%, with cursor-directed surface lighting and subtle perspective. Eye size is 60–150%; Expression shade is Soft/Original/Bright. Particle colors offers Default expression colors or Theme primary for all expressions, replacing hue rotation. Animation mode is System/Full/Reduced; Reduced settles to a static face. Sleep after inactivity offers Never/1/5/15 minutes. Lock position, Reset position, and Reset mascot settings affect placement/preferences. Preview expression, Replay expression, and End preview only demonstrate expressions; they do not start tasks. Drag or use arrow keys on the focused mascot to move it; right-click opens its menu. New chat always displays the mascot illustration using these preferences, even when Enable mascot is off; that switch controls the floating companion.
+The in-app mascot follows the cursor and remains visible above dialogs. Size is 80–240 px. Shape defaults to Cat and offers Circle/Pill/Squircle/Robot/Cloud/Cat/Bear/Ghost/Frog/Star/Crystal; particle style offers Dots/Asterisks/Squircles/Mixed. Particle count targets 200–2,400 on a complete grid, with actual counts varying slightly by shape. Curvature & depth is 0–100%, with cursor-directed surface lighting and subtle perspective. Eye size is 60–150%; Expression shade is Soft/Original/Bright. Particle colors offers Default expression colors or Theme primary for all expressions, replacing hue rotation. Animation mode is System/Full/Reduced; Reduced settles to a static face. Sleep after inactivity offers Never/1/5/15 minutes. Lock position, Reset position, and Reset mascot settings affect placement/preferences. Preview expression, Replay expression, and End preview only demonstrate expressions; they do not start tasks. Drag or use arrow keys on the focused mascot to move it; right-click opens its menu. New chat always displays the mascot illustration using these preferences, even when Enable mascot is off; that switch controls the in-app mascot.
+
+### Floating window and desktop mascot
+
+In Casual Chat or a Workspace chat, choose **Run Settings → Open floating window**. The window shares the current conversation and draft. Choose **Switch mascot mode** to show just the mascot on your desktop. Drag it to move it. Click it or press Enter or Space while it has focus to return to chat.
+
+The mascot follows your cursor even outside Continuum when animation is enabled. Both mascots share the size, appearance, and optional **Glass sphere** setting in **Settings → Mascot**. Choose **Reduced** animation to keep the face still.
+
+Change **Floating window (global)** under **Settings → Keyboard Shortcuts**. Under **Settings → Appearance → Floating window**, you can hide messages or restore the window on startup.
 
 ## AI configuration
 
@@ -104,6 +112,8 @@ The cursor-following particle mascot stays inside Continuum and remains visible 
 | --- | --- |
 | Cloud Providers | Text/media connections, API credentials, tests, default tool image/video providers. |
 | Agents & Skills | Subagent default and capability-tier models, separate or inherited Crew model choices, optional token budgets and execution limits, and global skill imports/activation. |
+| Tool Profiles | [Choose visible tool groups and estimate their token cost](tools-and-permissions.md#tool-profiles). |
+| Permission Modes | [Create execution rules for chats and scheduled tasks](tools-and-permissions.md#custom-permission-modes). |
 | Tools & Permissions | Automatic approval review and its model/timeout, agent Git push setting, stop-after-failure thresholds, and extra read-only runtime directories. Saved terminal approvals are in the Casual Chat right sidebar’s Permissions tab. |
 | MCP Integrations | Management mode, default web search, servers, tool switches, configuration editor. |
 | Memory | Global memory default, saved memories, add/delete memory. No model overrides or current-chat toggle. |
@@ -149,4 +159,14 @@ Downloaded files, chat attachments, chat history and saved Work panel tabs are
 kept. Disk totals can take time to shrink. These controls manage Continuum's
 built-in browser, not your external browser's profile.
 
-Sources: src/components/main-app/HibernatingTab.jsx; src/lib/hibernation.mjs; src/main/browserPane.js; src/components/settings/GeneralSettingsTab.jsx; src/components/settings/KeyboardShortcuts.jsx; src/lib/keyboardShortcuts.mjs; src/components/main-app/SettingsModal.jsx and its referenced panels; src/components/settings/PersonalizationSettings.jsx; src/components/settings/PersonaLibrary.jsx; src/components/settings/CharacteristicsFields.jsx; src/components/ModelProfileSettings.jsx; src/components/RightSidebar.jsx; src/main/agentManager.js; src/main/profileSettings.js; src/main/settingsResolver.js; src/main/personality.js; src/components/DirectorySettings.jsx; src/components/AvatarSettings.jsx; src/components/mascot/MascotSettings.jsx.
+**Reset an embedded sign-in choice.** After refreshing Website data, look under
+**Embedded cookie permissions** for the embedded site and the page hosting it.
+Choose **Reset** for that pair, then reload the page. The site can ask again.
+This section appears only when there are saved choices. Clearing cookies keeps
+those choices.
+
+**Change an ad-blocking exception.** Open the affected site and choose
+**Work panel menu → Resume blocking on this site**. Clearing cache or cookies
+leaves [shield preferences](workspaces-and-files.md#ad-and-tracker-blocking) intact.
+
+Sources: src/main/browserPermissions.js; src/main/browserAdBlock.js; src/components/settings/BrowserStorageSettings.jsx; src/components/main-app/HibernatingTab.jsx; src/lib/hibernation.mjs; src/main/browserPane.js; src/components/settings/GeneralSettingsTab.jsx; src/components/settings/KeyboardShortcuts.jsx; src/lib/keyboardShortcuts.mjs; src/components/main-app/SettingsModal.jsx and its referenced panels; src/components/settings/PersonalizationSettings.jsx; src/components/settings/PersonaLibrary.jsx; src/components/settings/CharacteristicsFields.jsx; src/components/ModelProfileSettings.jsx; src/components/RightSidebar.jsx; src/main/agentManager.js; src/main/profileSettings.js; src/main/settingsResolver.js; src/main/personality.js; src/components/DirectorySettings.jsx; src/components/AvatarSettings.jsx; src/components/mascot/MascotSettings.jsx.
