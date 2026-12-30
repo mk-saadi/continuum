@@ -857,25 +857,11 @@ input:disabled + .material-checkbox {
 html[data-theme] [data-chat-mode="casual"] .material-chat-user {
 	border-color: color-mix(in srgb, var(--border) 40%, transparent);
 }
-.material-chat-composer {
-	border: none;
-	border-radius: var(--ui-radius-surface);
-	background:
-		linear-gradient(180deg, color-mix(in srgb, white 5%, transparent), transparent 24%),
-		var(--surface-raised);
-	box-shadow: none;
-}
 .material-chat-composer:focus-within {
 	border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
 }
 .material-chat-composer[data-dragging="true"] {
 	border-color: var(--accent);
-}
-[data-chat-mode="workspace"] .material-chat-composer {
-	background: var(--surface-raised);
-	box-shadow:
-		inset 0 1px 0 var(--material-line-soft),
-		0 1px 3px color-mix(in srgb, var(--shadow) 24%, transparent);
 }
 .material-chat-detail {
 	border: 1px solid var(--subtle-border);
@@ -960,12 +946,6 @@ html[data-style="skeu"]
 	border: 1px solid color-mix(in srgb, var(--text-primary) 25%, var(--surface));
 	box-shadow: none;
 	outline: none;
-}
-
-/* Flat composers need an explicit solid edge; the base surface has no border. */
-html[data-appearance="flat"] [data-chat-mode] .material-chat-composer,
-html[data-appearance="flat"] [data-chat-mode] .material-chat-composer:focus-within {
-	border: 1px solid var(--border);
 }
 
 /* Appearance choices stay quiet until selected, including during hover/press.

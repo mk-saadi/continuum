@@ -96,3 +96,14 @@ test('detaching after the main window closes never reads destroyed webContents',
   controls.destroy();
   assert.equal(child.isDestroyed(),true);
 });
+test('browser requests only forward web URLs from the current companion', t=>{
+  const {child,owner,emit,key}=fixture(t);
+  const count=owner.calls.length;
+  for (const value of ['file:///tmp/test','javascript:alert(1)','bad',null])
+    emit(child,'action',{key,type:'browser',value});
+  emit(child,'action',{key:'stale',type:'browser',value:'https://example.org/'});
+  assert.equal(owner.calls.length,count);
+  emit(child,'action',{key,type:'browser',value:'https://example.org/',id:'other',html:'ignored'});
+  assert.deepEqual(owner.calls.at(-1),['companion:command',{key,type:'browser',value:'https://example.org/'}]);
+  assert.ok(owner.visible);
+});

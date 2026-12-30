@@ -385,10 +385,13 @@ function approvalDeniedMessage(kind) {
 
 // Keep approval payloads bounded without hiding what is approved: truncation
 // is explicit so the user can see there is more content than shown.
-function sanitizeParams(params) {
+function sanitizeParams(params, name) {
 	if (!params || typeof params !== 'object') return {};
 	const out = {};
-	for (const [key, value] of Object.entries(params)) {
+	for (const [key, raw] of Object.entries(params)) {
+		// Show recipients and document edits in the bounded approval preview.
+		const value = (name === 'google_calendar' || name === 'google_drive') && Array.isArray(raw)
+			? JSON.stringify(raw) : raw;
 		if (typeof value === 'string' && value.length > 4000) out[key] = `${value.slice(0, 4000)}…[truncated]`;
 		else if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' || value === null) out[key] = value;
 		else out[key] = Array.isArray(value) ? `[${value.length} items]` : '[object]';
@@ -403,7 +406,7 @@ async function requestApproval(kind, name, args, requestApprovalHandler, signal,
 	let approved = false;
 	try {
 		approved = Boolean(requestApprovalHandler) &&
-			Boolean(await requestApprovalHandler({ name, args: sanitizeParams(args), policy, reviewArgs: structuredClone(args) }));
+			Boolean(await requestApprovalHandler({ name, args: sanitizeParams(args, name), policy, reviewArgs: structuredClone(args) }));
 	} catch (error) {
 		signal?.throwIfAborted();
 		if (error?.approvalOutcome) throw error;
@@ -450,6 +453,13 @@ async function evaluateTool({ name, args = {}, permissionMode, project, requestA
 		policyInput.gitWorktreeDirty = await require('./tools/agentTools').gitWorktreeDirty(root, signal);
 	policy = decideToolApproval(policyInput);
 	if (policy.decision === 'block') throw Object.assign(new Error(policy.reason), { code: 'PERMISSION_DENIED' });
+  if (native && require('./tools/calendarTools').names.includes(name)) {
+    const googleRevision = require('./googleAuth').revision();
+    const ask = require('./tools/calendarTools').authorize(name, args, mode);
+    const approved = ask || policy.decision === 'ask'
+      ? await requestApproval('tool', name, args, approvalHandlerFn, signal, {explicitAsk:true, rememberable:false, reason:'Review this operation.'}) : false;
+    return {mode, approved, googleRevision};
+  }
   if (policy.route === 'crew_integration') {
     const changes = require('./crewWorkspace').changes(sessionId,args.task_id);
     await requestApproval('tool', name, {...args, files:changes.files.map(({path,change})=>({path,change})), total_files:changes.total}, approvalHandlerFn, signal);
@@ -643,7 +653,7 @@ async function guardTool(options) {
  if (handler) options.requestApproval = async payload => {
   const identity = require('./toolApprovalPolicy').chatApprovalDetails({tool:options.name, native:options.native, serverName:options.serverName});
   const rows = require('./rememberedToolRules').list(options.project?.id, sessionId);
-  if (!explicitAsk && options.name !== 'delete_skill' && rows.some(rule => rule.scope === 'chat' && rule.rule_key === identity.chatRememberKey)) return true;
+  if (!explicitAsk && !payload.policy?.explicitAsk && options.name !== 'delete_skill' && rows.some(rule => rule.scope === 'chat' && rule.rule_key === identity.chatRememberKey)) return true;
   const reviewContext = require('./approvalReviewer').facts({ arguments: options.name==='manage_crew'&&options.args.operation==='integrate' ? payload.reviewArgs : options.args, native: options.native !== false,
     serverName: options.serverName ?? null, permissionMode, workspaceRoot: projectRoot(options.project), policyRevision: revision });
   prompted = true;

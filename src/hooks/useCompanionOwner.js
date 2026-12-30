@@ -1,4 +1,4 @@
-import { watchMascotExpression } from '../lib/mascotActivity.mjs';
+import { observeStatus } from './companionStatus.js';
 import { readFavorites } from '../components/ComposerModelSelect.jsx';
 import { recentConversation, projectReply, companionActivity } from '../lib/companionDisplay.mjs';
 import { getMascotSettings, subscribeMascotSettings, initializeMascotSettings } from '../lib/mascotStore.mjs';
@@ -21,6 +21,20 @@ export function useCompanionOwner(owner) {
   }, [api,key]);
 
   const compact = !!owner.companion?.compact;
+  const status = useRef({});
+  const emitStatus = useCallback(snapshot=>{
+    const o=current.current;
+    if (!o || !key || !compact) return;
+    if (snapshot) status.current.snapshot=snapshot;
+    const detail = {...status.current.snapshot, title:o.title, run:o.activeRunId || status.current.snapshot?.run,
+      stopRun:o.activeRunId, busy:!!o.streaming, approval:!!o.toolApprovals.length, question:!!Object.keys(o.pendingQuestions).length};
+    const signature = JSON.stringify(detail);
+    if (signature !== status.current.signature) {
+      status.current.signature = signature;
+      api.state({key,status:detail});
+      if (snapshot?.reminder) delete snapshot.reminder;
+    }
+  },[api,key,compact]);
   const schedule = useCallback(() => {
     if (!key || compact || timer.current != null) return;
     timer.current = setTimeout(() => {
@@ -83,20 +97,37 @@ export function useCompanionOwner(owner) {
   useLayoutEffect(() => {
     if (!key) return;
     current.current = { ...owner, localStream:owner.streaming, streaming:owner.streaming || !!owner.activeRunId };
+    if (compact && status.current.snapshot) emitStatus();
     schedule();
   });
   useLayoutEffect(() => {
     if (!key) return;
-    if (compact) return watchMascotExpression(owner.id, expression => api.state({key, expression}));
+    if (compact) {
+      status.current={};
+      const stop=observeStatus(owner.id,emitStatus);
+      return ()=>{stop(); status.current={};};
+    }
     const refresh = () => { previous.current.models = null; schedule(); };
     window.addEventListener('cloud-model-favorites-changed',refresh);
     const stop = owner.streamBuffer.subscribe(schedule);
     return () => { window.removeEventListener('cloud-model-favorites-changed',refresh); stop(); clearTimeout(timer.current); timer.current = null; previous.current = {}; };
-  }, [api,key,compact,owner.id,schedule,owner.streamBuffer]);
+  }, [api,key,compact,owner.id,schedule,owner.streamBuffer,emitStatus]);
   useLayoutEffect(() => {
     if (!key) return;
-    const syncMascot = () => api.state({key, mascot:getMascotSettings().settings, style:document.documentElement.dataset.appearance,
-      accent:getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()});
+    const syncMascot = () => {
+      const root = document.documentElement;
+      const styles = getComputedStyle(root);
+      const palette = {};
+      for (const name of ['bg-primary','bg-secondary','sk-inset','material-line-soft','surface','surface-raised','surface-hover','user-bubble',
+        'text-primary','text-secondary','text-muted','accent','on-accent','error','border','subtle-border',
+        'control-border','shadow','flat-action-ink','flat-action-tint','flat-surface-border','ui-radius-control',
+        'ui-radius-surface','window-shadow','link','inline-code-bg','inline-code-text','scrollbar-thumb','accent-hover','ui-radius-round']) {
+        const value = styles.getPropertyValue('--'+name).trim();
+        if (value) palette[name] = value;
+      }
+      api.state({key, mascot:getMascotSettings().settings, style:root.dataset.appearance,
+        theme:root.dataset.theme, mode:root.dataset.themeMode, palette});
+    };
     const unsubscribe = subscribeMascotSettings(syncMascot);
     const observer = new MutationObserver(syncMascot);
     observer.observe(document.documentElement, {attributes:true,attributeFilter:['data-appearance','data-theme','data-theme-mode']});
@@ -109,6 +140,13 @@ export function useCompanionOwner(owner) {
       const {type,value,run,revision} = command;
       const fail = error => api.state({key,error});
       try {
+        if (type==='insert' && typeof value==='string') {
+          if (!o.composerRef.current || o.historyPending) return fail('Wait for the chat to load.');
+          const text=draft.current.text;
+          o.composerRef.current.setDraft(text ? text+'\n'+value : value);
+          api.state({key,dropped:true});
+          return;
+        }
         if (type === 'draft') {
           if (revision !== draft.current.revision || typeof value !== 'string' || !o.composerRef.current)
             return api.state({key, conflict:true, draft:draft.current});
@@ -148,13 +186,16 @@ export function useCompanionOwner(owner) {
           if (o.streaming) {
             if (!run) return fail('Waiting for the run to start.');
             submitting = true;
-            try { return await o.submitSteering(text, 'floating'); }
+            try { return await o.submitSteering(text); }
             finally { submitting = false; }
           }
           if (!o.chatAvailable || !o.selectedModel || o.busyRef.current) return fail('Check the model and try again.');
-          return await o.sendMessage(null, false, text, o.id, false, false, null, 'floating');
+          return await o.sendMessage(null, false, text, o.id);
         }
-        if (o.streaming || o.loading || o.busyRef.current) return;
+        if (o.streaming || o.loading || o.busyRef.current) {
+          if (command.drop) fail('Wait for the current work to finish.');
+          return;
+        }
         if (type === 'model') {
           const providers = o.modelControls?.cloudProviders || [];
           const favorites = readFavorites();
@@ -168,7 +209,11 @@ export function useCompanionOwner(owner) {
           await o.modelControls.onUnloadModel(value);
         if (type === 'files') {
           const files = value.map(f => new File([f.bytes],f.name,{type:f.type || 'application/octet-stream'}));
-          await o.addAttachments(files);
+          const staged=await o.addAttachments(files);
+          if (command.drop) {
+            if (!staged) return fail('Attachment failed. Open chat for details.');
+            api.state({key,dropped:true});
+          }
         }
         if (type === 'remove' && Number.isInteger(value)) {
           const file = o.selectedFiles[value];

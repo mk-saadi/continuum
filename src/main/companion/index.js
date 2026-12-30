@@ -10,6 +10,28 @@ function install(getOwner, electron = require('electron'), directory = path.join
   try { Object.assign(prefs, JSON.parse(fs.readFileSync(file, 'utf8'))); } catch {}
   let mascotSize = 156;
   let win, binding, timer, registered, ready = false;
+  const panel=require('./statusPanel').statusPanel(electron,directory,()=>win);
+  const {menuItems,workerStates,offerFolder}=require('./mascotActions');
+  let workerTimer, latest, lastWorkers;
+  function clearMascot() {
+    clearInterval(workerTimer);
+    workerTimer=null;latest=null;lastWorkers=null;
+    panel.dispose();
+  }
+  function workers() {
+    if (!latest || !binding || !prefs.compact) return;
+    let counts;
+    try { counts=workerStates(binding.id,latest); }
+    catch (error) {
+      clearInterval(workerTimer);workerTimer=null;
+      console.warn('Mascot worker status unavailable',error.message);
+      return;
+    }
+    const signature=JSON.stringify(counts);
+    if (lastWorkers===signature) return;
+    lastWorkers=signature;
+    send(win.webContents,'update',{key:binding.key,workers:counts});
+  }
   const liveOwner = () => {
     const window = getOwner();
     return window && !window.isDestroyed() ? window : null;
@@ -62,11 +84,14 @@ function install(getOwner, electron = require('electron'), directory = path.join
       child.webContents.on('will-navigate', e => e.preventDefault());
       child.webContents.on('render-process-gone', () => { if (!child.isDestroyed()) child.destroy(); });
       child.on('move', remember).on('resize', remember).on('close', remember);
+      child.on('hide',panel.hide);
       child.on('closed', () => {
+        clearMascot();
         stopCursor();
         win = null; ready = false; binding = null; save(); publish();
       });
       child.webContents.on('did-start-loading', () => {
+        clearMascot();
         stopCursor();
         ready = false;
         if (binding) binding = { id:binding.id, key:randomUUID() };
@@ -78,7 +103,7 @@ function install(getOwner, electron = require('electron'), directory = path.join
       });
       child.loadFile(path.join(directory, 'window.html')).catch(() => { if (!child.isDestroyed()) child.destroy(); });
     }
-    if (id !== binding?.id) binding = { id, key: randomUUID() };
+    if (id !== binding?.id) { clearMascot(); binding = { id, key: randomUUID() }; }
     prefs.last = id; save(); if (ready) publish();
     if (ready && focus) { win.show(); win.focus(); }
   }
@@ -127,6 +152,40 @@ function install(getOwner, electron = require('electron'), directory = path.join
     if (!ready || !binding || state?.key !== binding.key) return;
     // Settings use main-window CSS pixels. BrowserWindow bounds already
     // account for display scaling, but not the owner's page zoom.
+    if (state.palette) panel.theme(state.palette);
+    if (state.status) {
+      if (!prefs.compact) return;
+      const detail=state.status;
+      if (latest?.request!==detail.request) { lastWorkers=null;clearInterval(workerTimer);workerTimer=null; }
+      if (detail.tool) detail.category=({read:'Reading a file…',edit:'Editing files…',command:'Running a command…',
+        web:'Browsing…',delegate:'Working with agents…'})[require('../turnDigest').classifyTool(detail.tool)];
+      if (!detail.active && latest?.active) workers();
+      latest=detail;
+      const {children,...safe}=detail;
+      send(win.webContents,'update',{key:binding.key,status:safe});
+      if (detail.active && (detail.crew || children.length)) {
+        if (!workerTimer) { workerTimer=setInterval(workers,1500);workers(); }
+      } else { clearInterval(workerTimer);workerTimer=null; }
+      return;
+    }
+    if (state.openCreated && prefs.compact) {
+      attach(state.openCreated);
+      handleAction({key:binding.key,type:'compact'});
+      return;
+    }
+    if (state.choices) {
+      if (!prefs.compact) return;
+      const key=binding.key;
+      const items=menuItems({...state.choices,privacy:prefs.privacy,run:latest?.stopRun,busy:latest?.busy},(type,value)=>{
+        if (key!==binding?.key || !prefs.compact) return;
+        if (type==='chooseFolder') return folder(key);
+        if (type==='switch') return attach(value);
+        if (type==='stop') return handleAction({key,type,run:value});
+        handleAction({key,type,value});
+      });
+      electron.Menu.buildFromTemplate(items).popup({window:win});
+      return;
+    }
     const size = state.mascot?.size;
     if (Number.isInteger(size) && size >= 80 && size <= 240) {
       const scaled = Math.round(size * owner().getZoomFactor());
@@ -164,9 +223,47 @@ function install(getOwner, electron = require('electron'), directory = path.join
       send(win.webContents, 'cursor', previous = {x, y});
     }, 33);
   });
-  listen('action', () => win?.webContents, data => {
+  listen('measured',panel.target,panel.measured);
+  async function folder(key,source) {
+    try {
+      if (!source) {
+        const selected=await electron.dialog.showOpenDialog(win,{properties:['openDirectory']});
+        if (selected.canceled) return;
+        source=selected.filePaths[0];
+      }
+      if (key!==binding?.key || !prefs.compact) return;
+      const value=await offerFolder(electron.dialog,win,source);
+      if (value && key===binding?.key && prefs.compact)
+        send(owner(),'command',{key,type:'folder',value});
+    } catch (e) { if (key===binding?.key) send(win.webContents,'update',{key,error:e.message}); }
+  }
+  listen('folder',()=>win?.webContents,({key,path})=>{
+    if (binding && binding.key===key && prefs.compact && typeof path==='string') void folder(key,path);
+  });
+  listen('action', () => win?.webContents, handleAction);
+  function handleAction(data) {
     if (!binding || data?.key !== binding.key) return;
     switch (data.type) {
+      case 'urlDrop': {
+        if (!prefs.compact || typeof data.value!=='string') return;
+        let url;
+        try {url=new URL(data.value);} catch {return;}
+        if (!['http:','https:'].includes(url.protocol)) return;
+        const key=binding.key;
+        const choose=(type,value)=>{
+          if (binding?.key!==key || !prefs.compact) return;
+          if (type==='browser') { liveOwner()?.show();liveOwner()?.focus(); }
+          send(owner(),'command',{key,type,value});
+        };
+        electron.Menu.buildFromTemplate([
+          {label:url.hostname.slice(0,70),enabled:false},
+          {label:'Open in Work panel browser',click:()=>choose('browser',url.href)},
+          {label:'Investigate in chat…',click:()=>choose('insert','Investigate '+url.href)}
+        ]).popup({window:win});
+        return;
+      }
+      case 'card': if (prefs.compact) panel.show(data.value); return;
+      case 'menu': if (prefs.compact) send(owner(),'command',{type:'menu',key:binding.key});return;
       case 'close': destroy(); return;
       case 'move':
         if (prefs.compact && Number.isFinite(data.value?.x) && Number.isFinite(data.value?.y)) {
@@ -179,6 +276,7 @@ function install(getOwner, electron = require('electron'), directory = path.join
       case 'pin': prefs.pin = !prefs.pin; win.setAlwaysOnTop(prefs.pin); break;
       case 'compact': {
         remember();
+        clearMascot();
         const target = !prefs.compact;
         stopCursor();
         prefs.compact = target;
@@ -191,17 +289,35 @@ function install(getOwner, electron = require('electron'), directory = path.join
         break;
       }
       case 'privacy': prefs.privacy = !prefs.privacy; break;
+      case 'browser': {
+        if (typeof data.value !== 'string' || prefs.compact || prefs.privacy) return;
+        let url;
+        try { url = new URL(data.value); } catch { return; }
+        if (!['http:', 'https:'].includes(url.protocol)) return;
+        const main = liveOwner();
+        if (!main) return;
+        if (main.isMinimized?.()) main.restore();
+        main.show();
+        main.focus();
+        send(main.webContents, 'command', {key:binding.key, type:'browser', value:url.href});
+        return;
+      }
       case 'allModels':
-      case 'reveal': liveOwner()?.show(); liveOwner()?.focus(); break;
+      case 'reveal': {
+        const main=liveOwner();
+        if (main?.isMinimized?.()) main.restore();
+        main?.show(); main?.focus(); break;
+      }
       default: break;
     }
     if (['pin','compact','privacy'].includes(data.type)) {
       save(); send(win.webContents, 'binding', options()); return;
     }
-    if (['reveal','new','draft','send','stop','answer','decision','files','remove','model','load','unload','allModels','withdraw'].includes(data.type))
+    if (['reveal','new','project','insert','draft','send','stop','answer','decision','files','remove','model','load','unload','allModels','withdraw'].includes(data.type))
       send(owner(), 'command', { ...data, id: binding.id });
-  });
+  }
   return { destroy, disconnected() {
+    clearMascot();
     if (binding) { binding = { id:binding.id, key:randomUUID() }; send(win?.webContents,'binding',options()); }
   } };
 }

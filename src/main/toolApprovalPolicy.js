@@ -25,6 +25,7 @@ const CAPABILITIES = Object.freeze({
 // Built-in tool -> capability mapping. `native` is true for main-process tools
 // and false for MCP-hosted tools, which resolve dynamically in capabilityOf.
 const TOOL_CAPABILITIES = Object.freeze({
+  calendar: CAPABILITIES.READ, google_calendar: CAPABILITIES.READ, gmail: CAPABILITIES.READ, google_drive: CAPABILITIES.READ,
   list_scheduled_tasks: CAPABILITIES.READ, get_scheduled_task: CAPABILITIES.READ,
   create_scheduled_task: CAPABILITIES.TASK_WRITE, update_scheduled_task: CAPABILITIES.TASK_WRITE, manage_scheduled_task: CAPABILITIES.TASK_WRITE,
 	// LSP
@@ -277,6 +278,10 @@ function rawDecision(input) {
   const ask = (reason, route) => ({ decision: 'ask', reason, ...(route ? { route } : {}) });
   const block = reason => ({ decision: 'block', reason });
 
+  if (native && mode === 'read_only' && require('./tools/calendarTools').names.includes(tool)
+      && require('./tools/calendarTools').isWrite(args.operation)) {
+    return block('Read Only does not permit calendar or Google changes.');
+  }
   if (native && ['edit_skill', 'delete_skill'].includes(tool)) {
     if (!workspaceRoot || mode === 'read_only') return block('Skill changes require a writable project chat.');
     if (stage === 'opaque_git') return allow();

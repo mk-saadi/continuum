@@ -3,6 +3,8 @@ import KeyboardShortcuts from "../settings/KeyboardShortcuts.jsx";
 import MascotSettings from '../mascot/MascotSettings';
 import { nextRadioChoice } from "../../lib/radioChoices.mjs";
 import { themes, themeGroups } from "../../lib/themes.mjs";
+import GoogleServices from '../settings/GoogleServices.jsx';
+import { SiGoogle } from 'react-icons/si';
 import CloudProviderSettings from "../CloudProviderSettings";
 import React, { useEffect, useRef, useState } from "react";
 import TokenHistory from "../settings/TokenHistory";
@@ -62,6 +64,7 @@ const tabs = [
   { id: "personalization", group: "Assistant", label: "Personalization", icon: LuUserRound, description: "Assistant identity, response preferences, and saved personas." },
   { id: "memory", group: "Assistant", label: "Memory", icon: LuBrain, description: "Global memory defaults and saved memories." },
   { id: "mascot", group: "Assistant", label: "Mascot", icon: LuBot, description: "Your floating Continuum companion." },
+  { id: "google", group: "AI configuration", label: "Google Services", icon: SiGoogle, description: "Connect your Google account and manage agent access." },
   { id: "models", group: "AI configuration", label: "Cloud Providers", icon: LuCpu, description: "Text, image, and video provider connections." },
   { id: "agents", group: "AI configuration", label: "Agents & Skills", icon: LuBot, description: "Sub-agent execution and reusable workflows." },
   { id: "integrations", group: "AI configuration", label: "MCP Integrations", icon: LuPlug, description: "External tools, server connections, and web search." },
@@ -506,6 +509,9 @@ function SettingsModal({
 							hidden={tab !== "models"}
 						>
 							<CloudProviderSettings />
+            </LazyPanel>
+            <LazyPanel id="google" visited={visited} hidden={tab !== "google"}>
+              <GoogleServices/>
 						</LazyPanel>
 
 						<LazyPanel

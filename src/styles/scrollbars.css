@@ -1,0 +1,36 @@
+/* Custom Global Scrollbar for Electron */
+::-webkit-scrollbar {
+	width: 4px;
+	height: 4px;
+}
+
+::-webkit-scrollbar-track {
+	background: transparent;
+	border-radius: var(--ui-radius-round) !important;
+}
+
+::-webkit-scrollbar-thumb {
+	background-color: color-mix(in srgb, var(--scrollbar-thumb, var(--border)) 30%, transparent);
+	background-clip: padding-box;
+	border: 2px solid transparent;
+	border-radius: var(--ui-radius-round) !important;
+}
+
+::-webkit-scrollbar-thumb:hover {
+	background-color: color-mix(in srgb, var(--accent-hover, var(--accent)) 30%, transparent);
+	background-clip: padding-box;
+}
+
+::-webkit-scrollbar-corner {
+	background: transparent;
+}
+
+* {
+	scrollbar-width: thin;
+	scrollbar-color: color-mix(in srgb, var(--scrollbar-thumb, var(--border)) 30%, transparent) transparent;
+}
+
+::-webkit-scrollbar-thumb:active {
+	background-color: color-mix(in srgb, var(--accent) 30%, transparent) !important;
+	background-clip: padding-box !important;
+}

@@ -15,7 +15,7 @@ const builtin = {
 const essential = ['read_project_file','search_project_content','list_directory','edit_project_files','write_project_file',
   'execute_command','get_command_status','stop_background_command','git_read','git_index','git_checkout','git_commit','git_sync','git_stash',
   'spawn_sub_agent','browser','read_web_page','read_file_checkpoints','restore_file_checkpoint','use_skill','execute_code','ask_user','update_plan'];
-const casualNames = ['browser','read_history','read_web_page','mcp_tools','get_recent_chat_history','read_project_file','web_search',
+const casualNames = [...require('./tools/calendarTools').names, 'browser','read_history','read_web_page','mcp_tools','get_recent_chat_history','read_project_file','web_search',
   'get_single_web_page_content','extract_web_page_data','manage_native_tools','find_and_prepare_mcp_tools','execute_command',
   'get_command_status','stop_background_command','generate_image','generate_video','ask_user'];
 const running = new Map();

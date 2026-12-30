@@ -146,6 +146,7 @@ export default function TabBar({ projects = [] }) {
               tooltip="App pages"
               menuMinWidth={180}
               items={[
+                { value: "calendar", label: "Calendar", icon: <LuCalendar size={15} /> },
                 { value: "tasks", label: "Tasks", icon: <LuCalendar size={15} /> },
                 { value: "engine", label: "Engine", icon: <LuServer size={15} /> },
                 { value: "models", label: "Models", icon: <LuBox size={15} /> },

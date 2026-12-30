@@ -576,7 +576,7 @@ const ChatMessage = React.memo(
 								onFrame={onStreamFrame}
 							/>
 						) : (
-							<ProgressText text={remainingText} sessionId={chatSessionId} />
+							<ProgressText text={remainingText} sessionId={chatSessionId} streaming />
 						)
 					) : (
 						<MarkdownContent text={responseText || (interruption || steps?.length || toolCalls?.length || thinking ? "" : "...")} sessionId={chatSessionId} />
@@ -1179,13 +1179,13 @@ const MarkdownContent = React.memo(function MarkdownContent({ text, sessionId = 
 	const components = useMemo(() => makeComponents(streaming, sessionId), [streaming, sessionId]);
 	return (
 		<MediaGalleryProvider>
-			<ChatMarkdown text={text} components={components} />
+			<ChatMarkdown text={text} components={components} streaming={streaming} />
 		</MediaGalleryProvider>
 	);
 });
 
-export const ProgressText = React.memo(function ProgressText({ text, sessionId = null }) {
+export const ProgressText = React.memo(function ProgressText({ text, sessionId = null, streaming = false }) {
 	return <div className="assistant-markdown max-w-none text-inherit select-text">
-		<MarkdownContent text={text} sessionId={sessionId} />
+		<MarkdownContent text={text} sessionId={sessionId} streaming={streaming} />
 	</div>;
 });

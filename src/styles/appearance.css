@@ -124,16 +124,6 @@ html:not([data-appearance="skeu"]) .appearance-radio:focus-visible {
 	}
 }
 
-/* The chat header shares the transcript canvas and softly masks scrolling text. */
-html[data-theme] {
-	--chat-canvas: var(--surface);
-}
-html[data-theme="ayu-dark"] {
-	--chat-canvas: var(--bg-primary);
-}
-html[data-theme] .chat-conversation-body {
-	background-color: var(--chat-canvas);
-}
 html[data-theme][data-appearance] :is(.tasks-page, .engine-page, .projects-page) {
 	background: var(--chat-canvas);
 }
@@ -160,17 +150,6 @@ html[data-theme] :is(.chat-header, .sidebar-action-row, .file-editor-toolbar-anc
 	html[data-theme] :is(.chat-header, .sidebar-action-row, .file-editor-toolbar-anchor, .file-preview-toolbar-anchor.has-preview-fade, #right-sidebar .sidebar-tabs-anchor)::after { display: none; }
 }
 
-/* One quiet outer frame, consistently darker than each theme's chat canvas. */
-html[data-theme] {
-	--window-frame: color-mix(in srgb, var(--chat-canvas) 94%, #000000);
-}
-html[data-theme] :is(.material-titlebar.sk-toolbar, .material-tabbar.sk-toolbar) {
-	background: var(--window-frame);
-	box-shadow: none;
-}
-html[data-theme] .material-titlebar.sk-toolbar {
-	border-bottom: 0;
-}
 html[data-theme] :is(.material-titlebar, .material-tabbar).sk-toolbar::before {
 	display: none;
 }
@@ -889,7 +868,7 @@ html[data-theme][data-appearance="flat"] .engine-page .engine-digital {
    Set color only: intentionally borderless sections stay borderless. */
 html[data-theme][data-appearance="flat"][data-theme-mode="light"] #right-sidebar,
 html[data-theme][data-appearance="flat"][data-theme-mode="light"] :is(
-	.material-panel, .ui-card, .material-dialog, .material-chat-composer,
+	.material-panel, .ui-card,
 	.project-card, .engine-dashboard, .engine-digital,
 	.settings-modal-header, .settings-modal-nav, .settings-modal-content,
 	.material-header, .material-footer,

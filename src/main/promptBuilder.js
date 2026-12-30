@@ -535,6 +535,7 @@ function getToolContext(mcpTools = [], memoryEnabled = true, sessionId = null, p
 	}
 	const codeModeEnabled = Boolean(projectId) && require('./profileSettings').getSessionSettings(sessionId, modelId).effective.codeModeEnabled === true;
 	const availableSessionTools = require('./consolidatedTools').surface(agentTools, { memoryEnabled })
+        .filter(tool => require('./tools/calendarTools').visible(tool.function.name))
         .filter(tool => tool.function.name !== 'manage_crew' || require('./crew').enabled(sessionId))
         .filter(tool => tool.function.name !== 'execute_code' || codeModeEnabled)
 		.filter(tool => tool.function.name !== 'generate_image' || imageGenerationConfigured)
@@ -561,7 +562,7 @@ function getToolContext(mcpTools = [], memoryEnabled = true, sessionId = null, p
 	].filter((tool) => memoryEnabled || !["search_memory", "save_memory"].includes(tool.function.name));
 	// Delegation uses spawn_sub_agent in every permission mode; retired
 	// compatibility tools never enter the model-facing catalog.
-	const casualNames = new Set(['browser', 'read_history', 'read_web_page', 'mcp_tools', 'get_recent_chat_history', 'read_project_file', 'web_search', 'get_single_web_page_content', 'extract_web_page_data',
+	const casualNames = new Set([...require('./tools/calendarTools').names, 'browser', 'read_history', 'read_web_page', 'mcp_tools', 'get_recent_chat_history', 'read_project_file', 'web_search', 'get_single_web_page_content', 'extract_web_page_data',
         'ask_user', 'manage_native_tools', 'find_and_prepare_mcp_tools', 'execute_command', 'get_command_status', 'stop_background_command', 'generate_image', 'generate_video']);
     const allNativeNames = new Set([...agentTools.map(tool => tool.function.name), ...memoryTools.map(tool => tool.name), 'ask_user']);
     const authorizedTools = sessionId && !projectId

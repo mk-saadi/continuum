@@ -35,3 +35,29 @@ Optional video tool arguments are `duration` (seconds), `resolution`, `aspect_ra
 Check the exact error, protocol/base URL, saved credentials, network availability, account access, and selected model. Authentication, quota, timeout, and incompatible-protocol failures have different remedies. Do not delete a working provider as the first diagnostic step. Cloud requests send relevant prompts and attachments to the provider; local storage does not make these requests offline.
 
 Sources: src/components/CloudProviderSettings.jsx; src/main/cloudProviders.js; src/main/tools/generateImage.js; src/main/tools/generateVideo.js; README.md.
+
+## Google Services and Calendar
+
+Open **App pages → Calendar** in the title bar. Local events and tasks work offline. Use **Add** to choose a local event, a local task, or a Google event when connected. A local item stays on this device. Calendar tasks do not run an agent. Scheduled tasks are separate.
+
+Use **Day**, **3 Days**, **Week**, **Month**, or **Tasks**, or press 1–5. Arrow keys change dates and T goes to today. Try typing “Lunch with Sam Friday 1pm” in Quick add and press Enter to review. Double-click empty time cells to create an event. Drag a timed item to move it, or drag its end handle in Week or 3 Days. Editing or deleting a repeating local item changes the series. Completing a recurring task checks off one occurrence. Local reminders appear in Continuum while it runs.
+
+1. In Google Cloud, configure the consent screen. In APIs & Services → Library, enable both the regular API and the MCP API for each product you use. Calendar and Gmail each need their own pair. Drive & Docs needs both pairs. For a Testing project add yourself as a test user. Testing access can expire after seven days. Consider Production for regular use.
+2. Create a **Desktop app** OAuth client with **Use this client for an AI-powered agent** selected. In **Settings → Google Services**, enter its Client ID and Client secret. Never paste credentials into chat. Unlock the system keyring if prompted.
+3. Enable services, review read and change permissions, and select **Save settings**. Reads default to Always allow and changes default to Ask. Read Only blocks changes. The default Drive permission covers files shared with the app or created by it. Full Drive access is optional.
+4. Click **Log in → Copy login link**. Open the link yourself in a browser on the same computer within five minutes. Leave Continuum running. Grant the selected scopes on Google's page. The browser returns to a temporary local address and the settings tab updates.
+5. Changing service scopes requires login again. **Reconnect** generates a fresh link. **Disconnect** clears local credentials and tokens. You can also revoke access in your Google account.
+
+Continuum connects directly to Google's hosted Workspace MCP servers. Google can show an additional confirmation even when Continuum allows a change. Review the Google dialog carefully. Choose Allow once to approve only the current action. Persistent Google permissions are separate from Continuum settings.
+
+The Calendar page shows your primary Google calendar. Opening a date range or pressing Sync loads it from Google. Edits save directly to Google and require connectivity. Continuum checks the last modification time before editing a synced event. Another edit can still occur during the save. If a conflict occurs, sync and reopen the event before retrying. A Google event is separate from a local event.
+
+For agent access, use Dynamic or Full tools, or include Calendar and Google in a custom tool profile. Gmail supports listing, reading, sending, archiving, applying or removing existing labels, marking messages read or unread, starring, and marking importance. Delete moves one message to Trash. Gmail MCP cannot access spam. For older connections, add `https://www.googleapis.com/auth/gmail.modify` to Google Auth Platform → Data Access and reconnect in Google Services. Google searches conversations, so results can include related replies. Counts estimate matching threads. Unread lists filter individual messages.
+
+**Calendar agent tools.** Keep `calendar.events` and add `https://www.googleapis.com/auth/calendar.calendarlist.readonly` in Google Auth Platform → Data Access, then reconnect. The agent can list calendars, target a calendar by ID, look up events, suggest meeting times, RSVP, invite or remove attendees and configure Meet, location, reminders, visibility and availability. Recurrence rules apply on creation. Google limits semantic event search to the primary calendar.
+
+**Drive agent tools.** With `https://www.googleapis.com/auth/drive.file`, work with files the app can access. To list and inspect shared drives, add `https://www.googleapis.com/auth/drive`, enable Full Drive in Google Services, save and reconnect. This grants access beyond app files. File permissions still apply. The agent can search, view recent files and revisions, inspect permissions, create folders, copy, rename, move, upload, replace file contents and send items to Trash. Retrieving a link leaves permissions unchanged. Sharing grants a role to an email address. The agent can also request access and read, reply to, resolve or reopen comment threads.
+
+Local uploads use a file picker and accept files up to 32 MiB. Downloads use Save As and require a new filename. Google may impose additional size or format limits. Read Only blocks file transfers and remote changes.
+
+**Docs agent tools.** Docs uses the Drive grant. The agent can create a document, read or edit a tab, append or replace text, and use revision-checked batches for targeted edits, formatting, headings, lists, tables, images and tab management. Inline images need a publicly accessible HTTPS URL. Tool results can become part of your model conversation, including when using a cloud model.

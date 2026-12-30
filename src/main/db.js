@@ -548,6 +548,11 @@ const SCHEMA = `
   );
   CREATE INDEX IF NOT EXISTS idx_document_chunks_scope ON document_chunks(file_path, embedding_model);
 
+  CREATE TABLE IF NOT EXISTS calendar_entries (
+    id TEXT PRIMARY KEY NOT NULL,
+    data TEXT NOT NULL
+  );
+
   CREATE TABLE IF NOT EXISTS app_settings (
     key TEXT PRIMARY KEY NOT NULL,
     value_json TEXT NOT NULL

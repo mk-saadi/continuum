@@ -237,6 +237,14 @@ function registerIpcHandlers({
 	require('./localEngineFetch').setLocalCapabilityProvider?.((port) => getEngineForPort?.(port) ?? null);
     const attachmentDraftOwners = new WeakMap();
     const handlers = {
+        "google:status": () => require('./googleAuth').status(),
+        "google:configure": data => require('./googleAuth').configure(data),
+        "google:login": () => require('./googleAuth').login(),
+        "google:cancel": () => { const auth = require('./googleAuth'); auth.cancel(); return auth.status(); },
+        "google:disconnect": () => require('./googleAuth').disconnect(),
+        "calendar:local": data => require('./calendarStore').execute(data),
+        "calendar:google": data => require('./googleServices').calendar(data),
+        "calendar:revision": () => [require('./calendarStore').revision(), require('./googleAuth').revision(), require('./googleAuth').enabled('calendar'), require('./googleServices').revision()],
         "models:capability-overrides": () => require('./capabilityOverrides').readOverrides(),
         "models:save-capability-overrides": ({ target, overrides }) => require('./capabilityOverrides').saveOverrides(target, overrides),
         "engine:capabilities": async ({ modelId }) => {

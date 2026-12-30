@@ -104,6 +104,12 @@ In Casual Chat or a Workspace chat, choose **Run Settings → Open floating wind
 
 The mascot follows your cursor even outside Continuum when animation is enabled. Both mascots share the size, appearance, and optional **Glass sphere** setting in **Settings → Mascot**. Choose **Reduced** animation to keep the face still.
 
+Hover over the desktop mascot for half a second to see the attached chat, elapsed time, activity and available plan progress. Bubbles announce work, questions, approvals and results. Worker counts refer to this request only. The mascot can also show upcoming scheduled tasks within ten minutes of their next run.
+
+Right-click to start a Casual or Workspace chat, switch between open conversations, stop generation, reveal the main window, return to floating chat or hide the mascot. Hiding it leaves the chat running.
+
+Drop text to append it to the draft, or drop supported files to stage them using the chat’s attachment policy. A web URL offers **Open in Work panel browser** or **Investigate in chat…**. Review the draft before sending. Dropping one folder offers to open it as a Workspace. New Workspaces created this way start in Read Only mode.
+
 Change **Floating window (global)** under **Settings → Keyboard Shortcuts**. Under **Settings → Appearance → Floating window**, you can hide messages or restore the window on startup.
 
 ## AI configuration

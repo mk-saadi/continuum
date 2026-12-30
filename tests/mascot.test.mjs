@@ -59,7 +59,7 @@ test('priority, request identity, foreground conversation and cancellation', asy
     assert.equal(getMascotActivity().state, 'thinking');
     mascotEvent('a', 'r3', { type: 'end', outcome: 'completed' });
     assert.equal(getMascotActivity().state, 'happy');
-    assert.equal(chooseActivity({ active: true, tools: new Map([[1, { toolName: 'spawn_sub_agent', status: 'running' }]]) }).state, 'analytical');
+    assert.equal(chooseActivity({ active: true, tools: new Map([[1, { toolName: 'spawn_sub_agent', status: 'running' }]]) }).state, 'subagents');
 });
 test('inactivity sleep only when idle; wake and pending attention block sleep', () => { assert.equal(shouldSleep({ busy: false, state: 'idle' }, 300000, 5), true); for (const state of ['confused', 'terminal', 'thinking', 'error-xx'])
     assert.equal(shouldSleep({ busy: true, state }, 999999, 1), false); assert.equal(shouldSleep({ busy: false, state: 'idle' }, 1, 5), false); assert.equal(shouldSleep({ busy: false, state: 'idle' }, 999999, 0), false); });
@@ -105,7 +105,7 @@ test('particle preferences normalize old settings and reject invalid new values'
     assert.equal(bad.shape, 'cat');
     assert.equal(bad.particleStyle, 'dot');
     assert.equal(bad.shade, 'original');
-    for (const state of ['idle','thinking','thinking-scan','working','analytical','terminal','confused','error-nan','happy','error-xx','sleepy']) {
+    for (const state of ['idle','thinking','thinking-scan','working','analytical','files','file-process','crew','subagents','terminal','confused','error-nan','happy','error-xx','sleepy']) {
         assert.ok(MASCOT_STATES[state], state);
     }
     assert.ok(!Object.keys(MASCOT_STATES).some(state => state.includes('spiral')));
@@ -121,7 +121,7 @@ test('activity meanings distinguish prompt processing, reasoning, tools, and del
     assert.equal(chooseActivity({...base,indexing:true}).state,'working');
     assert.equal(chooseActivity({...base,tools:new Map([[1,{toolName:'exec_command',status:'running'}]])}).state,'terminal');
     for (const toolName of ['spawn_sub_agent','delegate_task','wait_for_agents']) {
-        assert.equal(chooseActivity({...base,tools:new Map([[1,{toolName,status:'running'}]])}).state,'analytical');
+        assert.equal(chooseActivity({...base,tools:new Map([[1,{toolName,status:'running'}]])}).state,'subagents');
     }
 });
 

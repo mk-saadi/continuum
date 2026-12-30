@@ -9,6 +9,7 @@ import NotificationSoundLifecycle from './components/NotificationSoundLifecycle.
 import ProjectsView from "./components/ProjectsView";
 import ProjectWorkspace from "./components/ProjectWorkspace";
 import ModelsPage from "./components/ModelsPage.jsx";
+import CalendarPage, { CalendarReminders } from './components/CalendarPage.jsx';
 import EnginePage from "./components/EnginePage.jsx";
 import TasksView from "./components/scheduled-tasks/TasksView.jsx";
 import ProjectModal from "./components/ProjectModal";
@@ -118,7 +119,6 @@ export function SettingsModalSlot({ active, palace, avatars, models, engineRunni
 
 function AppContent() {
 	const pageVisible = usePageVisible();
-	const companion = useCompanionTabs();
 	const { tabs, activeTab, activeTabId, updateTab, markTabSaved, openSessionTab, openUtility, utilityPage, utilityTarget } = useTabs();
 	// Stable action object: opening the project modal from the sidebar must not
 	// subscribe AppContent (or TabPane) to modal visibility changes.
@@ -146,6 +146,7 @@ function AppContent() {
 	useEffect(() => {
 		refreshProjects();
 	}, [refreshProjects]);
+	const companion = useCompanionTabs(projects,refreshProjects);
 	const updateProject = useCallback(
 		(updated) =>
 			setProjects((previous) =>
@@ -386,6 +387,8 @@ function AppContent() {
 			</ChatSidebarProvider>
 			<Titlebar><TabBar projects={projects} /></Titlebar>
             <div ref={utilityHeaderHost} className="shrink-0" />
+            <CalendarReminders open={() => openUtility('calendar')} />
+            {utilityPage === 'calendar' && <CalendarPage close={() => openUtility(null)} />}
             <ModelsPage active={utilityPage === "models"} onDownloaded={handleScanClick} />
             {utilityPage === "engine" && <div className="flex min-h-0 flex-1 flex-col">
               <EnginePage engines={engines} serverError={serverError} active={utilityPage === "engine"} />

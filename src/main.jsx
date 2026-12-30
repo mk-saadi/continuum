@@ -22,6 +22,7 @@ import "react-toast-master/dist/style.css";
 import "./styles/skeu-kit.css";
 import "./styles/skeu.css";
 import "./styles/skeu-surfaces.css";
+import "./styles/chat-surfaces.css";
 import "./styles/skeu-buttons.css";
 import "./styles/skeu-chat.css";
 import "./styles/tab-motion.css";

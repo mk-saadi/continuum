@@ -32,6 +32,7 @@ const agentTools = [
   require('./browserTool').definition,
   require('./crewTools').definition,
   require('../codeMode').definition,
+  ...require('./calendarTools').definitions,
   ...require('./scheduledTaskTools').definitions,
   ...require('./recoveryTools').definitions,
 	require('../nativeToolActivation').tool,
@@ -2839,6 +2840,7 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
             savedRule: guardDecision?.savedRule, imageProviderKey: guardDecision?.imageProviderKey,
             executionProfile: guardDecision?.executionProfile, commandUncontained: guardDecision?.commandUncontained, approved: guardDecision?.approved, gitRecovery: guardDecision?.gitRecovery, gitRepositoryRoot: guardDecision?.gitRepositoryRoot,
         });
+        if (require('./calendarTools').names.includes(name)) return require('./calendarTools').execute(name, args, guardDecision);
         if (name === 'manage_native_tools') {
             if (args.action === 'request_profile') {
               if (!requestToolProfileChange) return { success: false, error: 'Profile suggestions require an interactive owning conversation.' };

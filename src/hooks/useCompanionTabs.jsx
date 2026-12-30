@@ -1,3 +1,5 @@
+import { flushSync } from 'react-dom';
+import { openBrowser } from '../lib/browserRequests.mjs';
 import { useModalActions } from '../context/UIStateContext.jsx';
 import React, { useEffect, useRef, useState } from 'react';
 import { useTabs } from '../context/TabContext.jsx';
@@ -8,13 +10,13 @@ export function CompanionMascot({children}) {
   return attached ? null : children;
 }
 
-export function useCompanionTabs() {
+export function useCompanionTabs(projects=[],refreshProjects) {
   const api = window.desktopCompanion;
   const modals = useModalActions();
   const { tabs, activeTab, activateTab, openBackgroundChat } = useTabs();
   const [binding, setBinding] = useState(null);
   const current = useRef();
-  current.current = { tabs, activeTab, binding };
+  current.current = { tabs, activeTab, binding, projects };
   useEffect(() => {
     if (!api) return;
     let creating = false;
@@ -27,7 +29,10 @@ export function useCompanionTabs() {
         await window.memoryPalace.getOrCreateSession(id, tab.modelId, project);
         const row = await window.memoryPalace.moveSession(id, 'Floating');
         openBackgroundChat(row);
-        if (current.current.binding?.key === key) api.open(id);
+        if (current.current.binding?.key === key) {
+          if (current.current.binding?.compact) api.state({key,openCreated:id});
+          else api.open(id);
+        }
       } catch (error) {
         if (key) api.state({ key, error:error.message });
         else console.warn('Companion could not create a chat', error.message);
@@ -47,9 +52,35 @@ export function useCompanionTabs() {
         if (key !== attached?.key) return;
         const tab = current.current.tabs.find(t => t.sessionId === attached.id);
         if (!tab) return;
+        if (type==='menu') {
+          const tabs=current.current.tabs.filter(t=>t.view==='chat' && t.sessionId && t.sessionId!==attached.id)
+            .map(t=>({id:t.sessionId,name:t.title || 'New chat'}));
+          api.state({key,choices:{tabs,projects:current.current.projects.map(({id,name})=>({id,name}))}});
+          return;
+        }
+        if (type==='project' && current.current.projects.some(p=>p.id===value)) return create(tab,value,key);
+        if (type==='folder') {
+          try {
+            let project=current.current.projects.find(p=>p.root_path===value.root_path);
+            if (!project) {
+              project=await window.api.createProject({...value,permission_mode:'read_only'});
+              await refreshProjects?.();
+            }
+            if (current.current.binding?.key===key) await create(tab,project.id,key);
+          } catch (e) { api.state({key,error:e.message}); }
+          return;
+        }
         if (type === 'allModels') {
           activateTab(tab.id);
           modals?.openModelSelector();
+          return;
+        }
+        if (type === 'browser') {
+          // BrowserPane replaces its request listener when the active chat changes.
+          // Finish the switch and its effects before dispatching the URL.
+          flushSync(() => activateTab(tab.id));
+          if (current.current.binding?.key === key && current.current.activeTab?.id === tab.id)
+            openBrowser({url:value, sessionId:attached.id});
           return;
         }
         if (type === 'reveal') return activateTab(tab.id);
@@ -57,7 +88,7 @@ export function useCompanionTabs() {
       })];
     api.init();
     return () => off.forEach(fn => fn());
-  }, [api, activateTab, openBackgroundChat, modals]);
+  }, [api, activateTab, openBackgroundChat, modals, refreshProjects]);
   useEffect(() => {
     if (binding && !tabs.some(t => t.sessionId === binding.id && t.view === 'chat'))
       api.detach(binding.key);

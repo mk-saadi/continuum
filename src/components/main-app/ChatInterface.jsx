@@ -1634,6 +1634,7 @@ export function ChatInterface({
 			}
 			controller.signal.throwIfAborted();
 			setSelectedFiles((current) => [...current, ...originals]);
+			return true;
 		} catch (error) {
 			if (error.name !== "AbortError") setHistoryError(error.message);
 		} finally {

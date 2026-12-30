@@ -5,6 +5,7 @@ import { createParticleDrag } from './particleDrag.mjs';
 // Every renderer owns its own clock, geometry, listeners and drawing buffers.
 export const MASCOT_STATES = Object.freeze({
     idle: 'idle', thinking: 'thinking', 'thinking-scan': 'thinkscan',
+    files:'files', 'file-process':'scanfile', subagents:'subagents', crew:'crew',
     working: 'processing', analytical: 'analytical', terminal: 'terminal',
     listening: 'listening', happy: 'happy', excited: 'excited', annoyed: 'annoyed', confused: 'confused',
     sleepy: 'sleep', laughing: 'laughing', 'error-nan': 'nan',
@@ -97,6 +98,10 @@ export function createParticleMascot(canvas, initial = {}) {
             speed: 1,
             tracking: .3
         },
+        files: {label:'Files',desc:'Ready for a drop',color:[125,210,255],brightness:.64,speed:1,tracking:0},
+        scanfile: {label:'Processing files',desc:'Preparing attachments',color:[255,192,90],brightness:.66,speed:1,tracking:0},
+        subagents: {label:'Subagents',desc:'Delegating work',color:[130,220,245],brightness:.65,speed:1,tracking:0},
+        crew: {label:'Crew',desc:'Coordinating members',color:[205,160,255],brightness:.65,speed:1,tracking:0},
         analytical: {
             label: "Analytical",
             desc: "Checking the details",
@@ -201,6 +206,7 @@ export function createParticleMascot(canvas, initial = {}) {
 
     const NAMES = [
         "idle", "thinking", "thinkscan", "processing",
+        "files", "scanfile", "subagents", "crew",
         "analytical", "terminal", "listening", "happy",
         "excited", "annoyed", "confused", "sleep", "laughing",
         "nan", "error", "error_alt"
@@ -761,6 +767,7 @@ export function createParticleMascot(canvas, initial = {}) {
 
     const effects = {
 
+
         // --------------------------------------------------------
         // 01 — IDLE
         // Steady illumination with a subtle shared breathing displacement.
@@ -1057,6 +1064,56 @@ export function createParticleMascot(canvas, initial = {}) {
             spriteContext.fill();
         }
     }
+    // Full-face symbols on a fixed dot grid keep the silhouettes legible
+    // even with low particle density or a narrow mascot shape.
+    const symbols = {
+        files(x, y, t) {
+            const edge = (x === -8 || y === 10 || (x === 8 && y >= -4)
+                || (y === -10 && x <= 2) || x - y === 12);
+            if (Math.abs(x) > 8 || Math.abs(y) > 10) return 0;
+            if (edge || (x >= 2 && y <= -4 && (x === 2 || y === -4))) return 1;
+            if (x >= -5 && x <= (y === 6 ? 1 : 5) && [0,3,6].includes(y))
+                return .8 + .2 * Math.cos(t * 3 - y * .4);
+            return 0;
+        },
+        scanfile(x, y, t) {
+            const a = Math.abs(x), b = Math.abs(y);
+            const beam = Math.abs(y - 6 * Math.sin(t * 2.5));
+            if (a <= 12 && beam < 1) return 1;
+            if ((a === 10 && b >= 5 && b <= 9) || (b === 9 && a >= 6 && a <= 10)) return .9;
+            return a <= 6 && b <= 6 && y % 3 === 0 ? .35 : 0;
+        },
+        subagents(x, y, t) {
+            const a = Math.abs(x);
+            if (a <= 3 && Math.abs(y + 8) <= 2) return 1;
+            if ((x === 0 && y > -6 && y <= 0) || (y === 0 && a <= 9)
+                || (a % 9 === 0 && a <= 9 && y > 0 && y < 5)) return .82;
+            if (Math.abs(y - 7) <= 2 && Math.abs(x - 9 * Math.round(x / 9)) <= 2)
+                return .8 + .2 * Math.cos(t * 4 - Math.round(x / 9) * 2);
+            return 0;
+        },
+        crew(x, y, t) {
+            const a = Math.abs(x);
+            if (x*x + (y+6)**2 <= 10 || (y >= 0 && y <= 8 && x*x + (y-7)**2 <= 36))
+                return .9 + .1 * Math.cos(t * 3);
+            if ((a-9)**2 + (y+3)**2 <= 5 || (a >= 8 && y <= 7 && (a-9)**2 + (y-6)**2 <= 16))
+                return .72 + .18 * Math.cos(t * 3 - Math.sign(x) * 2);
+            return 0;
+        }
+    };
+
+    function drawSymbol(name, weight, t) {
+        for (let y = -10; y <= 10; y++) {
+            for (let x = -13; x <= 13; x++) {
+                const strength = symbols[name](x, y, t) * weight;
+                if (!strength) continue;
+                const level = Math.round(clamp(strength, 0, 1) * (LEVELS - 1));
+                buckets[level].push(CENTER + x * 8.6, CENTER + y * 8.6, 3.8,
+                    particleType === 3 ? (x + y + 24) % 3 : particleType);
+            }
+        }
+    }
+
     const LEVELS = 32;
 
     const buckets = Array.from(
@@ -1187,7 +1244,7 @@ export function createParticleMascot(canvas, initial = {}) {
         ) * calm;
 
         const active = NAMES.filter(
-            n => weights[n] > .001
+            n => weights[n] > .001 && !symbols[n]
         );
 
 
@@ -1198,12 +1255,19 @@ export function createParticleMascot(canvas, initial = {}) {
         }
 
 
+        let faceOpacity = 1;
+        for (const name of Object.keys(symbols)) {
+            if (weights[name] <= .001) continue;
+            drawSymbol(name, weights[name], time * calm);
+            faceOpacity -= weights[name];
+        }
+
         const antennaBrightness = shape === "robot" ? antenna(waveTime) : 0;
 
         // Evaluate particle animation and eye geometry.
 
         const lightDirection = mascotLightDirection(look.x, look.y);
-        for (const d of dots) {
+        if (faceOpacity > .01) for (const d of dots) {
 
             let b = 0;
             let s = 0;
@@ -1319,7 +1383,7 @@ export function createParticleMascot(canvas, initial = {}) {
 
             const op =
                 clamp(cur.brightness + b + light, .08, 1) *
-                mask * rv * d.fade;
+                mask * rv * d.fade * faceOpacity;
 
             if (op < .03) continue;
 

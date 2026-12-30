@@ -11,8 +11,10 @@ export function chooseActivity(s) {
         const names = active.map(t => t.toolName || t.functionName || '');
         if (active.some(t => t.serverName === 'terminal') || names.some(n => /^(run_command|run_script|execute_command|execute_code|shell|bash|terminal|run_shell_command|exec_command|start_background_command|build_project|run_tests|get_command_status|stop_background_command)$/.test(n)))
             return { state: 'terminal', busy: true };
+        if (names.includes('manage_crew') || active.some(t=>t.args?.crew_task_id))
+            return {state:'crew', busy:true};
         if (names.some(n => /^(spawn_sub_agent|delegate_task|wait_for_agent|wait_for_agents|send_agent_message)$/.test(n)))
-            return { state: 'analytical', busy: true };
+            return { state: 'subagents', busy: true };
         if (active.length)
             return { state: 'working', busy: true };
         if (s.indexing) return { state: 'working', busy: true };
@@ -27,18 +29,19 @@ export function chooseActivity(s) {
         : s.outcome === 'interrupted' ? 'error-xx'
             : s.model?.type === 'local' && s.model.selected && !s.model.loaded ? 'sleepy' : 'idle', busy: false };
 }
-export const activityPriority = Object.freeze({ confused: 100, 'error-xx': 100, terminal: 80, analytical: 70, 'thinking-scan': 60, working: 50, 'error-nan': 45, thinking: 30, happy: 20, excited: 20, listening: 10, idle: 0, sleepy: 0 });
+export const activityPriority = Object.freeze({ confused: 100, 'error-xx': 100, terminal: 80, analytical: 70, crew:70, subagents:70, 'thinking-scan': 60, working: 50, 'error-nan': 45, thinking: 30, happy: 20, excited: 20, listening: 10, idle: 0, sleepy: 0 });
 let handoffTimer = null, pendingKey = null;
-// The companion can stay bound to a background chat. Only forward expression changes.
+// Observe only the attached session. Text deltas after the first do not change the status.
 const sessionObservers = new Set();
 export function watchMascotExpression(id, notify) {
     let previous;
     function check() {
         const session = sessions.get(id);
         const state = id === foreground ? snapshot.state : session ? chooseActivity(session).state : 'idle';
-        if (previous === state) return;
-        previous = state;
-        notify(state);
+        const signature = [state,session?.requestId,session?.runId,session?.revision,session?.outcome,session?.responding].join('|');
+        if (previous === signature) return;
+        previous = signature;
+        notify(state,session);
     }
     sessionObservers.add(check);
     check();
@@ -99,6 +102,10 @@ export function mascotEvent(sessionId, requestId, event) {
     }
     if (!s || s.requestId !== requestId)
         return;
+    if (event.type === 'run-started') s.runId = event.runId;
+    if (['tool','tool_start','step-update'].includes(event.type)) s.revision=(s.revision||0)+1;
+    if (event.type === 'text') s.responding = true;
+    if (['thinking','tool_start'].includes(event.type)) s.responding = false;
     if (event.type === 'tool' || event.type === 'tool_start') {
         s.tools.set(event.id, {...s.tools.get(event.id), ...event, ...(event.type === 'tool_start' ? {status:'preparing'} : {})});
         s.recoverable = event.status === 'error';

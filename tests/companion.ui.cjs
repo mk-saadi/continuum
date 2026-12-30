@@ -21,7 +21,19 @@ app.whenReady().then(async () => {
   electron.ipcMain.on('companion:state',(_,data)=>events.push(data));
   const run = code => owner.webContents.executeJavaScript(code);
   const ui = code => child.webContents.executeJavaScript(code);
+  async function checkComposer(steering) {
+    await until(()=>ui('!!document.querySelector("#models .select-field-trigger")'),'model picker mounted');
+    const boxes = await ui(`['#attach','#models .select-field-trigger','#send',...(!document.querySelector('#stop') ? [] : ['#stop'])].map(selector=>{
+      const {top,height}=document.querySelector(selector).getBoundingClientRect();
+      return [top,height];
+    })`);
+    assert.equal(await ui('!!document.querySelector("footer .tool button[title]")'),false);
+    assert.equal(await ui(`getComputedStyle(document.querySelector('#attach')).borderRadius===getComputedStyle(document.querySelector('#models .select-field-trigger')).borderRadius`),true);
+    assert.equal(boxes.length,steering ? 4 : 3);
+    for (const box of boxes) assert.deepEqual(box,[boxes[0][0],32]);
+  }
   app.on('browser-window-created',(_,win)=>{
+    if (win.getParentWindow()) return;
     child=win;
     child.webContents.on('console-message',(_,level,msg)=>console.log('child',msg));
   });
@@ -30,7 +42,9 @@ app.whenReady().then(async () => {
     await fs.writeFile(path.join(dir,'preload.js'),"const {contextBridge,ipcRenderer}=require('electron');\n"+production.slice(production.indexOf("contextBridge.exposeInMainWorld('desktopCompanion'")));
     const built = path.join(dir,'companion');
     await (await import('../scripts/build-companion.mjs')).buildCompanion(built);
-    const companion = require('../src/main/companion').install(()=>owner,{...electron,globalShortcut:{register:()=>true,unregister(){}}},built);
+    let menu;
+    const Menu={buildFromTemplate:items=>({popup:()=>{menu=electron.Menu.buildFromTemplate(items);}})};
+    const companion = require('../src/main/companion').install(()=>owner,{...electron,Menu,globalShortcut:{register:()=>true,unregister(){}}},built);
     await esbuild.build({entryPoints:['tests/fixtures/chatPagination.jsx'],bundle:true,loader:{'.png':'dataurl','.css':'empty'},
       outfile:path.join(dir,'fixture.js'),define:{'process.env.NODE_ENV':'"test"'},plugins:[{name:'companion',setup(build){
         build.onLoad({filter:/desktopChatStub\.mjs$/},async({path:filename})=>({
@@ -46,6 +60,7 @@ app.whenReady().then(async () => {
         build.onResolve({filter:/desktopChat\.mjs$/},()=>({path:path.resolve('tests/fixtures/desktopChatStub.mjs')}));
         build.onLoad({filter:/chatPagination\.jsx$/},async ({path:filename})=>{
           const source = await fs.readFile(filename,'utf8') + `
+            import BrowserPane from '../../src/components/browser/BrowserPane.jsx';
             import {TabProvider,useTabs} from '../../src/context/TabContext.jsx';
             import {useCompanionTabs} from '../../src/hooks/useCompanionTabs.jsx';
             import {updateMascotSettings} from '../../src/lib/mascotStore.mjs';
@@ -65,7 +80,7 @@ app.whenReady().then(async () => {
             function Tabs() {
               const tabs=useTabs();
               window.tabState=tabs;
-              window.target=useCompanionTabs();
+              window.target=useCompanionTabs([{id:'project',name:'Project'}]);
               return null;
             }
             window.memoryPalace={
@@ -74,7 +89,9 @@ app.whenReady().then(async () => {
             };
             window.testTabs=()=>{
               window.chatAPI={};
-              root.render(<TabProvider><Tabs/></TabProvider>);
+              window.continuumBrowser={list:async()=>[],subscribe:()=>()=>{},present:async()=>{},frame:async()=>null,
+                create:async data=>{window.openedLink=data;return data}};
+              root.render(<TabProvider><BrowserPane docked><Tabs/></BrowserPane></TabProvider>);
             };
           `;
           return {contents:source.replace('onSelectModel={() => {}}','onSelectModel={id=>window.selected=id}').replace('window.chatAPI = {};', `
@@ -92,12 +109,18 @@ app.whenReady().then(async () => {
           `).replace('window.api = {\n  listAgents:', 'Object.assign(window.api,{\n  listAgents:').replace('};\n\nfunction createApi()', '});\n\nfunction createApi()').replace('const [tabActive,',`
             const [binding,setBinding]=useState(null);
             React.useEffect(()=>window.desktopCompanion.subscribe('attached',setBinding),[]);
-            const [tabActive,`).replace('<ChatInterface','<ChatInterface companion={binding} modelControls={{models:[{id:"test-model",name:"Muse Glimmer"},{id:"next",name:"Another model"}],engineRunning:true,onLoadModel:async id=>window.loaded=id,onUnloadModel:async id=>window.unloaded=id}}').replace('showAvatars: false','showAvatars:true,modelAvatars:{}').replace('models={[]}', 'models={[{id:"test-model",name:"Muse Glimmer"},{id:"next",name:"Another model"}]}'), loader:'jsx'};
+            const [tabActive,`).replace('<ChatInterface','<ChatInterface companion={binding} modelControls={{models:[{id:"test-model",name:"Muse Glimmer"},{id:"next",name:"Another model"},...Array.from({length:18},(_,i)=>({id:"extra"+i,name:"Extra model "+i}))],engineRunning:true,onLoadModel:async id=>window.loaded=id,onUnloadModel:async id=>window.unloaded=id}}').replace('showAvatars: false','showAvatars:true,modelAvatars:{}').replace('models={[]}', 'models={[{id:"test-model",name:"Muse Glimmer"},{id:"next",name:"Another model"}]}'), loader:'jsx'};
         });
       }}]});
     await fs.writeFile(path.join(dir,'index.html'),'<div id="root"></div><script src="fixture.js"></script>');
     owner.webContents.on('console-message',(_,level,msg)=>{if(level>=3)console.log('owner',msg);});
     await owner.loadFile(path.join(dir,'index.html'));
+    const themeCss = await fs.readFile('src/index.css','utf8');
+    await owner.webContents.insertCSS(themeCss.match(/\[data-theme="(?:light|dark|gruvbox|ayu-dark)"\]\s*\{[^}]+\}/g).join('\n'));
+    for (const file of ['radius','scrollbars','shared-ui','appearance','skeu','skeu-surfaces','chat-surfaces']) {
+      await owner.webContents.insertCSS(await fs.readFile('src/styles/'+file+'.css','utf8'));
+    }
+    await run(`document.body.insertAdjacentHTML('beforeend','<div class="material-titlebar sk-toolbar" hidden></div>')`);
     for (const id of ['casual','workspace']) {
       const zoom = id==='casual' ? 1 : 1.2;
       owner.webContents.setZoomFactor(zoom);
@@ -111,14 +134,45 @@ app.whenReady().then(async () => {
       assert.equal(await ui('typeof window.chatAPI'),'undefined');
       assert.equal(await ui('document.getElementById("workspace").hidden'),id==='casual');
       await run(`document.documentElement.dataset.appearance='${id==='workspace'?'skeu':'flat'}'`);
+      for (const theme of ['dark','ayu-dark','light','gruvbox']) {
+        const mode = theme.endsWith('dark') ? 'dark' : 'light';
+        await run(`Object.assign(document.documentElement.dataset,{theme:'${theme}',themeMode:'${mode}',style:document.documentElement.dataset.appearance});void 0`);
+        const palette = await run(`['bg-primary','text-muted','accent'].map(name=>getComputedStyle(document.documentElement).getPropertyValue('--'+name).trim())`);
+        assert.ok(palette.every(Boolean));
+        await until(()=>ui(`document.documentElement.dataset.theme==='${theme}'`),'live theme switch');
+        assert.deepEqual(await ui(`['bg-primary','text-muted','accent'].map(name=>getComputedStyle(document.documentElement).getPropertyValue('--'+name).trim())`),palette);
+        const surfaces = `['.chat-conversation-body','.material-titlebar','.material-chat-composer'].map(selector=>{
+          const style=getComputedStyle(document.querySelector(selector));
+          return [style.backgroundColor,style.backgroundImage,...(selector.includes('composer')?[style.borderColor,style.boxShadow]:[])];
+        })`;
+        assert.deepEqual(await ui(surfaces),await run(surfaces),theme+' '+id);
+        if (theme==='gruvbox') {
+          assert.equal((await ui(surfaces))[0][0],'rgb(242, 229, 188)');
+          assert.equal(await ui('getComputedStyle(document.body).borderWidth'),'1px');
+        }
+        if (theme==='dark' && process.env.CAPTURE_COMPANION) {
+          await wait(180);
+          await fs.writeFile(path.join(process.env.CAPTURE_COMPANION,id+'-dark.png'),(await child.capturePage()).toPNG());
+        }
+        assert.equal(await ui(`getComputedStyle(document.querySelector('#text'),'::placeholder').color===getComputedStyle(document.querySelector('#activity')).color`),true);
+      }
+      assert.equal(await ui('document.querySelector("header").textContent.includes("Continuum")'),false);
+      assert.equal(await ui('getComputedStyle(document.querySelector("header"),"::after").backgroundImage.includes("linear-gradient")'),true);
       await wait(950);
       assert.equal(await ui('document.documentElement.dataset.appearance'),id==='workspace'?'skeu':'flat');
       assert.equal(await ui('document.getElementById("mascot").dataset.state'),'idle');
       if (process.env.CAPTURE_COMPANION) await fs.writeFile(path.join(process.env.CAPTURE_COMPANION,id+'.png'),(await child.capturePage()).toPNG());
       assert.equal(await ui('!!document.querySelector("#load,#settings")'),false);
       await ui('document.querySelector("#models .select-field-trigger").click()');
-      await until(()=>ui('document.querySelectorAll(".select-field-menu [role=option]").length===2'),'shared picker');
+      await until(()=>ui('document.querySelectorAll(".select-field-menu [role=option]").length===20'),'shared picker');
       await wait(150);
+      const scrollStyle = selector => `(()=>{const style=getComputedStyle(document.querySelector('${selector}'));return [style.scrollbarWidth,style.scrollbarColor]})()`;
+      const reference = await run(scrollStyle('.chat-transcript-scroll'));
+      assert.equal(reference[0],'thin');
+      assert.notEqual(reference[1],'auto');
+      for (const selector of ['#scroll','.select-field-menu'])
+        assert.deepEqual(await ui(scrollStyle(selector)),reference);
+      assert.ok(await ui('document.querySelector(".select-field-menu").scrollHeight > document.querySelector(".select-field-menu").clientHeight'));
       if (process.env.CAPTURE_COMPANION) await fs.writeFile(path.join(process.env.CAPTURE_COMPANION,id+'-picker.png'),(await child.capturePage()).toPNG());
       await run('window.selected=window.loaded=null');
       await ui('document.querySelectorAll(".select-field-menu [role=option]")[1].click()');
@@ -185,27 +239,47 @@ app.whenReady().then(async () => {
       }
       await ui('document.getElementById("mascot").dispatchEvent(new KeyboardEvent("keydown",{key:"Enter"}))');
       await until(()=>ui('!document.body.classList.contains("compact")'),'full draft');
+      await checkComposer(false);
       await ui(`document.getElementById("text").value="Check ${id}"; document.getElementById("text").dispatchEvent(new Event("input")); document.getElementById("send").click()`);
       await until(()=>run('window.__runDesktopChatCalls===1'),'send through original pane');
-      assert.equal(await run('window.sourceSurface'),'floating');
+      assert.equal(await run('window.sourceSurface'),'main');
       assert.deepEqual(await run('window.__inferenceMessages'),[{role:'user',content:'Check '+id}]);
       await until(()=>ui('document.getElementById("activity").textContent==="Processing prompt…"'),'prefill');
       await run('window.processingDone()');
       await until(()=>ui('document.getElementById("activity").textContent==="Thinking…"'),'thinking');
       await run('window.thinkingDone()');
       await until(()=>ui('!!document.querySelector(".live") && document.querySelector(".live").textContent.includes("Streamed")'),'live text');
+      await until(()=>ui('document.querySelector(".live strong")?.textContent==="Streamed" && !!document.querySelector(".live table")'),'live markdown before completion');
+      await run("window.setChatActive(true)");
+      await until(()=>run('!!document.querySelector(".assistant-markdown table")'),'main live markdown');
+      await wait(350);
+      await run(`window.pushChunk("\\nNew paragraph")`);
+      await until(()=>ui('document.querySelector(".live p:last-child")?.textContent==="New paragraph"'),'new paragraph after table');
+      for (const [read,selector] of [[ui,'.live'],[run,'.assistant-markdown']]) {
+        assert.ok(await read(`[...document.querySelectorAll('${selector} .stream-reveal')].some(node=>node.textContent.includes('New paragraph'))`),selector);
+      }
+      await ui('window.liveTable=document.querySelector(".live table");true');
       const start = events.length;
       await run(`(async()=>{for(let i=0;i<40;i++){window.pushChunk("abcdefghij");await new Promise(resolve=>setTimeout(resolve,10))}})()`);
       await until(()=>ui('document.querySelector(".live")?.textContent.endsWith("abcdefghij".repeat(40))'),'buffer delivered');
+      assert.ok(await ui('window.liveTable===document.querySelector(".live table")'));
+      await run("window.setChatActive(false)");
       const deltas = events.slice(start).filter(e=>e.append);
       assert.equal(deltas.map(e=>e.append).join('').length,400);
       assert.ok(deltas.length<=6);
       console.log(id, '40 chunks delivered in', deltas.length, 'appends');
+      await ui(`window.originalMedia=window.matchMedia;window.matchMedia=q=>q.includes('prefers-reduced-motion')?{matches:true}:window.originalMedia(q);true`);
+      await run('window.pushChunk(" reduced")');
+      await until(()=>ui('document.querySelector(".live")?.textContent.endsWith(" reduced")'),'reduced motion update');
+      assert.equal(await ui('document.querySelectorAll(".live .stream-reveal").length'),0);
+      await ui('window.matchMedia=window.originalMedia;true');
       await run(`window.emitStream({sessionId:'${id}',status:'generating',runId:'run-${id}'})`);
       await until(()=>ui('document.getElementById("text").placeholder.startsWith("Steer")'),'steering enabled');
+      await checkComposer(true);
+      if (process.env.CAPTURE_COMPANION) await fs.writeFile(path.join(process.env.CAPTURE_COMPANION,id+'-steer.png'),(await child.capturePage()).toPNG());
       await ui(`document.getElementById('text').value='new constraint';document.getElementById('text').dispatchEvent(new Event('input'));document.getElementById('send').click()`);
       await until(()=>run(`window.steered?.sessionId==='${id}'`),'steering');
-      assert.equal(await run('window.steered.responseSurface'),'floating');
+      assert.equal(await run('window.steered.responseSurface'),'main');
       assert.equal(await run('window.steered.runId'),'run-'+id);
       await run(`window.decision=window.answered=null;
         window.question({sessionId:'${id}',requestId:'q',questionId:'q1',stepId:'s',question:'Continue?',options:['Yes']});
@@ -223,9 +297,9 @@ app.whenReady().then(async () => {
       await until(()=>ui('document.body.classList.contains("compact")'),'compact');
       await ui('document.getElementById("compact").click()');
       await run(`window.emitStream({sessionId:'${id}',status:'idle'});window.__finishStreamingReply()`);
-      await until(()=>ui('document.getElementById("stop").hidden'),'finished');
+      await until(()=>ui('!document.getElementById("stop")'),'finished');
       await until(()=>ui('document.querySelector("#history").textContent.includes("Streamed")'),'response');
-      await until(()=>ui('!!document.querySelector(".markdown table")'),'shared markdown');
+      await until(()=>ui('!!document.querySelector(".markdown:not(.live) table")'),'shared markdown');
       assert.equal(await ui('document.getElementById("activity").textContent'),'');
       assert.equal(await run('window.__runDesktopChatCalls'),1);
       await run(`window.desktopCompanion.open('${id}')`);
@@ -236,12 +310,61 @@ app.whenReady().then(async () => {
       const face = name => ui('document.querySelector("#mascot").dataset.state==='+JSON.stringify(name));
       await until(()=>face('idle'),'idle after historical response');
       if (id==='casual') {
+        const panel=()=>child.getChildWindows().find(w=>w.isVisible());
+        const cardText=()=>panel()?.webContents.executeJavaScript('document.body.innerText');
+        await ui('document.querySelector("#mascot").dispatchEvent(new PointerEvent("pointerenter"))');
+        await wait(200);
+        assert.ok(!panel());
+        await until(async()=>!!(await cardText())?.includes('Ready'),'hover card');
+        await ui('document.querySelector("#mascot").dispatchEvent(new PointerEvent("pointerleave"))');
+        await until(()=>!panel(),'hide hover card');
         await run(`window.mascotEvent('${id}','fresh',{type:'begin'})`);
         await until(()=>face('thinking'),'thinking');
+        for (const [toolName,expression] of [['spawn_sub_agent','subagents'],['manage_crew','crew'],['run_tests','terminal']]) {
+          await run(`window.mascotEvent('${id}','fresh',{type:'tool',id:'step',toolName:'${toolName}',status:'running'})`);
+          await until(()=>face(expression),expression);
+        }
+        await until(async()=>!!(await cardText())?.includes('Running tests'),'tool bubble');
+        const database=require('../src/main/db');
+        const db=database.initDatabase(dir);
+        db.exec(`INSERT INTO sessions(id) VALUES('casual');
+          INSERT INTO crews(id,session_id,objective) VALUES('crew','casual','test');
+          INSERT INTO crew_tasks(id,crew_id,description) VALUES ('a','crew','a'),('b','crew','b'),('c','crew','c'),('d','crew','d'),('e','crew','e');
+          INSERT INTO crew_dispatches(task_id,run_id,member,status) VALUES
+            ('a','run','Ada','running'),('b','run','Bob','queued'),('c','run','Cam','settled'),
+            ('d','run','Ada','settled'),('e','previous','Other','running');`);
+        const registry=require('../src/main/subagents/sessionManager');
+        const agent=registry.startSession(registry.createSession({parentSessionId:'casual'}));
+        await run(`window.mascotEvent('casual','fresh',{type:'run-started',runId:'run'});
+          window.mascotEvent('casual','fresh',{type:'step-update',executionSteps:[
+            {id:'s1',type:'tool_call',toolName:'spawn_sub_agent',childSessionId:'${agent.id}',status:'completed'},
+            {id:'s2',type:'tool_call',toolName:'spawn_sub_agent',childSessionId:'finished',status:'completed'},
+            {id:'c1',type:'tool_call',toolName:'manage_crew',status:'completed'}]})`);
+        await until(async()=>!!(await cardText())?.includes('3 dispatched'),'worker counts');
+        await ui('document.querySelector("#mascot").dispatchEvent(new PointerEvent("pointerenter"))');
+        await until(async()=>!!(await cardText())?.includes('Running tests'),'active hover');
+        if (process.env.CAPTURE_COMPANION) {
+          await wait(150);
+          await fs.writeFile(path.join(process.env.CAPTURE_COMPANION,'status-card.png'),(await panel().capturePage()).toPNG());
+        }
+        await ui('document.querySelector("#mascot").dispatchEvent(new PointerEvent("pointerleave"))');
         await run(`window.mascotEvent('${id}','fresh',{type:'end',outcome:'completed'})`);
+        await until(async()=>!!(await cardText())?.includes('Finished in'),'completion bubble');
         await until(()=>face('happy'),'happy briefly');
+        database.closeDatabase();
         await wait(8100);
         await until(()=>face('idle'),'settled idle');
+        await ui(`document.dispatchEvent(new DragEvent('dragover',{dataTransfer:new DataTransfer()}))`);
+        await until(()=>face('files'),'file expression');
+        await ui(`(()=>{const d=new DataTransfer();d.items.add(new File(['hello'],'hello.txt',{type:'text/plain'}));document.dispatchEvent(new DragEvent('drop',{dataTransfer:d}));})()`);
+        await until(()=>ui('!document.body.classList.contains("compact") && document.querySelector("#files")?.textContent.includes("hello.txt")'),'mascot file drop');
+        await ui('document.getElementById("compact").click()');
+        await until(()=>ui('document.body.classList.contains("compact")'),'back to mascot');
+        await ui(`(()=>{const d=new DataTransfer();d.setData('text/plain','dropped selection');document.dispatchEvent(new DragEvent('drop',{dataTransfer:d}));})()`);
+        await until(()=>ui('!document.body.classList.contains("compact") && document.querySelector("#text").value.includes("dropped selection")'),'mascot text drop');
+        assert.equal(await run('window.__runDesktopChatCalls'),1);
+        await ui('document.getElementById("compact").click()');
+        await until(()=>ui('document.body.classList.contains("compact")'),'after drops');
       }
       await ui('document.getElementById("compact").click()');
       await until(()=>ui('!document.body.classList.contains("compact")'),'restore');
@@ -265,6 +388,29 @@ app.whenReady().then(async () => {
     assert.equal(await ui('document.querySelector(".markdown h2").textContent'),'Result 9');
     assert.equal(await ui('document.querySelector(".user").textContent'),'Request 8');
     assert.equal(await ui('document.querySelectorAll(".meta button").length'),6);
+    await until(()=>ui('document.querySelector("main").scrollTop + document.querySelector("main").clientHeight >= document.querySelector("main").scrollHeight-2'),'anchored latest');
+    child.focus();
+    await wait(300);
+    assert.equal(await ui('getComputedStyle(document.querySelector(".meta")).transitionDuration'),'0.15s');
+    assert.equal(await ui('getComputedStyle(document.querySelector(".meta button svg")).width'),'11px');
+    const moveMouse = (x,y) => child.webContents.sendInputEvent({type:'mouseMove',x,y});
+    moveMouse(15,15);
+    await until(()=>ui('[...document.querySelectorAll(".meta")].every(m=>getComputedStyle(m).opacity==="0")'),'hidden footers');
+    for (const role of ['user','assistant']) {
+      const [x,y,offset] = await ui(`(()=>{
+        const meta=document.querySelector('.${role}-time');
+        meta.scrollIntoView({block:'center'});
+        const [button,time]=[...meta.children].map(el=>el.getBoundingClientRect());
+        return [Math.round(button.x+10),Math.round(button.y+10),button.y+button.height/2-time.y-time.height/2];
+      })()`);
+      assert.ok(Math.abs(offset)<1);
+      await wait(100);
+
+      moveMouse(x,y);
+      await until(()=>ui(`getComputedStyle(document.querySelector('.${role}-time')).opacity==='1'`),role+' hover footer');
+      if (process.env.CAPTURE_COMPANION) await fs.writeFile(path.join(process.env.CAPTURE_COMPANION,role+'-footer.png'),(await child.capturePage()).toPNG());
+    }
+    await ui('document.querySelector("main").scrollTop = document.querySelector("main").scrollHeight');
     assert.equal(await ui('document.querySelector(".assistant-time time").dateTime'),'2026-12-30T01:04:05.000Z');
     assert.equal(await ui('document.querySelector(".user-time time").dateTime'),'2026-12-30T01:02:03.000Z');
     assert.doesNotMatch(await ui('document.querySelector("#history").innerText'),/tok\/sec|output|Activity/);
@@ -274,7 +420,6 @@ app.whenReady().then(async () => {
     assert.equal(await run('window.sessionMessageCount("long")'),14);
     assert.ok(events.slice(historyStart).every(e=>!e.messages || e.messages.length<=6));
     if (process.env.CAPTURE_COMPANION) await fs.writeFile(path.join(process.env.CAPTURE_COMPANION,'agent.png'),(await child.capturePage()).toPNG());
-    await until(()=>ui('document.querySelector("main").scrollTop + document.querySelector("main").clientHeight >= document.querySelector("main").scrollHeight-2'),'anchored latest');
     const idle = events.length;
     await wait(700);
     assert.equal(events.slice(idle).filter(e=>e.messages || e.append).length,0);
@@ -291,6 +436,33 @@ app.whenReady().then(async () => {
     await run('window.tabState.openTab("model")');
     await wait(100);
     assert.equal(await run('window.target.id'),'initial');
+    await run(`window.desktopCompanion.state({key:window.target.key,keep:0,messages:[{role:'assistant',name:'Agent',content:'[Example](https://example.org/docs?a=1)'}]})`);
+    await until(()=>ui('!!document.querySelector(".markdown a")'),'web link');
+    const hover = async selector => {
+      const [x,y] = await ui(`(()=>{const b=document.querySelector('${selector}').getBoundingClientRect();return [Math.round(b.x+b.width/2),Math.round(b.y+b.height/2)]})()`);
+      moveMouse(x,y);
+      await until(()=>ui('!!document.querySelector("[role=tooltip]")'),'shared tooltip');
+    };
+    await hover('#attach');
+    assert.equal(await ui('document.querySelector("[role=tooltip]").textContent'),'Attach files');
+    moveMouse(10,10);
+    await until(()=>ui('!document.querySelector("[role=tooltip]")'),'dismiss tooltip');
+    await hover('.markdown a');
+    assert.equal(await ui('document.querySelector("[role=tooltip]").textContent'),'https://example.org/docs?a=1');
+    await ui('document.querySelector(".markdown a").click()');
+    await until(()=>ui(`!!document.querySelector('[aria-label="Link actions"]')`),'link popover');
+    if (process.env.CAPTURE_COMPANION) {
+      await wait(80);
+      await fs.writeFile(path.join(process.env.CAPTURE_COMPANION,'link-actions.png'),(await child.capturePage()).toPNG());
+    }
+    await ui(`Object.defineProperty(navigator,"clipboard",{value:{writeText:t=>window.linkCopy=t}});document.querySelector('[aria-label="Link actions"] button').click()`);
+    assert.equal(await ui('window.linkCopy'),'https://example.org/docs?a=1');
+    assert.equal(await run('!!window.openedLink'),false);
+    await ui(`document.querySelectorAll('[aria-label="Link actions"] button')[1].click()`);
+    await until(()=>run('window.openedLink?.sessionId==="initial" && window.tabState.activeTab.sessionId==="initial"'),'Work panel browser in attached chat');
+    assert.equal(await run('window.openedLink.url'),'https://example.org/docs?a=1');
+    assert.ok(owner.isVisible());
+    await run('window.tabState.openTab("model")');
     await run('window.oldKey=window.target.key;true');
     await ui('document.getElementById("workspace").click()');
     await until(()=>run('window.target?.id===window.newRow?.id && !!window.newRow'),'new workspace chat');
@@ -305,6 +477,13 @@ app.whenReady().then(async () => {
     await run('window.desktopCompanion.detach(window.oldKey)');
     await wait(120);
     assert.ok(!child.isDestroyed());
+    await ui('document.getElementById("compact").click()');
+    await until(()=>ui('document.body.classList.contains("compact")'),'menu mascot');
+    await ui('document.querySelector("#mascot").dispatchEvent(new MouseEvent("contextmenu"))');
+    await until(()=>menu?.items.some(i=>i.label==='Switch conversation'),'native context menu');
+    assert.ok(menu.items.find(i=>i.label==='Switch conversation').submenu.items.length);
+    menu.items.find(i=>i.label==='New Workspace chat').submenu.items[0].click();
+    await until(()=>run('window.newRow.project_id==="project" && window.newRow.id===window.target.id && !window.target.compact'),'create from mascot menu');
     owner.hide();
     assert.ok(child.isVisible());
     await run('window.desktopCompanion.detach(window.target.key)');

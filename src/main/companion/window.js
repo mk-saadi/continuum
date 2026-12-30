@@ -1,18 +1,20 @@
+import { mascotMode } from './mascotMode.js';
 import { createParticleMascot } from '../../lib/particleMascot.mjs';
 'use strict';
 const $ = id => document.getElementById(id);
 const bridge = window.companion;
-let picker;
-function updatePicker() {
-  if (config.compact || !state.models) {
-    picker?.dispose();
-    picker = null;
+let toolbar;
+function updateToolbar() {
+  if (config.compact) {
+    toolbar?.dispose();
+    toolbar = null;
     return;
   }
-  import('./picker.jsx').then(({createPicker}) => {
-    if (config.compact || !state.models) return;
-    picker ??= createPicker($('models'),action);
-    picker.update(state);
+  if (toolbar) return controls();
+  import('./picker.jsx').then(({createToolbar}) => {
+    if (config.compact) return;
+    toolbar ??= createToolbar($('toolbar'),action,()=> $('pick').click(),send);
+    controls();
   });
 }
 let mascot, lastExpression, tracking = false;
@@ -30,7 +32,7 @@ function updateMascot() {
     trackDesktop(false);
     mascot?.dispose(); mascot = null; lastExpression = null; return;
   }
-  const expression = config.compact ? state.expression || 'idle' : state.activity?.startsWith('Waiting') ? 'confused'
+  const expression = config.compact ? mode.expression() : state.activity?.startsWith('Waiting') ? 'confused'
     : state.activity === 'Thinking…' ? 'thinking'
     : state.activity === 'Processing prompt…' ? 'thinking-scan'
     : state.activity ? 'working' : 'idle';
@@ -67,6 +69,7 @@ function setIcon(b) {
   svg.append(path); b.replaceChildren(svg);
   b.setAttribute('aria-label',b.title);
 }
+const mode=mascotMode($('mascot'),action,updateMascot,()=>config);
 let grab;
 $('mascot').onpointerdown = e => {
   if (!config.compact || e.button !== 0) return;
@@ -107,22 +110,47 @@ for (const [id,menu] of [['plus','newMenu']]) {
 document.addEventListener('keydown',e => {
   if (e.key === 'Escape') $('newMenu').hidden = true;
 });
-$('stop').onclick = () => action('stop',null,{run:state.run});
-$('attach').onclick = () => $('pick').click();
+window.addEventListener('continuum:open-browser', event => action('browser', event.detail.url));
 async function attach(list) {
   const key = config.key;
   try {
     const files = Array.from(list);
-    if (!files.length || state.streaming) return;
+    if (!files.length || (!config.compact && state.streaming)) return;
     if (files.length > 10 || files.some(f=>f.size>20971520) || files.reduce((n,f)=>n+f.size,0)>52428800)
-      return error('Choose up to 10 files, 20 MB each and 50 MB total.');
+      throw new Error('Choose up to 10 files, 20 MB each and 50 MB total.');
+    if (config.compact) mode.process(true);
     const data = await Promise.all(files.map(async f => ({name:f.name,type:f.type,bytes:await f.arrayBuffer()})));
-    if (key === config.key) action('files',data);
-  } catch (e) { error(e.message); }
+    if (key === config.key) action('files',data,{drop:config.compact});
+  } catch (e) {
+    if (key!==config.key) return;
+    mode.process(false);
+    if (config.compact) mode.speak(e.message); else error(e.message);
+  }
 }
 $('pick').onchange = e => { attach(e.target.files); e.target.value = ''; };
-document.ondragover = e => e.preventDefault();
-document.ondrop = e => { e.preventDefault(); attach(e.dataTransfer.files); };
+document.ondragover = e => {
+  e.preventDefault();
+  if (config.compact) { mode.drag(true);e.dataTransfer.dropEffect='copy'; }
+};
+document.ondragleave = e => { if (!e.relatedTarget) mode.drag(false); };
+document.ondrop = e => {
+  e.preventDefault();
+  const data=e.dataTransfer;
+  if (!config.compact) return attach(data.files);
+  mode.drag(false);
+  if ([...data.items].some(item=>item.webkitGetAsEntry?.()?.isDirectory)) {
+    if (data.items.length!==1) mode.speak('Drop one folder at a time.');
+    return;
+  }
+  if (data.files.length) {
+    if (mode.busy) return mode.speak('Wait for the current work to finish.');
+    return attach(data.files);
+  }
+  const text=data.getData('text/plain') || data.getData('text/uri-list').split('\n').find(line=>!line.startsWith('#'));
+  if (!text?.trim()) return;
+  if (/^https?:\/\/\S+$/i.test(text.trim())) action('urlDrop',text.trim());
+  else action('insert',text);
+};
 $('text').onpaste = e => {
   if (e.clipboardData.files.length) { e.preventDefault(); attach(e.clipboardData.files); }
 };
@@ -139,26 +167,20 @@ function flush() {
 }
 $('text').oninput = () => { conflict = false; dirty = true; sendAfter = null; error(''); flush(); controls(); };
 $('text').onkeydown = e => {
-  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('send').click(); }
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('send')?.click(); }
 };
-$('send').onclick = () => {
+function send() {
   error('');
   sendAfter = {streaming:state.streaming,run:state.run};
   flush();
-};
+}
 function controls() {
-  const busy = state.busy || state.streaming;
-  $('send').disabled = conflict || !state.available || state.busy || (state.streaming && !state.run) || revision == null ||
+  const disabled = conflict || !state.available || state.busy || (state.streaming && !state.run) || revision == null ||
     (!$('text').value.trim() && (state.streaming || !state.files?.length));
-  $('send').title = state.streaming ? 'Steer running agent' : 'Send';
-  $('send').setAttribute('aria-label',$('send').title);
+  toolbar?.update(state, !!config.privacy, !!disabled);
   $('text').disabled = revision == null;
   $('text').hidden = !!config.privacy;
-  $('send').hidden = !!config.privacy;
-  $('attach').hidden = !!config.privacy;
   $('text').placeholder = state.streaming ? (state.run ? 'Steer running agent…' : 'Starting run…') : 'Message…';
-  $('stop').hidden = !state.streaming;
-  $('attach').disabled = !!busy;
 }
 function renderRequests() {
   const next = JSON.stringify([state.approvals,state.questions]);
@@ -190,7 +212,7 @@ function renderRequests() {
 }
 const scroll = $('scroll');
 let stick = true, lastPosition = 0;
-const releases = new WeakMap();
+const mountedReplies = new WeakMap();
 const replies = $('history');
 function follow() {
   if (stick) lastPosition = scroll.scrollTop = scroll.scrollHeight - scroll.clientHeight;
@@ -212,7 +234,7 @@ function transcript(keep = 0) {
   if (config.compact || config.privacy) keep = 0;
   while (replies.children.length > keep) {
     const child = replies.lastElementChild;
-    releases.get(child)?.();
+    mountedReplies.get(child)?.dispose();
     child.remove();
   }
   if (config.compact) return;
@@ -224,24 +246,23 @@ function transcript(keep = 0) {
     } else {
       const content = el('div');
       article.append(content);
-      if (m.streaming) {
-        const author = el('div',null,'author');
-        if (m.avatar) { const img = el('img'); img.src = m.avatar; img.alt = ''; author.append(img); }
-        author.append(el('strong',m.name));
-        content.append(author,el('div',m.content,'live'));
-      } else {
-        content.textContent = m.content;
-        import('./reply.jsx').then(({mountReply}) => {
-          if (article.isConnected) releases.set(article,mountReply(content,m));
-        });
-      }
+      // Keep the latest snapshot even while the Markdown bundle is loading.
+      const entry = {message:m};
+      mountedReplies.set(article,entry);
+      import('./reply.jsx').then(({mountReply}) => {
+        if (article.isConnected) Object.assign(entry,mountReply(content,entry.message));
+      });
     }
     if (!m.streaming) {
       const meta = el('small',null,'meta '+m.role+'-time');
       const text = m.content || m.attachments?.join('\n');
       if (text) {
         const label = m.role === 'user' ? 'Copy prompt' : 'Copy response';
-        const icon = 'M8 8h12v13H8z M5 16H3V3h12v2';
+        const restoreCopy = () => {
+          copy.title = label;
+          copy.setAttribute('aria-label', label);
+          copy.replaceChildren($('copyIcon').content.cloneNode(true));
+        };
         const copy = button('',async () => {
           copy.disabled = true;
           try {
@@ -251,10 +272,10 @@ function transcript(keep = 0) {
           } catch { copy.title = 'Copy failed'; copy.dataset.icon = 'M6 6l12 12M18 6L6 18'; }
           setIcon(copy);
           setTimeout(() => {
-            copy.disabled = false; copy.title = label; copy.dataset.icon = icon; setIcon(copy);
+            copy.disabled = false; restoreCopy();
           },1200);
         });
-        copy.title = label; copy.dataset.icon = icon; setIcon(copy);
+        restoreCopy();
         meta.append(copy);
       }
       const stamp = typeof m.time === 'string' && /^\d{4}-\d\d-\d\d[ T][\d:.]+$/.test(m.time)
@@ -274,9 +295,10 @@ function transcript(keep = 0) {
 }
 function render(keep = 0, redraw = true) {
   document.body.classList.toggle('compact',!!config.compact);
+  document.body.dataset.chatMode = state.workspace ? 'workspace' : 'casual';
   if (redraw) transcript(keep);
   updateMascot();
-  updatePicker();
+  updateToolbar();
   if (config.compact) return;
   document.body.classList.toggle('working',!!state.streaming);
   document.body.classList.toggle('attention',!!(state.questions?.length || state.approvals?.length));
@@ -293,7 +315,7 @@ function render(keep = 0, redraw = true) {
     return row;
   }));
   $('files').replaceChildren(...(state.files ?? []).map((name,i)=>button(name+' ×',()=>action('remove',i))));
-  renderRequests(); controls();
+  renderRequests();
 }
 bridge.onBinding(next => {
   if (next.key !== config.key) {
@@ -302,25 +324,42 @@ bridge.onBinding(next => {
     lastRequests = null; stick = true;
   }
   const redraw = next.key !== config.key || next.privacy !== config.privacy || next.compact !== config.compact;
-  if (next.compact !== config.compact) delete state.expression;
+  if (next.compact !== config.compact || next.key !== config.key) mode.reset();
+  if (next.privacy!==config.privacy && next.compact) action('card',null);
   config = next;
   render(0,redraw);
 });
 bridge.onUpdate(update => {
   if (update.key !== config.key) return;
+  if (update.status) return mode.receive(update.status);
+  if (update.workers) return mode.workers(update.workers);
+  if (update.dropped && config.compact) {
+    mode.process(false);
+    if (config.privacy) mode.speak('Added to your private draft.');
+    else action('compact');
+    return;
+  }
+  if (update.error && config.compact) { mode.process(false);mode.speak(update.error);return; }
   if (update.mascot) {
     $('mascot').style.setProperty('--mascot-size', update.mascot.size+'px');
     appearance = update.mascot; lastExpression = null;
-    document.documentElement.dataset.appearance = update.style === 'skeu' ? 'skeu' : 'flat';
+    const root = document.documentElement;
+    root.dataset.appearance = update.style === 'skeu' ? 'skeu' : 'flat';
+    root.dataset.theme = update.theme || 'dark';
+    root.dataset.themeMode = update.mode || 'dark';
+    root.style.colorScheme = root.dataset.themeMode;
+    for (const name of Array.from(root.style)) {
+      if (name.startsWith('--') && !update.palette?.[name.slice(2)]) root.style.removeProperty(name);
+    }
+    for (const [name, value] of Object.entries(update.palette || {})) root.style.setProperty('--'+name, value);
     if (appearance.colorMode === 'theme') {
       const paint = document.createElement('canvas').getContext('2d');
-      paint.fillStyle = update.accent || '#dbb878';
+      paint.fillStyle = update.palette?.accent || '#dbb878';
       paint.fillRect(0,0,1,1);
       appearance.color = Array.from(paint.getImageData(0,0,1,1).data).slice(0,3);
     }
     updateMascot(); return;
   }
-  if ('expression' in update) { state.expression = update.expression; updateMascot(); return; }
   if (update.error) {
     return error(update.error);
   }
@@ -331,7 +370,7 @@ bridge.onUpdate(update => {
     if (conflict || update.conflict || (pending !== undefined && text !== pending)) {
       conflict = true; sendAfter = pending = undefined; dirty = false;
       error('Draft changed in Continuum. Your local edit is still here. Edit to sync.');
-      controls(); $('send').disabled = true; return;
+      controls(); return;
     }
     pending = undefined;
     if (!dirty && $('text').value !== text) $('text').value = text;
@@ -345,16 +384,16 @@ bridge.onUpdate(update => {
   }
   if (update.append && state.messages?.at(-1)?.streaming) {
     state.messages.at(-1).content += update.append;
-    const live = replies.lastElementChild?.querySelector('.live');
-    if (live) live.append(update.append);
+    mountedReplies.get(replies.lastElementChild)?.update?.(state.messages.at(-1));
     if (!update.controls && !update.models) return;
   }
   if (update.messages) {
     state.messages = (state.messages || []).slice(0,update.keep).concat(update.messages);
-    const live = replies.lastElementChild?.querySelector('.live');
-    if (live && !config.compact && !config.privacy && update.messages.length === 1 &&
+    const live = mountedReplies.get(replies.lastElementChild);
+    if (live?.message.streaming && !config.compact && !config.privacy && update.messages.length === 1 &&
         update.messages[0].streaming && replies.children.length === update.keep + 1) {
-      live.textContent = update.messages[0].content;
+      live.message = update.messages[0];
+      live.update?.(live.message);
       if (!update.controls && !update.models) return;
       return render(0,false);
     }

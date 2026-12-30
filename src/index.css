@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./styles/radius.css";
+@import "./styles/scrollbars.css";
 
 /* The command palette focuses its search field without a separate outline. */
 html input.command-search-input:is(:focus, :focus-visible) {
@@ -2374,43 +2375,6 @@ pre {
 :root[data-theme="solarized-dark"] {
 	--ui-accent-shade: 30%;
 	--ui-accent-highlight: 10%;
-}
-
-/* Custom Global Scrollbar for Electron */
-::-webkit-scrollbar {
-	width: 4px;
-	height: 4px;
-}
-
-::-webkit-scrollbar-track {
-	background: transparent;
-	border-radius: var(--ui-radius-round) !important;
-}
-
-::-webkit-scrollbar-thumb {
-	background-color: color-mix(in srgb, var(--scrollbar-thumb, var(--border)) 30%, transparent);
-	background-clip: padding-box;
-	border: 2px solid transparent;
-	border-radius: var(--ui-radius-round) !important;
-}
-
-::-webkit-scrollbar-thumb:hover {
-	background-color: color-mix(in srgb, var(--accent-hover, var(--accent)) 30%, transparent);
-	background-clip: padding-box;
-}
-
-::-webkit-scrollbar-corner {
-	background: transparent;
-}
-
-* {
-	scrollbar-width: thin;
-	scrollbar-color: color-mix(in srgb, var(--scrollbar-thumb, var(--border)) 30%, transparent) transparent;
-}
-
-::-webkit-scrollbar-thumb:active {
-	background-color: color-mix(in srgb, var(--accent) 30%, transparent) !important;
-	background-clip: padding-box !important;
 }
 
 html[data-bg-image="true"] dialog {
