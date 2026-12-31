@@ -117,6 +117,42 @@ test('production builder, sanitizer and cloud adapter deliver original images an
     assert.ok(Array.isArray(localContent));
     if (attachments.includes(media[1])) assert.deepEqual(Buffer.from(localContent.find(part => part.type === 'input_video').input_video.data, 'base64'), fs.readFileSync(video));
   }
+  // Rebuild from SQLite on consecutive user turns, then compare the actual
+  // local request after media conversion, including every old audio/video byte.
+  const store = require('../src/main/attachmentStore');
+  const builder = require('../src/main/promptBuilder');
+  const { runMemoryChat } = await import('../src/lib/memoryChat.mjs');
+  const sessionId = 'successive-media', modelId = 'fixture';
+  const text = path.join(directory, 'notes.txt');
+  fs.writeFileSync(text, 'First notes');
+  const photo = path.join(directory, dense.name);
+  fs.writeFileSync(photo, dense.bytes);
+  const wire = [];
+  for (const paths of [[photo, wav], [text, video], [photo, video, text], []]) {
+    const attachments = await store.stage(paths.map(nativePath => ({ nativePath })), { sessionId });
+    await store.withSnapshots(sessionId, attachments, async () => {
+      prepareChatMessages({ sessionId, modelId, userText: 'inspect ' + wire.length, attachments });
+      const messages = builder.rebuildChatMessages({ sessionId, modelId, localHistory: true });
+      const answer = await runMemoryChat({ messages, modelId, baseUrl: 'http://localhost:8999',
+        getTemporalContext: () => ({ role: 'system', temporalContext: true, content: 'fixed' }),
+        promptContinuity: require('../src/main/promptContinuity').continuity(sessionId, 'local', modelId),
+        fetchImpl: createMediaGuardedFetch(async (url, options) => {
+          if (url.endsWith('/props')) return Response.json({ modalities: { vision: true, audio: true, video: true } });
+          const sent = JSON.parse(options.body).messages;
+          const previous = wire.at(-1);
+          if (previous) assert.deepEqual(sent.slice(0, previous.length), previous);
+          wire.push(sent);
+          return response();
+        }),
+      });
+      sessions.saveMessage(sessionId, 'assistant', answer, [], null, null, null, null, { modelId });
+    });
+  }
+  const parts = wire.at(-1).flatMap(m => Array.isArray(m.content) ? m.content : []);
+  assert.equal(parts.filter(p => p.type === 'input_video').length, 2);
+  assert.equal(parts.filter(p => p.type === 'input_audio').length, 1);
+  assert.equal(parts.filter(p => p.text?.includes('First notes')).length, 2);
+  assert.equal(parts.filter(p => p.text?.includes('Historical image pixels')).length, 2);
   const messages = prepareChatMessages({ sessionId: 'unsupported', modelId: 'fixture', userText: 'Inspect', attachments: [...images, ...media] });
   const before = sent;
   capabilities = { image: true, audio: false, video: true };

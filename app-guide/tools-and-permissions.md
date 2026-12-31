@@ -70,6 +70,14 @@ Tool cards show actions, output, approval/input needs, and failures. Background 
 Sources: README.md; docs/permissions.md; src/main/toolPermissions.js; src/main/toolApprovalQueue.js; src/main/approvalReviewer.js; src/components/settings/ToolPermissionsSettings.jsx; src/components/settings/RememberedToolApprovals.jsx; src/components/DirectorySettings.jsx.
 
 
+## Retained command output
+
+A short command preview can omit lines even when the command succeeded. Check the exit code and look for `output_id` before running it again. The lead, subagents and Crew can retrieve permitted output through `get_command_status`. Use the exact output ID as `command_id`, choose `stdout` or `stderr`, and supply `query` or `start_line`. Continue with `next_start_line` and, for a split line, `next_offset` as `offset`.
+
+Continuum retains redacted text locally for up to 50 MiB per command and 250 MiB per workspace. The usual retention period is 24 hours and can extend while a chat is active. Check `available_until` and `full_output_available`. If a limit was reached, the retained text may be incomplete. Report gaps before considering a rerun, especially for commands that change files or external state.
+
+These are disk storage limits. They do not change the model’s context size or prompt cache. Only the excerpts included in model requests consume input tokens.
+
 ## Tool profiles
 
 Use **Run Settings → Tool profile** in the chat composer to choose this conversation’s tool list. Execution permissions are managed separately in Tools & Permissions; changing a profile does not grant access or approve an action.

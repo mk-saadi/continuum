@@ -172,7 +172,7 @@ function createService({ authorize, backend, readiness = policy.readiness, valid
     for (const entry of entries) { entry.revoked = true; owners.delete(entry.key); }
     await Promise.allSettled(entries.map(async e => { await (await e.promise).close(); }));
   }
-  async function executeImpl({ context, workspace, cwd, command, filesystem, signal, timeoutMs, timeoutReason = 'timed_out', validateAuthorization, onState }) {
+  async function executeImpl({ context, workspace, cwd, command, filesystem, signal, timeoutMs, timeoutReason = 'timed_out', validateAuthorization, onState, output }) {
     if (closing) throw error('NETWORK_SHUTTING_DOWN');
     const available = readiness();
     if (!available.available) throw error(available.code || 'WORKSPACE_NETWORK_NOT_READY', available.blockers?.join(' ') || available.code);
@@ -234,7 +234,7 @@ function createService({ authorize, backend, readiness = policy.readiness, valid
             return stream;
           },
         }) }); }
-          else (event.stream === 'stderr' ? err : out).add(event.text); } });
+          else { const stream = event.stream === 'stderr' ? 'stderr' : 'stdout'; (stream === 'stderr' ? err : out).add(event.text); output?.add(stream, event.text); } } });
       if (revocationError) throw revocationError;
       return operationResult = { ...result, executionStarted: executionStarted === true ? true : null, ...readOutput(), status: controller.signal.aborted ? (controller.signal.reason?.code === 'SUBAGENT_DEADLINE_EXCEEDED' ? 'agent_deadline_exceeded' : 'cancelled') : result.status === 'timed_out' ? timeoutReason : result.status,
         duration_ms: Date.now() - started, timeout_ms: timeoutMs, requested_timeout_ms: timeoutMs };

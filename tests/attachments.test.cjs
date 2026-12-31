@@ -122,10 +122,14 @@ const { registerIpcHandlers } = require('../src/main/ipcHandlers');
   fs.writeFileSync(invalidPdf, '%PDF-binary-placeholder');
   await assert.rejects(processUploads([invalidPdf]));
 
-  // A missing historical image rolls back the whole new turn, preserving the draft for retry.
+  // A missing legacy image must not block a follow-up or remove its siblings.
   fs.unlinkSync(attachments[0].file_path);
-  assert.throws(() => prepareChatMessages({sessionId: 'vision', modelId: 'model', userText: 'should roll back'}), /ENOENT/);
-  assert.equal(sessions.loadSession('vision').messages.length, 1);
+  const continued = prepareChatMessages({sessionId: 'vision', modelId: 'model', userText: 'continue'});
+  const prior = continued.find(m => m.role === 'user');
+  assert.match(prior.content, /Unavailable attachment/);
+  assert.match(prior.content, /Attachment text/);
+  assert.equal(sessions.loadSession('vision').messages.length, 2);
+  assert.throws(() => sessions.saveMessage('vision', 'user', 'invalid upload', [attachments[0]]), /ENOENT/);
   await assert.rejects(processUploads([path.join(directory, 'no.exe')]), /Supported formats/);
   await assert.rejects(processUploads(Array(11).fill(text)), /at most 10/);
   const before = fs.readdirSync(path.join(userData, 'App_Data', 'attachments')).sort();

@@ -137,7 +137,7 @@ const agentTools = [
 		["url", "query"],
 	),
 	define('execute_command',
-  "Run a shell command; cwd defaults to workspace root. Use git_* for Git mutations. Workspace Write is sandboxed; Ask for Approval reviews calls; Full Access permits host execution. Omit background for ordinary commands. A returned ID means still running, not completed: await automatic completion or check that ID; never restart it or use nohup/shell sleeps. Use this tool for tests, lint, type-checks and builds too. Run verification directly without piping to head/tail or masking exit codes. Completed execution alone does not prove tests passed: inspect exitCode, testEvidence and verificationStatus when present; non-TAP checks require interpreting their actual output. No timeout unless specified. Output preserves the beginning and error tail.", {
+  "Run a shell command; cwd defaults to workspace root. Use git_* for Git mutations. Workspace Write is sandboxed; Ask for Approval reviews calls; Full Access permits host execution. Omit background for ordinary commands. A running command_id means still running: await automatic completion or check that ID; never restart it or use nohup/shell sleeps. Use this tool for tests, lint, type-checks and builds too. Run verification directly without piping to head/tail or masking exit codes. Completed execution alone does not prove tests passed: inspect exitCode, testEvidence and verificationStatus when present; non-TAP checks require interpreting their actual output. No timeout unless specified. For omitted text use get_command_status with output_id as command_id. Check retained output before repeating a command.", {
     command: string('Shell command to execute'),
     cwd: string('Working directory; defaults to workspace root'),
     required_capability: { type: 'string', enum: ['x11_display'], description: 'Required runtime capability; unsupported profiles reject before launch.' },
@@ -148,7 +148,13 @@ const agentTools = [
     timeout_ms: { type: 'integer', minimum: 1000, maximum: 86400000, description: 'Real deadline, not estimated duration; ID return does not stop execution.' },
     user_confirmed: { type: 'boolean', description: 'Legacy compatibility only; grants no approval.' },
   }, ['command']),
-	define("get_command_status", "Retrieve bounded background output and truthful status for this workspace session. Omit command_id to list current managed command IDs. Never invent IDs or kill a process by port after an ID lookup fails.", { command_id: string("Owned background command ID; omit to list session commands") }, []),
+	define("get_command_status", "Read retained command output using output_id as command_id, or check a background command. Omit ID to list. Follow next_start_line and next_offset (as offset), keeping query and stream unchanged. Retrieve omitted output instead of rerunning.", {
+      command_id: string("Owned command or output ID"), command: string('Optional exact command to find prior retained outputs when ID is unknown'), stream: {type:'string',enum:['stdout','stderr']},
+      fields: {type:'array',items:{type:'string',maxLength:100},minItems:1,maxItems:20,description:'Project JSON array fields (up to 4 MiB). start_line and end_line select rows.'},
+      start_line: {type:'integer',minimum:1}, end_line: {type:'integer',minimum:1},
+      tail_lines: {type:'integer',minimum:1}, offset: {type:'integer',minimum:0},
+      query: {type:'string',maxLength:256, description:'Literal substring, returns numbered matches'}
+    }, []),
 	define("stop_background_command", "Cancel an owned background command and clean up its process tree. Idempotent after termination.", { command_id: string("Owned background command ID") }, ["command_id"]),
 	define(
 		"run_tests",
@@ -573,30 +579,13 @@ async function readablePath(root, relative) {
 	}
 }
 
-function truncateOutput(stdout, stderr = "") {
-	if (stdout.length + stderr.length <= 2500) return { stdout, stderr };
-	const lines = [
-		...(stdout ? stdout.split("\n").map((text) => ({ stream: "stdout", text })) : []),
-		...(stderr ? stderr.split("\n").map((text) => ({ stream: "stderr", text })) : []),
-	];
-	// The requested line windows can exceed 2,500 characters; never overlap them.
-	if (lines.length <= 65) return { stdout, stderr };
-	const marker = {
-		stream: lines[5].stream,
-		text: `[... Outputs ${lines.length - 65} lines truncated to save context space ...]`,
-	};
-	const retained = [...lines.slice(0, 5), marker, ...lines.slice(-60)];
-	return Object.fromEntries(
-		["stdout", "stderr"].map((stream) => [
-			stream,
-			retained
-				.filter((line) => line.stream === stream)
-				.map((line) => line.text)
-				.join("\n"),
-		]),
-	);
+function truncateOutput(stdout, stderr = "", contextLength) {
+ const cap = require('../commandOutputStore').budget(contextLength);
+ if (stdout.length + stderr.length <= cap) return { stdout, stderr };
+ const err = Math.min(stderr.length, Math.max(Math.floor(cap / 3), cap - stdout.length));
+ return { stdout: boundVerificationStream(stdout,cap-err), stderr:boundVerificationStream(stderr,err) };
 }
-async function executeCommand(args, cwd, signal, workspaceRoot, timeoutMs = require('../commandLifetimes').DEFAULT_MS, validateAuthorization = () => {}, deadline = null, onState = null, networkSessionId = null, timing = null, workerWorkspace = null) {
+async function executeCommand(args, cwd, signal, workspaceRoot, timeoutMs = require('../commandLifetimes').DEFAULT_MS, validateAuthorization = () => {}, deadline = null, onState = null, networkSessionId = null, timing = null, workerWorkspace = null, outputOwner = null) {
  const preparationBegan = timing?.now();
  requireText(args.command, "command");
  const { runForeground } = require('../foregroundCommand');
@@ -634,9 +623,16 @@ async function executeCommand(args, cwd, signal, workspaceRoot, timeoutMs = requ
   ? require('../lspExecutionContext').forTool(networkSessionId) : null;
  if (timing) timing.add('preparation_ms', timing.now() - preparationBegan);
  const executionBegan = timing?.now();
- const result = networkFilesystem ? await require('../networkExecution').service.execute({ context: networkContext, workspace: workspaceRoot, cwd, command: args.command,
-  filesystem: networkFilesystem, signal, timeoutMs: effectiveTimeout, timeoutReason: remaining <= lifetime ? 'agent_deadline_exceeded' : 'timed_out', validateAuthorization, onState }) : await runForeground(file, argv, { cwd, env, signal, timeoutMs: effectiveTimeout, validateAuthorization,
+ let output, result;
+ if (outputOwner?.sessionId) {
+   try { output = require('../commandOutputStore').store().begin(outputOwner); } catch { /* Report unavailable retention below. */ }
+ }
+ try {
+ result = networkFilesystem ? await require('../networkExecution').service.execute({ context: networkContext, workspace: workspaceRoot, cwd, command: args.command,
+  filesystem: networkFilesystem, output, signal, timeoutMs: effectiveTimeout, timeoutReason: remaining <= lifetime ? 'agent_deadline_exceeded' : 'timed_out', validateAuthorization, onState }) : await runForeground(file, argv, { cwd, env, output, signal, timeoutMs: effectiveTimeout, validateAuthorization,
   windowsVerbatimArguments: process.platform === "win32", requestedTimeoutMs: args.timeout_ms ?? timeoutMs, onState, timeoutReason: remaining <= lifetime ? 'agent_deadline_exceeded' : 'timed_out' });
+ } catch (error) { output?.discard(); throw error; }
+ const retained = output?.finish(result) ?? {};
  if (timing) { timing.add('execution_envelope_ms', timing.now() - executionBegan); if (Number.isFinite(result.duration_ms)) timing.add('subprocess_ms', result.duration_ms); }
  const assemblyBegan = timing?.now();
  if (workspaceRoot && result.exitCode !== 0) {
@@ -670,10 +666,13 @@ async function executeCommand(args, cwd, signal, workspaceRoot, timeoutMs = requ
  if (result.status === 'cancelled') {
   result.code ??= 'COMMAND_CANCELLED'; result.stage ??= 'command_supervision'; result.message ??= 'Command cancelled.';
  }
- const displayed = truncateOutput(result.stdout, result.stderr);
+ const displayed = retained.output_id ? retained : truncateOutput(result.stdout, result.stderr, outputOwner?.contextLength);
+ if (!retained.output_id && (result.output_truncated || displayed.stdout !== result.stdout || displayed.stderr !== result.stderr)) {
+   Object.assign(displayed,{full_output_available:false,output_loss:'Output storage unavailable'});
+ }
  if (timing) timing.add('result_assembly_ms', timing.now() - assemblyBegan);
  const verification = testEvidence.detected ? { verificationStatus: verificationStatus({ ...result, testEvidence }, signal, args) } : {};
- return { ...result, ...displayed, ...verification, testEvidence, commandEnvironment, success: result.status === "completed", output_truncated: result.output_truncated || displayed.stdout !== result.stdout || displayed.stderr !== result.stderr };
+ return { ...outputFields(displayed), ...result, ...displayed, ...verification, testEvidence, commandEnvironment, success: result.status === "completed", output_truncated: !!displayed.output_truncated || result.output_truncated || displayed.stdout !== result.stdout || displayed.stderr !== result.stderr };
 }
 
 // ---------------------------------------------------------------------------
@@ -715,6 +714,7 @@ function verificationTimeoutMs(args) {
 // command context. The marker makes the omission explicit and bounded.
 function boundVerificationStream(text, limit = VERIFICATION_STREAM_LIMIT) {
 	if (typeof text !== "string" || text.length <= limit) return text ?? "";
+ if (limit <= 40) return text.slice(0,limit);
 	const keep = Math.floor((limit - 40) / 2);
 	return `${text.slice(0, keep)}\n[... ${text.length - 2 * keep} characters truncated ...]\n${text.slice(-keep)}`;
 }
@@ -776,12 +776,16 @@ function verificationReason(status, result, exitCode, timeoutMs) {
 }
 
 // Map the raw executeCommand result into the structured verification verdict.
+function outputFields(result) {
+ return Object.fromEntries(Object.entries(result ?? {}).filter(([key])=>key.startsWith('output_') || key==='full_output_available'));
+}
 function structureVerification(args, result, signal, timeoutMs, cwdLabel) {
 	const status = verificationStatus(result, signal, args);
 	const exitCode = typeof result?.exitCode === "number" ? result.exitCode : null;
 	const stdout = boundVerificationStream(result?.stdout);
 	const stderr = boundVerificationStream(result?.stderr);
 	const structured = {
+        ...outputFields(result),
 		// Completed probes are usable tool results even when verification is
         // inconclusive. Assertion failures remain explicit unsuccessful checks.
 		success: ["passed", "inconclusive"].includes(status),
@@ -819,7 +823,7 @@ function structureVerification(args, result, signal, timeoutMs, cwdLabel) {
 // the cwd under the same containment rules, run the command (sandboxed unless
 // the user granted an uncontained run), and wrap it in the shell recovery
 // boundary when the session has a project root.
-async function runScopedCommand(name, args, { root, signal, uncontained, sessionId, recoveryRoot, timeoutMs, validateAuthorization = () => {}, onState = null, requiredExecutionProfile = null, capabilityRunId = null, timing = null, workerWorkspace = null }) {
+async function runScopedCommand(name, args, { root, signal, uncontained, sessionId, recoveryRoot, timeoutMs, validateAuthorization = () => {}, onState = null, requiredExecutionProfile = null, capabilityRunId = null, timing = null, workerWorkspace = null, outputOwner = null }) {
     const preparationBegan = timing?.now();
     const backendFailure = !uncontained && require('../executionCapabilities').commandBackend(require('../lspExecutionContext').currentMode(sessionId), root);
     if (backendFailure) { validateAuthorization(); return { result: backendFailure, cwd: root }; }
@@ -846,7 +850,7 @@ async function runScopedCommand(name, args, { root, signal, uncontained, session
   const remaining = deadline?.remainingMs() ?? Infinity;
   if (remaining <= 0) deadline.fire();
   if (timing) timing.add('preparation_ms', timing.now() - validationBegan);
-  return executeCommand(args, cwd, commandSignal, uncontained ? undefined : root, timeoutMs, validateAuthorization, deadline, onState, sessionId, timing, workerWorkspace);
+  return executeCommand(args, cwd, commandSignal, uncontained ? undefined : root, timeoutMs, validateAuthorization, deadline, onState, sessionId, timing, workerWorkspace, outputOwner);
  };
 	const projectRoot = recoveryRoot ? path.resolve(recoveryRoot) : null;
 	const result = projectRoot
@@ -865,7 +869,7 @@ async function runScopedCommand(name, args, { root, signal, uncontained, session
 	return { result: timing ? { ...result, lifecycle_timing: timing.snapshot() } : result, cwd };
 }
 
-async function runVerification(args, { root, signal, uncontained, sessionId, recoveryRoot, validateAuthorization, requiredExecutionProfile = null, capabilityRunId = null, timing = null, workerWorkspace = null }) {
+async function runVerification(args, { root, signal, uncontained, sessionId, recoveryRoot, validateAuthorization, requiredExecutionProfile = null, capabilityRunId = null, timing = null, workerWorkspace = null, outputOwner = null }) {
 	const timeoutMs = verificationTimeoutMs(args);
 	const { result, cwd } = await runScopedCommand("run_tests", args, {
         timing,
@@ -876,7 +880,7 @@ async function runVerification(args, { root, signal, uncontained, sessionId, rec
 		recoveryRoot,
 		validateAuthorization,
 		requiredExecutionProfile,
-        capabilityRunId, workerWorkspace,
+        capabilityRunId, workerWorkspace, outputOwner,
 		timeoutMs,
 	});
 	const cwdLabel = uncontained ? cwd : path.relative(root, cwd) || ".";
@@ -2686,7 +2690,7 @@ async function executeApplyPatch(root, { patch }, uncontained, recoveryCtx = {})
 	}, writeAll);
 }
 
-async function executeAgentTool({ id = null, name, arguments: rawArguments, sessionId, signal, engine, permissionMode, permissionGranted = false, rootPath, approval, onChildSession = null, budgetScope, executionContext = null, backgroundContext = null, validateMcpActivation = null, validateToolAuthorization = null, requestChildApproval = null, workerWorkspace = null, requestToolProfileChange = null }) {
+async function executeAgentTool({ imageSessionId = null, outputChildId = null, outputContextLength = null, id = null, name, arguments: rawArguments, sessionId, signal, engine, permissionMode, permissionGranted = false, rootPath, approval, onChildSession = null, budgetScope, executionContext = null, backgroundContext = null, validateMcpActivation = null, validateToolAuthorization = null, requestChildApproval = null, workerWorkspace = null, requestToolProfileChange = null }) {
     const requestedToolName = name;
     const commandTiming = ['execute_command', 'run_tests'].includes(name) ? require('../commandTiming').create() : null;
     let editArgs;
@@ -2820,7 +2824,7 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
             const reader = require('../attachmentReader');
             const attachment = reader.resolve(args.attachment_id, sessionId, executionContext);
             let mediaPolicy;
-            if (attachment.mime_type.startsWith('image/') && engine && !executionContext?.childSessionId) {
+            if (attachment.mime_type.startsWith('image/') && engine) {
                 try {
                     mediaPolicy = await require('../attachmentAccess').getAttachmentPolicy({ modelId: engine.modelId,
                         activeChatProvider: engine.chatTarget ?? { type: 'local' } },
@@ -2903,12 +2907,12 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
 		if (name === "web_search" && require('../configManager').getAppSettings().webSearchProvider)
             throw new Error('The user selected an MCP web search provider. Use its advertised search tool in the parent chat; native DuckDuckGo is disabled until Settings > MCP > Default web search is changed.');
 		if (name === "web_search") return await require("./webDiscovery").searchWeb({ query: args.query, max_results: args.max_results, signal });
-		if (name === "get_single_web_page_content") return await require("./webSearch").getSingleWebPageContent({ ...args, signal, scope: sessionId });
+		if (name === "get_single_web_page_content") return await require("./webSearch").getSingleWebPageContent({ ...args, signal, scope: imageSessionId || sessionId });
 		if (name === "extract_web_page_data") return await require("../subAgentRunner").extractWebPageData({ ...args, engine, signal, parentSessionId: sessionId, budgetScope,
             parentToolCallId: typeof id === 'string' ? id : null,
             ...(typeof onChildSession === 'function' ? { onSpawn: onChildSession } : {}) });
 		if (name === "generate_video") return await require("./generateVideo").generateVideo({ ...args, signal, expectedProviderKey: guardDecision?.imageProviderKey });
-		if (name === "generate_image") return await require("./generateImage").generateImage({ ...args, signal, expectedProviderKey: guardDecision?.imageProviderKey });
+		if (name === "generate_image") return await require("./generateImage").generateImage({ ...args, signal, sessionId, expectedProviderKey: guardDecision?.imageProviderKey });
 		// Durable, session-owned task state: no filesystem or workspace access
 		// is needed, so this resolves before the root checks below. Permission,
 		// workspace scoping, and casual-session rejection are enforced by the
@@ -2960,7 +2964,17 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
 				signal,
 				parentSessionId: sessionId, budgetScope,
 			});
+        const outputOwner = { sessionId, workspace: path.resolve(project?.root_path || root),
+            child: outputChildId || executionContext?.childSessionId, assignment:workerWorkspace?.taskId,
+            mode:permissionMode, contextLength:outputContextLength || engine?.contextLength, test:name==='run_tests', command:args.command };
+        if (name === 'get_command_status' && args.command_id?.startsWith('out_')) {
+            const page = await require('../commandOutputStore').store().read(outputOwner,args,signal);
+            validateAuthorization();
+            return page;
+        }
         if (["get_command_status", "stop_background_command"].includes(name)) {
+            if (outputOwner.child && args.command_id !== undefined) throw Error('Workers may only read their own retained output IDs.');
+            if (outputOwner.child) return {success:true,outputs:require('../commandOutputStore').store().list(outputOwner,args.command)};
             if (!(name === 'get_command_status' && args.command_id === undefined) && (typeof args.command_id !== 'string' || !args.command_id || args.command_id.length > 100)) throw new Error('Invalid command_id.');
             const manager = require('../backgroundCommands');
             const availableCommands = () => manager.list(sessionId, root)
@@ -2968,7 +2982,7 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
                 .slice(0, 12).map(({ command_id, command_summary, status, exitCode, survive_run_completion, wait_for_completion }) =>
                     ({ command_id, command_summary, status, exitCode, survive_run_completion, wait_for_completion }));
             const context = { runId: backgroundContext?.runId, sessionId, workspace: root };
-            if (args.command_id === undefined && name === 'get_command_status') return { success: true, commands: availableCommands() };
+            if (args.command_id === undefined && name === 'get_command_status') return { success: true, commands: availableCommands(), outputs:require('../commandOutputStore').store().list(outputOwner,args.command) };
             try {
                 return name === 'get_command_status' ? manager.status(args.command_id, context) : await manager.stop(args.command_id, context);
             } catch (error) {
@@ -3005,7 +3019,7 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
                         ...(guardDecision.executionProfile ? { executionProfile: guardDecision.executionProfile } : {}),
                         operationFingerprint: require('../advertisedTools').fingerprint([name, args]) } }, args.command, timeoutMs,
                     (commandSignal, onState, liveValidate) => runScopedCommand('execute_command', args, { root, signal: commandSignal, uncontained, sessionId,
-                        recoveryRoot: project.root_path, timeoutMs, validateAuthorization: liveValidate, onState, requiredExecutionProfile, capabilityRunId: backgroundContext?.runId, timing: commandTiming }).then(value => value.result), validateBackground, persistent, args.wait_for_completion !== false, commandTiming);
+                        recoveryRoot: project.root_path, timeoutMs, validateAuthorization: liveValidate, onState, requiredExecutionProfile, capabilityRunId: backgroundContext?.runId, timing: commandTiming, outputOwner }).then(value => value.result), validateBackground, persistent, args.wait_for_completion !== false, commandTiming);
                 const waitMs = autoYield ? require('../commandLifetimes').YIELD_MS
                     : args.wait_for_completion !== false ? require('../commandLifetimes').BACKGROUND_GRACE_MS : 0;
                 return waitMs ? await manager.foregroundResult(started.command_id, { runId: backgroundContext.runId, sessionId, workspace: root }, waitMs) : started;
@@ -3025,7 +3039,7 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
 				validateAuthorization,
 				requiredExecutionProfile,
                 capabilityRunId: backgroundContext?.runId ?? executionContext?.runId,
-                timing: commandTiming, workerWorkspace,
+                timing: commandTiming, workerWorkspace, outputOwner,
 				timeoutMs,
 			});
 			return result;
@@ -3037,7 +3051,7 @@ async function executeAgentTool({ id = null, name, arguments: rawArguments, sess
 			// sandbox, workspace, timeout, cancellation, and recovery behavior
 			// are inherited unchanged.
 			return await runVerification(args, {
-                timing: commandTiming, workerWorkspace,
+                timing: commandTiming, workerWorkspace, outputOwner,
 				root,
 				signal,
 				uncontained,
@@ -3493,8 +3507,15 @@ module.exports = {
         const pending=coordinationTools.has(args[0]?.name) || recoveryIndependentTools.has(args[0]?.name)
             ? gate.withoutWorkflow(() => executeAgentTool(...args))
             : gate.run(() => executeAgentTool(...args));
-        return Promise.resolve(pending).then(result=>{
+        return Promise.resolve(pending).then(async result=>{
             const call=args[0];
+            const vision = require('../subagents/vision');
+            result = vision.remember(call,result);
+            if (result?.image_ref && result.type === 'image_url' && call.engine && !await vision.policy(call.engine)) {
+                const {image_url,type,...receipt} = result;
+                result = {...receipt,image_available:false,note:'Pass image_ref in image_refs to a vision-capable assignment. You received no pixels.'};
+            }
+            result = require('../signedImages').protect(result,call?.imageSessionId || call?.sessionId);
             if(result?.success!==false&&!result?.isError&&require('../db').isInitialized?.()&&['execute_command','run_tests','write_project_file','edit_project_files','apply_patch'].includes(call?.name)){
                 let value;try{value=typeof call.arguments==='string'?JSON.parse(call.arguments):call.arguments;}catch{return result;}
                 const requirements=require('../planRequirements'),root=require('../toolPermissions').sessionProject(call.sessionId)?.root_path;

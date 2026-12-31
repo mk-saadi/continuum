@@ -320,3 +320,55 @@ test('stop-on-failure persists validation refusals as failed calls and an interr
   const row=require('../src/main/db').db.prepare("SELECT status,stop_reason,stats FROM messages WHERE session_id=? AND role='assistant' ORDER BY id DESC LIMIT 1").get(id);
   assert.equal(row.status,'interrupted');assert.equal(row.stop_reason,'user-stop-on-tool-failure');assert.equal(JSON.parse(row.stats).toolOutcomes.failed_calls,1);
 });
+
+test('memory guidance follows outgoing schemas and direct saves persist with the correct scope', async () => {
+  const profiles = require('../src/main/toolProfiles');
+  const settings = require('../src/main/profileSettings');
+  const { db } = require('../src/main/db');
+  const root = fs.mkdtempSync(path.join(directory, 'memory-'));
+  const project = require('../src/main/projectManager').createProject({ name: 'Memory', root_path: root });
+  for (const [kind, profile, gate] of [
+    ['casual', 'dynamic'], ['casual', 'full'], ['workspace', 'compact'],
+    ['workspace', 'dynamic'], ['workspace', 'full'], ['casual', 'none', 'none'],
+    ['casual', 'dynamic', 'disabled'], ['workspace', 'compact', 'disabled'],
+    ['casual', 'dynamic', 'read_only'], ['workspace', 'full', 'read_only'],
+    ['casual', 'full', 'global-off'],
+  ]) {
+    const sessionId = [kind, profile, gate || 'enabled'].join('-');
+    const casual = kind === 'casual';
+    sessions.getOrCreateSession(sessionId, 'model', casual ? null : project.id);
+    profiles.saveSelection(sessionId, profile);
+    if (gate === 'global-off') settings.saveProfileSettings(null, { memoryEnabled: false });
+    settings.saveSessionMemorySettings(sessionId, 'model', { compactionEnabled: false, memoryEnabled: gate !== 'disabled' });
+    const fact = casual ? { category: 'preference', content: 'Prefers concise replies' }
+      : { category: 'rule', content: 'Always use pnpm in this project' };
+    const requests = [];
+    fetchMock = async (url, options) => {
+      if (String(url).endsWith('/props')) return Response.json({});
+      if (String(url).endsWith('/apply-template')) return Response.json({ prompt: 'fixture' });
+      if (String(url).endsWith('/tokenize')) return Response.json({ tokens: [1, 2, 3] });
+      requests.push(JSON.parse(options.body));
+      if (gate || requests.length > 1) return response('Understood.');
+      return Response.json({ choices: [{ finish_reason: 'tool_calls', message: { role: 'assistant', content: '',
+        tool_calls: [{ id: 'save-' + sessionId, type: 'function', function: { name: 'save_memory', arguments: JSON.stringify(fact) } }],
+      } }] });
+    };
+    await runAgentTurn({ ...request('run-' + sessionId), sessionId,
+      permissionMode: gate === 'read_only' ? gate : 'ask_approval',
+      messages: [{ role: 'user', content: casual ? 'I prefer concise replies.' : fact.content }] });
+    const first = requests[0];
+    assert.equal((first.tools || []).some(t => t.function.name === 'save_memory'), !gate, sessionId);
+    const prompt = first.messages.map(m => m.content).join('\n');
+    assert.equal(prompt.includes('Call save_memory directly'), !gate, sessionId);
+    if (gate) {
+      assert.doesNotMatch(prompt, /save_memory/, sessionId);
+      continue;
+    }
+    assert.match(prompt, /Try pnpm today/);
+    assert.match(prompt, /Respect opt-outs/);
+    assert.equal(requests.length, 2, sessionId);
+    assert.match(JSON.stringify(requests[1].messages), /Memory saved/);
+    assert.deepEqual(db.prepare('SELECT scope FROM permanent_memories WHERE category=? AND content=?').all(fact.category, fact.content),
+      [{ scope: casual ? 'global' : project.id }]);
+  }
+});

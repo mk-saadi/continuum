@@ -123,7 +123,7 @@ function claimRawId(index, message) {
   return Number.isSafeInteger(id) ? id : null;
 }
 
-function createChildContextAdapter({ session, messages, engine, state, fetchImpl, signal, commit, isCurrent = () => true, configurationIdentity = () => null }) {
+function createChildContextAdapter({ session, messages, engine, projectMedia = value=>value, state, fetchImpl, signal, commit, isCurrent = () => true, configurationIdentity = () => null }) {
   session.rawContext ??= [];
   session.compactionState ??= { owner: session.id ?? randomUUID(), version: 0, summary: null, checkpoint: null, events: [] };
   session.rawMessageIds ??= new WeakMap();
@@ -198,6 +198,7 @@ function createChildContextAdapter({ session, messages, engine, state, fetchImpl
   const measureLocal = local ? createPromptMeasurer(fetchImpl ?? require('../localEngineFetch').localEngineFetch) : null;
   const measureCloud = !local && engine.chatTarget ? require('../promptMeasurement').createCloudWorkspaceMeasurer(engine.chatTarget, { cacheIdentity: session.id }) : null;
   const measure = async payload => {
+    payload = projectMedia(payload);
     signal?.throwIfAborted();
     if (!local) { const capacity = await require('./budgets').resolveEngineContextLength(engine); refreshCapacity(capacity.contextLength); }
     const rough = approximateTokens(payload), reserve = reserveTokens(payload, limit);
@@ -248,17 +249,18 @@ function createChildContextAdapter({ session, messages, engine, state, fetchImpl
           if (budgets.remaining(state.budgets.maxTurns, budgets.totals(state).turns) < 2) throw new budgets.ExecutionBudgetError('turn_limit');
           if (budgets.remaining(state.budgets.outputBudget, budgets.totals(state).outputTokens) < request.max_tokens + 256) throw new budgets.ExecutionBudgetError('output_budget');
           const policy = require('./budgets');
-          const continuationInput = policy.estimatePromptTokens(continuationPayload.messages, continuationPayload.tools) + request.max_tokens;
+          const continuationInput = policy.estimatePromptTokens(projectMedia(continuationPayload).messages, continuationPayload.tools) + request.max_tokens;
           const summaryInput = policy.estimatePromptTokens(request.messages, request.tools);
           if (budgets.remaining(state.budgets.inputBudget, budgets.totals(state).inputTokens) < summaryInput + continuationInput)
             throw new budgets.ExecutionBudgetError('input_budget');
           budgets.setBudgetPersistence(state, persistAccounting);
           const prepared = budgets.stopBeforeRequest(state, request);
-          const reply = await scheduler.scheduleInference({ session, engine, payload: prepared, signal, fetchImpl,
+          const reply = await scheduler.scheduleInference({ session, engine, payload: prepared, signal, fetchImpl, summary: true,
             // Advertise the same catalog only for prefix-preserving summaries.
             // The reply goes directly to summary validation, never the agent loop.
             allowTools: request.tool_choice === 'auto' && !!request.tools?.length, budgetState: state });
           if (!reply.ok) throw compactionError('provider-error');
+          if (reply.result?.loopDetected) throw compactionError('reasoning-loop');
           if (state.overrun) throw new budgets.ExecutionBudgetError(state.overrun);
           return reply.result;
         },

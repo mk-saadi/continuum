@@ -29,7 +29,7 @@ const DEFAULT_MAX_CONCURRENCY = 4;
 // URL). It only has to be a well-formed absolute URL.
 const REQUEST_URL = 'https://cloud.invalid/v1/chat/completions';
 
-async function chatCompletion({ engine, payload, signal, allowTools = false, cacheIdentity, onProgress, budgetState, retryOptions = {} }) {
+async function chatCompletion({ detectLoops = false, engine, payload, signal, allowTools = false, cacheIdentity, onProgress, budgetState, retryOptions = {} }) {
   const retryState = { retries: 0 };
   const onRetry = recovery => onProgress?.({ type: 'recovery', recovery });
   // Fail closed: an allowTools caller without tool schemas gets a tool-free
@@ -72,9 +72,9 @@ async function chatCompletion({ engine, payload, signal, allowTools = false, cac
     return { ok: false, status: response.status };
   }
   try {
-    const result = await readCompletion(response, onProgress, { signal, recoverInterruptions: true,
+    const result = await readCompletion(response, onProgress, { detectLoops, signal, recoverInterruptions: true,
       inactivityMs: budgetState?.runtime?.requestInactivityMs ?? 60000 });
-    if (budgetState) require('../executionBudget').settleResponse(response, result?.usage);
+    if (budgetState) require('../executionBudget').settleResponse(response, result?.usage, result);
     if (result?.choices?.[0]?.message?.streamInterrupted)
       throw Object.assign(new Error('Provider stream ended unexpectedly'), { code: 'STREAM_INTERRUPTED' });
     return { ok: true, result };

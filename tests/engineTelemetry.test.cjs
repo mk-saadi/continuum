@@ -103,3 +103,52 @@ test('short requests supply last speed from final timing without inventing live 
   assert.equal(stats.snapshot().inputLive, false);
   assert.equal(stats.snapshot().outputLive, false);
 });
+
+test('counter snapshots replace log estimates without double counting or mixing up graph reuse', async () => {
+  let requests = 0;
+  const stats = createEngineTelemetry({ port: 8091, fetchImpl: async url => {
+    requests++;
+    assert.equal(url, 'http://127.0.0.1:8091/metrics');
+    return new Response('# TYPE llamacpp:prompt_tokens_cached_total counter\nllamacpp:prompt_tokens_cached_total 1.5e+04\nllamacpp:prompt_tokens_total 5000\n');
+  } });
+  assert.equal(stats.snapshot().cachedTokens, null);
+  stats.append(log(1,'new prompt, n_ctx_slot = 4096, n_keep = 0, task.n_tokens = 1500'));
+  stats.append(log(1,'prompt eval time = 100 ms / 500 tokens') + log(1,'graphs reused = 45') + log(1,'stop processing: n_tokens = 1600'));
+  assert.equal(stats.snapshot().cachedTokens,1000);
+  assert.equal(stats.snapshot().cachePromptTokens,1500);
+  await Promise.all([stats.refresh(),stats.refresh()]);
+  assert.equal(requests,1);
+  await stats.refresh();
+  assert.equal(stats.snapshot().cachedTokens,15000);
+  assert.equal(stats.snapshot().cachePromptTokens,20000);
+});
+
+test('unavailable cache metrics stay unknown until a measured miss', async () => {
+  const stats=createEngineTelemetry({port:1234,fetchImpl:async()=>new Response('llamacpp:prompt_tokens_total 5000')});
+  await stats.refresh();
+  stats.append(log(2,'kv cache rm [32, end)')+log(2,'stop processing'));
+  assert.equal(stats.snapshot().cachedTokens,null);
+  stats.append(log(3,'new prompt, n_prompt_tokens = 512')+log(3,'prompt eval time = 123 ms / 512 tokens')+log(3,'stop processing'));
+  assert.equal(stats.snapshot().cachedTokens,0);
+  assert.equal(stats.snapshot().cachePromptTokens,512);
+});
+
+test('only host model allocations count toward weight buffers', () => {
+  const stats=createEngineTelemetry();
+  stats.append('load_tensors: CUDA0 model buffer size = 10000 MiB\nload_tensors: CPU_Mapped model buffer size = 8192 MiB\n');
+  assert.equal(stats.snapshot().hostBufferMiB,null);
+  stats.append('load_tensors: CUDA_Host model buff','stderr');
+  stats.append('er size =  1089.24 MiB\nCPU KV buffer size = 34 MiB\nCPU model buffer size =  2 MiB\n','stderr');
+  assert.equal(stats.snapshot().hostBufferMiB,1091.24);
+});
+
+test('Linux residency counts only this model and its shards, independent of process RSS and swap', () => {
+  const {parseResidency}=require('../src/main/modelResidency');
+  const status='VmRSS: 8192 kB\nVmSwap: 512 kB\n';
+  const file='/models/Big model-00001-of-00002.gguf';
+  const region=name=>'abcd-ef01 r--p 00000000 08:01 1234    '+name+'\nSize: 2048 kB\nRss: 512 kB\n';
+  const text=region(file)+region(file.replace('00001','00002'))+region('/unrelated')+region('/other/Big model-00001-of-00002.gguf');
+  assert.deepEqual(parseResidency(status,text,file),{processRamMiB:8,processSwapMiB:0.5,mappedRamMiB:1,nonresidentMiB:3});
+  assert.equal(parseResidency(status,text,'/other.gguf').nonresidentMiB,0);
+  assert.equal(parseResidency(status,null,file).nonresidentMiB,undefined);
+});

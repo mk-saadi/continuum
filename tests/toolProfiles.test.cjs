@@ -10,7 +10,7 @@ sessions.getOrCreateSession('casual-profile', 'fixture'); sessions.getOrCreateSe
 const context = id => builder.getToolContext([], true, id, 'full_access', 'fixture');
 const names = value => value.tools.map(t => t.function.name);
 test.after(() => { activation.end('casual-profile', 'run'); activation.end('workspace-profile', 'run'); db.closeDatabase(); Module._load = load; fs.rmSync(directory, { recursive: true, force: true }); });
-test('Casual None has no schemas or tool/persona/memory guidance; Dynamic starts with discovery only', () => {
+test('Casual None has no schemas or tool/persona/memory guidance; Dynamic starts with discovery and memory saving', () => {
   profiles.saveSelection('casual-profile', 'none');
   assert.deepEqual(names(context('casual-profile')), []);
   const prompt = builder.rebuildChatMessages({ sessionId: 'casual-profile', modelId: 'fixture' });
@@ -18,7 +18,7 @@ test('Casual None has no schemas or tool/persona/memory guidance; Dynamic starts
   assert.equal(prompt.filter(m => !m.temporalContext).length, 1);
   assert.match(prompt.at(-1).content, /TEMPORAL CONTEXT/);
   profiles.saveSelection('casual-profile', 'dynamic');
-  assert.deepEqual(names(context('casual-profile')), ['manage_native_tools']);
+  assert.deepEqual(names(context('casual-profile')), ['manage_native_tools', 'save_memory']);
   const dynamic = builder.buildSessionSystemPrompt({ sessionId: 'casual-profile', modelId: 'fixture', stableOnly: true }).content;
   assert.match(dynamic, /Tools exist/); assert.doesNotMatch(dynamic, /Workspace Worker|PROJECT INSTRUCTIONS|RELEVANT PERMANENT MEMORIES/);
 });
@@ -244,4 +244,73 @@ test('persona switches append to actual local and cloud payloads without changin
       activation.forgetSession(sessionId);
     }
   }
+});
+
+test('scheduled local Dynamic search and page activation append schemas and preserve every prior request', async () => {
+  const sessionId = 'scheduled-cache', modelId = 'fixture', runId = 'search';
+  sessions.getOrCreateSession(sessionId, modelId);
+  profiles.saveSelection(sessionId, 'dynamic');
+  activation.begin(sessionId, runId);
+  const { runMemoryChat } = await import('../src/lib/memoryChat.mjs');
+  const { continuity } = require('../src/main/promptContinuity');
+  const bodies = [], executed = [], advertised = [];
+  const resolve = toolName => ({serverName:'native',toolName});
+  const manifests = require('../src/main/advertisedTools').createManifestStore({
+    sessionId,runId,epoch:()=>profiles.current(sessionId),resolve,
+  });
+  const transcript = [{role:'user',content:'Research this question.'}];
+  const call = (name,args) => ({type:'function',function:{ name, arguments:JSON.stringify(args) }});
+  const activate = name => call('manage_native_tools',{action:'activate',tool_names:[name]});
+  const invoke = (name,args) => call('call_activated_tool',{name, arguments:args});
+  const rounds = [[activate('web_search')], [invoke('web_search',{query:'fixture'})],
+    [activate('read_web_page')], [invoke('read_web_page',{operation:'read',url:'https://example.org'})], [], []];
+  let steps;
+  const send = () => runMemoryChat({
+    baseUrl:'http://fixture.invalid',modelId,messages:[{role:'system',content:'Core'},...transcript],
+    promptContinuity:continuity(sessionId,'local',modelId),
+    onRequestBoundary: rows => builder.refreshProfilePrompt(rows,{sessionId,modelId,chronological:true}),
+    refreshMemoryContext: (_, c) => builder.sessionDynamicSections({sessionId,modelId,continuity:c,separateMemories:true}),
+    getChatTools: () => context(sessionId).wireTools,
+    onAdvertisedTools: tools => {
+      advertised.push(tools.map(t=>t.function.name));
+      return manifests.record(tools,context(sessionId).tools);
+    },
+    onExecutionSteps: value => { steps=value; },
+    executeTool: async (request, state) => {
+      assert.ok(state.tools.some(t=>t.function.name===request.name));
+      const args=JSON.parse(request.arguments);
+      const schema=context(sessionId).tools.find(t=>t.function.name===request.name).function.parameters;
+      const manifest=manifests.accept(state.advertisedManifest,request.name,schema,resolve(request.name));
+      manifests.validateArguments(manifest,request.name,args);
+      executed.push(request.name);
+      if (request.name==='manage_native_tools') return activation.manage(args,sessionId,
+        builder.getToolContext([],true,sessionId,'full_access',modelId,{fullCatalog:true}).tools,runId);
+      return args;
+    },
+    fetchImpl: async (_,options) => {
+      bodies.push(JSON.parse(options.body));
+      const calls=rounds.shift().map((c,i)=>({...c,id:'id'+bodies.length+'-'+i}));
+      return Response.json({choices:[{finish_reason:calls.length?'tool_calls':'stop',
+        message:calls.length?{tool_calls:calls}:{content:'Done'}}]});
+    },
+  });
+  try {
+    const answer=await send();
+    transcript.push(...require('../src/main/toolHistory').assistantHistory({content:answer,executionSteps:steps},{local:true}),
+      {role:'user',content:'Continue.'});
+    await send();
+    assert.deepEqual(executed,['manage_native_tools','web_search','manage_native_tools','read_web_page']);
+    assert.equal(bodies.length,6);
+    for (const [i,body] of bodies.entries()) {
+      assert.deepEqual(body.tools,bodies[0].tools);
+      assert.ok(body.tools.some(t=>t.function.name==='call_activated_tool'));
+      if (i) assert.deepEqual(body.messages.slice(0,bodies[i-1].messages.length),bodies[i-1].messages);
+      assert.ok(!advertised[i].includes('call_activated_tool'));
+      for (const [name,start] of [['web_search',1],['read_web_page',3]]) {
+        assert.equal(advertised[i].includes(name),i>=start);
+        const notes=body.messages.filter(m=>m.content?.startsWith('[Activated tool]') && m.content.includes('"name":"'+name+'"'));
+        assert.equal(notes.length,Number(i>=start));
+      }
+    }
+  } finally { activation.end(sessionId,runId); }
 });

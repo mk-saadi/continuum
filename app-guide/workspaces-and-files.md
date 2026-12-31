@@ -136,7 +136,7 @@ conversation; reopening that chat can restore its Work panel layout.
 | Item | Hide panel, switch tools/chats, or reload the UI | Close and restart Continuum |
 | --- | --- | --- |
 | Panel visibility, width, expanded state, navigation preference | Kept per chat | Restored from saved chat layout |
-| Browser tabs, saved URLs, selection and recent-site records | Kept per chat; idle hidden pages can hibernate | Restored as records; websites load only when displayed or used by an agent |
+| Ordinary browser tabs, saved URLs, selection and recent-site records | Kept per chat; idle hidden pages can hibernate | Restored as records; websites load only when displayed or used by an agent |
 | Website cookies and saved site data | Kept in the shared browser profile | Kept until cleared |
 | Terminal tabs, shells and output | Kept; commands continue running | Shells stop; tabs and output are discarded |
 | Side-chat tabs, messages and drafts | Kept in memory | Discarded |
@@ -146,7 +146,7 @@ Restoring a browser URL does not guarantee restoration of an unsaved website
 form, its scroll position, or other live page state. If the last selected tool
 was a temporary terminal or side chat that no longer exists, the panel shows
 home. Closing an individual tab removes that tab; browser tabs persist until
-closed or their chat is deleted. Browser state and layout are saved with chat
+closed or their chat is deleted. Temporary delegated tabs are excluded from restoration. Browser state and layout are saved with chat
 history; terminal and side-chat content is not stored in the chat database.
 
 ## Browser
@@ -257,6 +257,22 @@ Downloads can use the browser's download flow; device permission requests are
 blocked. Website compatibility and login flows can still require an external
 browser.
 
+### Delegated browsing
+
+Ask the lead to split browser work across subagents or Crew members. For example, “Have two researchers check different sources in parallel and have a reviewer test my local preview.” The lead grants access per assignment through `spawn_sub_agent` or `manage_crew` dispatch. For `add_tasks` with `dispatch: true`, put the browser options on each assignment that needs them. Omitting the grant leaves the browser tool unavailable. A custom Crew role can restrict access further.
+
+| Profile | Browser use |
+| --- | --- |
+| Research | Read public pages, follow inspected links, search by URL, scroll and take screenshots. General form input is disabled. |
+| Reviewer | Same public browsing access. The lead can specify an exact `browser_test_origin` such as `http://localhost:5173` for interactive testing. A different port is a different origin. |
+| Workspace Worker | Interact within the assignment and the parent chat’s live permission policy. Only this profile can receive shared login access. |
+
+Use `browser: "isolated"` for a temporary browser session with separate cookies and site storage. Use `browser: "shared"` only for an authorized task that needs the existing signed-in profile. Shared access can expose account data. One delegated assignment at a time can use that profile. The main agent keeps separate access, and input actions in the shared profile run in sequence.
+
+**Settings → Tools & Permissions → Delegated browser access** defaults to three concurrent assignments per workspace and three tabs per assignment. Both limits accept 1–12. Extra assignments wait automatically. Closing the last owned tab releases a slot. Popups count toward the tab limit and stay with their opener’s assignment.
+
+Look for the worker label on background tabs in the Work panel. Hover over the label for the task. Each worker sees only its own tabs. The lead can list them and request `handoff` with the exact `tab_id` of an idle tab to assume control. **Take control** holds just that tab. When an assignment ends, Continuum closes its remaining tabs except those taken over or handed off. Temporary tabs do not restore after restart. Delegated browser file uploads and downloads are disabled.
+
 ### Agent browsing
 
 The main agent can use this browser while the panel stays hidden. Text-only
@@ -268,7 +284,7 @@ content may still require scrolling to load.
 **Take control** interrupts agent actions on the selected tab; **Allow agent
 control** releases that hold. Other chats' tabs are not affected. Read Only
 blocks website input; other interactions follow the chat's existing permission
-mode. Crew/subagent browser access is not enabled yet.
+mode. The lead can also grant [delegated browsing](#delegated-browsing) for individual assignments.
 
 Browser screenshots are stored as PNG files under the configured App Data directory,
 in `screenshots/YYYY-MM-DD/saved/` or `screenshots/YYYY-MM-DD/working/`. The chat stores

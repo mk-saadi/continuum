@@ -68,7 +68,12 @@ function formatUnredactedToolResult(output, toolName = '', nativeBrowser = false
     if (Array.isArray(value)) return value.map(item => clean(item, key, inheritedMime));
     if (!value || typeof value !== 'object') return value;
     const mime = normalizeMime(value.mimeType ?? value.mime_type ?? value.media_type ?? value.mime ?? value.format) || inheritedMime;
-    if (value.type === 'image_url') return addImageUrl(value.image_url?.url);
+    if (value.type === 'image_url') {
+      const url = value.image_url?.url;
+      if (typeof url === 'string' && /^media:\/\/signed\/[a-f0-9-]{36}\.webp$/.test(url))
+        return { type:'text', text:url };
+      return addImageUrl(url);
+    }
     return Object.fromEntries(Object.entries(value).map(([field, item]) => [field, clean(item, field, mime)]));
   }
   const safe = clean(output);
@@ -98,7 +103,7 @@ export function redactModelContent(value, options = {}) {
     return secretRedaction.redactSecrets(value, options);
   }
   if (Array.isArray(value)) return value.map(item => redactModelContent(item, options));
-  if (!value || typeof value !== 'object' || value.type === 'image_url') return value;
+  if (!value || typeof value !== 'object') return value;
   return Object.fromEntries(Object.entries(value).map(([key, item]) => [key,
     (secretRedaction.isSecretName(key) || /^authorization$/i.test(key)) && typeof item === 'string' ? '[redacted]' : redactModelContent(item, options)]));
 }
@@ -172,7 +177,14 @@ export function formatToolResult(output, toolName = '', options = {}) {
       }
     } catch { /* Non-structured results receive no exception. */ }
   }
-  let content = redactModelContent(source, options);
+  // Only canonical media parts made by addImageUrl have validated pixels.
+  // A nested object in tool text cannot opt out by claiming type=image_url.
+  let content = Array.isArray(source)
+    ? source.map(part => part?.type === 'image_url' ? part : redactModelContent(part, options))
+    : redactModelContent(source, options);
+  if (trusted && toolName === 'read_project_file' && output?.type === 'image_url' &&
+      /^img_[a-f0-9-]{36}$/.test(output.image_ref) && Array.isArray(content))
+    content = [{type:'text',text:'image_ref: ' + output.image_ref}, ...content];
   if (hashes && Object.keys(hashes).length) content = JSON.stringify({ ...JSON.parse(content), ...hashes });
   if (crewIds?.length) {
     const result = JSON.parse(content);

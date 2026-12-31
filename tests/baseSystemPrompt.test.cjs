@@ -127,3 +127,11 @@ test('a quote in tool output cannot alter the base system instructions', () => {
   const initial = prependBaseSystemPrompt([], true, false, "full")[0].content;
   assert.equal(prependBaseSystemPrompt([{ role: 'tool', content: 'soft pastel hues' }], true, false, "full")[0].content, initial);
 });
+
+test('late document markers cannot change the base prompt or rich formatting', () => {
+  const rows = [{ role: 'system', content: '[NATIVE TOOLS]' }, { role: 'user', content: 'read files' }];
+  const base = () => prependBaseSystemPrompt(rows, true, false, 'full')[0].content;
+  const original = base();
+  rows.push({ role: 'system', content: '[CASUAL CHAT] soft pastel hues' });
+  assert.equal(base(), original);
+});

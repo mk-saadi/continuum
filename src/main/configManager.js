@@ -194,7 +194,11 @@ function normalizeAppSettings(input = {}) {
 		disabledSkills.some((id) => typeof id !== "string" || !/^[a-z0-9][a-z0-9_-]{0,63}$/.test(id))
 	)
 		throw new Error("Invalid disabledSkills.");
-	const recoveryRetentionDays =
+	const browserConcurrency = input.browserConcurrency ?? 3;
+    const childTabLimit = input.childTabLimit ?? 3;
+    if (![browserConcurrency,childTabLimit].every(value => Number.isInteger(value) && value >= 1 && value <= 12))
+        throw new Error("Browser limits must be whole numbers between 1 and 12.");
+    const recoveryRetentionDays =
 		input.recoveryRetentionDays === undefined ? 30 : input.recoveryRetentionDays;
 	if (!Number.isInteger(recoveryRetentionDays) || recoveryRetentionDays < 1 || recoveryRetentionDays > 365)
 		throw new Error("Recovery retention must be an integer from 1 to 365 days.");
@@ -216,7 +220,8 @@ function normalizeAppSettings(input = {}) {
 		notificationEvents,
         notificationSounds,
 		disabledSkills: [...new Set(disabledSkills)],
-		recoveryRetentionDays,
+		browserConcurrency, childTabLimit,
+        recoveryRetentionDays,
 		recoveryStorageCapMB,
 	};
 }
@@ -224,7 +229,7 @@ function getAppSettings() {
 	const { db } = require("./db");
 	const rows = db
 		.prepare(
-			"SELECT key, value_json FROM app_settings WHERE key IN ('mascot', 'automaticToolReview', 'approvalReviewTimeoutSeconds', 'allowAgentGitPush', 'apiServerPort', 'mcpMode', 'webSearchProvider', 'maxConsecutiveToolFailures', 'maxTotalToolFailures', 'notificationsEnabled', 'notifyOnlyWhenBackgrounded', 'notificationEvents', 'notificationSounds', 'disabledSkills', 'recoveryRetentionDays', 'recoveryStorageCapMB')",
+			"SELECT key, value_json FROM app_settings WHERE key IN ('mascot', 'automaticToolReview', 'approvalReviewTimeoutSeconds', 'allowAgentGitPush', 'apiServerPort', 'mcpMode', 'webSearchProvider', 'maxConsecutiveToolFailures', 'maxTotalToolFailures', 'notificationsEnabled', 'notifyOnlyWhenBackgrounded', 'notificationEvents', 'notificationSounds', 'disabledSkills', 'recoveryRetentionDays', 'recoveryStorageCapMB', 'browserConcurrency', 'childTabLimit')",
 		)
 		.all();
 	return normalizeAppSettings(Object.fromEntries(rows.map((row) => [row.key, JSON.parse(row.value_json)])));
@@ -237,6 +242,8 @@ function saveAppSettings(input) {
 		"INSERT INTO app_settings(key, value_json) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json",
 	);
 	db.transaction(() => {
+        save.run('browserConcurrency', JSON.stringify(settings.browserConcurrency));
+        save.run('childTabLimit', JSON.stringify(settings.childTabLimit));
         save.run('automaticToolReview', JSON.stringify(settings.automaticToolReview));
         save.run('approvalReviewTimeoutSeconds', JSON.stringify(settings.approvalReviewTimeoutSeconds));
         save.run('allowAgentGitPush', JSON.stringify(settings.allowAgentGitPush));

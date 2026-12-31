@@ -81,7 +81,8 @@ function pdf(text) {
     sessions.getOrCreateSession('a', 'chat');
     const saved = sessions.saveMessage('a', 'user', 'alpha?', [files[0]]);
     sessions.getOrCreateSession('b', 'chat');
-    sessions.saveMessage('b', 'user', 'beta?', [files[1]]);
+    sessions.saveMessage('b', 'user', 'beta?', await require('../src/main/attachmentStore').stage(
+      [{ nativePath: other }], { sessionId: 'b' }));
     const retrievalProgress = [];
     assert.ok((await rag.retrieveContext('a', 'alpha?', { embedder, onProgress: value => retrievalProgress.push(value) })).every(row => row.file_name === 'guide.txt'));
     assert.deepEqual(retrievalProgress, []);
@@ -124,11 +125,26 @@ function pdf(text) {
     sender.send = (_channel, value) => events.push(value);
     const { registerIpcHandlers } = require('../src/main/ipcHandlers');
     const dispose = registerIpcHandlers({ isTrustedSender: event => event.trusted, getEngineConfig: () => ({ port: 8080 }) });
+    const prompts = [];
     global.fetch = async (url, options) => {
       assert.ok(url.endsWith('/v1/chat/completions'), 'RAG must not make embedding HTTP requests');
       const payload = JSON.parse(options.body);
-      assert.match(payload.messages[0].content, /beta,private/);
-      assert.doesNotMatch(payload.messages[0].content, /changed changed|alpha alpha/);
+      const excerpts = payload.messages.filter(m => m.content?.includes('Context from attached documents:'));
+      if (prompts.length === 2) {
+        assert.equal(excerpts.length, 0);
+        assert.doesNotMatch(JSON.stringify(payload.messages), /beta,private/);
+        assert.match(payload.messages.at(-1).content, /Unavailable attachment.*other.csv/);
+        prompts.push(payload.messages);
+        return Response.json({ choices: [{ finish_reason: 'stop', message: { content: 'File missing' } }] });
+      }
+      assert.equal(excerpts.length, prompts.length + 1);
+      for (const excerpt of excerpts) {
+        assert.equal(excerpt.role, 'user');
+        assert.match(excerpt.content, /beta,private/);
+      }
+      if (prompts.length) assert.deepEqual(payload.messages.slice(0, prompts[0].length), prompts[0]);
+      prompts.push(payload.messages);
+      assert.doesNotMatch(JSON.stringify(payload.messages), /changed changed|alpha alpha/);
       return Response.json({ choices: [{ finish_reason: 'stop', message: { content: 'CSV answer' } }] });
     };
     try {
@@ -136,12 +152,66 @@ function pdf(text) {
       const [authorizedDocument] = await require('../src/main/attachmentStore').stage([{nativePath:files[1].file_path}],{sessionId:'b'});
       await handlers.get('rag:index')({ trusted: true, sender }, { requestId: 'index', sessionId:'b', attachments: [authorizedDocument] });
       assert.ok(events.some(event => event.requestId === 'index' && event.type === 'indexing' && event.stage === 'Indexed'));
-      const result = await handlers.get('engine:chat')({ trusted: true, sender }, {
-        requestId: 'chat', sessionId: 'b', modelId: 'chat', messages: [{ role: 'system', content: 'Rules' }, { role: 'user', content: 'beta?' }],
+      // Simulate a checkpoint that moved the CSV out of inline history.
+      require('../src/main/toolProfiles').saveSelection('b', 'full');
+      db.prepare("UPDATE messages SET archived=1 WHERE session_id='b'").run();
+      db.prepare("INSERT INTO session_summaries(session_id,summary_text) VALUES ('b','Earlier work')").run();
+      for (const question of ['beta?', 'and now?']) {
+        sessions.saveMessage('b', 'user', question);
+        const result = await handlers.get('engine:chat')({ trusted: true, sender }, {
+          requestId: 'chat' + prompts.length, sessionId: 'b', modelId: 'chat',
+          messages: [{ role: 'system', content: 'Rules' }, { role: 'user', content: question }],
+        });
+        assert.equal(result.text, 'CSV answer');
+      }
+      fs.unlinkSync(other);
+      sessions.saveMessage('b', 'user', 'can you check again?');
+      const missing = await handlers.get('engine:chat')({ trusted: true, sender }, {
+        requestId: 'missing', sessionId: 'b', modelId: 'chat',
+        messages: [{ role: 'system', content: 'Rules' }, { role: 'user', content: 'can you check again?' }],
       });
-      assert.equal(result.text, 'CSV answer');
+      assert.equal(missing.text, 'File missing');
+      assert.equal(prompts.length, 3);
       assert.equal(sender.listenerCount('destroyed'), 0);
     } finally { dispose(); manager.init = originalInit; global.fetch = originalFetch; }
+    // Multiple uploads per turn, with both inline and retrieved documents.
+    const store = require('../src/main/attachmentStore');
+    const builder = require('../src/main/promptBuilder');
+    const { runMemoryChat } = await import('../src/lib/memoryChat.mjs');
+    const sessionId = 'multi-doc', modelId = 'fixture.basalt';
+    sessions.getOrCreateSession(sessionId, modelId);
+    require('../src/main/toolProfiles').saveSelection(sessionId, 'full');
+    const secondPdf = path.join(root, 'second.pdf');
+    fs.writeFileSync(secondPdf, pdf('Second PDF contents'));
+    const sent = [];
+    for (const files of [[pdfFile, markdown], [secondPdf, source], [], []]) {
+      if (sent.length === 3) fs.unlinkSync(pdfFile);
+      const attachments = await store.stage(files.map(nativePath => ({ nativePath })), { sessionId });
+      await store.withSnapshots(sessionId, attachments, async () => {
+        sessions.saveMessage(sessionId, 'user', 'question ' + sent.length, attachments);
+        const answer = await runMemoryChat({
+          baseUrl: 'http://localhost', modelId,
+          messages: builder.rebuildChatMessages({ sessionId, modelId, localHistory: true }),
+          promptContinuity: require('../src/main/promptContinuity').continuity(sessionId, 'basalt', modelId),
+          getTemporalContext: () => ({ role: 'system', temporalContext: true, content: 'fixed' }),
+          retrieveDocuments: (question, inlineVersions, onScope) =>
+            rag.retrieveContext(sessionId, question, { inlineVersions, onScope, embedder }),
+          fetchImpl: async (_, options) => {
+            const messages = JSON.parse(options.body).messages;
+            const previous = sent.at(-1);
+            if (previous && sent.length < 3) assert.deepEqual(messages.slice(0, previous.length), previous);
+            sent.push(messages);
+            return Response.json({ choices: [{ finish_reason: 'stop', message: { content: 'Answer' } }] });
+          },
+        });
+        sessions.saveMessage(sessionId, 'assistant', answer, [], null, null, null, null, { modelId });
+      });
+    }
+    assert.match(JSON.stringify(sent[0]), /PDF offline document text/);
+    assert.match(JSON.stringify(sent[1]), /Second PDF contents/);
+    assert.match(JSON.stringify(sent[3]), /Unavailable attachment/);
+    assert.doesNotMatch(JSON.stringify(sent[3]), /PDF offline document text/);
+    assert.match(sent[3].findLast(m => m.content?.includes('Context from attached documents:')).content, /Second PDF contents/);
     console.log('PDF/TXT/MD/CSV parsing, chunking, local pipeline initialization, retry, pooling, persistence, cache, scoped retrieval, branches, cancellation, and atomic failure passed.');
   } finally { closeDatabase(); Module._load = originalLoad; delete global.embeddingTest; fs.rmSync(root, { recursive: true, force: true }); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -411,3 +411,41 @@ test('aging lets old waiting work outrank a new high-priority request',async()=>
     assert.deepEqual(events,['old','recent']);
   }finally{Date.now=now;gate.resolve();}
 });
+
+test('low RAM serializes models together, keeps cloud responsive and permits queued cancellation', async () => {
+  const scheduler = createInferenceScheduler({capacity: () => 1});
+  let release, calls = 0;
+  const first = scheduler.submit({ provider:'local',model:'a',task:()=>new Promise(resolve=>{release=resolve;}) });
+  const controller = new AbortController();
+  const queued = scheduler.submit({provider:'local',model:'b',signal:controller.signal,task:()=>++calls});
+  assert.equal(await scheduler.submit({provider:'cloud',model:'c',task:()=>42}),42);
+  controller.abort();
+  await assert.rejects(queued,{name:'AbortError'});
+  release();
+  await first;
+  assert.equal(calls,0);
+});
+
+test('RAM notification actions open a waiting child and cannot cancel a recovered request', t=>{
+  const service=require('../src/main/services/notificationService');
+  let notification;
+  t.mock.method(service,'sendDesktopNotification',payload=>{notification=payload;return true;});
+  const store=require('../src/main/subagents/executionStore');
+  const entries=['ram-details-1','ram-details-2'].map(sessionId=>store.createExecution({sessionId,controller:new AbortController()}));
+  const timers=new Map();
+  const enter=require('../src/main/subagents/ramWait').createMonitor(undefined,{
+    setTimeout(fn,ms){timers.set(fn,ms);return fn;}, clearTimeout(fn){timers.delete(fn);},
+  });
+  const leave=entries.map(entry=>enter({id:entry.sessionId}));
+  for (const [fn,ms] of timers) if (ms===120000) fn();
+  assert.equal(notification.actions.length,2);
+  leave[0]();
+  let opened;
+  notification.onOpen({webContents:{send:(channel,id)=>{opened=[channel,id];}}});
+  assert.deepEqual(opened,['subagent:ram-details','ram-details-2']);
+  notification.onAction(1);
+  assert.equal(entries[0].controller.signal.aborted,false);
+  assert.equal(entries[1].controller.signal.aborted,true);
+  leave[1]();
+  for(const entry of entries)store.cancelExecution(entry);
+});

@@ -82,21 +82,16 @@ require('./src/main/localEngineFetch').setLocalRequestOwner?.(url => {
   return ['127.0.0.1', 'localhost'].includes(endpoint.hostname) ? localRequestOwners.get(Number(endpoint.port)) : null;
 });
 
-// Two app instances each own a separate detached llama-server. The second
-// window then reports the first model as unloaded while both still hold VRAM.
-// Keep a single app instance and focus the existing window instead.
-const hasSingleInstanceLock =
-	typeof app.requestSingleInstanceLock === "function"
-		? app.requestSingleInstanceLock()
-		: true;
-if (!hasSingleInstanceLock) {
-	// The primary profile can only be written by one Electron process at a time.
-	// Do not start a second writer: explain clearly, then exit.
+// Allow parallel development launches. Packaged instances would each load
+// their own model into VRAM, so focus the existing window there.
+const enforceSingleInstance = app.isPackaged && typeof app.requestSingleInstanceLock === "function";
+const canStart = !enforceSingleInstance || app.requestSingleInstanceLock();
+if (!canStart) {
 	let profile = "the primary profile";
 	try { profile = app.getPath("userData"); } catch { /* path not resolvable yet */ }
 	console.error(`[continuum] Another Continuum instance already owns ${profile}. Focusing the existing window and exiting this launch.`);
 	app.quit();
-} else if (typeof app.on === "function") {
+} else if (enforceSingleInstance && typeof app.on === "function") {
 	app.on("second-instance", () => {
 		if (!mainWindow || mainWindow.isDestroyed()) return;
 		if (mainWindow.isMinimized()) mainWindow.restore();
@@ -444,12 +439,15 @@ ipcMain.handle("engine:telemetry", async () => {
     dashboardGpuQuery = require('./src/main/gpuMemory').queryGpuMemory();
   }
   const entries = [...engines.values()];
-  const [gpu] = await Promise.all([dashboardGpuQuery, ...entries.filter(entry => entry.contextStatus === 'ready').map(entry => entry.telemetry?.refresh?.())]);
+  const [gpu] = await Promise.all([dashboardGpuQuery, ...entries.filter(entry => entry.contextStatus === 'ready').map(async entry => {
+    const [, residency] = await Promise.all([entry.telemetry?.refresh?.(), entry.readResidency?.()]);
+    entry.residency = residency;
+  })]);
   return { gpu, engines: entries.filter(entry => engines.get(entry.modelPath) === entry).map(entry => ({
     modelPath: entry.modelPath, pid: entry.childPid, loadedAt: entry.loadedAt ?? null,
     activeRequests: transportRequestCounts.get(entry.idleService) ?? 0,
     config: entry.config, contextStatus: entry.contextStatus,
-    ...entry.telemetry?.snapshot(),
+    ...entry.telemetry?.snapshot(), ...entry.residency,
   })) };
 });
 
@@ -641,7 +639,8 @@ async function launchProcess(command, model = null, config = null) {
 			startupHandler: null,
 			killTimeout: null,
 		};
-		entry.telemetry = engine === 'basalt' ? require('./src/main/basaltTelemetry').createBasaltTelemetry({ port }) : require('./src/main/engineTelemetry').createEngineTelemetry();
+		entry.telemetry = engine === 'basalt' ? require('./src/main/basaltTelemetry').createBasaltTelemetry({ port }) : require('./src/main/engineTelemetry').createEngineTelemetry({ port });
+		entry.readResidency = require('./src/main/modelResidency').createResidencyProbe(proc.pid, modelPath);
 		engines.set(modelPath, entry);
 		activeModelPath = modelPath;
 		require('./src/main/promptMeasurement').clearCache();
@@ -1122,7 +1121,7 @@ ipcMain.handle("get-active-models", async () => {
 // App lifecycle
 // ---------------------------------------------------------------------------
 const mcpManager = require("./src/main/mcpManager");
-if (hasSingleInstanceLock)
+if (canStart)
 	app.whenReady().then(async () => {
 	// A previous Electron process may have died without unloading its detached
 	// engine. Reap it before this session can start another model.

@@ -34,11 +34,13 @@ test('llama collects every completed request without any dashboard snapshots', (
 test('Basalt collects split completion logs off-page without metrics requests', () => {
   let requests = 0;
   const telemetry = createBasaltTelemetry({ port: 1234, fetchImpl: () => { requests++; throw Error('unexpected request'); } });
-  telemetry.append('[server] done pp=200/100c 0.1s tg=20 20t/s\n[server] do', 'stderr');
-  telemetry.append('ne pp=400/200c 0.1s tg=30 30t/s\n', 'stderr');
+  telemetry.append('[server] done pp=200/100c 0.1s 1000t/s tg=20 20t/s\n[server] do', 'stderr');
+  telemetry.append('ne pp=400/200c 0.1s 2000t/s tg=30 30t/s\n', 'stderr');
   const history = telemetry.snapshot().speedHistory;
   assert.deepEqual(history.input.map(p => p.speed), [1000, 2000]);
   assert.deepEqual(history.output.map(p => p.speed), [20, 30]);
+  assert.equal(telemetry.snapshot().cachedTokens, 300);
+  assert.equal(telemetry.snapshot().cachePromptTokens, 600);
   assert.equal(requests, 0);
   assert.deepEqual(createBasaltTelemetry().snapshot().speedHistory, { input: [], output: [] });
 });

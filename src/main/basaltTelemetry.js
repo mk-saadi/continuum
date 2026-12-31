@@ -4,6 +4,7 @@ function createBasaltTelemetry({ now = () => performance.now(), port, fetchImpl 
   const history = require('./engineTimingHistory').createEngineTimingHistory();
   const buffers = {};
   const totals = { inputTokens: 0, outputTokens: 0, inputMs: 0, outputMs: 0 };
+  let cachedTokens = null, cachePromptTokens = 0;
   let lastInputSpeed = null, lastOutputSpeed = null, lastInputAt = null, lastOutputAt = null;
   let live = null, pending = null;
   function recordMetrics(metrics) {
@@ -38,6 +39,10 @@ function createBasaltTelemetry({ now = () => performance.now(), port, fetchImpl 
         const input = line.match(/\bpp=(\d+)\/(\d+)c\s+([\d.]+)s(?:\s+([\d.]+)t\/s)?/);
         const output = line.match(/\btg=(\d+)(?:\s+([\d.]+)t\/s)?/);
         if (input) {
+          if (Number(input[1]) >= Number(input[2])) {
+            cachedTokens = (cachedTokens ?? 0) + Number(input[2]);
+            cachePromptTokens += Number(input[1]);
+          }
           const tokens = Math.max(0, Number(input[1]) - Number(input[2])), ms = Number(input[3]) * 1000;
           totals.inputTokens += tokens; totals.inputMs += ms;
           const reportedSpeed = Number(input[4]);
@@ -52,7 +57,7 @@ function createBasaltTelemetry({ now = () => performance.now(), port, fetchImpl 
     },
     snapshot() {
       const current = live && now() - live.at < 6000 ? live : null;
-      return { ...totals, speedHistory: history.snapshot(), inputLive: !!current?.input, outputLive: !!current?.output, lastInputSpeed, lastOutputSpeed, lastInputAt, lastOutputAt,
+      return { ...totals, cachedTokens, cachePromptTokens, speedHistory: history.snapshot(), inputLive: !!current?.input, outputLive: !!current?.output, lastInputSpeed, lastOutputSpeed, lastInputAt, lastOutputAt,
       liveInputSpeed: current?.inputSpeed ?? null, liveOutputSpeed: current?.outputSpeed ?? null, inputSpeed: totals.inputMs > 0 ? totals.inputTokens * 1000 / totals.inputMs : null,
       outputSpeed: totals.outputMs > 0 ? totals.outputTokens * 1000 / totals.outputMs : null }; },
   };

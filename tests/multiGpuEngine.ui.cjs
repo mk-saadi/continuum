@@ -15,7 +15,7 @@ app.whenReady().then(async () => {
       const root=createRoot(document.getElementById('root'));window.themes=themes;window.polls=0;window.config={...defaults};window.launched=null;
       const devices=[{id:'CUDA0',name:'Card A',totalMiB:24000,freeMiB:16000},{id:'CUDA1',name:'Card B',totalMiB:16000,freeMiB:10000},{id:'CUDA2',name:'Card C',totalMiB:16000,freeMiB:10000}];
       const engines=[{modelPath:'/models/a.gguf',modelName:'Primary model',pid:101,port:8080,isLoaded:true,contextStatus:'ready',offloadDiagnostics:{offloaded:32,total:32}}, {modelPath:'/models/b.gguf',modelName:'Secondary model',pid:102,port:8081,isLoaded:true,contextStatus:'ready'}];
-      const readings=engines.map((engine,index)=>({...engine,loadedAt:Date.now()-60000,config:{...defaults,gpuDevices:[devices[index].id]},inputTokens:100*(index+1),outputTokens:20*(index+1),lastInputSpeed:400+index*100,lastOutputSpeed:30+index*10,lastInputAt:index,lastOutputAt:index,inputLive:false,outputLive:false,activeRequests:0}));
+      const readings=engines.map((engine,index)=>({...engine,loadedAt:Date.now()-60000,config:{...defaults,gpuDevices:[devices[index].id]},inputTokens:100*(index+1),cachedTokens:index?800:100,cachePromptTokens:index?1000:200,hostBufferMiB:256,processRamMiB:1536,mappedRamMiB:128,nonresidentMiB:512,processSwapMiB:0,outputTokens:20*(index+1),lastInputSpeed:400+index*100,lastOutputSpeed:30+index*10,lastInputAt:index,lastOutputAt:index,inputLive:false,outputLive:false,activeRequests:0}));
       window.api={getEngineDevices:async()=>({available:true,devices}),getModelLoadConfig:async()=>({config:window.config,remembered:true}),launchEngine:async(id,config)=>{window.launched={id,config};return {success:true}},getEngineTelemetry:async()=>{window.polls++;return {engines:readings,gpu:{available:true,devices:devices.map((d,index)=>({...d,index,usedMiB:d.totalMiB-d.freeMiB}))}}}};
       window.setTheme=(theme,style)=>{applyTheme(document.documentElement,theme);Object.assign(document.documentElement.dataset,{appearance:style,style});};
       window.showDashboard=(active=true)=>root.render(<div style={{padding:20}}><EngineDashboard engines={engines} active={active}/></div>);
@@ -30,6 +30,10 @@ app.whenReady().then(async () => {
       for(let i=0;i<100&&document.querySelectorAll('.engine-model-card').length!==2;i++)await tick();await tick();
       for(const theme of themes)for(const style of ['flat','skeu']){setTheme(theme.id,style);await tick();
         const cards=[...document.querySelectorAll('.engine-model-card')];check(cards.length===2,'both models');
+        check(document.querySelector('.engine-counters').textContent.includes('75.0%'),'weighted reuse');
+        check(cards[0].textContent.includes('100 tokens · 50.0%')&&cards[1].textContent.includes('800 tokens · 80.0%'),'per model cache');
+        check(cards[0].textContent.includes('256 MiB')&&cards[0].textContent.includes('512 MiB'),'model placement');
+        check(document.querySelector('.engine-residency').textContent.includes('3.00 GiB'),'combined RAM');
         check(cards[0].textContent.includes('CUDA0')&&cards[1].textContent.includes('CUDA1'),'per-model GPU selection');
         check(cards[0].textContent.includes('8080')&&cards[1].textContent.includes('8081'),'independent endpoints');
         check(cards[0].textContent.includes('30.0 tok/s')&&cards[1].textContent.includes('40.0 tok/s'),'independent speeds');
@@ -38,6 +42,8 @@ app.whenReady().then(async () => {
       }
       const select=document.querySelector('select');select.value='/models/b.gguf';select.dispatchEvent(new Event('change',{bubbles:true}));await tick();
       check(document.querySelector('.engine-speedometer').textContent.includes('500.0'),'selected-model performance scope');
+      check(document.querySelector('.engine-counters').textContent.includes('80.0%'),'scoped cache reuse');
+      check(document.querySelector('.engine-residency').textContent.includes('1.50 GiB'),'scoped RAM');
       showDashboard(false);await tick();const before=window.polls;await new Promise(r=>setTimeout(r,1200));check(window.polls===before,'hidden dashboard pauses');
       showLoad();await tick();await tick();
       const box=label=>[...document.querySelectorAll('label')].find(n=>n.textContent.includes(label))?.querySelector('input[type=checkbox]');

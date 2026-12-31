@@ -50,9 +50,10 @@ const { getToolContext, buildSystemPrompt } = require('../src/main/promptBuilder
   for (let i = 0; i < 12; i++) insert.run('old', 'user', `orchard note ${i}`, 0);
   assert.equal(searchChatHistory('orchard').length, 5);
   assert.ok(!getToolContext().tools.some(tool => tool.function.name === 'search_chat_history'));
-  const tools = getToolContext().tools.filter(tool => tool.function.name === 'search_memory');
+  const tools = getToolContext([],true,null,undefined,null,{fullCatalog:true}).tools.filter(tool => tool.function.name === 'read_history');
   assert.equal(tools.length, 1);
-  assert.deepEqual(tools[0].function.parameters.required, ['query']);
+  assert.ok(tools[0].function.parameters.properties.operation.enum.includes('search'));
+  assert.ok(tools[0].function.parameters.properties.query);
   const fact = db.prepare('INSERT INTO permanent_memories(category, content, scope, is_active, superseded_by) VALUES (?, ?, ?, ?, ?)');
   const firstFact = fact.run('preference', 'Enjoys lunar gardening', 'global', 1, null).lastInsertRowid;
   fact.run('project_rule', 'Lunar greenhouse', 'model', 1, null);
@@ -97,9 +98,9 @@ const { getToolContext, buildSystemPrompt } = require('../src/main/promptBuilder
   assert.equal(save('rule', 'Done with the current task').success, false);
   for (let i = 0; i < 8; i++) fact.run('rule', `Recent rule ${i}`, 'global', 1, null);
   const prompt = buildSystemPrompt({ modelId: 'model', memoryEnabled: true }).content;
-  assert.match(prompt, /Recent rule 7/);
-  assert.doesNotMatch(prompt, /Recent rule 2|Enjoys lunar gardening/);
-  assert.equal((prompt.match(/- \[RULE\] Recent rule/g) || []).length, 5);
+  assert.doesNotMatch(prompt, /Recent rule|Enjoys lunar gardening|BACKGROUND KNOWLEDGE/);
+  const recalled = require('../src/main/memoryRetrieval').retrieveMemories(db, { modelId: 'model', query: 'Recent rule' });
+  assert.equal(recalled.memories.filter(row => row.content.startsWith('Recent rule')).length, 8);
   assert.doesNotMatch(buildSystemPrompt({ modelId: 'model', memoryEnabled: true, globalMemoryEnabled: false }).content, /Recent rule/);
   db.prepare('INSERT INTO projects(id, name, root_path) VALUES (?, ?, ?)').run('memory-project', 'Memory Project', path.join(directory, 'project'));
   db.prepare('INSERT INTO sessions(id, project_id) VALUES (?, ?)').run('project-session', 'memory-project');

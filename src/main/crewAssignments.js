@@ -43,7 +43,7 @@ function batch(sessionId,args){
   const crew=require('./crew');crew.collaborationContext(sessionId);
   if(!Array.isArray(args.assignments)||!args.assignments.length||args.assignments.length>25)fail('CREW_INVALID_BATCH','add_tasks needs 1–25 assignments.');
   if(args.dispatch!==undefined&&typeof args.dispatch!=='boolean')fail('CREW_INVALID_BATCH','dispatch must be boolean.');
-  const allowed=new Set(['assignment_key','name','description','plan_step_id','write_scope','dependencies','depends_on_keys','acceptance_checks','repair_limit','auto_complete','budget','priority']);
+  const allowed=new Set(['image_refs','browser','browser_test_origin','assignment_key','name','description','plan_step_id','write_scope','dependencies','depends_on_keys','acceptance_checks','repair_limit','auto_complete','budget','priority']);
   const result=db.transaction(()=>{
     const ids=new Map(),items=[];
     for(const value of args.assignments){
@@ -55,13 +55,13 @@ function batch(sessionId,args){
       if(!created.success)fail(created.code,created.error,{id:created.existing_task_id});
       ids.set(value.assignment_key,created.created_task_id);items.push({key:value.assignment_key,task_id:created.created_task_id,name:value.name,reused:Boolean(created.reused_task_id)});
     }
-    if(args.dispatch)for(const item of items){
+    if(args.dispatch)for(const [index,item] of items.entries()){
       const row=db.prepare('SELECT status FROM crew_tasks WHERE id=?').get(item.task_id),queued=db.prepare('SELECT member FROM crew_dispatches WHERE task_id=?').get(item.task_id);
       if(queued&&queued.member!==item.name)fail('CREW_ASSIGNMENT_CONFLICT','This assignment is already dispatched to '+queued.member+'. Reuse its actual member.',{id:item.task_id});
       if(row.status==='blocked')fail('CREW_ASSIGNMENT_CONFLICT','Reused work is blocked. Inspect and recover this assignment.',{id:item.task_id});
       if(row.status==='completed'||queued)continue;
       if(row.status!=='pending')fail('CREW_ASSIGNMENT_CONFLICT','Reused work is blocked or active. Resume/reconcile the same assignment; batch dispatch cannot replace it.',{id:item.task_id});
-      require('./crewCollaboration').dispatch(sessionId,item.task_id,item.name);
+      require('./crewCollaboration').dispatch(sessionId,item.task_id,item.name,args.assignments[index]);
     }
     return {success:true,crew_id:crew.collaborationContext(sessionId).crew.id,assignments:items,queued:Boolean(args.dispatch),next_action:args.dispatch?'Use wait. Queued work on one member runs serially; configured checks and auto-completion advance it without lead relays.':'Dispatch the returned exact task IDs when ready.'};
   }).immediate();

@@ -13,6 +13,10 @@ export function subagentLimitNotice(transcript) {
       return `Stopped because a model request exceeded its timeout. Raise or clear the model-request timeout in ${SETTINGS_HINT}.`;
     return `Stopped because the child execution deadline elapsed before the task finished. Raise or clear the execution deadline in ${SETTINGS_HINT}.`;
   }
+  if (stopReason === 'runtime_error' && transcript?.accounting?.diagnostic)
+    return transcript.accounting.diagnostic;
+  if (stopReason?.startsWith('assignment_'))
+    return 'Crew assignment stopped at its shared limit (' + stopReason.slice(11).replaceAll('_', ' ') + '). Check the assignment budget and reserved usage.';
   if (!LIMIT_REASONS.has(stopReason)) return null;
   const a = transcript.accounting ?? {};
   const e = a.effective ?? {};
@@ -35,7 +39,7 @@ export function subagentUsageLines(transcript) {
     `Child model requests: ${count(a.turns)} / ${limit(e.maxTurns)}`,
     `Parent-run tool calls (shared snapshot): ${count(a.aggregateToolCalls)} / ${limit(a.aggregateLimit)}`,
     `Child input tokens: ${count(a.inputTokens)} / ${limit(e.inputBudget)} (${a.inputCoverage ?? 'unavailable'})`,
-    `Child output tokens accounted: ${count(a.outputTokens)} / ${limit(e.outputBudget)} (${a.outputCoverage ?? 'unavailable'}); measured: ${count(a.outputMeasured)}; reserved: ${count(a.outputReserved)}`,
+    `Child output tokens accounted: ${count(a.outputTokens)} / ${limit(e.outputBudget)} (${a.outputCoverage ?? 'unavailable'}); measured: ${count(a.outputMeasured)}; reserved: ${count(a.outputReserved)}${a.outputEstimated ? `; estimated: ${count(a.outputEstimated)}` : ''}`,
     ...(a.finalizationAttempted ? [`Reporting attempted${a.finalizationStopReason ? `; stopped: ${a.finalizationStopReason}` : ''}.`] : []),
   ];
 }

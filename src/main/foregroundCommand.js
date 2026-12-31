@@ -21,7 +21,7 @@ function capture() {
   };
 }
 
-function runForeground(file, argv, { cwd, env, signal, timeoutMs, requestedTimeoutMs = timeoutMs, timeoutReason = 'timed_out', windowsVerbatimArguments = false, onState = null, validateAuthorization = null }) {
+function runForeground(file, argv, { cwd, env, signal, timeoutMs, requestedTimeoutMs = timeoutMs, timeoutReason = 'timed_out', windowsVerbatimArguments = false, onState = null, validateAuthorization = null, output = null }) {
   const started = performance.now();
   const startedAt = new Date().toISOString();
   return new Promise(resolve => {
@@ -79,8 +79,8 @@ function runForeground(file, argv, { cwd, env, signal, timeoutMs, requestedTimeo
     child.once('spawn', report);
     onState?.({ readOutput: () => ({ stdout: stdout.text(), stderr: stderr.text(), output_truncated: stdout.truncated || stderr.truncated }) });
     child.stdout.setEncoding('utf8'); child.stderr.setEncoding('utf8');
-    child.stdout.on('data', chunk => { stdout.add(chunk); });
-    child.stderr.on('data', chunk => { stderr.add(chunk); });
+    child.stdout.on('data', chunk => { stdout.add(chunk); output?.add("stdout", chunk); });
+    child.stderr.on('data', chunk => { stderr.add(chunk); output?.add("stderr", chunk); });
     child.stdout.on('error', error => { failure = error; stderr.add(`Output capture failed: ${error.message}`); stop('output_capture_failed'); });
     child.stderr.on('error', error => { failure = error; stderr.add(`Output capture failed: ${error.message}`); stop('output_capture_failed'); });
     child.on('error', error => { failure = error; spawnError = error.code ?? 'SPAWN_FAILED'; stderr.add(error.message); finish(); });

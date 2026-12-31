@@ -118,13 +118,13 @@ test('truncated and filtered answers with visible content are never reported com
     ['length', 'length', COMPLETION.TRUNCATED],
     ['content_filter', 'content_filter', COMPLETION.FILTERED],
   ]) {
-    const session = {}; const s = script([json('PARTIAL ANSWER.', reason)]);
+    const session = {}; const s = script([json('PARTIAL ANSWER.', reason), json('', 'length')]);
     const result = await run(session, s);
     assert.notEqual(result.outcome, 'completed', label);
     assert.equal(result.outcome, 'partial', label);
     assert.equal(result.stopReason, 'incomplete_response', label);
     assert.equal(result.completionClass, expectedClass, label);
-    assert.equal(s.requests.length, 1, `${label}: a visible partial answer must not be retried`);
+    assert.equal(s.requests.length, expectedClass === COMPLETION.TRUNCATED ? 2 : 1, label);
     assert.match(result.output, /PARTIAL ANSWER\./);
   }
 });
@@ -214,14 +214,14 @@ test('one-shot completions cannot report a truncated or filtered answer as compl
     ['max_tokens', 'max_tokens', COMPLETION.TRUNCATED],
     ['content_filter', 'content_filter', COMPLETION.FILTERED],
   ]) {
-    const session = {}; const s = script([json(`PARTIAL SUMMARY (${label}).`, reason)]);
+    const session = {}; const s = script([json(`PARTIAL SUMMARY (${label}).`, reason), json('', 'length')]);
     const result = await runFileAnalysisExecution({
       session, task_description: 'Summarize the file.', target_files: ['oneshot.txt'],
       rootPath: directory, engine, fetchImpl: s.fetchImpl,
     });
     assert.equal(result.stopReason, 'incomplete_response', label);
     assert.equal(result.completionClass, expectedClass, label);
-    assert.equal(s.requests.length, 1, `${label}: a visible partial summary must not be retried`);
+    assert.equal(s.requests.length, expectedClass === COMPLETION.TRUNCATED ? 2 : 1, label);
     assert.match(result.output, /PARTIAL SUMMARY/);
   }
   // A clean one-shot answer is still a normal completed child.
@@ -257,7 +257,8 @@ test('a reasoning-only truncated one-shot retries with a forced-answer turn, not
   assert.equal(s.requests[0].messages.length, 2, 'the first attempt is the plain two-message request');
   const retry = s.requests[1].messages;
   assert.equal(retry.length, 3, 'the forced-answer turn is appended to the retry');
-  assert.equal(retry.at(-1).role, 'system');
+  assert.deepEqual(retry.slice(0, -1), s.requests[0].messages);
+  assert.equal(retry.at(-1).role, 'user', 'runtime notes stay after the task on the wire');
   assert.match(retry.at(-1).content, /hidden reasoning/i);
   assert.match(retry.at(-1).content, /final answer/i);
   // The retry is a genuinely different request, not a replay of the first.
@@ -275,7 +276,8 @@ test('a reasoning-only investigation continuation carries the forced-answer turn
   assert.equal(result.outcome, 'completed');
   assert.equal(result.output, 'Recovered.');
   const retry = s.requests[1].messages;
-  assert.equal(retry.at(-1).role, 'system');
+  assert.deepEqual(retry.slice(0, -1), s.requests[0].messages);
+  assert.equal(retry.at(-1).role, 'user', 'runtime notes stay after the task on the wire');
   assert.match(retry.at(-1).content, /final answer/i);
 });
 
@@ -342,4 +344,229 @@ test('unlimited investigation output leaves input room for automatic compaction 
   assert.equal(s.requests.length, 1);
   assert.ok(s.requests[0].max_tokens > 2048);
   assert.ok(s.requests[0].max_tokens < engine.contextLength);
+});
+
+test('resumed children append plan changes and expiry notices after the previously dispatched prefix', async t => {
+  let plan = 'parent step one';
+  t.mock.method(require('../src/main/workspacePlan'), 'buildPlanStateSection', () => plan
+    ? { role: 'system', workspacePlanState: true, content: plan } : null);
+  const session = {};
+  const s = script([json(null, 'length'), json('Initial answer'), json('Next answer'), json('Done'), json('Done again')]);
+  await run(session, s);
+  plan = 'parent step two';
+  session.context.push({ role: 'user', content: 'continue with new evidence' });
+  await run(session, s);
+  plan = null;
+  session.context.push({ role: 'user', content: 'another question' });
+  await run(session, s);
+  session.context.push({ role: 'user', content: 'last question' });
+  await run(session, s);
+  assert.equal(s.requests.length, 5);
+  for (let i = 1; i < s.requests.length; i++) {
+    const prior = s.requests[i - 1].messages;
+    assert.deepEqual(s.requests[i].messages.slice(0, prior.length), prior);
+  }
+  assert.match(s.requests[2].messages.at(-1).content, /parent step two/);
+  assert.match(s.requests[3].messages.at(-1).content, /plan was removed/);
+  assert.equal(s.requests[4].messages.at(-1).content, 'last question');
+  assert.equal(s.requests[4].messages.filter(m => m.content?.includes('instructions have expired')).length, 1);
+  const reports = session.activity.filter(event => event.cacheReport);
+  assert.equal(reports.length, 4);
+  assert.ok(reports.every(event => event.cacheReport.change === 'prefix-intact'));
+});
+
+test('child cancels repeating reasoning even without DONE and discards pending calls', async () => {
+  let cancelled = false;
+  const frames = [{ choices: [{ delta: { tool_calls: [toolCall('pending')] } }] }];
+  for (const word of ['really','probably','certainly','really','probably']) {
+    frames.push({ choices: [{ delta: { reasoning: `I should ${word} inspect the implementation carefully before choosing the next approach.\n` } }] });
+  }
+  const s = script([new Response(new ReadableStream({
+    start(controller) { controller.enqueue(new TextEncoder().encode(sseBody(frames) + 'data: invalid\n\n')); },
+    cancel() { cancelled = true; },
+  }), { headers: { 'Content-Type': 'text/event-stream' } })]);
+  const session = {};
+  const result = await run(session, s);
+  assert.equal(cancelled, true);
+  assert.equal(result.stopReason, 'no_progress');
+  assert.notEqual(result.outcome, 'completed');
+  assert.equal(s.requests.length, 1);
+  assert.equal(session.budgetState.toolCalls, 0);
+});
+
+test('repeated XML tool payload is data and cloud-style loop stops are terminal', async () => {
+  const text = 'The following template line should be repeated exactly as provided.\n'.repeat(8);
+  const parsed = await readCompletion(json('<tool_call><function=write_file><parameter=text>' + text + '</parameter></function></tool_call>'));
+  assert.equal(parsed.choices[0].message.tool_calls.length, 1);
+  const stopped = await readCompletion(sse([{choices:[{delta:{thinking:text}}]}]), null, { recoverInterruptions:true });
+  assert.equal(stopped.loopDetected, true);
+  assert.ok(!stopped.choices[0].message.streamInterrupted);
+});
+
+test('one-shot file analysis does not force another turn after a loop', async () => {
+  fs.writeFileSync(path.join(directory, 'loop.txt'), 'Analyze this source.');
+  const s = script([json('', 'length', { reasoning_content:
+    'I should inspect the implementation carefully before choosing the next approach.\n'.repeat(4) })]);
+  const result = await runFileAnalysisExecution({ session: {}, task_description: 'Analyze.',
+    target_files: ['loop.txt'], rootPath: directory, engine, fetchImpl: s.fetchImpl });
+  assert.equal(result.stopReason, 'no_progress');
+  assert.equal(s.requests.length, 1);
+});
+
+test('RAM stop resumes the pending turn and rejects a regenerated completed operation with a fresh ID', async () => {
+  const tools = require('../src/main/tools/agentTools');
+  const execute = tools.executeAgentTool;
+  let effects = 0;
+  tools.executeAgentTool = async () => { effects++; return 'saved evidence'; };
+  try {
+    const s = script([
+      json('', 'tool_calls', { tool_calls: [toolCall('original')] }),
+      sse([{ error: { message: 'RAM critical (940 MiB free < 1024 MiB hard floor): request stopped' } }]),
+      json('', 'tool_calls', { tool_calls: [toolCall('duplicate')] }),
+      json('Report begins', 'length'), json(' and ends.', 'stop'),
+    ]);
+    const result = await run({}, s);
+    assert.equal(result.output, 'Report begins and ends.');
+    assert.equal(effects, 1);
+    assert.equal(result.accounting.toolCalls, 1);
+    assert.equal(result.accounting.turns, 5);
+    assert.deepEqual(s.requests[1].messages, s.requests[2].messages);
+    assert.match(JSON.stringify(s.requests[2].messages), /saved evidence/);
+    assert.deepEqual(s.requests[4].tools, []);
+    assert.equal(s.requests[4].tool_choice, 'none');
+  } finally { tools.executeAgentTool = execute; }
+});
+
+test('local generated token timings reconcile a missing completion counter', async () => {
+  const s = script([Response.json({ choices: [{ finish_reason: 'stop', message: { content: 'Done' } }],
+    timings: { predicted_n: 19 } })]);
+  const result = await run({}, s);
+  assert.equal(result.accounting.outputMeasured, 19);
+  assert.equal(result.accounting.outputReserved, 0);
+});
+
+test('memory gate pauses, serializes and restores local concurrency', () => {
+  const { createPressureGate } = require('../src/main/subagents/inferenceRecovery');
+  let now = 0, mib = 900;
+  const gate = createPressureGate(() => mib * 1048576, () => now);
+  assert.equal(gate.capacity(6), 0);
+  mib = 1500;
+  assert.equal(gate.capacity(6), 1);
+  gate.report();
+  mib = 5000;
+  assert.equal(gate.capacity(6), 0);
+  now = 2200;
+  assert.equal(gate.capacity(6), 1);
+  now = 33000;
+  assert.equal(gate.capacity(6), 6);
+});
+
+test('unmetered unlimited responses distinguish estimates from measured and reserved output', async () => {
+  const s = script([Response.json({choices:[{finish_reason:'stop',message:{content:'A short response.'}}]})]);
+  const result = await run({}, s);
+  assert.equal(result.accounting.outputMeasured,0);
+  assert.equal(result.accounting.outputReserved,0);
+  assert.equal(result.accounting.outputCoverage,'estimated');
+  assert.ok(result.accounting.outputEstimated > 0 && result.accounting.outputEstimated < 100);
+});
+
+test('pause + steer preserves the exact request prefix and tool schema and blocks stale actions', async () => {
+  const sessions = require('../src/main/subagents/sessionManager');
+  const controls = require('../src/main/subagents/liveControl');
+  const session = sessions.createSession({parentSessionId:'steering-parent'});
+  sessions.startSession(session);
+  const target = {parentSessionId:session.parentSessionId,childSessionId:session.id};
+  const requests = [];
+  let ready;
+  const started = new Promise(resolve=>{ready=resolve;});
+  const running = run(session,{fetchImpl:async (_,options)=>{
+    requests.push(JSON.parse(options.body));
+    if (requests.length===1) {
+      controls.command({...target,action:'pause'});
+      ready();
+      return json('', 'tool_calls',{tool_calls:[toolCall('stale')]});
+    }
+    return json('Revised answer','stop');
+  }});
+  await started;
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(controls.snapshot(session).atBoundary,true);
+  assert.throws(()=>controls.command({...target,parentSessionId:'other',action:'resume'}));
+  controls.command({...target,action:'steer',text:'Do not run tools. Answer from the supplied material.'});
+  assert.equal(requests.length,1);
+  controls.command({...target,action:'resume'});
+  const result=await running;
+  assert.equal(result.output,'Revised answer');
+  assert.equal(result.accounting.toolCalls,0);
+  assert.equal(requests.length,2);
+  assert.deepEqual(requests[1].messages.slice(0,requests[0].messages.length),requests[0].messages);
+  assert.deepEqual(requests[1].tools,requests[0].tools);
+  assert.equal(requests[1].messages.at(-2).tool_call_id,'stale');
+  assert.equal(requests[1].messages.at(-1).role,'user');
+  assert.match(requests[1].messages.at(-1).content,/Do not run tools/);
+  assert.equal(controls.snapshot(session).messages[0].status,'Acknowledged');
+});
+
+test('unlimited requests survive four memory stops and more than three truncated answer segments', async () => {
+  const {recoverInference}=require('../src/main/subagents/inferenceRecovery');
+  let attempts=0;
+  const reply=await recoverInference({session:{},engine,budgetState:{budgets:{maxTurns:null}},payload:{messages:[]}},async request=>{
+    if (++attempts<=4) throw Error('RAM critical: request stopped');
+    if (attempts>5) assert.equal(request.allowTools,false);
+    return {ok:true,result:{choices:[{message:{content:'part'+attempts},finish_reason:attempts===10?'stop':'length'}]}};
+  },()=>{});
+  assert.equal(reply.result.choices[0].message.content,'part5part6part7part8part9part10');
+  assert.equal(reply.result.choices[0].finish_reason,'stop');
+});
+
+test('RAM status and grouped notifications appear at 30s, 2m and 10m and are cleared on recovery',()=>{
+  const alarms=new Map(),notifications=[];
+  const enter=require('../src/main/subagents/ramWait').createMonitor(entries=>notifications.push(entries.length),{
+    setTimeout(fn,ms){alarms.set(fn,ms);return fn;},clearTimeout(fn){alarms.delete(fn);},
+  });
+  const trigger=ms=>{for (const [fn,at] of alarms) if(at===ms)fn();};
+  const a={id:'first'},b={id:'second'};
+  const leaveA=enter(a), leaveB=enter(b);
+  const controls=require('../src/main/subagents/liveControl');
+  assert.equal(controls.snapshot(a).waitingForRam,false);
+  trigger(30000);
+  assert.equal(controls.snapshot(a).waitingForRam,true);
+  trigger(120000);leaveA();trigger(600000);leaveB();
+  assert.deepEqual(notifications,[2,1]);
+  assert.equal(controls.snapshot(a).waitingForRam,false);
+  assert.equal(alarms.size,0);
+});
+
+test('a queued prompt is remeasured with steering before any stale inference dispatch',async()=>{
+  const controls=require('../src/main/subagents/liveControl');
+  const sessions=require('../src/main/subagents/sessionManager');
+  const session=sessions.createSession({parentSessionId:'queue-test'});
+  sessions.startSession(session);
+  const target={childSessionId:session.id,parentSessionId:session.parentSessionId};
+  let release;
+  const busy=require('../src/main/subagents/inferenceScheduler').scheduleInference({
+    engine,payload:{messages:[]},fetchImpl:()=>new Promise(resolve=>{release=resolve;})});
+  const s=script([json('Final','stop')]);
+  const job=run(session,s);
+  for(let n=0;n<100 && !session.activity.some(e=>e.type==='queued');n++) await new Promise(r=>setTimeout(r,5));
+  assert.ok(session.activity.some(e=>e.type==='queued'));
+  controls.command({...target,action:'steer',text:'Include the queued instruction.'});
+  release(json('Other worker','stop'));
+  await busy;
+  assert.equal((await job).output,'Final');
+  assert.equal(s.requests.length,1);
+  assert.match(s.requests[0].messages.at(-1).content,/queued instruction/);
+});
+
+test('a paused child releases its wait immediately on cancellation', async()=>{
+  const sessions=require('../src/main/subagents/sessionManager');
+  const controls=require('../src/main/subagents/liveControl');
+  const session=sessions.createSession({parentSessionId:'cancel-test'});
+  sessions.startSession(session);
+  const controller=new AbortController();
+  controls.command({action:'pause',parentSessionId:session.parentSessionId,childSessionId:session.id});
+  const waiting=controls.boundary(session,controller.signal);
+  controller.abort();
+  await assert.rejects(waiting,{name:'AbortError'});
+  assert.equal(controls.snapshot(session).atBoundary,false);
 });

@@ -163,6 +163,11 @@ function install(documentId) {
     pointer, quiet,
     snapshot,
     stamp,
+    link(ref, doc) {
+      const el = element(ref, doc);
+      if (el.localName !== 'a' || el.hasAttribute('download') || typeof el.href !== 'string') throw Error('Use an ordinary link ref.');
+      return el.href;
+    },
     target(ref, doc) {
       const el = element(ref, doc); el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
       const r = el.getBoundingClientRect(), win = el.ownerDocument.defaultView;

@@ -17,7 +17,7 @@ function normalize(value){
   if(value.name!==undefined&&(typeof value.name!=='string'||!value.name.trim()||value.name.length>100))fail('Role name must be 1–100 characters.');
   const instructions=value.instructions??'';
   if(typeof instructions!=='string'||instructions.length>8000||instructions.includes('\0'))fail('Role instructions must be at most 8,000 characters.');
-  const allowed=new Set([...require('./subagents/agentLoop').CHILD_TOOL_NAMES,...require('./subagents/workerContext').toolsFor(profile)]);
+  const allowed=new Set(['browser',...require('./subagents/agentLoop').CHILD_TOOL_NAMES,...require('./subagents/workerContext').toolsFor(profile)]);
   if(value.tools!==undefined&&(!Array.isArray(value.tools)||value.tools.length>40||value.tools.some(name=>typeof name!=='string'||!allowed.has(name))))fail('Role tools must be a subset of the selected capability profile. Coordination and own-history reads remain available.');
   const limits=value.limits??{};
   if(!limits||typeof limits!=='object'||Array.isArray(limits)||Object.entries(limits).some(([key,n])=>!['maxTurns','maxToolCalls'].includes(key)||!Number.isSafeInteger(n)||n<1||n>10000000))fail('Role limits support positive maxTurns and maxToolCalls only.');

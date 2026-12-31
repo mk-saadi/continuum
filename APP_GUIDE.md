@@ -1,6 +1,6 @@
 # Continuum app guide
 
-This guide describes Continuum’s source implementation. Your settings and installed version may differ. Browser help was updated December 28, 2026. The app includes this index and its linked topics so the agent can read them on demand.
+This guide describes Continuum’s source implementation. Your settings and installed version may differ. Browser and delegation help was updated January 1, 2027. The app includes this index and its linked topics so the agent can read them on demand.
 
 ## Find the right topic
 
@@ -16,6 +16,10 @@ Read only the topic needed for the user's question. Paths below are relative to 
 | Sleeping/inactive chats, hibernation timeout, waking sidebars and Work panels, website-tab limits | [Tab hibernation](app-guide/appearance-and-settings.md#tab-hibernation) |
 | Remembering preferences, saved facts, past chats | [Memory](app-guide/memory.md) |
 | Browser tabs, persistent logins, screenshots, viewport resizing, text-only navigation, takeover | [Built-in browser](app-guide/workspaces-and-files.md#browser) |
+| Simultaneous browsing, worker tabs, isolated cookies, shared logins and browser limits | [Delegated browsing](app-guide/workspaces-and-files.md#delegated-browsing) |
+| Sharing images with subagents and Crew, local and cloud vision, screenshot analysis | [Delegating visual tasks](app-guide/agents-and-skills.md#delegating-visual-tasks) |
+| Missing news images, signed links, link expiry | [Remote images in chat](app-guide/chat-and-context.md#remote-images-in-chat) |
+| Reading large command results without rerunning commands | [Retained command output](app-guide/tools-and-permissions.md#retained-command-output) |
 | Favicons, pasted file paths, local images and PDF previews | [Website icons and local files](app-guide/workspaces-and-files.md#website-icons-and-local-files) |
 | Ad blocker, shield badge, popups, site exceptions, agent browsing | [Ad and tracker blocking](app-guide/workspaces-and-files.md#ad-and-tracker-blocking) |
 | Website storage, clearing cache, resetting embedded cookie permissions | [Website data and cache](app-guide/appearance-and-settings.md#website-data-and-cache) |

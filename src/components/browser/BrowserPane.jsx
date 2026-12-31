@@ -97,7 +97,7 @@ export default function BrowserPane({ children, docked = false }) {
   const recentTabs = useRef(new Map());
   const tabs = allTabs.filter(tab => tab.sessionId === sessionId);
   const previousTab = recentTabs.current.get(sessionId)?.find(id => tabs.some(tab => tab.id === id));
-  const selected = tabs.some(tab => tab.id === selectedByChat[sessionId]) ? selectedByChat[sessionId] : previousTab || tabs[0]?.id || null;
+  const selected = tabs.some(tab => tab.id === selectedByChat[sessionId]) ? selectedByChat[sessionId] : previousTab || tabs.find(tab=>!tab.agentOwner)?.id || null;
   useLayoutEffect(() => {
     if (!selected) return;
     const recent = recentTabs.current.get(sessionId) || [];
@@ -277,7 +277,7 @@ export default function BrowserPane({ children, docked = false }) {
         <button className={button} aria-label="Work panel home" aria-pressed={home || (!active && !terminal && !sideChat)} onClick={() => setHome(true)}><FiHome /></button>
         <div ref={tabStrip} className="browser-pane-tab-strip" role="tablist" aria-label="Work panel tabs">
         {panelTabs.map(tab => <div className="browser-pane-tab" data-active={!home && tab.id === (sideChat?.id || terminal?.id || (active?selected:null))} key={tab.id}>
-          <button className="browser-pane-tab-label" role="tab" aria-selected={!home && tab.id === (sideChat?.id || terminal?.id || (active?selected:null))} onClick={() => selectPanelTab(tab)}>{tab.kind==='sidechat'?<LuMessageCirclePlus aria-hidden="true"/>:tab.kind==='terminal'?<FiTerminal aria-hidden="true"/>:tab.favicon?<img alt="" src={tab.favicon} className="browser-tab-icon"/>:tab.url?.startsWith('file:')?<FiFile aria-hidden="true"/>:<FiGlobe aria-hidden="true"/>}<span>{tab.title}</span></button>
+          <button className="browser-pane-tab-label" role="tab" aria-selected={!home && tab.id === (sideChat?.id || terminal?.id || (active?selected:null))} onClick={() => selectPanelTab(tab)}>{tab.kind==='sidechat'?<LuMessageCirclePlus aria-hidden="true"/>:tab.kind==='terminal'?<FiTerminal aria-hidden="true"/>:tab.favicon?<img alt="" src={tab.favicon} className="browser-tab-icon"/>:tab.url?.startsWith('file:')?<FiFile aria-hidden="true"/>:<FiGlobe aria-hidden="true"/>}<span title={tab.agentOwner ? tab.agentOwner + ' · ' + tab.agentTask : undefined}>{tab.agentOwner && tab.agentOwner + ' · '}{tab.title}</span></button>
           <button className="browser-pane-tab-close" aria-label={`Close ${tab.title}`} onClick={() => close(tab.id)}><FiX /></button>
         </div>)}
         <button className={button} aria-label="New work panel tab" disabled={!sessionId} onClick={() => setHome(true)}><FiPlus /></button>

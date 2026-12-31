@@ -199,7 +199,14 @@ function reserveRequest(state, payload, measured) {
   }
   return { payload: bounded, input: reservedInput, output: bounded.max_tokens, assignment, settled: false };
 }
-function settleRequest(state, reservation, usage) {
+function completionUsage(result) {
+  const usage = result?.usage;
+  const generated = result?.timings?.predicted_n;
+  if (policy.normalizeUsage(usage).output === null && Number.isSafeInteger(generated) && generated > 0)
+    return { ...usage, completion_tokens: generated };
+  return usage;
+}
+function settleRequest(state, reservation, usage, result) {
   if (!reservation || reservation.settled) return;
   reservation.settled = true;
   // One normalization for every backend: local llama.cpp and OpenAI-compatible
@@ -207,7 +214,18 @@ function settleRequest(state, reservation, usage) {
   // to that shape by the cloud transport. Absent usage stays null and the
   // reservation remains counted as estimated/reserved rather than a fake zero.
   const { input, output, reasoning, cachedInput } = policy.normalizeUsage(usage);
-  require('../crewBudgets').settle(reservation.assignment,input,output);
+  // Never bill a whole context window as generated text. For successful
+  // unmetered turns with no ceiling, report a separate estimate. Hard caps
+  // and ambiguous failures always keep their conservative reservations.
+  const message = result?.choices?.[0]?.message;
+  const estimated = output === null && message && !message.streamInterrupted && !result.loopDetected &&
+    (message.content || message.tool_calls?.length || message.reasoning_content)
+    ? Math.min(reservation.output, Math.ceil(Buffer.byteLength(JSON.stringify(message)) / 3)) : null;
+  require('../crewBudgets').settle(reservation.assignment,input,output,estimated);
+  if (estimated !== null && state.budgets.outputBudget === null) {
+    state.ledger.outputReserved -= reservation.output;
+    state.ledger.outputEstimated = (state.ledger.outputEstimated ?? 0) + estimated;
+  }
   const { cacheWritten, providerCost } = policy.extractBillingUsage(usage);
   if (input !== null) {
     state.ledger.inputEstimated -= reservation.input;
@@ -274,13 +292,13 @@ function requestTracker(state) {
       // JSON is also used by existing context recovery. Count its summary as
       // a real request, without changing its algorithm or transcript adapter.
       const json = response.json.bind(response);
-      response.json = async () => { const result = await json(); settleRequest(state, reservation, result?.usage); return result; };
+      response.json = async () => { const result = await json(); settleRequest(state, reservation, completionUsage(result), result); return result; };
     },
   };
 }
-function settleResponse(response, usage) {
+function settleResponse(response, usage, result) {
   const entry = responseReservations.get(response);
-  if (entry) settleRequest(entry.state, entry.reservation, usage);
+  if (entry) settleRequest(entry.state, entry.reservation, completionUsage({ usage, timings: result?.timings }), result);
 }
 function budgetedFetch(fetchImpl, state) {
   if (fetchImpl.subagentBudgetState === state) return fetchImpl;

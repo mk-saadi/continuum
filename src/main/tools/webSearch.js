@@ -234,7 +234,10 @@ async function getSingleWebPageContent({ url, signal, fetchImpl = fetch, scope =
   if (entry?.error) throw Object.assign(new Error(`WEB_PAGE_REPEAT_FAILURE: Previous fetch failed: ${entry.error.message} Use a browser or another source instead.`), { code: 'WEB_PAGE_REPEAT_FAILURE' });
   let text = entry?.text;
   if (text === undefined) {
-    try { text = await fetchPage({ url, signal, fetchImpl }); }
+    try {
+      text = await fetchPage({ url, signal, fetchImpl });
+      if (scope) text = require('../signedImages').protect(text,scope);
+    }
     catch (error) {
       if (key && !signal?.aborted && error.name !== 'AbortError' && !['WEB_PAGE_TIMEOUT', 'WEB_PAGE_NETWORK_ERROR'].includes(error.code) && !(error.status >= 500)) {
         if (pageCache.size >= 8) pageCache.delete(pageCache.keys().next().value);
@@ -262,4 +265,4 @@ async function getSingleWebPageContent({ url, signal, fetchImpl = fetch, scope =
   return `[WEB PAGE SECTION: characters ${offset}-${end} of ${text.length}. ${end < text.length ? `More available: call get_single_web_page_content with offset=${end}.` : 'End of page.'} This section is partial evidence; earlier sections may also be relevant.]\n` + text.slice(offset, end);
 }
 
-module.exports = { MAX_PAGE_CHARS, sanitizeWebPageContent, sanitizeWebToolResult, getSingleWebPageContent, publicDispatcher, pinnedLookup, decodeEntities, isPublicAddress };
+module.exports = { publicWebUrl, MAX_PAGE_CHARS, sanitizeWebPageContent, sanitizeWebToolResult, getSingleWebPageContent, publicDispatcher, pinnedLookup, decodeEntities, isPublicAddress };

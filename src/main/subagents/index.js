@@ -477,6 +477,7 @@ function getChildTranscript(childSessionId, { summaryOnly = false } = {}) {
     error: session.error ?? latest?.error ?? null,
     durationMs: session.durationMs,
     turnCount: attempts.length,
+    controls: { ...require('./liveControl').snapshot(session), executionId:latest?.id },
     turns, activeTurns: mapContextTurns(session.context),
     compactions: session.compactionState?.events ?? [], rawTurnCount: session.rawContext?.length ?? null,
     // Live feed (turn starts, thoughts, tool start/finish). Bounded at write

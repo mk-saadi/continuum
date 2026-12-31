@@ -55,10 +55,11 @@ async function dispatch(f){const result=op(f.id,'dispatch',{task_id:f.taskId,nam
 async function awaitIntegration(f){await until(()=>f.inspect().ready_to_integrate||f.inspect().quality.state==='blocked');assert.equal(f.inspect().ready_to_integrate,true,JSON.stringify(f.inspect().quality));}
 async function integrate(f){const result=await op(f.id,'integrate',{task_id:f.taskId});assert.equal(result.success,true,JSON.stringify(result));}
 async function settledQuality(f){await until(()=>['passed','blocked'].includes(f.inspect().quality.state)&&!quality.busy(f.id));return f.inspect().quality;}
+const stopFixtureMaintenance=require('../src/main/recoveryStore').startRecoveryMaintenance();
 test.after(async()=>{
   for(const id of parents)crew.end(id,'run');await until(()=>[...parents].every(id=>!quality.busy(id)));
   for(const id of parents)isolation.removeCopies(isolation.ownedCopies(id));
-  storage.closeDatabase();Module._load=load;fs.rmSync(directory,{recursive:true,force:true});
+  stopFixtureMaintenance();storage.closeDatabase();Module._load=load;fs.rmSync(directory,{recursive:true,force:true});
 });
 
 test('acceptance schemas are bounded and cannot inject filesystem escapes or unlimited retries',()=>{
@@ -579,4 +580,57 @@ test('stopping during verdict format correction preserves the blocker and cannot
     const saved=quality.row(f.taskId);assert.notEqual(saved.state,'passed');assert.equal(saved.review,null);
     const child=require('../src/main/subagents/sessionManager').getSession(saved.reviewer_child_id);assert.notEqual(child.status,'completed');assert.equal(child.crewVerdictFormatting,undefined);
   }finally{release();}
+});
+
+test('RAM recovery preserves a private write, rejects a duplicate and completes checks and review',async()=>{
+  const write=id=>response('',[call(id,'write_project_file',{relative_path:'src/value.txt',content:'working'})]);
+  const f=fixture({checks:[{kind:'file_exists',path:'src/value.txt'}],autoComplete:true,workerSteps:[
+    write('first'),
+    new Response('RAM critical (940 MiB free < 1024 MiB hard floor): request stopped',{status:503}),
+    write('again'),
+    response(JSON.stringify(transfer)),
+  ]});
+  await dispatch(f);
+  await awaitIntegration(f);
+  assert.deepEqual(f.requests[1].body.messages,f.requests[2].body.messages);
+  assert.equal(f.inspect().budget.usage.tool_calls,2,'one write and one private verification');
+  assert.match(JSON.stringify(f.requests[3].body.messages),/already completed/);
+  await integrate(f);
+  await until(()=>f.inspect().status==='completed');
+  assert.equal(f.inspect().quality.review.verdict,'approved');
+  assert.equal(fs.readFileSync(path.join(f.root,'src/value.txt'),'utf8'),'working');
+});
+
+test('Crew pause and steering keep the same worker, committed write, tool definitions and model prefix',async()=>{
+  const f=fixture({checks:[{kind:'file_exists',path:'src/value.txt'}]});
+  const control=require('../src/main/subagents/liveControl');
+  const target={parentSessionId:f.id,crewId:crew.inspect(f.id).crew_id,executionId:'run'};
+  const original=f.options.fetchImpl;
+  let paused=false;
+  f.options.fetchImpl=async(...args)=>{
+    const result=await original(...args);
+    if(f.requests.length===2){
+      control.command({...target,action:'pause'});
+      paused=true;
+    }
+    return result;
+  };
+  collab.configure(f.id,f.options);
+  f.worker.push(response(JSON.stringify(transfer)));
+  await dispatch(f);
+  await until(()=>paused);
+  const id=f.inspect().child_session_id;
+  const child=require('../src/main/subagents/sessionManager').getSession(id);
+  await until(()=>control.snapshot(child).atBoundary);
+  control.command({...target,action:'steer',text:'Report the existing result. No more writes.'});
+  assert.equal(f.requests.length,2);
+  control.command({...target,action:'resume'});
+  await awaitIntegration(f);
+  assert.equal(f.inspect().child_session_id,id);
+  const previous=f.requests[1].body,next=f.requests[2].body;
+  assert.deepEqual(next.messages.slice(0,previous.messages.length),previous.messages);
+  assert.deepEqual(next.tools,previous.tools);
+  assert.match(next.messages.at(-1).content,/No more writes/);
+  assert.equal(f.inspect().budget.usage.tool_calls,2);
+  assert.equal(control.snapshot(child).messages[0].status,'Acknowledged');
 });

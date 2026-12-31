@@ -1,10 +1,38 @@
 'use strict';
 
 // Process-owned accounting, independent of the bounded/clearable UI log.
-function createEngineTelemetry({ now = () => performance.now() } = {}) {
+function createEngineTelemetry({ now = () => performance.now(), port, fetchImpl = globalThis.fetch } = {}) {
   const history = require('./engineTimingHistory').createEngineTimingHistory();
   const buffers = {};
   const tasks = new Map();
+  let metrics = null, pending = null, unsupported = false;
+  let hostBufferMiB = null;
+  let cachedTokens = null, cachePromptTokens = 0;
+  // Read the process counters directly. A dashboard poll must never acquire
+  // an inference lease, reset idle unloading, or submit a generation.
+  async function pollMetrics() {
+    try {
+      const response = await fetchImpl('http://127.0.0.1:' + port + '/metrics', {
+        signal: AbortSignal.timeout(1200), redirect: 'error',
+      });
+      if (!response.ok) {
+        unsupported = [403, 404, 501].includes(response.status);
+        await response.body?.cancel();
+        metrics = null;
+        return;
+      }
+      const text = await response.text();
+      const counter = key => Number(text.match(new RegExp('^llamacpp[:_]' + key + '[ \t]+(\\S+)', 'm'))?.[1]);
+      const cached = counter('prompt_tokens_cached_total');
+      const evaluated = counter('prompt_tokens_total');
+      if ([cached, evaluated].every(n => Number.isSafeInteger(n) && n >= 0)) {
+        metrics = { cachedTokens: cached, cachePromptTokens: cached + evaluated };
+      } else {
+        metrics = null;
+        unsupported = !text.includes('prompt_tokens_cached_total') && text.includes('prompt_tokens_total');
+      }
+    } catch { metrics = null; }
+  }
   const last = { input: null, output: null };
   const totals = { inputTokens: 0, outputTokens: 0, inputMs: 0, outputMs: 0 };
   function recordLive(task, phase, tokens, elapsedMs, reportedSpeed = null) {
@@ -19,6 +47,10 @@ function createEngineTelemetry({ now = () => performance.now() } = {}) {
     history.record(phase, task.live.speed, task.live.at);
   }
   function line(text) {
+    // Exclude GPU, KV, scratch and memory-mapped buffers. Host allocation
+    // is distinct from physical residency and process-wide RSS.
+    const host = text.match(/\b(?:CPU|CPU_Repack|[\w-]+_Host)\s+model buffer size\s*=\s*([\d.]+) MiB/i);
+    if (host && Number.isFinite(Number(host[1]))) hostBufferMiB = (hostBufferMiB ?? 0) + Number(host[1]);
     const identity = text.match(/\bid\s+(\d+)\s*\|\s*task\s+(\d+)/);
     if (!identity) return;
     const key = `${identity[1]}:${identity[2]}`;
@@ -29,7 +61,9 @@ function createEngineTelemetry({ now = () => performance.now() } = {}) {
     const cache = text.match(/kv cache rm\s*\[\s*(\d+)/);
     if (!timing && !progress && !prefill && !cache && !/new prompt|stop processing/.test(text)) return;
     const task = tasks.get(key) || { inputTokens: 0, outputTokens: 0, inputMs: 0, outputMs: 0, startedAt: now(), cachedTokens: null };
-    if (cache) task.cachedTokens = Number(cache[1]);
+    const prompt = text.match(/new prompt.*?(?:n_prompt_tokens|task\.n_tokens(?:\(\))?)\s*=\s*(\d+)/);
+    if (prompt) task.promptTotal = Number(prompt[1]);
+    if (cache && task.cachedTokens == null) task.cachedTokens = Number(cache[1]);
     // Only count live prompt progress when the cache boundary is known.
     if (prefill && prefillTime) {
       // This engine reports evaluated prompt tokens and its own elapsed time.
@@ -43,6 +77,7 @@ function createEngineTelemetry({ now = () => performance.now() } = {}) {
     }
     if (timing) {
       const prefix = timing[1] === 'prompt eval' ? 'input' : 'output';
+      if (prefix === 'input') task.timed = true;
       task[`${prefix}Tokens`] = Number(timing[3]);
       task[`${prefix}Ms`] = Number(timing[2]);
       // Short requests may finish between progress reports. Use their final
@@ -62,11 +97,22 @@ function createEngineTelemetry({ now = () => performance.now() } = {}) {
     }
     tasks.set(key, task);
     if (/stop processing/.test(text)) {
+      // Older builds without the counter can expose both prompt length
+      // and final evaluated count. Never infer reuse from a KV trim alone.
+      if (task.timed && task.promptTotal >= task.inputTokens && !/truncated = 1/.test(text)) {
+        cachedTokens = (cachedTokens ?? 0) + task.promptTotal - task.inputTokens;
+        cachePromptTokens += task.promptTotal;
+      }
       for (const field of Object.keys(totals)) totals[field] += task[field];
       tasks.delete(key);
     }
   }
   return {
+    refresh() {
+      if (!port || unsupported) return;
+      pending ??= pollMetrics().finally(() => { pending = null; });
+      return pending;
+    },
     append(text, stream = 'stdout') {
       const parts = ((buffers[stream] || '') + text).split(/\r?\n/);
       buffers[stream] = parts.pop().slice(-32768);
@@ -84,7 +130,7 @@ function createEngineTelemetry({ now = () => performance.now() } = {}) {
           livePhases[task.live.phase] = true;
         }
       }
-      return { ...values, speedHistory: history.snapshot(),
+      return { ...values, hostBufferMiB, ...(metrics ?? { cachedTokens, cachePromptTokens }), speedHistory: history.snapshot(),
         inputLive: livePhases.input, outputLive: livePhases.output,
         lastInputSpeed: last.input?.speed ?? null, lastOutputSpeed: last.output?.speed ?? null,
         lastInputAt: last.input?.at ?? null, lastOutputAt: last.output?.at ?? null,

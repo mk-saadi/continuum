@@ -178,3 +178,105 @@ test('unrelated browser activity never reads active tab metadata into prompts', 
     assert.doesNotMatch(JSON.stringify(notes), /unrelated-tab/);
   } finally { pane.getService = original; }
 });
+
+test('adding project files keeps previous instructions and files anchored', () => {
+  const projects = require('../src/main/projectManager');
+  const { continuity } = require('../src/main/promptContinuity');
+  const rows = [{ role: 'user', content: 'one' }];
+  function rebuild() {
+    const c = continuity(sessionId, 'local', 'project-files');
+    const history = rows.slice();
+    const notes = builder.sessionDynamicSections({ sessionId, modelId, continuity: c, separateMemories: true });
+    c.place(history, notes.map(note => [note.observation ?? 'notes',
+      typeof note === 'string' ? { role: 'system', sessionNotes: true, content: note } : note]));
+    return history;
+  }
+  projects.addProjectFile(project.id, { file_path: '/spec.md', content: 'original spec' });
+  const first = rebuild();
+  rows.push({ role: 'assistant', content: 'ok' }, { role: 'user', content: 'two' });
+  projects.addProjectFile(project.id, { file_path: '/other.md', content: 'new spec' });
+  const next = rebuild();
+  assert.deepEqual(next.slice(0, first.length), first);
+  assert.match(next.at(-1).content, /new spec/);
+});
+
+for (const isCloud of [false,true]) test('memory selection appends after history and respects revocation, cloud='+isCloud, async () => {
+  const { runMemoryChat } = await import('../src/lib/memoryChat.mjs');
+  const { continuity } = require('../src/main/promptContinuity');
+  const sessions = require('../src/main/sessionManager');
+  const id = 'memory-placement-'+isCloud, model = 'placement-'+isCloud;
+  sessions.getOrCreateSession(id,model,project.id);
+  const insert = database.db.prepare('INSERT INTO permanent_memories(category,content,scope,always_inject) VALUES (?,?,?,?)');
+  const first = insert.run('rule','Saffron markerAlpha',model,0).lastInsertRowid;
+  insert.run('rule','Indigo markerBeta',model,0);
+  insert.run('rule','Permanent markerCore',model,1);
+  const bodies=[];
+  const send=async userText=>{
+    const row=sessions.saveMessage(id,'user',userText);
+    const branch=require('../src/main/engineManager').buildBranchContext(row.id,model).messages;
+    const rebuilt=builder.rebuildChatMessages({sessionId:id,modelId:model,userText,localHistory:!isCloud});
+    for(const history of [branch,rebuilt]){
+      const question=history.findLastIndex(m=>m.role==='user');
+      assert.ok(question>=0);
+      assert.doesNotMatch(JSON.stringify(history.slice(0,question+1)),/markerAlpha|markerBeta|markerCore/);
+      assert.ok(history.slice(question+1).some(m=>m.sessionNotes && m.content.includes('markerCore')));
+    }
+    const reply=await runMemoryChat({
+      cloud:isCloud,baseUrl:'http://fixture',modelId:model,messages:rebuilt,
+      promptContinuity:continuity(id,isCloud?'cloud':'local',model),
+      onRequestBoundary:rows=>builder.refreshProfilePrompt(rows,{sessionId:id,modelId:model,chronological:true}),
+      refreshMemoryContext:(_,c)=>builder.sessionDynamicSections({sessionId:id,modelId:model,userText,separateMemories:true,continuity:c}),
+      fetchImpl:async (_,options)=>{
+        bodies.push(JSON.parse(options.body).messages);
+        return Response.json({choices:[{finish_reason:'stop',message:{content:'Done'}}]});
+      },
+    });
+    sessions.saveMessage(id,'assistant',reply);
+  };
+  const initial=builder.buildSessionSystemPrompt({sessionId:id,modelId:model,userText:'Saffron'});
+  assert.doesNotMatch(initial.content,/markerAlpha|markerCore/);
+  assert.doesNotMatch(builder.buildSystemPrompt({modelId:model,userText:'Saffron'}).content,/markerAlpha|markerCore/);
+  await send('Saffron');
+  insert.run('preference','New markerSaved',model,1);
+  await send('Indigo');
+  const [before,after]=bodies;
+  assert.deepEqual(after.slice(0,before.length),before);
+  const index=(rows,token)=>rows.findIndex(m=>m.content?.includes(token));
+  assert.ok(index(before,'markerAlpha')>index(before,'Saffron'));
+  assert.ok(index(before,'markerCore')>index(before,'Saffron'));
+  assert.equal(index(before,'markerBeta'),-1);
+  for(const token of ['markerBeta','markerSaved']) assert.ok(index(after,token)>index(after,'Indigo'));
+  for(const token of ['markerAlpha','markerBeta','markerCore','markerSaved'])
+    assert.equal(after.filter(m=>m.content?.includes(token)).length,1);
+  database.db.prepare('UPDATE permanent_memories SET is_active=0 WHERE id=?').run(first);
+  await send('Saffron');
+  assert.equal(index(bodies[2],'markerAlpha'),-1);
+  assert.equal(bodies[2][0].content,before[0].content);
+});
+
+test('a memory saved mid-run is appended after its tool result without changing the prefix', async () => {
+  const { runMemoryChat } = await import('../src/lib/memoryChat.mjs');
+  const id='memory-tool-tail', model='memory-save-model';
+  require('../src/main/sessionManager').getOrCreateSession(id,model,project.id);
+  const bodies=[];
+  const args={category:'preference',content:'Use saffron for illustrations'};
+  await runMemoryChat({
+    baseUrl:'http://fixture', modelId:model, messages:[{role:'system',content:'Stable'},{role:'user',content:'Remember my saffron preference'}],
+    promptContinuity:require('../src/main/promptContinuity').continuity(id,'local',model),
+    refreshMemoryContext:(history,c)=>builder.sessionDynamicSections({sessionId:id,modelId:model,separateMemories:true,continuity:c,
+      userText:require('../src/main/memoryRetrieval').activityQuery('saffron',history)}),
+    chatTools:builder.getToolContext([],true,id,'full_access',model).tools,
+    executeTool:call=>require('../src/main/memoryToolExecutor').executeMemoryTool({...call,sessionId:id,modelId:model}),
+    fetchImpl:async(_,options)=>{
+      bodies.push(JSON.parse(options.body).messages);
+      return Response.json({choices:[bodies.length===1?{finish_reason:'tool_calls',message:{tool_calls:[
+        {type:'function',id:'save',function:{name:'save_memory',arguments:JSON.stringify(args)}}]}}:
+        {finish_reason:'stop',message:{content:'Done'}}]});
+    },
+  });
+  const [before,after]=bodies;
+  assert.deepEqual(after.slice(0,before.length),before);
+  const result=after.findIndex(m=>m.tool_call_id==='save');
+  assert.ok(result>=before.length);
+  assert.ok(after.findIndex(m=>m.content?.includes('[PREFERENCE] '+args.content))>result);
+});

@@ -115,6 +115,8 @@ function approximateTokens(payload) {
   let images = 0;
   let otherMedia = 0;
   const text = JSON.stringify(payload, (key, value) => {
+    if (value?.type === 'image' && value.source?.type === 'base64' && value.source.media_type?.startsWith?.('image/') &&
+        typeof value.source.data === 'string') { images++; return '[image tokens unknown]'; }
     if (key === 'image_url' && value) { images++; return '[image tokens unknown]'; }
     if (['input_audio', 'input_video', 'audio_url', 'video_url'].includes(key) && value) { otherMedia++; return '[media tokens unknown]'; }
     return value;

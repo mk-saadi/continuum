@@ -104,6 +104,10 @@ async function perform(tab, args, check, publish) {
   await presentation(tab); await fitPage(tab); check();
   const read = async expression => { check(); const value = await world(wc, expression); check(); return value; };
   const send = async (name, params) => { check(); const value = await cdp(tab, name, params); check(); return value; };
+  if (tab.scope && require('./tools/browserTool').mutating.includes(args.operation)) {
+    // No native file chooser, including indirect clicks on labels or scripts.
+    await send('Page.setInterceptFileChooserDialog', {enabled:true,cancel:true});
+  }
   async function observe() {
     const {query='', scope='page', offset=0, mode='auto', section=''} = args;
     const state = await read(`__continuumBrowser.snapshot(${[query,scope,offset,mode,section].map(v=>JSON.stringify(v)).join(',')})`);

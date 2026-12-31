@@ -41,9 +41,9 @@ The context counter keeps the **last measured input** visible while the next mod
 
 Attach supported files through file selection, drag/drop, or paste. Limits are 10 files, 20 MiB each, and 50 MiB per selection/message. Actual image/audio/video comprehension depends on model/provider support.
 
-Disk-picked and dropped files normally remain **Referenced file**; moving or changing the original can require attention. **Keep a copy** saves a managed snapshot. Pathless pasted files use managed copies. Removing an attachment does not delete a referenced original.
+Disk-picked and dropped files normally remain **Referenced file**. Later reads can reflect changes to the original. Moving or deleting it can make it unavailable. Pathless pasted files use managed copies. Removing an attachment does not delete a referenced original.
 
-If **Attachments needing attention** blocks sending, use the appropriate offered action: **Locate file**, **Accept changed version**, **Choose new version**, **Use saved copy**, or **Omit attachment**. Stop an active run before changing attachment grants. Do not silently accept changed content.
+If **Attachments needing attention** blocks sending, use the appropriate offered action: **Locate file**, **Choose new version**, or **Omit attachment**. Use **Restore attachment** to include an omitted file again. Stop an active run before changing attachment grants. Do not silently accept changed content.
 
 Offline document chat indexes supported document text locally using a downloaded embedding model. The first download needs connectivity; cached assets support later offline use. PDFs need a text layer; OCR is not included. Retrieval chooses relevant excerpts rather than sending the entire document each turn. A cloud chat still sends selected excerpts to its provider.
 
@@ -52,6 +52,14 @@ also collected under **Work panel home → Chat files**. Images/videos open in t
 gallery modal. Non-media attachments currently open in the default system app;
 Work panel document tabs are not implemented yet. See
 [Chat files and generated media](workspaces-and-files.md#chat-files-attachments-and-generated-media).
+
+For visual work, the main agent can [share selected images with subagents and Crew](agents-and-skills.md#delegating-visual-tasks). A worker’s model can have different vision capabilities from the main chat model.
+
+## Remote images in chat
+
+Public image links stay on their original hosts. For supported signed image URLs, Continuum replaces the sensitive link with a local reference and encrypts the original URL in the chat database when secure storage is available. If secure storage is unavailable, new references work only in the current app session. Deleting the chat removes its stored links.
+
+This feature stores the link, not an offline image archive. Displaying a remote image still requires fetching its bytes from the host. A saved link can survive a restart, but the host can expire its signature, remove the file or deny access. If a scheduled report has a missing image, check the original article or request a fresh link. Do not paste signed credentials into chat. [Browser screenshots](workspaces-and-files.md#agent-browsing) have a separate file retention policy.
 
 ## Temporary side chats
 

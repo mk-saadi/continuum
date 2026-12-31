@@ -70,7 +70,7 @@ function inspectFile(filePath) {
 	return { file_path: filePath, mime_type: mime, size: stat.size };
 }
 
-function validateAttachments(attachments, { sessionId } = {}) {
+function validateAttachments(attachments, { sessionId, historyMessageId } = {}) {
 	if (!Array.isArray(attachments) || attachments.length > MAX_FILES) {
 		throw new TypeError(`Choose at most ${MAX_FILES} attachments.`);
 	}
@@ -82,7 +82,16 @@ function validateAttachments(attachments, { sessionId } = {}) {
 			if (total > MAX_BATCH_BYTES) throw new Error("Attachments must total 50 MB or less.");
 			return file;
 		}
-		const file = inspectFile(attachment?.file_path);
+		let file;
+		try { file = inspectFile(attachment?.file_path); }
+		catch (error) {
+			// A missing legacy managed file may be described but never read.
+			// New uploads and tools still require normal validation.
+			if (error.code === 'ENOENT' && Number.isInteger(historyMessageId) &&
+				attachment.id && attachment.message_id === historyMessageId)
+				return { missing: true, file_path: attachment.file_path };
+			throw error;
+		}
 		// Prompts may read only managed copies, never renderer-supplied arbitrary paths.
 		const directory = fs.realpathSync(attachmentsDirectory());
 		if (

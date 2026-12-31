@@ -15,7 +15,7 @@ const { localEngineFetch } = require('../../localEngineFetch');
 // in which case the payload's tool list passes through untouched. Returns
 // { ok: true, result } on a parsed response, or { ok: false, status } after
 // cancelling an error body — the execution layer owns the error messages.
-async function chatCompletion({ engine, payload, signal, fetchImpl = localEngineFetch, allowTools = false, recoverContext, onProgress, budgetState }) {
+async function chatCompletion({ detectLoops = false, engine, payload, signal, fetchImpl = localEngineFetch, allowTools = false, recoverContext, onProgress, budgetState, onRequestMeasurement }) {
   // Fail closed: an allowTools caller that forgot the tool list still gets a
   // tool-free request rather than an undefined-tools payload.
   const toolsAllowed = allowTools === true && Array.isArray(payload.tools) && payload.tools.length > 0;
@@ -25,6 +25,7 @@ async function chatCompletion({ engine, payload, signal, fetchImpl = localEngine
     headers: { 'Content-Type': 'application/json' },
     signal,
     contextWindowLimit: engine.contextLength,
+    onRequestMeasurement,
     engineRuntimeIdentity: engine.runtimeIdentity,
     contextRecovery: recoverContext ?? (async () => null),
     body: JSON.stringify({
@@ -41,9 +42,14 @@ async function chatCompletion({ engine, payload, signal, fetchImpl = localEngine
     }),
   });
   if (!response.ok) {
-    if (response.status === 400) {
+    if (response.status === 400 || response.status >= 500) {
       const body = await response.clone().text();
-      if (require('../../contextBudget').isContextOverflow({ status: 400, responseBody: body })) {
+      const pressure = body.match(/RAM (?:critical|low)[^"\n]{0,300}request stopped/i);
+      if (pressure) {
+        await response.body?.cancel();
+        throw new Error(pressure[0]);
+      }
+      if (response.status === 400 && require('../../contextBudget').isContextOverflow({ status: 400, responseBody: body })) {
         await response.body?.cancel();
         const error = new (require('../../contextBudget').ContextBudgetError)('backend context overflow');
         error.confirmedOverflow = true; throw error;
@@ -52,8 +58,8 @@ async function chatCompletion({ engine, payload, signal, fetchImpl = localEngine
     await response.body?.cancel();
     return { ok: false, status: response.status };
   }
-  const result = await readCompletion(response, onProgress, { inactivityMs: budgetState?.runtime?.requestInactivityMs ?? null });
-  if (budgetState) require('../executionBudget').settleResponse(response, result?.usage);
+  const result = await readCompletion(response, onProgress, { detectLoops, inactivityMs: budgetState?.runtime?.requestInactivityMs ?? null });
+  if (budgetState) require('../executionBudget').settleResponse(response, result?.usage, result);
   return { ok: true, result };
 }
 

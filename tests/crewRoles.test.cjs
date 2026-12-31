@@ -67,7 +67,15 @@ test('personas and roles are frozen per member; tools, models and lifetime limit
     assert.equal(op(f.id,'retire_member',{name:'auditor'}).success,true);assert.equal(op(f.id,'message',{recipient:'auditor',message:'late mail'}).success,false);
     assert.equal(op(f.id,'reactivate_member',{name:'auditor'}).success,true);
     const second=task(f,'Inspect the value after role reactivation.');op(f.id,'dispatch',{task_id:second,name:'auditor'});await until(()=>crew.inspect(f.id,{task_id:second}).tasks[0].assignment_status==='settled');
-    assert.equal(crew.inspect(f.id,{task_id:second}).tasks[0].child_session_id,childId);assert.equal(child.budgetState.toolCalls,2);assert.equal(requests.length,4);assert.equal(requests.at(-1).messages.filter(row=>row.crewRolePolicy).length,1);
+    assert.equal(crew.inspect(f.id,{task_id:second}).tasks[0].child_session_id,childId);assert.equal(child.budgetState.toolCalls,2);assert.equal(requests.length,4);assert.equal(child.context.filter(row=>row.crewRolePolicy).length,1);
+    for (const i of [0, 2]) {
+      assert.deepEqual(requests[i+1].messages.slice(0, requests[i].messages.length), requests[i].messages);
+      assert.equal(requests[i].messages.filter(m=>m.content?.includes('ROLE_ORIGINAL')).length,1);
+      assert.ok(requests[i].messages.slice(1).every(m=>m.role!=='system' && !m.crewRolePolicy));
+    }
+    const reports = child.activity.filter(e=>e.cacheReport).map(e=>e.cacheReport);
+    assert.equal(reports.length,2,'each assignment starts a fresh baseline after its handoff');
+    assert.ok(reports.every(r=>r.source==='crew' && r.change==='prefix-intact' && r.cachedTokens===null));
     const persisted=require('../src/main/subagents/persistence').readPersistedContinuation(childId);assert.equal(persisted.continuation.options.crewRole.limits.maxToolCalls,3);
     const state=require('../src/main/subagents/continuationState');const restored=state.deserializeBudgetState(state.serializeBudgetState(child.budgetState));assert.throws(()=>require('../src/main/subagents/executionBudget').renewBudget(restored,{maxTurns:7}),/role/);
   }finally{models.saveRoleModel({scope:'crew',inherit:true});}
@@ -84,4 +92,24 @@ test('role and membership schema upgrades default to ordinary active members wit
   for(const id of parents)crew.end(id,'run');await new Promise(resolve=>setImmediate(resolve));
   storage.db.prepare('ALTER TABLE crew_members DROP COLUMN role_config').run();storage.db.prepare('ALTER TABLE crew_members DROP COLUMN retired').run();storage.closeDatabase();storage.initDatabase(directory);
   assert.equal(crew.enabled(f.id),false);const member=crew.display(crewId).members.find(row=>row.name==='legacy');assert.equal(member.role,null);assert.equal(member.retired,false);
+});
+
+test('crew member settles once on repeated reasoning without executing tools',async()=>{
+  const f=fixture();
+  let requests=0;
+  collab.configure(f.id,{engine:{provider:'local',port:9,modelId:'parent-model',contextLength:32768},rootPath:f.root,executionContext:f.context,
+    fetchImpl:async()=>{
+      requests++;
+      return Response.json({choices:[{finish_reason:'tool_calls',message:{content:'',
+        reasoning_content:'I should inspect the implementation carefully before choosing the next approach.\n'.repeat(5),
+        tool_calls:[call('pending','read_project_file',{relative_path:'value.txt'})]}}]});
+    }});
+  assert.ok(op(f.id,'add_member',{name:'reader'}).success);
+  const work=task(f);
+  assert.ok(op(f.id,'dispatch',{task_id:work,name:'reader'}).success);
+  const current=()=>crew.inspect(f.id,{task_id:work}).tasks[0];
+  await until(()=>current().assignment_status==='settled');
+  const child=require('../src/main/subagents/sessionManager').getSession(current().child_session_id);
+  assert.equal(child.stopReason,'no_progress');
+  assert.equal(requests,1);
 });

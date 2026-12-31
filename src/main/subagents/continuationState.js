@@ -164,7 +164,7 @@ function ledgerTotals(ledger) {
   return {
     turns: l.turns ?? 0,
     inputTokens: (l.inputMeasured ?? 0) + (l.inputEstimated ?? 0),
-    outputTokens: (l.outputMeasured ?? 0) + outputReserved,
+    outputTokens: (l.outputMeasured ?? 0) + outputReserved + (l.outputEstimated ?? 0),
     outputMeasured: l.outputMeasured ?? 0,
     outputReserved,
     reasoningTokens: l.reasoningMeasured ?? 0,

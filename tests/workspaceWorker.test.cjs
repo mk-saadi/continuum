@@ -316,3 +316,108 @@ test('standalone worker approvals use the owning chat and reject another sender 
     runtime.runInvestigation = run; dispose(); Object.assign(mcp, originals);
   }
 });
+
+test('parent and command-capable children recover middle output without rerunning', async () => {
+  for (const profile of ['workspace_worker','reviewer']) {
+    const {child, owner} = liveChild('full_access',profile);
+    const url = 'https://worker.example/media/'+require('node:crypto').randomUUID()+'/previews/medium/landscape.avif';
+    const command = `i=0; while [ $i -lt 2500 ]; do echo row-$i-padding; i=$((i+1)); done; echo diagnostic >&2; echo '${url}?token=syntheticSensitiveValue'`;
+    const result = JSON.parse(await execute(child,'execute_command',{command}));
+    assert.ok(result.output_id,JSON.stringify(result).slice(0,250));
+    const ref = result.stdout.match(/media:\/\/signed\/[a-f0-9-]+\.webp/)?.[0];
+    assert.ok(ref);
+    assert.ok(!result.stdout.includes(url));
+    const tail = await execute(child,'get_command_status',{command_id:result.output_id,tail_lines:1});
+    assert.ok(tail.includes(ref));
+    assert.doesNotMatch(tail,/syntheticSensitiveValue/);
+    const args = {command_id:result.output_id,query:'row-1250-'};
+    assert.match(await execute(child,'get_command_status',args),/row-1250-padding/);
+    const main = (name,arguments_)=>require('./helpers/approvedNativeCommand.cjs')({
+      sessionId:owner.sessionId,permissionMode:'full_access',name,arguments:arguments_});
+    assert.match((await main('get_command_status',args)).content,/row-1250-padding/);
+    const parentRun = await main('execute_command',{command});
+    assert.ok(parentRun.output_id);
+    const listed = await main('get_command_status',{command});
+    assert.ok(listed.outputs.some(row=>row.output_id===parentRun.output_id));
+    assert.deepEqual((await main('get_command_status',{command:'different'})).outputs,[]);
+    assert.equal((await main('get_command_status',{command_id:parentRun.output_id,stream:'stderr'})).content,'diagnostic\n');
+    assert.doesNotMatch(await execute(child,'get_command_status',{...args,command_id:parentRun.output_id}),/row-1250-padding/);
+  }
+});
+
+test('one-shot file and read-only research subagents receive the same protected image reference',async()=>{
+  const owner = parent('full_access');
+  const link = 'https://'+require('node:crypto').randomUUID()+'.example/photo.jpg?sig=not-for-the-provider';
+  fs.writeFileSync(path.join(root,'signed-fixture.txt'),link);
+  let payload;
+  await require('../src/main/subAgentRunner').runSubAgent({
+    task_description:'Report the image reference',target_files:['signed-fixture.txt'],rootPath:root,
+    engine,parentSessionId:owner.sessionId,fetchImpl:async (_url,options)=>{
+      payload=JSON.parse(options.body);
+      return reply('The source contains an image reference.');
+    }});
+  const wire=JSON.stringify(payload);
+  const ref=wire.match(/media:\/\/signed\/[a-f0-9-]+\.webp/)?.[0];
+  assert.ok(ref);
+  assert.doesNotMatch(wire,/not-for-the-provider/);
+  const child=children.createSession({parentSessionId:owner.sessionId});
+  child.profile='research';
+  children.startSession(child);
+  contexts.authorizeChild(child,owner);
+  const result=await execute(child,'read_project_file',{relative_path:'signed-fixture.txt'});
+  assert.ok(result.includes(ref));
+  assert.doesNotMatch(result,/not-for-the-provider/);
+});
+
+test('browser grants follow the assignment, role and live permission revision', async () => {
+  const access = require('../src/main/subagents/browserAccess');
+  const pane = require('../src/main/browserPane'), original = pane.getService;
+  const seen = [];
+  pane.getService = () => ({agent:async (args,{scope,validate})=>{
+    validate(); seen.push(scope.profile);
+    if (args.operation === 'screenshot') return {success:true,image:{type:'image_url',image_url:{url:'data:image/png;base64,PRIVATE_BYTES'}},text:'fixture observation'};
+    return {success:true,tabs:[]};
+  }});
+  try {
+    for (const profile of ['research','reviewer','workspace_worker']) {
+      const {owner,child} = liveChild('full_access',profile);
+      assert.match(await execute(child,'browser',{operation:'tabs'}), /not available/);
+      access.bind(child,owner,access.configuration({browser:'isolated'},profile),'QA','read');
+      const result = await execute(child,'browser',{operation:'tabs'});
+      assert.equal(seen.at(-1),profile,result);
+      const shot = await execute(child,'browser',{operation:'screenshot',tab_id:'fixture'});
+      assert.match(shot,/fixture observation/);
+      assert.doesNotMatch(shot,/PRIVATE_BYTES/);
+      await contexts.setMode(owner.sessionId,'read_only');
+      assert.equal(access.enabled(child),false);
+      access.release(child);
+    }
+    assert.throws(()=>access.configuration({browser:'shared'},'research'));
+    assert.throws(()=>access.configuration({browser:'isolated'},'reviewer',{tools:[]}));
+    assert.throws(()=>access.configuration({browser:'isolated',browser_test_origin:'https://example.org'},'reviewer'));
+  } finally { pane.getService = original; }
+});
+
+test('spawn advertises the scoped browser and delivers observations to research', async () => {
+  const pane = require('../src/main/browserPane'), original = pane.getService;
+  const owner = parent('full_access'), run = runtime.runInvestigation;
+  let count = 0, finished = false;
+  pane.getService = () => ({agent:async (args,{scope,validate})=>{
+    validate(); scope.finish = ()=>{finished=true;};
+    return {success:true,text:'delegated page evidence'};
+  }});
+  runtime.runInvestigation = options => run({...options,fetchImpl:async (_url,request)=>{
+    const payload = JSON.parse(request.body);
+    const browser = payload.tools.find(tool=>tool.function.name==='browser');
+    assert.ok(browser);
+    assert.ok(!browser.function.parameters.properties.operation.enum.includes('handoff'));
+    if (!count++) return reply('',[call('read','browser',{operation:'open',url:'https://example.org'})]);
+    assert.match(JSON.stringify(payload.messages),/delegated page evidence/);
+    return reply('Found the delegated page.');
+  }});
+  try {
+    const result = await executeSpawnSubagent({task:'Inspect the requested page.',browser:'isolated',parentSessionId:owner.sessionId,executionContext:owner,engine,rootPath:root});
+    assert.match(result,/Found the delegated page/);
+    assert.ok(finished);
+  } finally { runtime.runInvestigation = run; pane.getService = original; }
+});

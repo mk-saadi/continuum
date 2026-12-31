@@ -214,6 +214,21 @@ Ordinary Workspace Workers and Reviewers require an owning workspace and follow 
 
 Children keep their own history, compaction, model and budgets. Worker/reviewer profiles survive explicit recovery, but serialized state never restores a permission or approval grant. Project instructions and repository guidelines are included for workers/reviewers, and applicable active project skills can be loaded with `use_skill`. Children cannot spawn other agents, mutate shared plans/memory, schedule jobs, or send messages outside Crew. Crew members additionally have the restricted coordination tools described above. Give parallel workers separate areas to change, and have the parent review their combined diff and verification results.
 
+## Delegating visual tasks
+
+Ask the lead to share specific images with a worker. For example, “Give the reviewer my reference screenshot and have it compare the checkout page against the design.” To inspect a running page, also grant [browser access](workspaces-and-files.md#delegated-browsing).
+
+Continuum checks **the assigned model** for vision support. A text-only lead can delegate visual work to a compatible local or cloud model. A vision-capable lead can also have a text-only worker. In that case the worker receives available text or metadata and must report that it cannot see pixels. For local models, check that the loaded engine reports vision and the required projector is loaded. For cloud assignments, selected images are sent to that provider and can incur charges. Choose a local vision model for images that must stay on the device.
+
+- On `spawn_sub_agent` or Crew `dispatch`, pass up to eight distinct `image_refs` in the intended order. For immediate batch dispatch, set them on each relevant assignment. Use the exact `attachment_id` for a user image or `image_ref` from an image file read, native screenshot, generated image or supported MCP image result. Paths, remote URLs and pasted base64 are invalid references.
+- A text-only lead can use the browser’s `screenshot` operation with `purpose: "delegate"` to obtain a reference. Workers with browser access can capture their own screenshots. A coordinate click requires a fresh clickable capture and permission to interact. Page text and element references remain available without vision.
+- User attachments remain subject to the owning chat’s access checks. Gathered image references are temporary, chat-scoped and held in an in-memory pool of up to 64 entries or 64 MiB of encoded data. If a reference expires or the app restarts, capture or read the image again. Saving a screenshot file does not keep its temporary reference alive.
+- Images count toward the model’s input budget. Child transcripts keep text receipts without duplicating image bytes. When resuming work that needs another visual check, supply the images again or capture the current page.
+
+## Steering active work
+
+Use **Steer** to send an instruction to a worker or broadcast it to the Crew. **Pause** takes effect at a safe boundary. An active operation may finish first. Use **Resume** to continue. A Crew-wide pause still applies to individual members. When the status says **Waiting for available RAM**, the worker resumes automatically when capacity is available.
+
 ## Skills
 
 **Settings → Agents & Skills → Global skills** supports **Import Skill File** (.md/.zip) and **Import Skill Folder** (folder containing SKILL.md). Imported global skills are available across projects when active. Toggle **Active/Inactive** or delete a skill. Skills describe reusable workflows; importing one does not install every external runtime, credential, or service it may need. Availability does not prove the agent applied it on a particular run.

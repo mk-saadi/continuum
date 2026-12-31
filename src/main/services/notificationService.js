@@ -25,7 +25,7 @@ function isMainWindowBackgrounded() {
   return !!window && !window.isDestroyed?.() && (window.isMinimized?.() || !window.isFocused?.());
 }
 
-function sendDesktopNotification({ title, body, type }) {
+function sendDesktopNotification({ title, body, type, actions, onOpen, onAction }) {
   if (!Object.hasOwn(CONTENT, type)) throw new TypeError('Invalid notification type.');
   try {
     const settings = getAppSettings();
@@ -38,15 +38,19 @@ function sendDesktopNotification({ title, body, type }) {
       title: title || message.title,
       body: body || message.body,
       icon: ICON,
+      ...(actions ? { actions } : {}),
     });
     activeNotifications.add(notification);
-    notification.on('click', () => {
+    const open = () => {
       const window = getMainWindow();
       if (!window || window.isDestroyed?.()) return;
       if (window.isMinimized?.()) window.restore();
       window.show();
       window.focus();
-    });
+      onOpen?.(window);
+    };
+    notification.on('click', open);
+    if (actions) notification.on('action', (_, index) => onAction?.(index,open));
     notification.on('close', () => activeNotifications.delete(notification));
     notification.show();
     return true;

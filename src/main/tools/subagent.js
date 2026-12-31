@@ -11,6 +11,8 @@ const spawnSubagentTool = {
     parameters: {
       type: 'object',
       properties: {
+        ...require('../subagents/vision').fields,
+        ...require('../subagents/browserAccess').fields,
         profile: { type: 'string', enum: ['research', 'workspace_worker', 'reviewer'], description: 'research for read-only investigation; workspace_worker for implementation/debugging/tests; reviewer for investigation and verification commands. Worker/reviewer require a workspace and follow the main agent permission mode.' },
         crew_task_id: { type: 'string', description: 'Claimed Crew task ID. Role comes from its registered member; omit profile. Without a target or URL, Crew automatically uses general investigation.' },
         task: { type: 'string', description: 'Concrete bounded question, paths or sources, exclusions, and acceptance criterion. Avoid overlap with other children.' },
@@ -26,15 +28,26 @@ const spawnSubagentTool = {
   },
 };
 
-async function executeSpawnSubagent({ task, constraint = '', expected_output = '', url, target_file, investigate, profile = 'research', crew_task_id,
+async function executeSpawnSubagent({ task, constraint = '', expected_output = '', url, target_file, investigate, profile = 'research', browser, browser_test_origin, image_refs, crew_task_id,
   engine, signal, parentSessionId = null, parentToolCallId = null, rootPath, onSpawn = null, budgetScope, executionContext = null, requestApproval = null }) {
   const workers = require('../subagents/workerContext');
+  let role;
   if (crew_task_id !== undefined) {
     // The registered member owns the role; Crew tasks default to general work.
-    profile = require('../crew').dispatchInfo(parentSessionId, crew_task_id).profile;
+    const member = require('../crew').dispatchInfo(parentSessionId, crew_task_id);
+    profile = member.profile;
+    role = JSON.parse(member.role_config ?? 'null');
     if (investigate === undefined && url === undefined && target_file === undefined) investigate = true;
   }
   workers.normalizeProfile(profile);
+  const access = require('../subagents/browserAccess');
+  const grant = access.configuration({browser,browser_test_origin},profile,role);
+  const vision = require('../subagents/vision');
+  const refs = vision.validate(image_refs,parentSessionId);
+  if (refs.length && (!require('../lspExecutionContext').isTrusted(executionContext) ||
+      executionContext.childSessionId || executionContext.sessionId !== parentSessionId))
+    throw Error('Image delegation requires an authorized parent.');
+  if ((grant || refs.length) && investigate === undefined && !url && !target_file) investigate = true;
   if (profile !== 'research') {
     const contexts = require('../lspExecutionContext');
     const project = require('../toolPermissions').sessionProject(parentSessionId);
@@ -73,6 +86,8 @@ async function executeSpawnSubagent({ task, constraint = '', expected_output = '
             const child = require('../subagents/sessionManager').getSession(id);
             require('../lspExecutionContext').authorizeChild(child, executionContext);
             if (profile !== 'research') workers.bind(child, executionContext, requestApproval, isolated);
+            vision.bind(child,refs);
+            access.bind(child, executionContext, grant, assignment?.owner, task);
             if (crew) crew.bindChild(parentSessionId, crew_task_id, id, assignment.reservation);
             onSpawn?.(id);
           } catch (error) { controller?.abort(error); throw error; }
@@ -87,6 +102,7 @@ async function executeSpawnSubagent({ task, constraint = '', expected_output = '
   const instructionFor = source => [task, source,
     expected_output && `Expected output: ${expected_output}`,
     constraint && `Constraint: ${constraint}`,
+    refs.length ? 'Use the supplied images directly. No additional tool call is needed for visual inspection.' :
     'Work until the requested analysis is complete or a real blocker prevents progress. Use tools to read evidence; do not answer from the task alone. Read remaining source pages when pagination indicates more content. Your context is automatically compacted as needed; retrieve earlier evidence with read_child_history rather than restarting or asking the parent to continue.'
   ].filter(Boolean).join('\n');
   // All source types share the same scheduler, continuation and compaction path.
@@ -131,7 +147,7 @@ async function executeSpawnSubagent({ task, constraint = '', expected_output = '
       + 'set investigate: true, or call web_search in the main context and pass the chosen URL. For local analysis put the absolute path in target_file, not just task.'), { code: 'SUBAGENT_TARGET_REQUIRED' });
   }
 
-  return runWorker(instructionFor(`Source URL: ${sourceUrl}. Start by fetching this page with read_web_page operation:read. Keep the analysis scoped to this source; clearly identify unavailable or truncated content.`));
+  return runWorker(instructionFor(`Source URL: ${sourceUrl}. ${grant ? 'Open this page with the delegated browser.' : 'Start by fetching this page with read_web_page operation:read.'} Keep the analysis scoped to this source; clearly identify unavailable or truncated content.`));
 }
 
 module.exports = { spawnSubagentTool, executeSpawnSubagent };

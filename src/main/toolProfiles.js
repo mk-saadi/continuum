@@ -12,10 +12,10 @@ const builtin = {
     { id: 'full', label: 'Full', groups: [], all: true, discovery: false, mcp: true },
   ],
 };
-const essential = ['read_project_file','search_project_content','list_directory','edit_project_files','write_project_file',
+const essential = ['save_memory','read_project_file','search_project_content','list_directory','edit_project_files','write_project_file',
   'execute_command','get_command_status','stop_background_command','git_read','git_index','git_checkout','git_commit','git_sync','git_stash',
   'spawn_sub_agent','browser','read_web_page','read_file_checkpoints','restore_file_checkpoint','use_skill','execute_code','ask_user','update_plan'];
-const casualNames = [...require('./tools/calendarTools').names, 'browser','read_history','read_web_page','mcp_tools','get_recent_chat_history','read_project_file','web_search',
+const casualNames = ['save_memory',...require('./tools/calendarTools').names, 'browser','read_history','read_web_page','mcp_tools','get_recent_chat_history','read_project_file','web_search',
   'get_single_web_page_content','extract_web_page_data','manage_native_tools','find_and_prepare_mcp_tools','execute_command',
   'get_command_status','stop_background_command','generate_image','generate_video','ask_user'];
 const running = new Map();
@@ -94,6 +94,7 @@ function select(tools, profile, nativeNames, activation = { activatedToolGroups:
   if (profile.id === 'none') return [];
   const groups = require('./nativeToolActivation').groups;
   const names = new Set([...(profile.essential ? essential : []), ...profile.groups.flatMap(g => groups[g] || [])]);
+  if (profile.chatType === 'casual' && profile.id === 'dynamic') names.add('save_memory');
   // Explicit @crew enables coordination for this run in built-in Workspace
   // profiles. Both schema assembly and execution check this same selection.
   if (profile.essential && activation.crewEnabled) names.add('manage_crew');

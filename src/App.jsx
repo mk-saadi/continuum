@@ -5,6 +5,7 @@ import HibernatingTab from "./components/main-app/HibernatingTab.jsx";
 import { usePageVisible } from "./context/ViewActivity.jsx";
 import FloatingMascot from './components/mascot/FloatingMascot';
 import CommandSpotlight from "./components/CommandSpotlight.jsx";
+import SubagentTranscriptModal from './components/chat/SubagentTranscriptModal.jsx';
 import NotificationSoundLifecycle from './components/NotificationSoundLifecycle.jsx';
 import ProjectsView from "./components/ProjectsView";
 import ProjectWorkspace from "./components/ProjectWorkspace";
@@ -638,6 +639,8 @@ const TabPane = memo(function TabPane({
 export { TabPane };
 
 export default function App() {
+    const [ramChild,setRamChild] = useState(null);
+    useEffect(()=>window.api?.onWorkerRamDetails?.(setRamChild),[]);
 	return (
 		<CompressionEventsProvider>
             <NotificationSoundLifecycle />
@@ -645,6 +648,7 @@ export default function App() {
                 <BrowserPane docked>
 				<UIStateProvider>
 					<AppContent />
+                    {ramChild && <SubagentTranscriptModal childSessionId={ramChild} onClose={()=>setRamChild(null)} />}
 					<CompanionMascot><FloatingMascot /></CompanionMascot>
 				</UIStateProvider>
                 </BrowserPane>

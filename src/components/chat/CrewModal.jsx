@@ -1,3 +1,4 @@
+import WorkerControls from './WorkerControls.jsx';
 import { childRunStopMessage } from "../../lib/runStopDisplay.mjs";
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { useActiveEffect } from '../../context/ViewActivity.jsx';
@@ -79,6 +80,7 @@ export default function CrewModal({ crewId, onClose }) {
         </header>
         {state?.found && <>
           <div className="crew-overview">
+            {state.controls && <WorkerControls key={state.controls.executionId} controls={state.controls} parentSessionId={state.session_id} crewId={crewId}/>}
             <div className="crew-summary-line">{badge(state.run?.status ?? 'ended')}<span>{tasks.filter(task=>task.status==='running').length} working</span><span>{blocked} blocked</span>
               {state.run && <span className="crew-budget">Shared tool budget: {state.run.tool_calls} / {state.run.max_tool_calls ?? 'unlimited'}</span>}
             </div>
@@ -113,7 +115,8 @@ export default function CrewModal({ crewId, onClose }) {
             {['tasks','members','activity'].includes(page)&&<div className="crew-list-controls"><TextField label="Search Crew" aria-label="Search Crew" value={query} onChange={event=>setQuery(event.target.value)} placeholder="Filter by name, role, status or text…"/><div className="crew-summary-line"><span className="crew-muted">{count?currentPage*25+1:0}–{Math.min((currentPage+1)*25,count)} of {count}</span><button type="button" className={button} aria-label="Previous Crew page" disabled={currentPage===0} onClick={()=>setListPage(currentPage-1)}>Previous</button><button type="button" className={button} aria-label="Next Crew page" disabled={(currentPage+1)*25>=count} onClick={()=>setListPage(currentPage+1)}>Next</button></div></div>}
             {page==='tasks' && <section aria-label="Crew tasks" className="space-y-3">{!tasks.length && <p className="crew-empty">Tasks will appear here when the lead assigns work.</p>}{visible(filteredTasks).map(task => <article key={task.id} className="ui-card material-panel sk-panel ui-radius-control crew-task">
               <div className="crew-task-heading"><strong title={task.id}>{names.get(task.id)}</strong>{badge(task.completion_blocker==='waiting_for_message'?'waiting':task.status)}<span className="crew-muted">{task.owner ?? 'Unassigned'}</span>
-                <div className="crew-task-actions">{canStop && ['pending','running'].includes(task.status) && <button type="button" disabled={stopping} onClick={()=>stop(task.id)} className={button}><FiSquare aria-hidden="true"/>Stop worker</button>}
+                {task.controls?.waitingForRam && <span role="status" className="crew-muted">Waiting for available RAM</span>}
+                <div className="crew-task-actions">{task.controls && state.controls && <WorkerControls compact controls={task.controls} parentSessionId={state.session_id} childSessionId={task.child_session_id}/>}{canStop && ['pending','running'].includes(task.status) && <button type="button" disabled={stopping} onClick={()=>stop(task.id)} className={button}><FiSquare aria-hidden="true"/>Stop worker</button>}
                 {task.child_session_id && !task.child_session_id.startsWith('dispatch:') && <button type="button" className={button} onClick={()=>setWorker(task)}><FiActivity aria-hidden="true"/>View worker</button>}</div>
               </div>
               <p className="crew-description">{task.description}</p>
@@ -124,7 +127,7 @@ export default function CrewModal({ crewId, onClose }) {
               {task.member_status && <p className="crew-muted mt-2">Member report: {task.member_status === 'finished' ? (task.status === 'completed' ? 'Finished · verified by lead' : 'Finished · awaiting lead verification') : task.member_status} — {task.member_note}</p>}
               {task.status==='blocked' && <p className="crew-muted mt-2">{
                 task.evidence?.includes('stopped by request') ? 'You stopped this worker.' :
-                childRunStopMessage({ status: task.worker_status, stopReason: task.worker_stop_reason,
+                task.worker_diagnostic ?? childRunStopMessage({ status: task.worker_status, stopReason: task.worker_stop_reason,
                   accounting: { completionClass: task.worker_completion_class } }) ??
                 (task.evidence?.includes('aggregate_tool_limit') ? 'Crew reached its shared tool-call limit.' :
                   task.completion_blocker === 'waiting_for_message' ? 'The worker is waiting for a message.' :
@@ -139,7 +142,7 @@ export default function CrewModal({ crewId, onClose }) {
               </div>}
               {task.ready_to_complete && <p className="crew-muted mt-2">Ready for lead verification</p>}
               {task.auto_complete && <p className="crew-muted mt-2">Automatic assignment completion enabled · checks{task.quality?.review_required?', integration and independent review':''} required</p>}
-              {task.budget&&<p className="crew-muted mt-2">Assignment budget: {task.budget.usage.tool_calls??0} / {task.budget.limits.maxToolCalls??'shared'} tools · {task.budget.usage.turns??0} / {task.budget.limits.maxTurns??'shared'} requests<br/>Tokens: {task.budget.usage.input_tokens??0} / {task.budget.limits.maxInputTokens??'shared'} input · {task.budget.usage.output_tokens??0} / {task.budget.limits.maxOutputTokens??'shared'} output{(task.budget.usage.estimated_input||task.budget.usage.reserved_output)?' · includes estimated/reserved usage':''}{task.priority?` · priority ${task.priority}`:''}</p>}
+              {task.budget&&<p className="crew-muted mt-2">Assignment budget: {task.budget.usage.tool_calls??0} / {task.budget.limits.maxToolCalls??'shared'} tools · {task.budget.usage.turns??0} / {task.budget.limits.maxTurns??'shared'} requests<br/>Tokens: {task.budget.usage.input_tokens??0} / {task.budget.limits.maxInputTokens??'shared'} input · {task.budget.usage.output_tokens??0} / {task.budget.limits.maxOutputTokens??'shared'} output{(task.budget.usage.estimated_input||task.budget.usage.estimated_output||task.budget.usage.reserved_output)?' · includes estimated/reserved usage':''}{task.priority?` · priority ${task.priority}`:''}</p>}
               {task.completion_blocker==='waiting_for_message' && <p className="crew-muted mt-2">Waiting for message · assignment unfinished</p>}
               {!!task.dependencies.length && <p className="crew-muted mt-2">Depends on {task.dependencies.map(id=>names.get(id)??'Unknown task').join(', ')} · {task.status==='pending'&&!task.ready?'Waiting for prerequisites':task.ready?'Ready':'Prerequisites checked before work'}</p>}
               {<details className="crew-task-details"><summary><FiChevronRight aria-hidden="true"/>Results and assignment details</summary>

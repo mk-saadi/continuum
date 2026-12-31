@@ -1,6 +1,8 @@
 'use strict';
 
 const { resolveProvider } = require('./providers');
+const controls = require('./liveControl');
+const prompts = require('./promptContinuity');
 const { createRequestTimeout } = require('./executionDeadline');
 
 // The inference scheduler is the single place that decides when a model
@@ -39,16 +41,18 @@ function abortReason(signal) {
     { name: 'AbortError' });
 }
 
-function createInferenceScheduler() {
+const { createPressureGate, memoryPressure, recoverInference } = require('./inferenceRecovery');
+function createInferenceScheduler(pressure = createPressureGate()) {
   // Minimal lane state, keyed by provider+model so queues are isolated:
   //   { maxConcurrency, running, queue: [] }
   const lanes = new Map();
+  let runningLocal = 0;
 
   function laneFor({ provider, model, maxConcurrency }) {
     const key = `${provider}\u0000${model}`;
     let lane = lanes.get(key);
     if (!lane) {
-      lane = { maxConcurrency: normalizeMaxConcurrency(maxConcurrency), running: 0, queue: [] };
+      lane = { local: provider === 'local', maxConcurrency: normalizeMaxConcurrency(maxConcurrency), running: 0, queue: [] };
       lanes.set(key, lane);
     } else {
       // The latest declaration for a lane is authoritative (e.g. a restarted
@@ -62,7 +66,16 @@ function createInferenceScheduler() {
   // increments `running` before any await, so two overlapping pumps can never
   // over-commit a lane, and each entry is started at most once.
   function pump(lane) {
+    clearTimeout(lane.poll);
     while (lane.running < lane.maxConcurrency && lane.queue.length > 0) {
+      if (lane.local && runningLocal >= pressure.capacity(Infinity)) {
+        for (const entry of lane.queue) {
+          if (!entry.notified) entry.leavePressure = entry.onPressure?.();
+          entry.notified = true;
+        }
+        lane.poll = setTimeout(() => pump(lane), 1000);
+        return;
+      }
       const now=Date.now();
       let best=0;
       const score=entry=>entry.priority+Math.floor((now-entry.queuedAt)/1000);
@@ -74,6 +87,7 @@ function createInferenceScheduler() {
   }
 
   function start(lane, entry) {
+    entry.leavePressure?.();
     entry.started = true;
     if (entry.signal && entry.onAbort) {
       // From here the task owns the signal (the provider's existing abort
@@ -82,6 +96,7 @@ function createInferenceScheduler() {
       entry.onAbort = null;
     }
     lane.running += 1;
+    if (lane.local) runningLocal++;
     let outcome;
     try {
       outcome = entry.task();
@@ -91,7 +106,10 @@ function createInferenceScheduler() {
     }
     Promise.resolve(outcome).then(
       value => release(lane, entry, () => entry.resolve(value)),
-      error => release(lane, entry, () => entry.reject(error)),
+      error => {
+        if (lane.local && memoryPressure(error)) pressure.report();
+        release(lane, entry, () => entry.reject(error));
+      },
     );
   }
 
@@ -103,6 +121,7 @@ function createInferenceScheduler() {
     if (entry.released) return;
     entry.released = true;
     lane.running -= 1;
+    if (lane.local) runningLocal--;
     if (lane.running < 0) lane.running = 0; // unreachable guard: never negative
     if (!entry.settled) {
       entry.settled = true;
@@ -115,7 +134,7 @@ function createInferenceScheduler() {
   // if the slot is busy the promise simply settles later, when the queue
   // reaches it. A signal that fires while the entry is queued removes it from
   // the queue and rejects it without ever touching a slot.
-  function submit({ provider, model, maxConcurrency, task, signal,priority=0 }) {
+  function submit({ provider, model, maxConcurrency, task, signal, onPressure, priority=0 }) {
     if (typeof task !== 'function') throw new TypeError('Inference request requires a task.');
     if (typeof provider !== 'string' || !provider.trim() ||
         typeof model !== 'string' || !model.trim()) {
@@ -124,7 +143,7 @@ function createInferenceScheduler() {
     if (signal?.aborted) return Promise.reject(abortReason(signal));
     const lane = laneFor({ provider, model, maxConcurrency });
     return new Promise((resolve, reject) => {
-      const entry = { task, signal, resolve, reject,queuedAt:Date.now(),priority:Number.isFinite(priority)?Math.max(-100,Math.min(100,priority)):0,
+      const entry = { task, signal, onPressure, resolve, reject,queuedAt:Date.now(),priority:Number.isFinite(priority)?Math.max(-100,Math.min(100,priority)):0,
         started: false, settled: false, released: false, onAbort: null };
       if (signal && typeof signal.addEventListener === 'function') {
         entry.onAbort = () => {
@@ -135,7 +154,9 @@ function createInferenceScheduler() {
           entry.settled = true;
           signal.removeEventListener('abort', entry.onAbort);
           entry.onAbort = null;
+          entry.leavePressure?.();
           reject(abortReason(signal));
+          pump(lane);
         };
         signal.addEventListener('abort', entry.onAbort, { once: true });
       }
@@ -162,7 +183,13 @@ const defaultScheduler = createInferenceScheduler();
 // only gates when the generation may run. It is forwarded to the provider so
 // the default request shape stays tool-free (see the local provider), and only
 // the child agent loop — which must model tool calls across its turns — opts in.
-async function scheduleInference({ engine, payload, signal, fetchImpl, recoverContext, allowTools = false, session, budgetState, requestTimeoutMs, timers }) {
+function scheduleInference(options) {
+  return recoverInference(options, dispatchInference, text => {
+    require('./sessionManager').pushActivity(options.session, { type: 'note', text });
+  });
+}
+
+async function dispatchInference({ engine, payload, signal, fetchImpl, recoverContext, allowTools = false, session, budgetState, requestTimeoutMs, timers, summary = false }) {
   const provider = resolveProvider(engine);
   const { pushActivity } = require('./sessionManager');
   // The effective total-duration request timeout: an explicit argument wins,
@@ -176,10 +203,18 @@ async function scheduleInference({ engine, payload, signal, fetchImpl, recoverCo
   if (session) pushActivity(session, { type: 'queued' });
   return defaultScheduler.submit({
     ...provider.capability(engine),
+    onPressure: () => require('./ramWait').enter(session),
     priority:require('../crewScheduling').priority(session),
     signal,
     task: async () => {
-      if (session) pushActivity(session, { type: 'generating' });
+      // A queued prompt may have gone stale. Return the slot before waiting
+      // or remeasuring, without charging a request or rebuilding the prefix.
+      if (controls.paused(session) || (!summary && controls.pending(session)))
+        throw Object.assign(new Error('Worker control changed'),{code:'WORKER_CONTROL_CHANGED'});
+      if (!summary) controls.advance(session,'Appended','Delivered');
+      const activity = session && pushActivity(session, { type: 'generating' });
+      const prompt = session && !summary ? prompts.projectPrompt(payload, allowTools) : payload;
+      let measurement;
       const onProgress = session ? (progress) => {
         session.liveProgress = { ...progress, t: Date.now() };
       } : undefined;
@@ -188,15 +223,23 @@ async function scheduleInference({ engine, payload, signal, fetchImpl, recoverCo
       const guard = createRequestTimeout({ signal, timeoutMs: totalTimeoutMs, timers });
       try {
         const generation = provider.chatCompletion({
-          engine, payload, signal: guard.signal, fetchImpl, recoverContext, allowTools, onProgress, budgetState, cacheIdentity: session?.id,
+          engine, detectLoops: !!session, payload: prompt, onRequestMeasurement: value => { measurement = value; }, signal: guard.signal, fetchImpl, recoverContext, allowTools, onProgress, budgetState, cacheIdentity: session?.id,
         });
-        if (!guard.enabled) return await generation;
+        const complete = async reply => {
+          if (session && !summary && reply?.ok && !guard.signal?.aborted) {
+            controls.advance(session,'Delivered','Acknowledged');
+            const report = await prompts.observe(session, engine, prompt, reply.result, measurement);
+            if (report && activity) activity.cacheReport = report;
+          }
+          return reply;
+        };
+        if (!guard.enabled) return complete(await generation);
         // Race the generation against the timeout so a transport that ignores
         // abort still settles the request deterministically; the loser is
         // observed so a late rejection can never become unhandled.
         Promise.resolve(generation).catch(() => {});
         try {
-          return await Promise.race([generation, guard.timeout]);
+          return complete(await Promise.race([generation, guard.timeout]));
         } catch (error) {
           // When the guard fired, the timeout is the authoritative cause even if
           // the transport surfaced its own generic abort first. Re-throwing the

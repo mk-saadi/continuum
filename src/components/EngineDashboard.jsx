@@ -9,6 +9,9 @@ import NativeChart from './charts/NativeChart';
 import { engineModelColor as modelColor } from '../lib/engineModelColors.mjs';
 
 const number = value => value == null ? '—' : Math.round(value).toLocaleString();
+const memory = mib => !Number.isFinite(mib) ? '—' : mib >= 1024
+  ? (mib / 1024).toFixed(2) + ' GiB' : mib > 0 && mib < 0.1 ? '<0.1 MiB' : Number(mib.toFixed(1)) + ' MiB';
+const reuse = (cached, total) => Number.isFinite(cached) && total > 0 ? (100 * cached / total).toFixed(1) + '%' : '—';
 function point(angle, radius) {
   const radians = angle * Math.PI / 180;
   return [100 + Math.sin(radians) * radius, 100 - Math.cos(radians) * radius];
@@ -90,6 +93,9 @@ export default function EngineDashboard({ engines = [], active = true, onUnload,
   const loaded = allLoaded.filter(engine => !selectedPath || engine.modelPath === selectedPath);
   const readings = (snapshot?.engines ?? []).filter(reading => loaded.some(engine => engine.modelPath === reading.modelPath && engine.pid === reading.pid));
   const sum = key => readings.reduce((total, reading) => total + (reading[key] ?? 0), 0);
+  const measured = key => !unavailable && loaded.length && readings.length === loaded.length &&
+    readings.every(row => Number.isFinite(row[key])) ? sum(key) : null;
+  const cached = measured('cachedTokens'), prompts = measured('cachePromptTokens');
   const samples = phase => loaded.map(engine => {
     const reading = readings.find(item => item.modelPath === engine.modelPath);
     const suffix = phase === 'input' ? 'Input' : 'Output';
@@ -115,8 +121,17 @@ export default function EngineDashboard({ engines = [], active = true, onUnload,
       <div className="engine-counters">
         <Counter label="Input tokens processed" value={unavailable || !readings.length ? '—' : number(sum('inputTokens'))} detail="Evaluated tokens · excludes cache reuse" />
         <Counter label="Output tokens generated" value={unavailable || !readings.length ? '—' : number(sum('outputTokens'))} detail="All engine requests · includes warmup" />
+        <Counter label="Cache reuse" value={reuse(cached, prompts)} detail={prompts > 0 && cached != null
+          ? number(cached) + ' of ' + number(prompts) + ' input tokens' : 'Awaiting cache counters'} />
         <Counter label="Active requests" value={unavailable || !readings.length ? '—' : number(sum('activeRequests'))} detail="Across selected model processes" />
       </div>
+        <div className="engine-residency">
+          <div><h3>Engine RAM</h3><strong>{memory(measured('processRamMiB'))}</strong></div>
+          <div><h3>Host model buffers</h3><strong>{memory(measured('hostBufferMiB'))}</strong></div>
+          <div><h3>Mapped model in RAM</h3><strong>{memory(measured('mappedRamMiB'))}</strong></div>
+          <div><h3>SSD / disk · nonresident</h3><strong>{memory(measured('nonresidentMiB'))}</strong></div>
+          <p>Engine RAM includes runtime overhead. Nonresident file pages may still be in the OS cache.</p>
+        </div>
       </div>
     </div>
     <p className="engine-history-caption">Speed history · up to 3,600 timing samples per phase, collected while the model runs. Engine totals include all chats and API requests.</p>
@@ -142,12 +157,19 @@ export default function EngineDashboard({ engines = [], active = true, onUnload,
             ['API', engine.port ? `http://127.0.0.1:${engine.port}/v1` : '—'],
             ['Process', engine.pid ?? '—'],
             ['Tokens · input / output', reading ? `${number(reading.inputTokens)} / ${number(reading.outputTokens)}` : '—'],
+            ['Cache reuse', reading?.cachePromptTokens > 0 ? number(reading.cachedTokens) + ' tokens · ' + reuse(reading.cachedTokens, reading.cachePromptTokens) : '—'],
             ['Active requests', reading?.activeRequests ?? '—'],
             ['GPU selection', engine.engine === 'basalt' ? config?.basaltGpu ?? 'Automatic' : config ? config.gpuOffload === 0 ? 'CPU only' : config.gpuDevices?.length ? config.gpuDevices.join(', ') : 'Automatic' : '—'],
             ['GPU split', config?.gpuDevices?.length > 1 ? config.tensorSplit?.length ? `Layers · ${config.tensorSplit.join(' : ')}` : 'Layers · automatic proportions' : '—'],
             ['Layers on GPU', engine.offloadDiagnostics ? `${engine.offloadDiagnostics.offloaded} / ${engine.offloadDiagnostics.total ?? 'unknown'}` : 'Not reported'],
             ['Uptime', uptime(reading?.loadedAt, now)],
+            ['Host model buffers', memory(reading?.hostBufferMiB)],
+            ['Model mappings in RAM', memory(reading?.mappedRamMiB)],
+            ['SSD / disk · nonresident mappings', memory(reading?.nonresidentMiB)],
+            ['Engine RAM · RSS', memory(reading?.processRamMiB)],
+            ['Engine swap', memory(reading?.processSwapMiB)],
           ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+          <p className="engine-history-caption">Host buffers are engine-reported weight allocations. RAM includes resident mappings and runtime overhead. Disk figures cover file mappings outside process RAM, not physical reads. A dash means unavailable.</p>
           {onUnload && <div className="engine-model-actions"><SettingsButton disabled={unloading} onClick={() => onUnload(engine.modelPath)} aria-label={`Unload ${engine.modelName}`}>Unload model</SettingsButton></div>}
           {(engine.offloadWarning || engine.warmupError) && <p role="status" className="engine-model-warning">{engine.offloadWarning || engine.warmupError}</p>}
         </article>;

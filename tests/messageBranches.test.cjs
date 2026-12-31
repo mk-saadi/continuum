@@ -61,9 +61,17 @@ try {
   const dispose = require('../src/main/ipcHandlers').registerIpcHandlers({ isTrustedSender: () => true,
     getEngineConfig: () => ({ port: 12345 }) });
   try {
+    require('../src/main/toolProfiles').saveSelection('chat','full');
+    db.prepare('INSERT INTO permanent_memories(category,content,always_inject) VALUES (?,?,1)').run('rule','BranchMemoryMarker');
     global.fetch = async (_url, options) => {
-      const userTurns = JSON.parse(options.body).messages.filter(row => row.role === 'user').map(row => row.content);
-      assert.deepEqual(userTurns, ['Another revision']);
+      const {messages} = JSON.parse(options.body);
+      const question = messages.findIndex(row => row.role === 'user' && row.content === 'Another revision');
+      assert.ok(question >= 0);
+      assert.doesNotMatch(JSON.stringify(messages), /Original prompt|Revised prompt|Original answer|Revised answer/);
+      const facts = messages.filter(row => row.content?.includes('BranchMemoryMarker'));
+      assert.equal(facts.length, 1);
+      assert.ok(messages.indexOf(facts[0]) > question);
+      assert.equal(facts[0].role,'user');
       return Response.json({ choices: [{ finish_reason: 'stop', message: { content: 'Another answer' } }] });
     };
     const result = await handlers.get('engine:branch-and-execute')({ sender }, {

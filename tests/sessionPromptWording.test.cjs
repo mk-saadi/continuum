@@ -93,7 +93,7 @@ async function main() {
     assert.match(prompt, /DISABLED - AUTONOMOUS EXECUTION/);
     assert.doesNotMatch(prompt, /create a plan once|Background commands remain|Workspace startup|File recovery|Workspace folder discovery/);
   });
-  await test('casual catalog is bounded and file reading needs no activation', () => {
+  await test('casual catalog is bounded and saving needs no activation', () => {
     const builder = require('../src/main/promptBuilder');
     const activation = require('../src/main/nativeToolActivation');
     const id = crypto.randomUUID();
@@ -101,10 +101,10 @@ async function main() {
     saveAppSettings({ mcpMode: 'auto' });
     activation.begin(id, 'casual-test');
     const names = options => builder.getToolContext([], true, id, 'full_access', MODEL, options).tools.map(t => t.function.name).sort();
-    assert.deepEqual(names(), ['extract_web_page_data', 'find_and_prepare_mcp_tools', 'get_single_web_page_content', 'manage_native_tools', 'read_project_file', 'web_search']);
+    assert.deepEqual(names(), ['manage_native_tools', 'save_memory']);
     const catalog = builder.getToolContext([], true, id, 'full_access', MODEL, { fullCatalog: true }).tools;
     assert.ok(catalog.some(t => t.function.name === 'execute_command'));
-    for (const name of ['search_memory', 'save_memory', 'spawn_sub_agent', 'update_plan', 'ask_user', 'git_status', 'write_project_file'])
+    for (const name of ['search_memory', 'spawn_sub_agent', 'update_plan', 'ask_user', 'git_status', 'write_project_file'])
       assert.ok(!catalog.some(t => t.function.name === name), name);
     activation.manage({ action: 'activate', tool_names: ['execute_command'] }, id, catalog, 'casual-test');
     assert.ok(names().includes('execute_command'));

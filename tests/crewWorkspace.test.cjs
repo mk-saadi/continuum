@@ -34,7 +34,8 @@ async function launch(fixture){
 const execute=(f,name,args)=>executeChildTool({session:f.child,name,rawArguments:JSON.stringify(args),rootPath:f.copy,executionContext:contexts.childContext(f.child)});
 function finish(f){children.completeSession(f.child,{result:'Implementation and focused checks finished.'});crew.recordResult(f.id,f.taskId,'Implementation and focused checks finished.');}
 function shellAvailable(t){const result=require('node:child_process').spawnSync('/usr/bin/bwrap',['--unshare-user','--unshare-net','--ro-bind','/','/','true'],{encoding:'utf8'});if(result.status!==0){t.skip('bwrap user/network namespaces unavailable in this execution environment');return false;}return true;}
-test.after(()=>{for(const id of owners)crew.end(id,'run');storage.closeDatabase();Module._load=original;for(const copy of copies)fs.rmSync(copy,{recursive:true,force:true});fs.rmSync(directory,{recursive:true,force:true});});
+const stopFixtureMaintenance=require('../src/main/recoveryStore').startRecoveryMaintenance();
+test.after(()=>{for(const id of owners)crew.end(id,'run');stopFixtureMaintenance();storage.closeDatabase();Module._load=original;for(const copy of copies)fs.rmSync(copy,{recursive:true,force:true});fs.rmSync(directory,{recursive:true,force:true});});
 
 test('scopes are explicit, bounded and conservatively intersected',()=>{
   assert.deepEqual(isolation.normalizeScopes(['src/**','src/','README.md']),['README.md','src/']);
@@ -171,7 +172,7 @@ test('real Crew worker loop reuses its context while each assignment gets a fres
   let taskId=f.taskId,childId,priorCopy;
   for(const version of ['first implementation','second implementation']){
     calls.push(reply('',[call('write-'+version,'write_project_file',{relative_path:'src/a.js',content:version})]),reply('Scoped implementation finished.'+(version==='first implementation'?' archived detail '.repeat(500)+'OLD_ASSIGNMENT_END':'')),reply('',[call('review-read-'+version,'read_project_file',{relative_path:'src/a.js'})]),reply(JSON.stringify({verdict:'approved',findings:[],evidence:'Read the merged src/a.js implementation and compared the diff.'})));
-    assert.equal(op(f.id,'dispatch',{task_id:taskId,name:'builder'}).success,true);
+    assert.equal(op(f.id,'dispatch',{task_id:taskId,name:'builder',...(childId ? {} : {browser:'isolated'})}).success,true);
     await until(()=>{const task=crew.inspect(f.id,{task_id:taskId}).tasks[0];if(task.status==='blocked')throw Error(JSON.stringify(task));return task.ready_to_integrate;});
     const task=crew.inspect(f.id,{task_id:taskId}).tasks[0],saved=isolation.record(taskId);copies.add(path.dirname(saved.root_path));
     assert.equal(task.ready_to_complete,false);assert.equal(task.completion_blocker,'awaiting_integration');
@@ -186,6 +187,8 @@ test('real Crew worker loop reuses its context while each assignment gets a fres
     if(version==='first implementation')taskId=op(f.id,'add_task',{description:'Follow-up change',plan_step_id:firstStep,write_scope:['src/**']}).created_task_id;
   }
   assert.equal(requests.length,8);
+  assert.ok(requests[0].tools.some(tool=>tool.function.name==='browser'));
+  assert.ok(!requests[4].tools.some(tool=>tool.function.name==='browser'),'a reused member does not inherit browser access');
   assert.equal(requests[4].messages.some(message=>message.role==='tool'||message.tool_calls?.length),false,'new assignment starts from the compact handoff rather than old tool rounds');
   assert.ok(!JSON.stringify(requests[4].messages).includes('OLD_ASSIGNMENT_END'));
   assert.ok(JSON.stringify(require('../src/main/subagents/sessionManager').getSession(childId).rawContext).includes('OLD_ASSIGNMENT_END'),'full prior evidence stays in raw child history');
@@ -203,6 +206,16 @@ test('real command sandbox enforces scopes, protects the main copy, mounts depen
   if(!shellAvailable(t))return;
   const base=setup({mode:'full_access'});fs.mkdirSync(path.join(base.root,'node_modules/fixture'),{recursive:true});fs.writeFileSync(path.join(base.root,'node_modules/fixture/index.js'),'module.exports=42;\n');
   const f=await launch(base);
+  const url='https://crew.example/assets/'+require('node:crypto').randomUUID()+'/nested/thumbnail.webp';
+  const large=JSON.parse(await execute(f,'execute_command',{command:`node -e 'for(let i=0;i<3000;i++)console.log(i,123456)'; echo '${url}?signature=syntheticSensitiveValue'`}));
+  const ref=large.stdout.match(/media:\/\/signed\/[a-f0-9-]+\.webp/)?.[0];
+  assert.ok(ref);
+  assert.ok(!large.stdout.includes(url));
+  const tail=await execute(f,'get_command_status',{command_id:large.output_id,tail_lines:1});
+  assert.ok(tail.includes(ref));
+  assert.doesNotMatch(tail,/syntheticSensitiveValue/);
+  assert.ok(large.output_id);
+  assert.match(await execute(f,'get_command_status',{command_id:large.output_id,start_line:1501,end_line:1501}),/1500 123456/);
   const command=`node -e 'const fs=require("fs"); console.log(require("fixture")); fs.writeFileSync("src/a.js","from shell"); for(const p of ["untouched.txt",${JSON.stringify(path.join(f.root,'src/a.js'))},"node_modules/fixture/index.js"]){try{fs.writeFileSync(p,"bad");throw Error("ESCAPED "+p)}catch(e){if(e.message.startsWith("ESCAPED"))throw e;console.log("blocked",p)}}'`;
   const output=await execute(f,'execute_command',{command});assert.doesNotMatch(output,/^Error:/,output);assert.match(output,/42/);assert.match(output,/blocked/);
   assert.equal(fs.readFileSync(path.join(f.root,'src/a.js'),'utf8'),'original dirty bytes\n');assert.equal(fs.readFileSync(path.join(f.copy,'src/a.js'),'utf8'),'from shell');
@@ -308,4 +321,49 @@ test('assignment-boundary compaction rolls back its projection when durable pers
     assert.throws(()=>require('../src/main/crewContext').compact(f.child,{crewId:crew.inspect(f.id).crew_id,name:'builder',taskId:'next-assignment'}),/persist/);
     assert.equal(f.child.context,context);assert.equal(f.child.rawContext,raw);assert.equal(f.child.compactionState,meta);
   }finally{persistence.persistChildRun=original;}
+});
+
+test('unlimited settings reject invented assignment caps and preserve full result detail', () => {
+  const settings = require('../src/main/subagents/budgetSettings');
+  const before = settings.getBudgetSettings();
+  try {
+    const f = setup();
+    settings.saveBudgetSettings({ mode:'custom', maxTurns:'unbounded', maxToolCalls:'unbounded',
+      maxOutputTokens:'unbounded', maxInputTokens:'unbounded' });
+    const limits = require('../src/main/crewBudgets').assignmentLimits;
+    assert.deepEqual(limits({maxTurns:5,maxToolCalls:10,maxOutputTokens:6000},'Check 5 files with 10 tool calls and 6k output tokens'),{maxToolCalls:10,maxOutputTokens:6000});
+    const added = op(f.id,'add_task',{description:'Inspect evidence',plan_step_id:plans.getPlan(f.id).steps[0].id,
+      budget:{maxTurns:5,maxToolCalls:10,maxInputTokens:80000,maxOutputTokens:6000}});
+    assert.equal(added.success,true,added.error);
+    const task_id = added.created_task_id;
+    const report = 'a'.repeat(6500) + ' final evidence';
+    crew.recordResult(f.id,task_id,report);
+    const detail = crew.inspect(f.id,{task_id}).tasks[0];
+    assert.deepEqual(detail.budget.limits,{});
+    assert.equal(detail.result,report);
+    assert.equal(crew.inspect(f.id).tasks.find(t=>t.id===task_id).truncated,true);
+  } finally { settings.saveBudgetSettings(before); }
+});
+
+test('a 6000 token assignment retains room after one unmetered request', () => {
+  const f=setup(),ledger=require('../src/main/crewBudgets'),state={};
+  storage.db.prepare('UPDATE crew_tasks SET budget=? WHERE id=?').run(JSON.stringify({maxOutputTokens:6000}),f.taskId);
+  ledger.bind(state,{parentSessionId:f.id,crewAssignmentId:f.taskId});
+  const first=ledger.reserve(state,100,262144);
+  ledger.settle(first,100,null,42);
+  assert.equal(ledger.row(f.taskId).usage.reserved_output,first.output);
+  assert.equal(ledger.exhaustion(state),null);
+  assert.ok(ledger.reserve(state,100,262144).output <= 6000-first.output);
+});
+
+test('Crew pause holds lead mutations and steering invalidates a stale operation without dispatch',async()=>{
+  const f=setup(), controls=require('../src/main/subagents/liveControl');
+  const target={crewId:crew.inspect(f.id).crew_id,executionId:'run',parentSessionId:f.id};
+  controls.command({...target,action:'pause'});
+  const claim=op(f.id,'claim',{task_id:f.taskId,name:'builder'});
+  assert.equal(crew.inspect(f.id,{task_id:f.taskId}).tasks[0].status,'pending');
+  controls.command({...target,action:'steer',text:'Only review the findings.'});
+  controls.command({...target,action:'resume'});
+  assert.equal((await claim).not_executed,true);
+  assert.equal(crew.inspect(f.id,{task_id:f.taskId}).tasks[0].status,'pending');
 });

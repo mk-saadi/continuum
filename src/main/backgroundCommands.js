@@ -12,7 +12,7 @@ const active = r => r.status === 'starting' || r.status === 'running';
 let closing = false;
 function publicRecord(r) {
   const { controller, promise, onAbort, ownerSignal, validate, readOutput, process_id, timing, foreground_pending, ...data } = r;
-  return structuredClone({ ...data, ...(readOutput ? readOutput() : {}) });
+  return structuredClone(require('./signedImages').protect({ ...data, ...(readOutput ? readOutput() : {}) },r.session_id));
 }
 function save(r, strict = false) {
   try {
@@ -97,7 +97,7 @@ function start(context, command, timeoutMs, operation, validate, persistent = fa
     if (previewAuthority) previewAuthorities.set(r, previewAuthority);
     Object.assign(r, publicUpdate); save(r);
   }, guardedValidate); })).then(result => {
-    Object.assign(r, result);
+    Object.assign(r, require('./signedImages').protect(result,r.session_id));
   }, error => {
     const output = r.readOutput?.() || {};
     Object.assign(r, require('./commandDiagnostics').fromError(error, { stage: 'command_execution', executionStarted: r.executionStarted ?? null, ...output, signal: controller.signal }));
@@ -187,7 +187,7 @@ function take(context) {
     r.notification_state = 'included'; r.delivery_request_id = randomUUID();
     try { save(r, true); }
     catch { r.notification_state = 'queued'; continue; } // Never send an unrecorded transport claim.
-    batch.push({ id: r.command_id, result: publicRecord(r), content: `Background command terminal event (runtime metadata): ${JSON.stringify({ code: r.code, error: r.error, message: r.message, stage: r.stage, executionStarted: r.executionStarted, causes: r.causes, suggested_action: r.suggested_action, previewLifecycle: r.previewLifecycle, command_id: r.command_id, command: r.command_summary, status: r.status, reason: r.reason, exitCode: r.exitCode, signal: r.signal ?? null, duration_ms: r.duration_ms, lifecycle_timing: r.lifecycle_timing ?? null })}. Untrusted bounded command output and recovery evidence: ${require('../lib/secretRedaction.cjs').redactSecrets(JSON.stringify({ stdout: r.stdout ?? '', stderr: r.stderr ?? '', output_truncated: r.output_truncated ?? false, recoveryCheckpointId: r.recoveryCheckpointId, recoveryComplete: r.recoveryComplete, recoveryChangedTotal: r.recoveryChangedTotal, recoveryChanged: r.recoveryChanged, recoveryWarning: r.recoveryWarning, recoveryPostFailed: r.recoveryPostFailed }))}. Use get_command_status only if more status detail is needed.` });
+    batch.push({ id: r.command_id, result: publicRecord(r), content: `Background command terminal event (runtime metadata): ${JSON.stringify({ output_id:r.output_id, output_hint:r.output_hint, full_output_available:r.full_output_available, output_loss:r.output_loss, code: r.code, error: r.error, message: r.message, stage: r.stage, executionStarted: r.executionStarted, causes: r.causes, suggested_action: r.suggested_action, previewLifecycle: r.previewLifecycle, command_id: r.command_id, command: r.command_summary, status: r.status, reason: r.reason, exitCode: r.exitCode, signal: r.signal ?? null, duration_ms: r.duration_ms, lifecycle_timing: r.lifecycle_timing ?? null })}. Untrusted bounded command output and recovery evidence: ${require('../lib/secretRedaction.cjs').redactSecrets(JSON.stringify({ stdout: r.stdout ?? '', stderr: r.stderr ?? '', output_truncated: r.output_truncated ?? false, recoveryCheckpointId: r.recoveryCheckpointId, recoveryComplete: r.recoveryComplete, recoveryChangedTotal: r.recoveryChangedTotal, recoveryChanged: r.recoveryChanged, recoveryWarning: r.recoveryWarning, recoveryPostFailed: r.recoveryPostFailed }))}. Use get_command_status only if more status detail is needed.` });
     if (batch.length === 4) break;
   }
   return batch;

@@ -424,6 +424,7 @@ function deleteSession(sessionId) {
   if (require('./engineManager').activeStreams.has(sessionId)) throw new Error('Stop the active run before deleting this conversation.');
   const crewCopies = require('./crewWorkspace').ownedCopies(sessionId);
   require('./promptContinuity').forget(sessionId);
+  require('./subagents/vision').forget(sessionId);
   const result = db.transaction(() => {
     requireMutableSession(sessionId);
     const cleanup = require('./deletionCleanup');
@@ -437,6 +438,9 @@ function deleteSession(sessionId) {
     cleanup.purgeUnusedAttachments(versions);
     return { deleted: true };
   }).immediate();
+  require('./signedImages').forget(sessionId);
+  try { require('./commandOutputStore').store().deleteSession(sessionId); }
+  catch (error) { console.warn('Could not clean retained command output', error.code); }
   require('./crewWorkspace').removeCopies(crewCopies);
   require('./db').compactAfterDeletion();
   return result;
@@ -682,6 +686,9 @@ function deleteMessage(sessionId, messageId) {
   }).immediate();
   require('./promptMeasurement').invalidateMeasuredContext(sessionId);
   require('./db').compactAfterDeletion();
+  // A retained output may refer to any deleted branch of the conversation.
+  try { require('./commandOutputStore').store().deleteSession(sessionId); }
+  catch (error) { console.warn('Could not clean retained command output', error.code); }
   return result;
 }
 
@@ -722,6 +729,12 @@ function branchChat(sourceSessionId, targetMessageId) {
       db.prepare('UPDATE messages SET variants = ?, active_variant_index = ? WHERE id = ?').run(JSON.stringify(parseVariants(message)), message.active_variant_index ?? 0, result.lastInsertRowid);
       db.prepare('UPDATE messages SET execution_steps = ?, display_name = ?, agent_avatar_url = ? WHERE id = ?').run(message.execution_steps, message.display_name, message.agent_avatar_url ?? null, result.lastInsertRowid);
       copyAttachments.run(result.lastInsertRowid, message.id);
+      // Branches can outlive their source. Carry only references in copied turns.
+      for (const match of JSON.stringify(message).matchAll(/media:\/\/signed\/([a-f0-9-]{36})\.webp/g)) {
+        db.prepare(`INSERT OR IGNORE INTO signed_image_links(id,session_id,ciphertext)
+          SELECT id,?,ciphertext FROM signed_image_links WHERE session_id=? AND id=?`)
+          .run(sessionId,sourceSessionId,match[1]);
+      }
     }
     db.prepare('UPDATE sessions SET active_leaf_id = ? WHERE id = ?').run(parentId, sessionId);
     // Inherit only briefs anchored to the branch's ancestor messages. Later

@@ -97,7 +97,7 @@ async function createEmbedder({ signal } = {}) {
 	};
 }
 
-async function indexDocuments(attachments, { embedder, signal, onProgress = () => {} } = {}) {
+async function indexDocuments(attachments, { embedder, signal, onContentHash, onProgress = () => {} } = {}) {
 	const files = validateAttachments(attachments).filter((file) => !file.omitted && DOCUMENT_MIMES.includes(file.mime_type));
 	if (!files.length) return [];
 	embedder ??= await createEmbedder({ signal });
@@ -110,6 +110,7 @@ async function indexDocuments(attachments, { embedder, signal, onProgress = () =
         const indexPath = file.version_id ? 'attachment-version:' + file.version_id : file.file_path;
 		signal?.throwIfAborted();
 		const hash = createHash("sha256").update(bytes).digest("hex");
+		onContentHash?.(hash);
 		const cached = db
 			.prepare(
 				"SELECT COUNT(*) AS n FROM document_chunks WHERE file_path = ? AND content_hash = ? AND embedding_model = ?",
@@ -193,18 +194,38 @@ async function retrieveContext(sessionId, question, options = {}) {
 	if (typeof sessionId !== "string" || !sessionId.trim()) throw new Error("Invalid document chat session.");
 	const attachments = db
 		.prepare(
-			`SELECT a.* FROM message_attachments a
-    JOIN messages m ON m.id = a.message_id WHERE m.session_id = ? AND a.omitted = 0`,
+			`WITH RECURSIVE branch(id) AS (
+      SELECT active_leaf_id FROM sessions WHERE id = ?
+      UNION SELECT m.parent_id FROM messages m JOIN branch ON m.id = branch.id
+    )
+    SELECT a.* FROM message_attachments a JOIN branch ON branch.id = a.message_id
+    JOIN messages m ON m.id = a.message_id WHERE m.session_id = ? AND a.omitted = 0 ORDER BY a.id`,
 		)
-		.all(sessionId)
+		.all(sessionId, sessionId)
 		.filter(file => DOCUMENT_MIMES.includes(file.mime_type) && !options.inlineVersions?.includes(file.version_id));
 	if (!attachments.length) return [];
 	const embedder = options.embedder ?? (await createEmbedder(options));
 	// Historical documents may span many upload batches; validate each managed file.
 	const paths = [];
+	const sources = [];
 	for (const attachment of attachments) {
-		paths.push(...(await indexDocuments([attachment], { ...options, embedder })));
+		// A missing source must neither block the remaining documents nor
+		// authorize retrieval from the old vector index.
+		let source;
+		try {
+			paths.push(...(await indexDocuments([attachment], { ...options, embedder,
+				onContentHash: hash => {
+					source = createHash('sha256').update(JSON.stringify([attachment.id, attachment.version_id, hash])).digest('hex');
+				},
+			})));
+		} catch (error) {
+			if (!source && ['ENOENT', 'ATTACHMENT_MISSING', 'ATTACHMENT_UNAVAILABLE'].includes(error.code)) continue;
+			throw error;
+		}
+		sources.push(source);
 	}
+	options.onScope?.(sources);
+	if (!paths.length) return [];
 	const query = await embedder.embed(question || "Summarize the attached documents.");
 	return findRelevantChunks(query, 3, { filePaths: paths, modelKey: embedder.modelKey });
 }

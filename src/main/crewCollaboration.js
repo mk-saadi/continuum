@@ -22,7 +22,7 @@ function configure(sessionId, options) {
     // Recover assignments, never serialized permissions or queued tool calls.
     db.prepare("UPDATE crew_tasks SET status='blocked',evidence='Parent request ended before assignment completion.' WHERE crew_id=? AND status IN ('pending','running') AND id IN (SELECT task_id FROM crew_dispatches)").run(state.crew.id);
     db.prepare("UPDATE crew_dispatches SET status='interrupted' WHERE task_id IN (SELECT id FROM crew_tasks WHERE crew_id=? AND status='blocked' AND evidence LIKE 'Parent request ended%')").run(state.crew.id);
-    runtime = { runId:state.run.runId, options, jobs:new Map(), wakes:new Map(), requestedResumes:new Set(), scheduled:false };
+    runtime = { runId:state.run.runId, options, imageRefs:new Map(), browserGrants:new Map(), jobs:new Map(), wakes:new Map(), requestedResumes:new Set(), scheduled:false };
     runtimes.set(sessionId, runtime);
     runtime.restoring = true;
     Promise.resolve(settling.get(sessionId)).then(() => {
@@ -40,6 +40,7 @@ function configure(sessionId, options) {
   return runtime;
 }
 function bind(session, sessionId, name) {
+  require('./subagents/liveControl').bind(session,context(sessionId).run);
   identities.set(session, { sessionId, name, runId:context(sessionId).run.runId });
 }
 function memberIdentity(session) {
@@ -90,7 +91,7 @@ function message(sessionId, sender, recipient, body, replyTo) {
   changed(sessionId);
   return {success:true,message_id:Number(result.lastInsertRowid),status:recipient === 'lead' ? 'delivered' : 'queued'};
 }
-function dispatch(sessionId, taskId, name) {
+function dispatch(sessionId, taskId, name, args = {}) {
   require('./planRequirements').assertMapped(sessionId);
   const state = context(sessionId); const member = memberFor(state,name);
   const task = db.prepare('SELECT * FROM crew_tasks WHERE crew_id=? AND id=?').get(state.crew.id,taskId);
@@ -102,7 +103,11 @@ function dispatch(sessionId, taskId, name) {
   if(member.profile==='workspace_worker'){const scopes=JSON.parse(task.write_scope);if(!scopes.length)throw Object.assign(new Error('Editing assignments require write_scope before dispatch.'),{code:'CREW_SCOPE_REQUIRED'});require('./crewWorkspace').assertAvailable(sessionId,taskId,scopes);}
   if (db.prepare('SELECT 1 FROM crew_dispatches WHERE task_id=?').get(taskId)) throw new Error('Task already queued; inspect it instead of dispatching twice.');
   if (!runtimes.has(sessionId)) throw new Error('Crew execution context unavailable; dispatch from the owning Workspace request.');
+  const refs = require('./subagents/vision').validate(args.image_refs,sessionId);
+  const grant = require('./subagents/browserAccess').configuration(args,member.profile,JSON.parse(member.role_config??'null'));
   db.prepare('INSERT INTO crew_dispatches(task_id,run_id,member) VALUES(?,?,?)').run(taskId,state.run.runId,name);
+  runtimes.get(sessionId).imageRefs.set(taskId,refs);
+  runtimes.get(sessionId).browserGrants.set(taskId,grant);
   const dependencies=JSON.parse(task.dependencies);
   if(dependencies.some(id=>db.prepare('SELECT status FROM crew_tasks WHERE id=?').get(id)?.status!=='completed'))require('./planRequirements').record(sessionId,'dependency_wait',taskId,{dependencies});
   changed(sessionId);
@@ -154,6 +159,7 @@ function changed(sessionId) {
 function pump(sessionId, runtime) {
   let state;
   try { state=context(sessionId); if (runtimes.get(sessionId)!==runtime || runtime.restoring || state.run.runId !== runtime.runId) return; } catch { return; }
+  if (require('./subagents/liveControl').paused(state.run)) return;
   const automatic=db.prepare("SELECT t.id FROM crew_tasks t JOIN crew_dispatches d ON d.task_id=t.id JOIN crew_quality q ON q.task_id=t.id WHERE t.crew_id=? AND t.status='running' AND t.auto_complete=1 AND d.run_id=? AND d.status='settled' AND q.state='passed'").all(state.crew.id,runtime.runId);
   for(const item of automatic){
     const task=crew().inspect(sessionId,{task_id:item.id}).tasks[0];
@@ -248,7 +254,7 @@ function launch(sessionId,runtime,name,job) {
         engine_changed:Boolean(before.engine&&child?.continuationOptions?.engine?.runtimeIdentity&&before.engine!==child.continuationOptions.engine.runtimeIdentity)});
     }
     if(job.mailId){
-      db.prepare("UPDATE crew_messages SET status='delivered',result=? WHERE id=?").run(String(result).slice(0,4000),job.mailId);
+      db.prepare("UPDATE crew_messages SET status='delivered',result=? WHERE id=?").run(String(result),job.mailId);
       const mail=db.prepare('SELECT sender,reply_to FROM crew_messages WHERE id=?').get(job.mailId);
       if(mail?.sender==='lead'&&mail.reply_to)require('./planRequirements').record(sessionId,'lead_reply_delivered',job.taskId??null,{message_id:job.mailId,in_reply_to:mail.reply_to});
     }
@@ -290,6 +296,8 @@ async function runTurn(sessionId,runtime,name,job,signal,controller) {
     if(member.profile!=='research') require('./subagents/workerContext').bind(child,options.executionContext,options.requestApproval,workspace);
     bind(child,sessionId,name);
     child.crewRole=role??child.continuationOptions?.crewRole??null;
+    require('./subagents/vision').bind(child,runtime.imageRefs.get(job.taskId));
+    require('./subagents/browserAccess').bind(child,options.executionContext,runtime.browserGrants.get(job.taskId),name,job.instruction);
     child.crewWaitRequested=false;child.crewWaiting=false;child.crewFinishRequested=null;child.crewAssignmentId=job.taskId??null;if(child.continuationOptions)child.continuationOptions.crewAssignmentId=child.crewAssignmentId;
   };
   let child;
@@ -484,4 +492,7 @@ function waitSnapshot(sessionId,reason) {
 }
 function memberBusy(sessionId,name){return runtimes.get(sessionId)?.jobs.has(name)===true;}
 function isSettling(sessionId){return settling.has(sessionId);}
-module.exports={wakeForSteering,afterDispatch,waitingSessions:()=>[...waitingLeads.keys()],isSettling,memberBusy,readMessages,waitSnapshot,cancelQueued,configure,bind,memberIdentity,childTool,message,dispatch,resume,changed,wait,end,snapshot};
+function resumeControls(sessionId) {
+  changed(sessionId);
+}
+module.exports={resumeControls,wakeForSteering,afterDispatch,waitingSessions:()=>[...waitingLeads.keys()],isSettling,memberBusy,readMessages,waitSnapshot,cancelQueued,configure,bind,memberIdentity,childTool,message,dispatch,resume,changed,wait,end,snapshot};

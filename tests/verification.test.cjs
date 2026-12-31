@@ -103,6 +103,10 @@ test('large output is bounded while the useful failure tail survives', async () 
   assert.ok(result.stdout.length <= 4100, `stdout bounded: ${result.stdout.length}`);
   assert.ok(result.stdout.includes('TAIL_MARKER'), 'the failure tail is retained');
   assert.match(result.failure_excerpt, /TAIL_MARKER/);
+  assert.ok(result.output_id);
+  const page = await executeAgentTool({name:'get_command_status',sessionId:'chat',permissionMode:'full_access',
+    arguments:JSON.stringify({command_id:result.output_id,start_line:200,end_line:200})});
+  assert.match(page.content,/^PADDING-/);
 });
 
 test('invalid timeout is rejected instead of running', async () => {

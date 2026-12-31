@@ -88,3 +88,79 @@ test('local grouped calls and reasoning survive reconstruction without entering 
   assert.doesNotMatch(JSON.stringify(sanitizeChatMessages(history)), /before|after/);
   assert.doesNotMatch(JSON.stringify(builder.messagesForModel([row], { localHistory: true, modelId: 'other' })), /before|after/);
 });
+
+test('a later duplicate cannot change the text budget of earlier files', async () => {
+  const sessionId = 'duplicates', modelId = 'fixture.basalt', contextWindowLimit = 1000;
+  const options = { modelId, contextWindowLimit, port: 9999, localHistory: true };
+  const file = path.join(directory, 'duplicate.txt'), other = path.join(directory, 'other.txt');
+  fs.writeFileSync(file, 'a'.repeat(500));
+  fs.writeFileSync(other, 'b'.repeat(700));
+  const save = async paths => sessions.saveMessage(sessionId, 'user', 'read',
+    await store.stage(paths.map(nativePath => ({ nativePath })), { sessionId }));
+  const rebuild = async () => {
+    const rows = sessions.getActiveMessages(sessionId);
+    const attachmentTokens = await builder.measureAttachmentTokens(rows, options);
+    return builder.messagesForModel(rows, { ...options, attachmentTokens });
+  };
+  sessions.getOrCreateSession(sessionId, modelId);
+  const original = global.fetch;
+  try {
+    global.fetch = async (_, opts) => Response.json({ tokens: Array(JSON.parse(opts.body).content.startsWith('a') ? 50 : 200).fill(1) });
+    await save([file, other]);
+    const before = await rebuild();
+    await save([file]);
+    const rows = sessions.getActiveMessages(sessionId);
+    const costs = await builder.measureAttachmentTokens(rows, options);
+    assert.equal(costs.has(rows[0].attachments[0].id), false);
+    assert.equal(costs.get(rows[1].attachments[0].id), 50);
+    const after = await rebuild();
+    assert.deepEqual(after[0], before[0]);
+    assert.match(after[1].content, /Complete file contents/);
+  } finally { global.fetch = original; }
+});
+
+test('explicit local image reads keep the wire prefix only for unchanged authorized bytes', async () => {
+  const { PNG_BASE64, JPEG_BASE64 } = await import('./fixtures/visionImages.mjs');
+  const { runMemoryChat } = await import('../src/lib/memoryChat.mjs');
+  const reader = require('../src/main/attachmentReader');
+  const sessionId = 'local-image-tool', modelId = 'vision.basalt';
+  const file = path.join(directory, 'vision.png');
+  fs.writeFileSync(file, Buffer.from(PNG_BASE64, 'base64'));
+  sessions.getOrCreateSession(sessionId, modelId);
+  const first = sessions.saveMessage(sessionId, 'user', 'inspect', await store.stage([{ nativePath: file }], { sessionId }));
+  const attachment = first.attachments[0];
+  const args = { attachment_id: reader.reference(attachment) };
+  let calls = 0, steps;
+  const bodies = [];
+  const run = () => store.withSnapshots(sessionId, [], () => runMemoryChat({
+    baseUrl: 'http://localhost', modelId,
+    messages: [{ role: 'system', content: 'Core' },
+      ...builder.messagesForModel(sessions.getActiveMessages(sessionId), { localHistory: true, modelId })],
+    promptContinuity: require('../src/main/promptContinuity').continuity(sessionId, 'local', modelId, new Set([attachment.id])),
+    chatTools: [{ type: 'function', function: { name: 'read_project_file', parameters: { type: 'object' } } }],
+    resolveTool: toolName => ({ serverName: 'native', toolName }),
+    onExecutionSteps: value => { steps = value; },
+    executeTool: async () => { calls++; return reader.read(args, sessionId); },
+    fetchImpl: async (_, opts) => {
+      bodies.push(JSON.parse(opts.body).messages);
+      return Response.json({ choices: [bodies.length === 1 ? {
+        finish_reason: 'tool_calls', message: { tool_calls: [{ id: 'read', type: 'function',
+          function: { name: 'read_project_file', arguments: JSON.stringify(args) } }] },
+      } : { finish_reason: 'stop', message: { content: 'Done' } }] });
+    },
+  }));
+  const answer = await run();
+  assert.ok(JSON.stringify(bodies[1]).includes(PNG_BASE64));
+  sessions.saveMessage(sessionId, 'assistant', answer, [], null, null, null, null, { modelId }, steps);
+  sessions.saveMessage(sessionId, 'user', 'next');
+  await run();
+  assert.deepEqual(bodies[2].slice(0, bodies[1].length), bodies[1]);
+  fs.writeFileSync(file, Buffer.from(JPEG_BASE64, 'base64'));
+  await run();
+  assert.doesNotMatch(JSON.stringify(bodies[3]), /data:image/);
+  fs.unlinkSync(file);
+  await run();
+  assert.doesNotMatch(JSON.stringify(bodies[4]), /data:image/);
+  assert.match(JSON.stringify(bodies[4]), /Unavailable attachment/);
+  assert.equal(calls, 1);
+});

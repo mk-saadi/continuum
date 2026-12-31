@@ -535,6 +535,22 @@ function registerIpcHandlers({
 		// Read-only child transcript for the activity modal. The runtime is
 		// in-memory, so unknown ids (e.g. after a restart) report found:false
 		// instead of throwing; the UI renders that as "no longer available".
+        "subagent:control": (args, _notify, sender) => {
+            const sessionId = args.parentSessionId;
+            const controller = activeStreams.get(sessionId);
+            const runId = controller?.runId;
+            if (controller) resolveSteeringRun({sessionId,runId,sender});
+            return require('./subagents/liveControl').command(args,(target,text)=>{
+                if (!controller) return;
+                try {
+                    const {record} = runSteering.submitSteering({sessionId,runId,
+                        content:'User instruction already queued for '+target+'. Coordinate remaining work accordingly. Do not repeat the assignment.\n'+text,
+                        idempotencyKey:require('node:crypto').randomUUID()});
+                    require('./crewCollaboration').wakeForSteering(sessionId,runId);
+                    emitSteeringUpdates(sender,[record],{includeContent:true});
+                } catch (error) { console.warn('Could not mirror worker steering to lead:',error.message); }
+            });
+        },
 		"subagent:get-transcript": ({ childSessionId, summaryOnly } = {}) =>
 			require("./subagents").getChildTranscript(childSessionId, { summaryOnly: summaryOnly === true }),
 		// Phase 1.3C continuation control (minimal contract; Phase 1.5 will build
@@ -630,6 +646,8 @@ function registerIpcHandlers({
 		"app:save-settings": (settings) => {
 			const previousMode = getAppSettings().mcpMode;
 			const saved = saveAppSettings(settings);
+            if (settings.browserConcurrency !== undefined || settings.childTabLimit !== undefined)
+                require('./browserPane').updateLimits(saved);
 			if (saved.mcpMode !== previousMode) broadcast();
 			return saved;
 		},
@@ -759,7 +777,7 @@ function registerIpcHandlers({
 		"engine:chat": async ({ requestId, modelId, messages, sessionId, displayName, modelName, activeChatProvider, permissionMode, responseSurface = 'main', recoveryContinuation = false, resumeMessageId = null, messageId = requestId }, notify, sender, emitActivity = () => {}) => {
             const { db } = require('./db');
             if (sessionId) require('./sessionDeletion').assertAvailable(sessionId);
-            let sessionTime;
+            let sessionTime, missingFiles = [], activeImageIds;
             const resumeRow = resumeMessageId == null ? null : db.prepare("SELECT * FROM messages WHERE id = ? AND session_id = ?").get(resumeMessageId, sessionId);
             if (resumeMessageId != null && (!resumeRow || resumeRow.status !== 'interrupted' || !resumeRow.run_id ||
                 db.prepare('SELECT active_leaf_id FROM sessions WHERE id = ?').get(sessionId)?.active_leaf_id !== resumeRow.id))
@@ -771,6 +789,11 @@ function registerIpcHandlers({
             const rebuildStoredHistory = async () => {
                 const stored = require('./sessionManager').getActiveMessages(sessionId);
                 sessionTime = require('./baseSystemPrompt').localSessionTime(stored);
+                const files = stored.flatMap(row => row.attachments ?? []);
+                activeImageIds = new Set(files.filter(file => !file.omitted && file.mime_type.startsWith('image/')).map(file => file.id));
+                missingFiles = files
+                  .filter(require('./attachmentStore').missingInRequest)
+                  .map(file => file.name || require('./fileUploads').attachmentName(file.file_path));
                 const localHistory = validateChatProvider(activeChatProvider).type === 'local';
                 const runtime = localHistory ? getEngineConfig?.(modelId) : null;
                 if (runtime?.modelPath && runtime.modelPath !== modelId) throw new Error('The selected local model is no longer loaded.');
@@ -971,7 +994,7 @@ function registerIpcHandlers({
                     // The protocol may only describe tools the model can actually call:
                     // it is advertised exactly when spawn_sub_agent survived filtering.
                     const delegationAvailable = tools.some(tool => tool.function.name === 'spawn_sub_agent');
-                    messages.splice(summaryIndex < 0 ? 1 : summaryIndex + 1, 0, buildSessionSystemPrompt({ sessionId, modelId, delegationAvailable, stableOnly: true }));
+                    messages.splice(summaryIndex < 0 ? 1 : summaryIndex + 1, 0, buildSessionSystemPrompt({ sessionId, modelId, delegationAvailable }));
 				notify({ type: "context", pluginTokens, toolTokens });
                 const resolveAdvertisedIdentity = name => memoryTools.some(t => t.name === name)
                     ? { serverName: 'memory', toolName: name }
@@ -982,10 +1005,11 @@ function registerIpcHandlers({
                         mcpMode: mcpManager.getMcpMode?.() ?? getAppSettings().mcpMode,
                         configuration: require('./advertisedTools').fingerprint([...(mcpManager.servers ?? [])].map(([name, server]) =>
                             [name, server.definition, server.enabled, [...(server.disabledTools ?? [])]])) }), resolve: resolveAdvertisedIdentity });
+                let outputContextLength;
                 const taskPermissionRevision = require('./lspExecutionContext').revision(sessionId);
                 const initialPlanRevision = usageProjectId ? getWorkspacePlan(sessionId)?.revision : null;
                 const currentContinuity = () => sessionId ? require('./promptContinuity').continuity(
-                  sessionId, cloud ? target.provider : config?.engine ?? 'local', modelId) : null;
+                  sessionId, cloud ? target.provider : config?.engine ?? 'local', modelId, cloud ? undefined : activeImageIds) : null;
                 let preparedFullProfile = null;
                 const prepareProfileBoundary = async history => {
                   const policy = require('./toolProfiles').boundary(sessionId);
@@ -1067,6 +1091,11 @@ function registerIpcHandlers({
                     refreshMemoryContext: (history, continuity) => {
                       const notes = sessionDynamicSections({ sessionId, modelId, separateMemories: true, continuity,
                         userText: require('./memoryRetrieval').activityQuery(currentUserText, history) });
+                      for (const name of new Set(missingFiles)) notes.push({
+                        role: 'system', observation: 'missingAttachment',
+                        content: '[Unavailable attachment] ' + JSON.stringify(name) +
+                          ' is missing. Use earlier observations only and disclose that the original cannot be reanalyzed.',
+                      });
                       const preference = continuity?.responsePreference?.(responseSurface);
                       if (preference) notes.push(preference);
                       if (!controller.profileMcpFailures?.length || require('./toolProfiles').current(sessionId).minimal) return notes;
@@ -1252,8 +1281,8 @@ function registerIpcHandlers({
 					// legacy budget alias leaks into the provider payload.
 					getSamplingParams: () => profiles.getSessionSettings(sessionId, modelId).params,
 					retrieveDocuments: sessionId
-						? (question, inlineVersions) => require("./toolProfiles").current(sessionId).minimal ? Promise.resolve([]) :
-								retrieveContext(sessionId, question, { inlineVersions,
+						? (question, inlineVersions, onScope) => require("./toolProfiles").current(sessionId).minimal ? Promise.resolve([]) :
+								retrieveContext(sessionId, question, { inlineVersions, onScope,
 									signal: controller.signal,
 									onProgress: (progress) => notify({ type: "indexing", ...progress }),
 								}).finally(() => notify({ type: "indexing", progress: null }))
@@ -1328,7 +1357,8 @@ function registerIpcHandlers({
 					onPhase: ({ round, cacheReport, promptTokens, completionTokens, cachedTokens, cacheCreationTokens,
 						reasoningTokens, visibleCompletionTokens, telemetry, method, budgetContract, timestamp, isEstimate, dispatched, requestSequence }) => {
 						if (controller.signal.aborted || activeStreams.get(streamKey) !== controller) return;
-						notify({ type: "phase", sessionId, runId, modelId, cacheReport, round, method, budgetContract, timestamp, isEstimate, dispatched, requestSequence,
+						if (dispatched) outputContextLength = require('./commandOutputStore').remaining({budgetContract,tokens:promptTokens},chatEngine?.contextLength);
+                        notify({ type: "phase", sessionId, runId, modelId, cacheReport, round, method, budgetContract, timestamp, isEstimate, dispatched, requestSequence,
 							promptTokens: promptTokens ?? null,
 							completionTokens: completionTokens ?? null,
 							cachedTokens: cachedTokens ?? null,
@@ -1450,7 +1480,7 @@ function registerIpcHandlers({
 									enabled: profiles.getSessionSettings(sessionId, modelId).effective.allowMidRunQuestions,
 								})
 								: isAgent ? await executeAgentTool({ ...call, sessionId, permissionMode: lspExecutionContext?.permissionMode ?? permissionMode, permissionGranted: true, approval, signal: toolSignal,
-                                    engine: chatEngine, budgetScope: childBudgetScope, executionContext: lspExecutionContext, backgroundContext,
+                                    engine: chatEngine, outputContextLength, budgetScope: childBudgetScope, executionContext: lspExecutionContext, backgroundContext,
                                     requestChildApproval: childApprovalRouter(sender, sessionId),
                                     requestToolProfileChange: (id, reason) => requestProfileChange(id, reason, call.id),
                                     validateToolAuthorization: () => advertisedTools.validateEpoch(acceptedManifest),
@@ -1470,14 +1500,14 @@ function registerIpcHandlers({
                                         return { tokens, budget: budgetContract.usableInputTokens, budgetContract, method: 'approximate-full-request' };
                                     },
                                     onChildSession: (childSessionId) => { spawnChildId = attachChildSession(childSessionId); } })
-								: await mcpManager.callTool(target.serverName, target.toolName, args, {
+								: await mcpManager.callTool(target.serverName, target.toolName, args, { engine:chatEngine,
 										signal: toolSignal, sessionId, permissionMode: lspExecutionContext?.permissionMode ?? permissionMode, permissionGranted: true, approval,
 									});
 							if (spawnChildId) attachChildSession(spawnChildId);
 							const settledOutput = isAgent && call.name === 'manage_crew' && activationRequest?.crewBatchEnd
 								? await require('./crewCollaboration').afterDispatch(sessionId,args,rawOutput,toolSignal)
 								: rawOutput;
-							const output = sanitizeWebToolResult(settledOutput, call.name);
+							const output = sanitizeWebToolResult(require('./signedImages').protect(settledOutput, sessionId), call.name);
 							// A durable plan change is pushed immediately so the
 							// sidebar card updates without polling. Other tabs
 							// receive the event but ignore a mismatched sessionId.

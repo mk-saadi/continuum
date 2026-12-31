@@ -70,7 +70,11 @@ export function subagentMessages(transcript, task, childId) {
         } catch { /* Text results are displayed verbatim. */ }
       }
     } else if (turn.role === 'user' && index !== turns.findIndex(item => item.role === 'user')) {
-      steps.push({ id: `${childId}:instruction:${index}`, type: 'text', content: `User instruction:\n${preview(turn.text)}` });
+      const text=preview(turn.text);
+      const instruction=text.replace(/^\[User steering\]\n/, '');
+      const state=text!==instruction && transcript.controls?.messages?.findLast(row=>row.text===instruction)?.status;
+      steps.push({ id: `${childId}:instruction:${index}`, type: 'text',
+        content: `User instruction${state?' · '+(state==='Appended'?'Queued':state):''}:\n${instruction}` });
     }
   });
   const progress = live ? transcript?.liveProgress : null;

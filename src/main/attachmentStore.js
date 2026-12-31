@@ -367,13 +367,20 @@ function rowForFile(file, messageId) {
   return db().prepare(`SELECT a.* FROM message_attachments a WHERE a.message_id=? AND
     (a.file_path=? OR EXISTS(SELECT 1 FROM attachment_versions v WHERE v.asset_id=a.asset_id AND v.file_path=?) OR EXISTS(SELECT 1 FROM attachment_path_aliases p WHERE p.asset_id=a.asset_id AND p.file_path=?)) ORDER BY a.id LIMIT 1`).get(messageId,file.file_path,file.file_path,file.file_path);
 }
+// IPC has already checked the bytes once for this request, including
+// attachments whose user rows have since been compacted out of history.
+function missingInRequest(file) {
+  if (file.omitted) return false;
+  const code = snapshots.getStore()?.get(file.version_id)?.error?.code;
+  return code === 'ATTACHMENT_MISSING' || code === 'ATTACHMENT_UNAVAILABLE';
+}
 async function requestSnapshot(file) {
   const cached=snapshots.getStore()?.get(file.version_id);
   if(cached) { if(cached.error) throw cached.error; return cached; }
   return verified(version(file.version_id));
 }
 function freshSnapshot(file) { return snapshots.exit(()=>readSnapshot(file)); }
-module.exports={checkSession,requestSnapshot,freshSnapshot,install,bridge,assertBridge,stage,version,view,ownedRow,authorize,readSnapshot,verified,withSnapshots,inspect,preview,recover,retargetDrafts,rowForFile,capture,directory};
+module.exports={checkSession,missingInRequest,requestSnapshot,freshSnapshot,install,bridge,assertBridge,stage,version,view,ownedRow,authorize,readSnapshot,verified,withSnapshots,inspect,preview,recover,retargetDrafts,rowForFile,capture,directory};
 
 for (const name of ['stage','verified','withSnapshots','inspect','preview','recover','requestSnapshot']) {
   const original=module.exports[name];

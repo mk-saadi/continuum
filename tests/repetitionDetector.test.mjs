@@ -117,3 +117,66 @@ test('detectors reset each model round and user cancellation remains an AbortErr
   }), { name: 'AbortError' });
   assert.ok(!visible.includes(REASONING_LOOP_NOTICE));
 });
+
+const variants = ['really', 'probably', 'certainly', 'really', 'probably'].map(word =>
+  `I should ${word} inspect the implementation carefully before choosing the next approach.\n`).join('');
+
+test('near repetition requires sustained reasoning with no new information', () => {
+  for (const width of [1, 23, 4096]) {
+    for (const inline of [true, false]) {
+      const detector = createRepetitionDetector({ reasoning: !inline });
+      const input = (inline ? '<think>' : '') + variants + 'UNREAD';
+      let accepted = '', detected = false;
+      for (let i = 0; i < input.length && !detected; i += width) {
+        const result = detector.push(input.slice(i, i + width));
+        accepted += result.text;
+        detected = result.detected;
+      }
+      assert.ok(detected);
+      assert.ok(!accepted.includes('UNREAD'));
+    }
+  }
+  assert.equal(createRepetitionDetector({ reasoning: false }).push(variants).detected, false);
+  for (const text of [
+    '```js\n' + paragraph.repeat(10) + '```',
+    ('| ' + paragraph.trim() + ' |\n').repeat(10),
+    ('- ' + paragraph).repeat(10),
+    ['parser','worker','router','scheduler','storage','runtime'].map(name =>
+      `The next step is to verify the input for the ${name} before proceeding.\n`).join(''),
+    Array.from({length:20}, (_, i) => `The result of this iteration is now equal to ${i}.\n`).join(''),
+    variants.split('\n').slice(0,4).join('\n') + 'We found the cause.',
+  ]) assert.equal(createRepetitionDetector().push(text).detected, false);
+});
+
+test('main stops varying reasoning once and reports incomplete', async () => {
+  const incomplete = [];
+  const result = await runMemoryChat({ ...base, onTaskIncomplete: event => incomplete.push(event.reason),
+    fetchImpl: async () => Response.json({ choices: [{ message: { thinking: variants, content: 'unreachable' } }] }) });
+  assert.equal(result.trim(), REASONING_LOOP_NOTICE);
+  assert.deepEqual(incomplete, ['reasoning-loop']);
+});
+
+test('a reasoning loop outranks truncated tool recovery', async () => {
+  let requests = 0;
+  const result = await runMemoryChat({ ...base, fetchImpl: async () => {
+    requests++;
+    return Response.json({ choices: [{ finish_reason: 'length', message: { reasoning_content: variants,
+      tool_calls: [{ id:'pending', function:{name:'lookup', arguments:'{'} }] } }] });
+  } });
+  assert.equal(requests, 1);
+  assert.equal(result.trim(), REASONING_LOOP_NOTICE);
+});
+
+test('completed repeated prose survives while inline reasoning stays guarded', async () => {
+  const send = content => runMemoryChat({ ...base, fetchImpl: async () =>
+    Response.json({ choices: [{ finish_reason: 'stop', message: { content } }] }) });
+  assert.equal((await send(paragraph.repeat(8))).trim(), paragraph.repeat(8).trim());
+  assert.equal((await send('<think>' + variants + '</think>ignored')).trim(), REASONING_LOOP_NOTICE);
+});
+
+test('a varying two-sentence cycle is detected but changing facts break the cycle', () => {
+  const cycle = word => `I should ${word} review the input. That may explain why the request keeps failing.\n`;
+  assert.ok(createRepetitionDetector().push(['first','now','again','first','now'].map(cycle).join('')).detected);
+  assert.ok(!createRepetitionDetector().push(['first','now','again','first','now'].map((word,i) =>
+    cycle(word) + `The returned status was ${i}.\n`).join('')).detected);
+});

@@ -14,7 +14,8 @@ app.whenReady().then(async () => {
       import ToolEventCard from './src/components/chat/ToolEventCard';
       import ToolCallBlock from './src/components/ToolCallBlock';
       window.status='running';
-      window.api={getChildTranscript:async(id)=>{window.requestedChild=id;return({found:true,status:window.status,model:'Test model',turns:[],activity:[{type:'fetch',url:'https://example.com',chars:1200}],turnCount:1,liveProgress:window.progress,result:window.status==='complete'?{text:'Done'}:null})}};
+      const controls={executionId:'run',paused:false,messages:[]};
+      window.api={controlWorker:async args=>{window.sent=args; controls.paused=args.action==='pause'||(controls.paused&&args.action!=='resume');return {...controls}}, getChildTranscript:async(id)=>{window.requestedChild=id;return({found:true,parentSessionId:'owner',controls:{...controls},status:window.status,model:'Test model',turns:[],activity:[{type:'fetch',url:'https://example.com',chars:1200}],turnCount:1,liveProgress:window.progress,result:window.status==='complete'?{text:'Done'}:null})}};
       const root=createRoot(document.getElementById('root'));
       window.renderCard=(legacy,status,toolName="spawn_sub_agent")=>{window.status=status;root.render(React.createElement(legacy?ToolCallBlock:ToolEventCard,{key:toolName+'-'+legacy,step:{id:toolName+'-'+legacy,type:'tool_call',toolName,childSessionId:toolName==='extract_web_page_data'?'child-extract':'child',status,args:toolName==='extract_web_page_data'?{url:'https://example.com',query:'Extract the supported features'}:{task:'Inspect files'},result:'Done'}}));};
     `, loader: 'jsx', resolveDir: process.cwd() }, bundle: true, loader: { '.png': 'dataurl' }, outfile: path.join(directory, 'fixture.js'), define: { 'process.env.NODE_ENV': '"test"' } });
@@ -29,6 +30,18 @@ app.whenReady().then(async () => {
       for(const toolName of ['spawn_sub_agent','extract_web_page_data']) for(const legacy of [false,true]) {
         window.renderCard(legacy,'running',toolName);await wait();activityButton().click();await wait();
         const dialog=document.querySelector('dialog');if(!dialog?.open)throw Error('Modal did not open');
+        if(!legacy && toolName==='spawn_sub_agent'){
+          const click=async label=>{[...dialog.querySelectorAll('button')].find(b=>b.textContent.trim()===label).click();await wait();};
+          await click('Pause worker');
+          if(window.sent.action!=='pause')throw Error('Pause failed');
+          const input=dialog.querySelector('[aria-label="Steer worker"]');
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'Focus on evidence');
+          input.dispatchEvent(new Event('input',{bubbles:true}));await wait();
+          await click('Steer');
+          if(window.sent.text!=='Focus on evidence'||window.sent.childSessionId!=='child')throw Error('Steer failed');
+          await click('Resume worker');
+          if(window.sent.action!=='resume')throw Error('Resume failed');
+        }
         if(window.requestedChild!==(toolName==='extract_web_page_data'?'child-extract':'child'))throw Error('Wrong child transcript');
         if(toolName==='extract_web_page_data'&&!dialog.textContent.includes('Extract the supported features'))throw Error('Extraction question missing from modal');
         for(const status of ['complete','error']) {

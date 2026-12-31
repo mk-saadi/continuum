@@ -269,9 +269,9 @@ const run = (
 			command:
 				"i=0; while [ $i -lt 100 ]; do printf 'line-%s padding-padding-padding\n' $i; i=$((i+1)); done",
 		});
-		assert.match(verbose.stdout, /Outputs 36 lines truncated/);
+		assert.equal(verbose.output_truncated, false);
 		assert.match(verbose.stdout, /line-99/);
-		assert.ok(!verbose.stdout.includes("line-20 "));
+		assert.ok(verbose.stdout.includes("line-20 "));
 		assert.equal(
 			(await run("execute_command", { command: "pwd", cwd: ".." }, "chat", "workspace_write")).success,
 			false,

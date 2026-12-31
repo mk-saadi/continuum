@@ -221,7 +221,7 @@ function buildLlamaServerArgs(model, input, port) {
 	if (config.chatTemplate !== "auto") args.push("--chat-template", config.chatTemplate);
 	args.push("--reasoning-format", config.reasoningFormat);
 	if (config.seed !== undefined) args.push("-s", String(config.seed));
-	args.push("--port", String(port));
+	args.push("--metrics", "--port", String(port));
 	if (model.mmprojPath) {
 		if (typeof model.mmprojPath !== "string" || model.mmprojPath.includes("\0"))
 			throw new Error("Invalid projector path.");
@@ -566,7 +566,7 @@ function buildBranchContext(userMessageId, modelId) {
 						.get(row.parent_id);
 	}
 	if (!modelId) return { sessionId, messages: path };
-	const { buildSessionSystemPrompt, messagesForModel } = require("./promptBuilder");
+	const { buildSessionSystemPrompt, buildSessionDynamicNotesMessage, messagesForModel } = require("./promptBuilder");
 	const { prependBaseSystemPrompt } = require("./baseSystemPrompt");
 	const effective = require("./profileSettings").getSessionSettings(sessionId, modelId).effective;
 	const richLevel = require("./profileSettings").resolveRichLevel(sessionId, modelId);
@@ -575,9 +575,10 @@ function buildBranchContext(userMessageId, modelId) {
 		sessionId,
 		messages: prependBaseSystemPrompt(
 			[
-				buildSessionSystemPrompt({ sessionId, modelId, userText: path.at(-1)?.content ?? "" }),
+				buildSessionSystemPrompt({ sessionId, modelId }),
 				...messagesForModel(path),
-			],
+				buildSessionDynamicNotesMessage({ sessionId, modelId, userText: path.at(-1)?.content ?? "" }),
+			].filter(Boolean),
 			effective.memoryEnabled,
 			null,
 			richLevel,

@@ -71,6 +71,16 @@ export default function ToolPermissionsSettings() {
                     <p className="text-xs text-[var(--text-muted)]">Following the chat model uses a separate review request. Local reviews share model capacity. Up to 32 reviews per run; three consecutive non-approvals pause automatic review for that run.</p>
                 </div>}
             </SettingsCard>
+            <SettingsCard icon={LuShieldCheck} title="Delegated browser access"
+                description="Subagents and Crew share these limits. Extra assignments wait automatically. The main agent keeps separate access.">
+                <div className="space-y-3">
+                    {Object.entries({browserConcurrency:'Concurrent browser assignments per workspace', childTabLimit:'Tabs per assignment'}).map(([key,label])=>
+                        <NumberField key={key} label={label} min={1} max={12} step={1}
+                            value={settings?.[key] ?? 3} disabled={!settings || saving}
+                            onChange={event => setSettings(previous => ({ ...previous, [key]: event.target.value }))}
+                            onBlur={event => update(key, Number(event.target.value))} />)}
+                </div>
+            </SettingsCard>
             <SettingsCard icon={LuShieldCheck} title="Git publication"
                 description="Choose whether agents may publish local commits using Continuum’s Git tools. Local commits remain available.">
                 <SettingsCheckRow role="switch" label="Allow agent Git pushes"

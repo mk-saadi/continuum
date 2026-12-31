@@ -291,10 +291,12 @@ function ledgerTotals(ledger) {
     inputTokens: ledger.inputMeasured + ledger.inputEstimated,
     inputCoverage: ledger.turns === 0 ? 'unavailable'
       : ledger.inputEstimated === 0 ? 'measured' : ledger.inputMeasured === 0 ? 'estimated' : 'mixed',
-    outputTokens: ledger.outputMeasured + (ledger.outputReserved ?? 0),
+    outputTokens: ledger.outputMeasured + (ledger.outputReserved ?? 0) + (ledger.outputEstimated ?? 0),
+    ...(ledger.outputEstimated ? { outputEstimated: ledger.outputEstimated } : {}),
     outputMeasured: ledger.outputMeasured, outputReserved: ledger.outputReserved ?? 0,
     outputCoverage: ledger.turns === 0 ? 'unavailable'
-      : ledger.outputUnknownTurns === 0 ? 'measured' : ledger.outputReserved > 0 ? 'reserved' : 'partial',
+      : ledger.outputUnknownTurns === 0 ? 'measured' : ledger.outputReserved > 0 ? 'reserved'
+        : ledger.outputEstimated ? (ledger.outputMeasured ? 'mixed' : 'estimated') : 'partial',
     // Reasoning is a measured subset of output when providers report it.
     reasoningTokens: ledger.reasoningMeasured ?? 0,
     reasoningMeasured: ledger.reasoningMeasured ?? 0,

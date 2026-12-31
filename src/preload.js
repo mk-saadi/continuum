@@ -200,6 +200,12 @@ contextBridge.exposeInMainWorld('api', {
   saveSubagentModel: selection => ipcRenderer.invoke('subagent:save-model', selection),
   getSubagentBudgets: () => ipcRenderer.invoke('subagent:get-budgets'),
   saveSubagentBudgets: patch => ipcRenderer.invoke('subagent:save-budgets', patch),
+  controlWorker: args => ipcRenderer.invoke('subagent:control', args),
+  onWorkerRamDetails: callback => {
+    const listener = (_,id) => callback(id);
+    ipcRenderer.on('subagent:ram-details',listener);
+    return () => ipcRenderer.removeListener('subagent:ram-details',listener);
+  },
   getChildTranscript: (childSessionId, options = {}) => ipcRenderer.invoke('subagent:get-transcript', { childSessionId, summaryOnly: options.summaryOnly === true }),
   // Phase 1.3C continuation control. `describeChild`/`continuationStatus` are
   // read-only; `renewChildBudget`/`continueChild` require the owning

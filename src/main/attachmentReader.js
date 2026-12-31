@@ -116,14 +116,14 @@ function read({ attachment_id, start_line, end_line, ...other }, sessionId, cont
         content_truncated: selected.length > 20000, ...(end < lines.length ? { next_start_line: end + 1 } : {}) };
     }
     if (start_line !== undefined || end_line !== undefined) throw fail('LINE_RANGE_UNSUPPORTED', 'Line bounds apply only to attachment text.');
-    if (['image/png', 'image/jpeg', 'image/webp'].includes(row.mime_type) && !context?.childSessionId && mediaPolicy?.enabled?.image !== false) return { ...base, inspection: 'image',
+    if (['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(row.mime_type) &&
+        (context?.childSessionId ? mediaPolicy?.enabled?.image === true : mediaPolicy?.enabled?.image !== false)) return { ...base, inspection: 'image',
       note: 'Image supplied to the existing tool-vision pathway. Interpretation requires a compatible vision model; retrieving bytes alone does not establish visual understanding.',
       image: { type: 'image_url', image_url: { url: `data:${row.mime_type};base64,${bytes.toString('base64')}` } } };
     const kind = row.mime_type.split('/')[0];
     return { ...base, inspection: 'metadata', capability_code: 'ATTACHMENT_CONTENT_CAPABILITY_UNAVAILABLE',
       note: ['audio', 'video'].includes(kind)
         ? `Full ${kind} interpretation requires the compatible model/provider pathway carrying the original user attachment. This reader provides file metadata only; no decoder or frame extraction is installed by this operation.`
-        : row.mime_type === 'image/gif' ? 'GIF is not supported by the existing tool-image validator; original attachment preserved. No pixel or animation interpretation was performed.'
         : row.mime_type.startsWith('image/') && mediaPolicy?.enabled?.image === false ? 'Image interpretation is unsupported or unverified for the selected model. File metadata is available; use a compatible vision model to inspect pixels.'
         : 'No compatible content reader is available in this tool context. Image interpretation requires a vision model; PDF/XLSX require successfully extracted text.' };
   } catch (error) {

@@ -21,7 +21,7 @@ After the selected delay, an inactive idle chat unloads its conversation interfa
 
 Hibernating chat tabs use muted text and icon color without changing their icon. Hover for **Hibernating · Click to wake**, or click the chat's tab to wake it. Its unsent composer draft and previous left/right sidebar and Work panel visibility are restored. Panels that were closed stay closed until you open them; waking a chat does not open every panel or website.
 
-Saved browser tabs restore as tab records without loading their websites. Only a displayed page or one needed by an agent wakes. Idle hidden website pages also hibernate after the configured delay, releasing their browser views. There is **no fixed website-tab limit**.
+Saved browser tabs restore as tab records without loading their websites. Only a displayed page or one needed by an agent wakes. Idle hidden website pages also hibernate after the configured delay, releasing their browser views. Ordinary website tabs have no fixed count limit. [Delegated browsing](workspaces-and-files.md#delegated-browsing) has separate limits for active assignments and tabs.
 
 A sleeping website reloads when used again. Cookies and persistent site data remain, but unsent website forms, page scroll position, and other live page state may be lost. Hibernation does not clear browser storage, delete chat history, or unload a local model. Running terminal processes continue when their interface is hidden or unloaded; closing Continuum still stops them.
 

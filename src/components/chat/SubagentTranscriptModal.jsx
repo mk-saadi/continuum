@@ -1,3 +1,4 @@
+import WorkerControls, {controlStatus} from './WorkerControls.jsx';
 import { childRunStopMessage } from "../../lib/runStopDisplay.mjs";
 import { useActiveEffect } from "../../context/ViewActivity.jsx";
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -200,11 +201,16 @@ export default function SubagentTranscriptModal({ childSessionId, task, onClose,
 						{stopNotice &&
 							<p role="status" className="text-sm text-[var(--warning)]">{stopNotice}</p>}
 						{transcript?.error && !stopNotice && transcript.error !== (typeof transcript.result === 'string' ? transcript.result : transcript.result?.text) && <p role="alert" className="whitespace-pre-wrap break-words text-sm text-[var(--error)]">{transcript.error}</p>}
-						{live && <p role="status" className="text-xs text-[var(--text-muted)]">{transcript.liveProgress?.type === "thinking" ? "Thinking…" : transcript.liveProgress?.type === "responding" ? "Writing response…" : "Working…"}</p>}
+						 {transcript?.controls?.messages?.filter(row=>row.status==='Queued' || row.status==='Undelivered' || !transcript.turns?.some(t=>t.role==='user' && t.text?.text==='[User steering]\n'+row.text)).map(row=><div key={row.id} className="text-sm whitespace-pre-wrap break-words">
+              <span className="text-xs text-[var(--text-muted)]">Your instruction · {row.status==='Appended'?'Queued':row.status}</span>
+              <p>{row.text}</p>
+            </div>)}
+            {live && <p role="status"  className="text-xs text-[var(--text-muted)]">{controlStatus(transcript.controls) || (transcript.liveProgress?.type === "thinking" ? "Thinking…" : transcript.liveProgress?.type === "responding" ? "Writing response…" : "Working…")}</p>}
 					</div>
 				</div>
-				{transcript?.found && (LIVE_STATUSES.has(transcript.status) || transcript.status === "interrupted") ? <footer className="subagent-transcript-footer flex shrink-0 items-center justify-end gap-3 px-5 py-2">
-					<ChildControls childSessionId={childSessionId} transcript={transcript} />
+				{transcript?.found && (LIVE_STATUSES.has(transcript.status) || transcript.status === "interrupted") ? <footer className="subagent-transcript-footer flex flex-wrap shrink-0 items-center justify-end gap-3 px-5 py-2">
+					 {live && <WorkerControls key={childSessionId} controls={transcript.controls} parentSessionId={transcript.parentSessionId} childSessionId={childSessionId}/>}
+                    <ChildControls childSessionId={childSessionId} transcript={transcript} />
 				</footer> : null}
 			</div>
 		</dialog>

@@ -721,7 +721,7 @@ class McpManager extends EventEmitter {
     return { annotations: tool?.annotations, serverTrusted: server?.definition?.trusted === true,
       trustedNativePlaywright: require('./nativePlaywright').isTrustedNativePlaywright(serverName, server?.definition) };
   }
-  async callTool(serverName, toolName, args, { signal, sessionId, permissionMode, permissionGranted = false, approval, requestApproval } = {}) {
+  async callTool(serverName, toolName, args, { signal, sessionId, engine: optionsEngine, permissionMode, permissionGranted = false, approval, requestApproval } = {}) {
     const server = this.servers.get(serverName);
     if (!server?.enabled || server.status !== 'connected' || server.disabledTools.has(toolName) || !server.tools.some(t => t.name === toolName)) throw new Error('MCP tool is unavailable or disabled.');
     if (this.getMcpMode() === 'manual' ? server.uiEnabled !== true : this.lazyByDefault && sessionId !== undefined && !this.isVisibleInSession(server, sessionId)) throw new Error('MCP server is not enabled for this chat.');
@@ -850,7 +850,7 @@ class McpManager extends EventEmitter {
       result = { ...result, success: false, code: 'MCP_BROWSER_NOT_CONNECTED', retryable: false,
         recovery: 'Browser MCP requires a browser tab connected through its extension: click the Browser MCP toolbar icon and Connect. Repeated navigation calls cannot fix this. For browser automation without the extension, search for and activate the bundled playwright-native server, if available and permitted. For page text or search, use native read_web_page operation:read or web_search. Report the setup blocker if no suitable alternative is available.' };
     }
-    return JSON.stringify(limitFilesystemResult(toolName, result));
+    return JSON.stringify(await require('./subagents/vision').mcpImages(sessionId,limitFilesystemResult(toolName,result),optionsEngine));
   }
   setServerEnabled(serverName, enabled) {
     if (typeof enabled !== 'boolean') return Promise.reject(new TypeError('enabled must be a boolean.'));

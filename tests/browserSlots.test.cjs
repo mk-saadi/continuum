@@ -1,0 +1,33 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {browserSlots} = require('../src/main/browserSlots');
+test('workspace FIFO skips cancellation and does not block other workspaces',async()=>{
+  const slots = browserSlots(1);
+  const [a,b,c,d,e] = Array.from('abcde',id=>({workspace:id==='e'?'two':'one',child:{id}}));
+  await slots.enter(a);
+  const controller = new AbortController();
+  const cancelled = slots.enter(b,controller.signal);
+  const order = [];
+  const first = slots.enter(c).then(()=>order.push('c'));
+  const second = slots.enter(d).then(()=>order.push('d'));
+  await slots.enter(e);
+  controller.abort();
+  await assert.rejects(cancelled,/abort/i);
+  assert.deepEqual(order,[]);
+  slots.leave(a); await first;
+  assert.deepEqual(order,['c']);
+  slots.leave(c); await second;
+  assert.deepEqual(order,['c','d']);
+});
+test('shared login has one lease across workspaces while isolated work continues',async()=>{
+  const slots = browserSlots();
+  const a={workspace:'one',shared:true,child:{id:'a'}};
+  const b={workspace:'two',shared:true,child:{id:'b'}};
+  await slots.enter(a);
+  let started=false;
+  const next = slots.enter(b).then(()=>{started=true;});
+  await slots.enter({workspace:'two',child:{id:'c'}});
+  assert.equal(started,false);
+  slots.leave(a); await next;
+  assert.ok(started);
+});

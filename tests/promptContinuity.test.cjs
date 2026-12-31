@@ -209,3 +209,65 @@ for (const cloud of [false,true]) test('only a send from a different surface app
     rows.push({role:'assistant',content:answer});
   }
 });
+
+test('local retrieval survives a new question at wire index 41 and expires with its sources', async () => {
+  const { runMemoryChat } = await import('../src/lib/memoryChat.mjs');
+  const rows = [{ role: 'system', content: 'Core' },
+    ...Array.from({ length: 39 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', content: 'turn ' + i }))];
+  const requests = [];
+  let sources = ['version-one'];
+  const run = () => runMemoryChat({
+    modelId: 'local', baseUrl: 'http://localhost', messages: rows,
+    promptContinuity: continuity('retrieval', 'basalt', 'local'),
+    getTemporalContext: () => ({ role: 'system', temporalContext: true, content: 'fixed' }),
+    refreshMemoryContext: () => sources.length > 1 ? ['stable note', 'new note'] : ['stable note'],
+    retrieveDocuments: async (query, inline, onScope) => {
+      onScope?.(sources);
+      const source = sources.at(-1);
+      return source ? [{ file_name: 'notes.md', chunk_index: 0, chunk_text: source + query }] : [];
+    },
+    fetchImpl: async (_, options) => {
+      requests.push(JSON.parse(options.body).messages);
+      return Response.json({ choices: [{ finish_reason: 'stop', message: { content: 'Done' } }] });
+    },
+  });
+  rows.push({ role: 'assistant', content: await run() }, { role: 'user', content: 'Follow-up' });
+  sources = [...sources, 'second-file'];
+  assert.match(requests[0][41].content, /version-oneturn 38/);
+  await run();
+  assert.deepEqual(requests[1].slice(0, requests[0].length), requests[0]);
+  const appended = requests[1].slice(requests[0].length);
+  assert.deepEqual(appended.map(m => m.role), ['assistant', 'user', 'user', 'user']);
+  assert.equal(appended[0].content, 'Done');
+  assert.equal(appended[1].content, 'Follow-up');
+  assert.match(appended[2].content, /second-fileFollow-up/);
+  assert.equal(appended[3].content, 'new note');
+  await run();
+  assert.deepEqual(requests[2], requests[1]);
+  sources = ['version-two'];
+  await run();
+  assert.doesNotMatch(JSON.stringify(requests[3]), /version-one/);
+  sources = [];
+  await run();
+  assert.doesNotMatch(JSON.stringify(requests[4]), /Context from attached documents/);
+});
+
+test('local activation routing is scoped to live optional tools and fails closed', () => {
+  const ctx=continuity('activation-revocation','local','example');
+  const tool=name=>({type:'function',function:{name,parameters:{type:'object'}}});
+  const discovery=tool('manage_native_tools'), search=tool('web_search');
+  const base=ctx.localCatalog([discovery]);
+  const active=ctx.localCatalog([search, discovery]);
+  assert.deepEqual(base.catalog,active.catalog);
+  assert.equal(active.entries.length,1);
+  const call=(name,args)=>({id:'test',type:'function',function:{name:'call_activated_tool',arguments:JSON.stringify({name,arguments:args})}});
+  for (const invalid of [call('manage_native_tools',{}),call('execute_command',{}),call('web_search',[]),call('web_search','{')])
+    assert.ok(active.unwrap(invalid).argumentError);
+  const valid=call('web_search',{query:'fixture'});
+  assert.equal(active.unwrap(valid).function.name,'web_search');
+  const revoked=ctx.localCatalog([discovery]);
+  assert.equal(revoked.entries.length,0);
+  assert.ok(revoked.unwrap(valid).argumentError);
+  assert.equal(ctx.localCatalog([]),null);
+  assert.equal(ctx.localCatalog([discovery,tool('call_activated_tool')]),null);
+});

@@ -17,7 +17,7 @@ function imageExtension(contentType, bytes) {
   throw new Error('Image provider returned an unsupported image format.');
 }
 
-async function generateImage({ prompt, signal, expectedProviderKey, fetchImpl = nodeHttpFetch } = {}) {
+async function generateImage({ prompt, signal, sessionId, expectedProviderKey, fetchImpl = nodeHttpFetch } = {}) {
   if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > 10000 || prompt.includes('\0')) {
     throw new Error('Image prompt must be between 1 and 10,000 characters.');
   }
@@ -78,7 +78,8 @@ async function generateImage({ prompt, signal, expectedProviderKey, fetchImpl = 
   const filePath = path.join(directory, `${randomUUID()}${imageExtension(contentType, bytes)}`);
   await fs.writeFile(filePath, bytes, { flag: 'wx' });
   const markdownPath = filePath.split(path.sep).map(encodeURIComponent).join('/');
-  return `![Generated image](${markdownPath})`;
+  const ref = require('../subagents/vision').generated(sessionId,bytes,path.extname(filePath));
+  return `![Generated image](${markdownPath})` + (ref ? '\nimage_ref: '+ref : '');
 }
 
 module.exports = { generateImage, imageExtension };

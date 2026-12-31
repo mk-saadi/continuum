@@ -230,6 +230,14 @@ const SCHEMA = `
     is_compressing INTEGER NOT NULL DEFAULT 0 CHECK (is_compressing IN (0, 1))
   );
 
+  CREATE TABLE IF NOT EXISTS signed_image_links (
+    id TEXT NOT NULL,
+    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    ciphertext BLOB NOT NULL,
+    PRIMARY KEY(id, session_id)
+  );
+  CREATE INDEX IF NOT EXISTS signed_image_owner ON signed_image_links(session_id);
+
   CREATE TRIGGER IF NOT EXISTS sessions_no_resurrection BEFORE INSERT ON sessions
     WHEN EXISTS (SELECT 1 FROM deleted_sessions WHERE id = NEW.id)
     BEGIN SELECT RAISE(ABORT, 'Conversation was permanently deleted.'); END;
@@ -943,6 +951,9 @@ function initDatabase(directory = require("./configStore").getConfig().appDataDi
     require('./browserScreenshotFiles').migrate(connection, directory);
     require('./browserScreenshotRetention').cleanup(connection);
     require('./browserScreenshotFiles').cleanup(directory);
+    require('./signedImages').clearLegacyCache(directory).catch(() => {});
+    try { require('./commandOutputStore').store(directory); }
+    catch (error) { console.warn('Command output retention unavailable',error.code); }
     database = connection;
     require('./backgroundCommands').restore(connection);
     return database;
@@ -979,6 +990,8 @@ function syncSystemDate(db) {
 
 /** Close even if checkpointing fails; repeated calls are safe. */
 function closeDatabase() {
+  require('./signedImages').forget();
+  require('./commandOutputStore').close();
   if (!database?.open) {
     database = null;
     return;

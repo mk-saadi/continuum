@@ -46,7 +46,7 @@ try {
   assert.deepEqual(buildLlamaServerArgs(model, { seed: 42 }, 12345), [
     '-m', model.modelPath, '--jinja', '-c', '8192', '-ngl', 'auto', '-t', '4', '-b', '2048',
     '-ub', '512', '-np', '1', '-fa', 'auto', '--cache-type-k', 'f16', '--cache-type-v', 'f16',
-    '--cache-ram', '2048', '--ctx-checkpoints', '32', '--reasoning-format', 'auto', '-s', '42', '--port', '12345']);
+    '--cache-ram', '2048', '--ctx-checkpoints', '32', '--reasoning-format', 'auto', '-s', '42', '--metrics', '--port', '12345']);
   assert.equal(defaults.promptCacheMiB, 2048);
   for (const promptCacheMiB of [0, 2048, 8192, 2147483647]) {
     assert.equal(flagValue(buildLlamaServerArgs(model, { promptCacheMiB }, 8080), '--cache-ram'), String(promptCacheMiB));

@@ -6,7 +6,7 @@
 .engine-instrument + .engine-instrument { border-left: 1px solid var(--border); }
 .engine-dashboard h2, .engine-dashboard h3 { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: .025em; }
 .engine-dashboard p { margin: 5px 0 0; color: var(--text-muted); font-size: 10px; line-height: 1.5; }
-.engine-speedometer { text-align: center; }
+.engine-speedometer { text-align: center; display: flex; flex-direction: column; justify-content: center; }
 .engine-speedometer svg { width: 100%; max-width: 188px; display: block; margin: 0 auto; overflow: hidden; }
 .engine-dial-rim { fill: var(--surface); stroke: var(--border); stroke-width: 2; }
 .engine-dial-face { fill: var(--bg, var(--surface)); stroke: var(--border); }
@@ -94,7 +94,7 @@ html[data-appearance="skeu"][data-theme-mode="light"] .engine-rim-shade { stop-c
 .engine-model-path { overflow-wrap: anywhere; margin: 6px 0 10px; }
 .engine-model-card dl { margin: 0; font-size: 11px; }
 .engine-model-card dl > div { display: flex; justify-content: space-between; gap: 16px; padding: 4px 0; }
-.engine-model-card dt { color: var(--text-secondary); flex-shrink: 0; }
+.engine-model-card dt { color: var(--text-secondary); min-width: 0; overflow-wrap: anywhere; }
 .engine-model-card dd { margin: 0; text-align: right; overflow-wrap: anywhere; min-width: 0; }
 .engine-model-warning { color: var(--warning, var(--text-secondary)); margin-top: 10px; font-size: 11px; }
 .engine-dashboard-heading > .engine-model-scope { width: 240px; max-width: 100%; }
@@ -124,3 +124,19 @@ html[data-appearance="skeu"][data-theme-mode="light"] .engine-rim-shade { stop-c
 
 /* The chart keeps keyboard interaction without drawing a frame on selection. */
 .engine-speed-history :is(.recharts-wrapper, .recharts-surface):is(:focus, :focus-visible) { outline: none; }
+
+.engine-runtime .engine-residency {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 12px;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+.engine-residency strong {
+  display: block;
+  margin-top: 5px;
+  font: 15px 'JetBrains Mono Variable', monospace;
+  color: var(--accent);
+}
+.engine-residency p { grid-column: 1 / -1; }
+.engine-dashboard .engine-runtime { gap: 14px; }

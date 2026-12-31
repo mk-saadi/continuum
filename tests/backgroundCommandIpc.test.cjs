@@ -19,7 +19,9 @@ const project = require('../src/main/projectManager').createProject({ name: 'IPC
 require('../src/main/sessionManager').getOrCreateSession('background-ipc', 'model', project.id);
 const sandboxAvailable = process.platform === 'linux' && require('node:child_process').spawnSync('bwrap', ['--ro-bind','/','/','--unshare-user','--unshare-pid','--unshare-net','--proc','/proc','/bin/sh','-c','true']).status === 0;
 test.after(async () => { dispose?.(); await require('../src/main/backgroundCommands').shutdown(); database.closeDatabase(); Module._load = originalLoad; fs.rmSync(directory, { recursive: true, force: true }); });
-test('engine:chat owns real background command, pushes Activity and delivers same-run completion without polling', { skip: !sandboxAvailable ? 'Linux bwrap namespaces unavailable on host' : false }, async () => {
+test('engine:chat owns real background command, pushes Activity and delivers same-run completion without polling', { skip: !sandboxAvailable ? 'Linux bwrap namespaces unavailable on host' : false }, async t => {
+  const config = require('../src/main/configStore'), read = config.getConfig;
+  t.mock.method(config, 'getConfig', (...args) => ({ ...read(...args), workspaceNetwork: { version: 3, policy: 'isolated' } }));
   const mcp = require('../src/main/mcpManager'); mcp.init = async () => {}; mcp.reload = async () => {}; mcp.load = async () => {}; mcp.getTools = () => [];
   dispose = require('../src/main/ipcHandlers').registerIpcHandlers({ isTrustedSender: () => true, getEngineConfig: () => ({ port: 12345, modelPath: 'model', activeModelConfig: { contextLength: 32768 } }), beginEngineRequest: () => () => {} });
   const owner = new EventEmitter(); owner.isDestroyed = () => false; owner.sent = []; owner.send = (channel, value) => { owner.sent.push({ channel, value }); if (channel === 'engine:request-tool-approval' && !value.resolved) queueMicrotask(() => handlers.get('engine:tool-approval-response')({ sender: owner }, { requestId: value.requestId, approvalId: value.approvalId, action: 'allow' })); };
@@ -32,9 +34,8 @@ test('engine:chat owns real background command, pushes Activity and delivers sam
   const completion = record => { if (record.session_id === 'background-ipc' && !['starting', 'running'].includes(record.status)) completedResolve(record); };
   manager.events.on('change', completion);
   fetchMock = async (_url, request) => {
-    const body = JSON.parse(request.body); const index = requests++ - 1;
-    if (index === -1) return response({ tool_calls: [call('activate', 'manage_native_tools', { action: 'activate', groups: ['commands', 'files'] })] });
-    if (index === 0) return response({ tool_calls: [call('background-start', 'execute_command', { command: `${JSON.stringify(process.execPath)} -e ${JSON.stringify("setTimeout(()=>require('fs').writeSync(1,'IPC_BUILD_OK'),700)")}`, background: true })] });
+    const body = JSON.parse(request.body); const index = requests++;
+    if (index === 0) return response({ tool_calls: [call('background-start', 'execute_command', { command: 'sleep 2; printf IPC_BUILD_OK', background: true })] });
     if (index === 1) {
       const immediate = body.messages.find(m => m.role === 'tool' && m.tool_call_id === 'background-start'); assert.ok(immediate);
       const toolResult = JSON.parse(immediate.content); commandId = toolResult.command_id; assert.ok(commandId); assert.equal(toolResult.exitCode, null);
@@ -56,7 +57,7 @@ test('engine:chat owns real background command, pushes Activity and delivers sam
   };
   try {
     const result = await handlers.get('engine:chat')({ sender: owner }, { requestId: 'background-ipc-request', modelId: 'model', sessionId: 'background-ipc', permissionMode: 'workspace_write', messages: [{ role: 'user', content: 'Build while inspecting.' }] });
-    assert.ok(usefulBeforeCompletion); assert.ok(notified); assert.equal(requests, 5);
+    assert.ok(usefulBeforeCompletion); assert.ok(notified); assert.equal(requests, 4);
     const history = await handlers.get('session:get-background-commands')({ sender: owner }, { sessionId: 'background-ipc' });
     assert.equal(history.length, 1); assert.equal(history[0].run_id, result.runId); assert.equal(history[0].notification_state, 'delivered'); assert.equal(history[0].exitCode, 0); assert.match(history[0].stdout, /IPC_BUILD_OK/);
     assert.ok(owner.sent.some(event => event.channel === 'session:background-command' && event.value.record.notification_state === 'delivered'));
@@ -73,7 +74,7 @@ test('successful engine:chat preserves explicit persistent command and UI stop t
   const response = message => Response.json({ choices: [{ message: { role: 'assistant', ...message }, finish_reason: message.tool_calls ? 'tool_calls' : 'stop' }] });
   const call = (id, name, args) => ({ id, type: 'function', function: { name, arguments: JSON.stringify(args) } });
   fetchMock = async () => {
-    if (round++ === 0) return response({ tool_calls: [call('activate', 'manage_native_tools', { action: 'activate', groups: ['commands'] })] });
+    if (round++ === 0) return response({ tool_calls: [call('activate-persistent', 'manage_native_tools', { action: 'activate', groups: ['commands'] })] });
     if (round === 2) return response({ tool_calls: [call('persist', 'execute_command', { command: JSON.stringify(process.execPath) + ' -e ' + JSON.stringify(`require('http').createServer((q,r)=>r.end('IPC_OK')).listen(0,'127.0.0.1',function(){require('fs').writeFileSync(${JSON.stringify(portFile)},String(this.address().port))})`), background: true, survive_run_completion: true, wait_for_completion: false, background_lifetime_ms: 10000 })] });
     return response({ content: 'Server remains managed.' });
   };
@@ -103,4 +104,44 @@ test('preview IPC uses the shared trusted-sender gate and production readiness c
   dispose = require('../src/main/ipcHandlers').registerIpcHandlers({ isTrustedSender: () => false });
   for (const channel of ['session:preview-status', 'session:create-preview', 'session:open-preview', 'session:close-preview'])
     await assert.rejects(handlers.get(channel)(event, args), /Unauthorized IPC sender/);
+});
+
+test('main model receives an output ID and can recover redacted middle text in one execution', async () => {
+  const sessionId = 'retained-command-ipc';
+  require('../src/main/sessionManager').getOrCreateSession(sessionId, 'model', project.id);
+  const mcp = require('../src/main/mcpManager');
+  mcp.init = mcp.reload = mcp.load = async () => {};
+  mcp.getTools = () => [];
+  dispose?.();
+  dispose = require('../src/main/ipcHandlers').registerIpcHandlers({isTrustedSender:()=>true,
+    getEngineConfig:()=>({port:12345,modelPath:'model',activeModelConfig:{contextLength:32768}}),beginEngineRequest:()=>()=>{}});
+  const owner = new EventEmitter();
+  owner.isDestroyed = () => false;
+  owner.send = () => {};
+  const url = 'https://main.example/photos/'+require('node:crypto').randomUUID()+'/high-resolution/photo.png';
+  const command = `echo invoked >> count.txt; i=0; while [ $i -lt 4000 ]; do echo story-$i-padding api_key=synthetic-value; i=$((i+1)); done; echo '${url}?access_token=privateValue'`;
+  const call = (id,name,args)=>Response.json({choices:[{message:{role:'assistant',tool_calls:[
+    {id,type:'function',function:{name,arguments:JSON.stringify(args)}}]},finish_reason:'tool_calls'}]});
+  let round = 0;
+  fetchMock = async (_endpoint,request) => {
+    const body=JSON.parse(request.body);
+    const results=body.messages.filter(m=>m.role==='tool');
+    if (++round===1) return call('capture','execute_command',{command,background:false});
+    if (round===2) {
+      const result=JSON.parse(results.at(-1).content);
+      assert.ok(result.output_id,JSON.stringify(result).slice(0,350));
+      assert.doesNotMatch(result.stdout,/story-2000-padding/);
+      assert.match(result.stdout,/media:\/\/signed\/[a-f0-9-]+\.webp/);
+      assert.ok(!result.stdout.includes(url));
+      assert.doesNotMatch(result.stdout,/privateValue/);
+      return call('retrieve','get_command_status',{command_id:result.output_id,start_line:2001,end_line:2001});
+    }
+    assert.equal(round,3);
+    assert.equal(JSON.parse(results.at(-1).content).content,'story-2000-padding api_key=[redacted]\n');
+    return Response.json({choices:[{message:{role:'assistant',content:'Found the story.'},finish_reason:'stop'}]});
+  };
+  await handlers.get('engine:chat')({sender:owner},{requestId:'retained-ipc',modelId:'model',sessionId,permissionMode:'full_access',
+    messages:[{role:'user',content:'Read the middle of the output.'}]});
+  assert.equal(round,3);
+  assert.equal(fs.readFileSync(path.join(workspace,'count.txt'),'utf8'),'invoked\n');
 });

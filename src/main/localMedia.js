@@ -70,6 +70,7 @@ const MIME_TYPES = {
 };
 
 async function serveMediaRequest(request, authorize = publicMediaPath) {
+  if (request.url.startsWith('media://signed/')) return require('./signedImages').serve(request);
   if (!['GET', 'HEAD'].includes(request.method)) return new Response(null, { status: 405 });
   try {
     const filePath = await resolveMediaPath(request.url, authorize);

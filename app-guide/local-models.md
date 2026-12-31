@@ -84,6 +84,10 @@ Under **Local API server**, choose **Model API** to configure the selected runni
 
 These local endpoints are separate from external cloud provider connections. Engine idle timeout controls how long models remain in memory when idle. Engine controls live on this page, not an Engine & API tab in the main Settings modal.
 
+### Reading engine memory figures
+
+The engine dashboard distinguishes host model buffers, file mappings resident in RAM, nonresident mappings and engine swap. **Engine RAM** includes resident mappings and runtime overhead. Adding those figures together can double-count memory. Nonresident file pages may still be in the operating system cache. **Cache reuse** describes previously processed prompt tokens, which is separate from disk storage for [retained command output](tools-and-permissions.md#retained-command-output).
+
 ## Won't load, slow, or out of memory?
 
 Read the engine error/log first. Check the server executable, architecture support, model file, available RAM/VRAM, context size, and projector compatibility. Reduce memory-heavy loading choices when the error indicates memory pressure. Slow generation, slow loading, and a frozen interface are separate symptoms. Cloud chat can use a selected cloud endpoint independently of local-engine inference.
