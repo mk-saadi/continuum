@@ -33,7 +33,38 @@ const KIND_ICON = {
 	file: FiFile,
 };
 
-function AttachmentCard({ attachment }) {
+// Decode only one visible video at a time and retain just a small still.
+let posterQueue = Promise.resolve();
+function videoPoster(load, current) {
+    const job = posterQueue.then(async () => {
+        if (!current()) return null;
+        const src = await load();
+        if (!src || !current()) return null;
+        const video = document.createElement("video");
+        try {
+            video.muted = true;
+            await new Promise((resolve, reject) => {
+                const timer = setTimeout(reject, 5000);
+                video.onloadeddata = () => { clearTimeout(timer); resolve(); };
+                video.onerror = () => { clearTimeout(timer); reject(); };
+                video.src = src;
+            });
+            const canvas = document.createElement("canvas");
+            const ratio = Math.min(1, 360 / Math.max(video.videoWidth, video.videoHeight));
+            canvas.width = Math.max(1, Math.round(video.videoWidth * ratio));
+            canvas.height = Math.max(1, Math.round(video.videoHeight * ratio));
+            canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
+            return canvas.toDataURL("image/jpeg", 0.8);
+        } finally {
+            video.removeAttribute("src");
+            video.load();
+        }
+    });
+    posterQueue = job.then(() => {}, () => {});
+    return job;
+}
+
+function AttachmentCard({ attachment, onOpenFile }) {
 	const [failed, setFailed] = useState(false);
 	const kind = kindOf(attachment);
 	const media = kind === "image" || kind === "video";
@@ -51,12 +82,19 @@ function AttachmentCard({ attachment }) {
     }, [request]);
     const registration = useRegisterMedia(media && !omitted && !failed ? {load, video:kind === "video", title:name} : null);
 
+    const poster = kind === "video" && !!onOpenFile;
     useEffect(() => {
-        if (kind !== "image" || !versionId || omitted || !button.current) return;
+        if ((!poster && kind !== "image") || !versionId || omitted || !button.current) return;
         let active = true, visible = false, generation = 0;
         const refresh = async event => {
             if (!visible || (event?.detail?.sessionId && event.detail.sessionId !== sessionId)) return;
             const current = ++generation;
+            if (poster) {
+                const valid = () => active && current === generation;
+                const still = await videoPoster(load, valid).catch(() => null);
+                if (valid()) setSrc(still);
+                return;
+            }
             try {
                 const result = await request(true);
                 if (!active || current !== generation) return;
@@ -81,12 +119,13 @@ function AttachmentCard({ attachment }) {
             window.removeEventListener("attachments-changed", refresh);
             window.removeEventListener("focus", refresh);
         };
-    }, [kind, versionId, omitted, request, sessionId]);
+    }, [kind, versionId, omitted, request, sessionId, load, poster]);
     const open = async () => {
         if (media) {
             if (registration) registration.gallery.open(registration.id);
             return;
         }
+        if (onOpenFile) return onOpenFile(attachment, name);
         try { await window.api?.openAttachment?.({sessionId:attachment.session_id,attachment:{id:attachment.id}}); }
         catch(error) { setProblem(error.message); setFailed(true); }
     };
@@ -99,7 +138,7 @@ function AttachmentCard({ attachment }) {
         </div>
     );
 
-    if (kind === "image") return (
+    if (kind === "image" && !onOpenFile) return (
         <button ref={button} type="button" aria-label={`View image ${name}`} onClick={open}
             className="block h-24 w-36 shrink-0 cursor-zoom-in overflow-hidden ui-radius-control">
             {src && !failed ? <img src={src} decoding="async" alt={name} loading="lazy" className="h-24 w-full object-cover" onError={() => setFailed(true)} />
@@ -112,12 +151,18 @@ function AttachmentCard({ attachment }) {
         <Tooltip content={`${name}\n${attachment?.file_path ?? ""}\n${media ? "Click to view" : "Click to open"}`}>
           <button
 			type="button"
-			aria-label={`${media ? "View" : "Open"} attachment ${name}`}
+			ref={button}
+            aria-label={`${media ? "View" : "Open"} attachment ${name}`}
 			onClick={open}
-			className="w-36 shrink-0 cursor-pointer overflow-hidden ui-radius-control border border-[var(--attachment-border)] bg-[var(--surface-raised)] text-left transition-colors hover:border-[var(--edit-border)]"
+			className={onOpenFile ? "work-file-card sk-surface-panel" : "w-36 shrink-0 cursor-pointer overflow-hidden ui-radius-control border border-[var(--attachment-border)] bg-[var(--surface-raised)] text-left transition-colors hover:border-[var(--edit-border)]"}
 		>
 			<span className="flex h-24 w-full items-center justify-center overflow-hidden bg-black/25">
-				{React.createElement(kind === "video" ? FiFilm : KIND_ICON[kind] ?? FiFile, {
+				{kind === "video" && src ? (
+                    <img src={src} alt="" className="h-full w-full object-cover" />
+                ) : kind === "image" ? (
+                    src && !failed ? <img src={src} alt={name} className="h-full w-full object-cover" onError={() => setFailed(true)} />
+                      : <span role="status" className="text-xs">{failed ? "File unavailable" : "Loading image…"}</span>
+                ) : React.createElement(kind === "video" ? FiFilm : KIND_ICON[kind] ?? FiFile, {
                     size: 26,
                     "aria-hidden": true,
                     className: kind === "pdf" ? "text-[var(--error)]" : "text-[var(--text-muted)]",
@@ -137,7 +182,7 @@ function AttachmentCard({ attachment }) {
 	);
 }
 
-export default function AttachmentPreview({ attachments }) {
+export default function AttachmentPreview({ attachments, onOpenFile }) {
 	if (!attachments?.length) return null;
 	return (
 		<MediaGalleryProvider>
@@ -147,7 +192,7 @@ export default function AttachmentPreview({ attachments }) {
 			>
 				{attachments.map((attachment) => (
 					<li key={attachment.id || attachment.file_path}>
-						<AttachmentCard key={attachment.version_id + ":" + Boolean(attachment.omitted)} attachment={attachment} />
+						<AttachmentCard key={attachment.version_id + ":" + Boolean(attachment.omitted)} attachment={attachment} onOpenFile={onOpenFile} />
 					</li>
 				))}
 			</ul>

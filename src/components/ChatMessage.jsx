@@ -440,6 +440,7 @@ const ChatMessage = React.memo(
 	function ChatMessage({
 		message,
         compactionActivity = [],
+		providerRecovery,
 		streamBuffer,
 		onStreamFrame,
 		projectId,
@@ -532,7 +533,7 @@ const ChatMessage = React.memo(
 				{showHeader && message.role !== "assistant" && <MessageContextStatus message={message} />}
 				{showHeader && <div className="mb-2 text-xs text-[var(--text-muted)]">{displayName}</div>}
                 {casualActivity && activityForReply(compactionActivity, message).map(event => <CompactionActivity key={event.id} event={event} compact />)}
-				<PromptProcessingGate message={message} buffer={streamBuffer}>
+				<PromptProcessingGate recovery={providerRecovery} message={message} buffer={streamBuffer}>
 				{casualActivity ? (
 					<CasualActivity
 						key={`${message.id ?? "message"}:${index}`}
@@ -630,6 +631,7 @@ const ChatMessage = React.memo(
 	},
 	(previous, next) =>
 		previous.message === next.message &&
+		previous.providerRecovery === next.providerRecovery &&
 		previous.streamBuffer === next.streamBuffer &&
 		previous.onStreamFrame === next.onStreamFrame &&
 		previous.projectId === next.projectId &&

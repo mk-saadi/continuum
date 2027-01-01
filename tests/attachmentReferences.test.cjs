@@ -41,6 +41,9 @@ test('native provenance is required; references create no managed copy and tools
   assert.match(files[0].fingerprint,/^[a-f0-9]{64}$/);
   assert.equal(fs.existsSync(store.directory()),false,'no full managed copy for a reference');
   const message=await persist('provenance',files), row=message.attachments[0];
+  assert.deepEqual((await ipc('attachment:list-chat',{sessionId:'provenance'})).map(file=>file.id),[row.id]);
+  assert.equal((await ipc('attachment:document',{sessionId:'provenance',id:row.id})).text,'original source');
+  await assert.rejects(ipc('attachment:document',{sessionId:'another',id:row.id}),/owned/);
   const ref=reader.reference(row);
   assert.match(reader.read({attachment_id:ref},'provenance').content,/original source/);
   sessions.getOrCreateSession('foreign','fixture');

@@ -88,7 +88,7 @@ app.whenReady().then(async () => {
           <DiffReviewModal sessionId="chat-1" projectName="demo" running={!!window.runActive} onClose={() => { window.closed = true; }} />);
         window.rerender();
     `, loader: 'jsx', resolveDir: process.cwd() },
-      bundle: true, outfile: path.join(directory, 'fixture.js'),
+      bundle: true, loader: { '.png': 'dataurl' }, outfile: path.join(directory, 'fixture.js'),
       define: { 'process.env.NODE_ENV': '"test"' },
     });
     await fs.writeFile(path.join(directory, 'index.html'), '<div id="root"></div><script src="fixture.js"></script>');

@@ -33,7 +33,7 @@ test('attached status ignores unrelated sessions, repeated text and tool payload
 test('dispatched totals distinguish working, waiting, blocked and finished',()=>{
   const counts=countWorkers(['running','settled','completed','sleeping','queued','failed']);
   assert.deepEqual(counts,{dispatched:6,working:1,finished:2,waiting:2,blocked:1});
-  assert.match(workerLine('Crew',counts),/6 dispatched.*1 working.*2 finished/);
+  assert.match(workerLine('Crew',counts),/Crew 6.*1 working.*2 done/);
 });
 test('quick actions use selected chat and workspace ids, stop only an active run',()=>{
   const calls=[];
@@ -73,4 +73,66 @@ test('status observes only the attached plan and reminds once for an upcoming sc
   assert.equal(emitted.filter(item=>item.reminder).length,1);
   assert.equal(changed,null);
   assert.equal(planListener,null);
+});
+
+test('idle HUD has no secondary message whether the model is loaded or unloaded', () => {
+  for (const expression of ['idle', 'sleepy']) {
+    assert.equal(describeStatus({expression}), '');
+  }
+  assert.equal(describeStatus({active:true, tool:'run_tests'}), 'Running tests…');
+});
+
+test('both HUDs track recovery, the final reply and composing in the attached session', async () => {
+  const {hudCard} = await import('../src/lib/mascotHud.mjs');
+  const {mascotComposing} = await import('../src/lib/mascotActivity.mjs');
+  const {runDesktopChat} = await import('../src/lib/desktopChat.mjs');
+  const id = 'retry-preview';
+  let card, send;
+  const stop = watchMascotExpression(id, (expression, session) => {
+    card = hudCard(mascotStatus(session, expression), 'Test');
+  });
+  const old = globalThis.window;
+  globalThis.window = {chatAPI:{
+    onEvent(fn) { send = fn; return () => {}; },
+    async run({requestId}) {
+      const event = data => send({sessionId:id, requestId, ...data});
+      event({type:'recovery', recovery:{state:'waiting', attempt:2, maxRetries:10, delayMs:4100}});
+      assert.equal(card.tag, 'WAIT');
+      assert.match(card.label, /retry 2 of 10 in about 5s/);
+      event({type:'recovery', recovery:{state:'retrying'}});
+      assert.equal(card.label, 'Reconnecting…');
+      event({type:'text', delta:'progress'});
+      assert.equal(card.tag, 'REPLY');
+      event({type:'task-outcome',outcome:'completed'});
+      return {text:'progressFirst line\nsecond line', executionSteps:[{type:'text',endOffset:8}]};
+    },
+  }};
+  try {
+    await runDesktopChat({sessionId:id, messages:[], modelId:'test'});
+    assert.equal(card.label, 'First line second line');
+    assert.equal(card.tag, 'DONE');
+    mascotComposing(id,true);
+    assert.deepEqual(card,{tag:'LISTENING',title:'Test'});
+    assert.equal(hudCard({outcome:'completed',settled:true},'Test').tag,'IDLE');
+  } finally {
+    stop();
+    globalThis.window = old;
+  }
+});
+
+test('worker totals replace redundant delegation text while preserving other activity', async () => {
+  const {hudCard} = await import('../src/lib/mascotHud.mjs');
+  const status = {active:true,tool:'spawn_sub_agent',category:'Working with agents…',
+    workers:{agents:countWorkers(['running','completed'])}};
+  const card = hudCard(status,'he');
+  assert.equal(card.title,'he');
+  assert.equal(card.counts,'Subagents 2 · 1 working · 1 done');
+  assert.equal(card.label,'');
+  assert.equal(hudCard({...status,workers:null},'he').label,status.category);
+  assert.equal(hudCard({...status,approval:true},'he').label,'I need your permission.');
+  assert.equal(hudCard({...status,tool:'run_tests'},'he').label,'Running tests…');
+  const crew = hudCard({...status,tool:'manage_crew',workers:{
+    crew:countWorkers(['running','running','running','completed','completed'])}},'he');
+  assert.equal(crew.label,'');
+  assert.equal(crew.counts,'Crew 5 · 3 working · 2 done');
 });

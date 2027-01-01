@@ -1,3 +1,4 @@
+import { recoveryLabel } from './mascotStatus.mjs';
 import { hasPromptOutput, activeReplyVariant, assistantAvatarUrl, assistantLabel } from './messageIdentity.mjs';
 import { visibleReplyContent } from './runStopDisplay.mjs';
 import { progressTextOffset } from './executionEvents.mjs';
@@ -29,6 +30,8 @@ export function projectReply(m, o, live) {
 export function companionActivity(o, last, live) {
   if (o.toolApprovals.length) return 'Waiting for approval';
   if (Object.keys(o.pendingQuestions).length) return 'Waiting for an answer';
+  const recovery = o.streaming && recoveryLabel(o.providerRecovery);
+  if (recovery) return recovery;
   if (o.pausedLoop || o.toolLimit) return 'Continue in Continuum';
   if (['compacting','started','generating','validating','checking-fit','committing'].includes(o.compactionActivity.at(-1)?.status))
     return 'Compacting conversation';

@@ -1,5 +1,5 @@
 import "./recoveryHistoryModal.css";
-import { TextField, CheckboxField } from "../FormControls.jsx";
+import { TextField, CheckboxField, RadioField } from "../FormControls.jsx";
 import Tooltip from "../Tooltip.jsx";
 import React, { useEffect, useRef, useState } from "react";
 import { FiChevronDown } from "react-icons/fi";
@@ -156,14 +156,14 @@ export default function RecoveryHistoryModal({ sessionId, projectName, running =
 		};
 	}, [sessionId, selectedId]);
 
-	const runPreviewWith = async (forceValue) => {
+	const runPreview = async () => {
 		if (selectedId == null || busyRef.current || emptyFileSelection) return;
 		busyRef.current = true;
 		setBusy(true);
 		setError("");
 		setNotice("");
 		try {
-			setPreview(await window.api.previewRecoveryRestore(sessionId, selectedId, { force: forceValue, paths: restorePaths }));
+			setPreview(await window.api.previewRecoveryRestore(sessionId, selectedId, { force, paths: restorePaths }));
 			// A fresh preview is a new basis: prior authorization lapses.
 			setRiskyConfirmed(false);
 			setConfirming(false);
@@ -175,7 +175,6 @@ export default function RecoveryHistoryModal({ sessionId, projectName, running =
 		}
 	};
 
-	const runPreview = async () => runPreviewWith(force);
 
 	const runRestore = async () => {
 		if (selectedId == null || busyRef.current || running || emptyFileSelection) return;
@@ -510,14 +509,18 @@ export default function RecoveryHistoryModal({ sessionId, projectName, running =
 								<div className="flex flex-wrap items-center gap-3">
 									<TextField type="search" aria-label="Search checkpoint files" placeholder="Find a file…" value={fileQuery} onChange={event => setFileQuery(event.target.value)} className="min-w-40 flex-1" />
 									<CheckboxField compact label="Show unchanged paths" checked={showUnchanged} onChange={event => setShowUnchanged(event.target.checked)} />
+									<div className="recovery-selection-controls" role="radiogroup" aria-label="Restore scope">
+										<RadioField label="Entire checkpoint" name="recovery-scope" checked={restoreScope === 'checkpoint'} disabled={busy} onChange={() => changeSelection([], 'checkpoint')}/>
+										<RadioField label="Selected files only" name="recovery-scope" checked={restoreScope === 'selected'} disabled={busy} onChange={() => changeSelection([])}/>
+									</div>
 								</div>
 								<p className="text-[11px] text-[var(--text-muted)]">{differentCount} listed paths differ from this saved state. Filters affect the list only; restore scope controls what changes.</p>
-								<div className="recovery-selection-controls" aria-label="Restore scope">
- <label><input type="radio" name="recovery-scope" checked={restoreScope === 'checkpoint'} disabled={busy} onChange={() => changeSelection([], 'checkpoint')}/> Entire checkpoint</label>
- <label><input type="radio" name="recovery-scope" checked={restoreScope === 'selected'} disabled={busy} onChange={() => changeSelection([])}/> Selected files only</label>
- {restoreScope === 'selected' && <><span role="status">{selectedPaths.length} selected</span><button type="button" disabled={busy} onClick={() => changeSelection([...new Set([...selectedPaths,...visiblePaths.filter(item => ['file','dir','absent'].includes(item.recorded)).map(item => item.path)])].slice(0,500))}>Select listed files</button><button type="button" disabled={busy || !selectedPaths.length} onClick={() => changeSelection([])}>Clear selection</button><small title="Selections stay selected when filtered out. Up to 500 paths.">Hidden selections are kept · limit 500</small></>}
-</div>
-<ul className="recovery-paths sk-surface-output min-h-0 flex-1 space-y-2 overflow-auto p-2">
+								{restoreScope === 'selected' && (
+									<div className="recovery-selection-controls">
+										<span role="status">{selectedPaths.length} selected</span><button type="button" disabled={busy} onClick={() => changeSelection([...new Set([...selectedPaths,...visiblePaths.filter(item => ['file','dir','absent'].includes(item.recorded)).map(item => item.path)])].slice(0,500))}>Select listed files</button><button type="button" disabled={busy || !selectedPaths.length} onClick={() => changeSelection([])}>Clear selection</button><small title="Selections stay selected when filtered out. Up to 500 paths.">Hidden selections are kept · limit 500</small>
+									</div>
+								)}
+<ul className="recovery-paths sk-surface-inset min-h-0 flex-1 space-y-2 overflow-auto p-2">
 									{visiblePaths.length === 0 && (
 										<li className="p-3 text-[var(--text-muted)]">
 											No matching differences. Show unchanged paths or clear the search to see more.
@@ -540,29 +543,12 @@ export default function RecoveryHistoryModal({ sessionId, projectName, running =
 														: "Preview: partial restore"}
 											{preview.strategy === "preview" ? " (no changes made)" : ""}
 										</p>
-										{previewChanged.length > 0 && (
-											<p className="text-[var(--text-secondary)]">
-												Would restore: {previewPaths(previewChanged).join(", ")}
-											</p>
-										)}
-										{previewUnchanged > 0 && (
-											<p className="text-[var(--text-muted)]">
-												{previewUnchanged} already matching — no change needed.
-											</p>
-										)}
-										{previewPaths(preview.removed).length > 0 && (
-											<p className="text-[var(--text-secondary)]">
-												Would remove: {previewPaths(preview.removed).join(", ")}
-											</p>
-										)}
-										{preview.skipped.length > 0 && (
-											<p className="text-[var(--warning)]">
-												Would skip:{" "}
-												{preview.skipped
-													.map((s) => `${s.path} (${s.reason})`)
-													.join(", ")}
-											</p>
-										)}
+										<div className="recovery-preview-groups">
+											<PreviewGroup label="Would restore" items={previewChanged} />
+											<PreviewGroup label="Would remove" items={preview.removed} tone="text-[var(--error)]" />
+											<PreviewGroup label="Would skip" items={preview.skipped} tone="text-[var(--warning)]" />
+											{previewUnchanged > 0 && <span className="text-[var(--text-muted)]">{previewUnchanged} already matching</span>}
+										</div>
 										{safetyInfo && (
 											<div
 												className={`space-y-1 ui-radius-control border p-2 ${safetyInfo.tone === "refused" ? "border-[var(--error)]/50" : "border-[var(--warning)]/50"}`}
@@ -591,7 +577,7 @@ export default function RecoveryHistoryModal({ sessionId, projectName, running =
 												<p className="text-[var(--text-muted)]">
 													{safetyInfo.footer}
 												</p>
-												<CheckboxField compact label={<>I authorize exactly this content change{safetyInfo.filesWouldEmpty > 0 && ` (${safetyInfo.filesWouldEmpty} file${safetyInfo.filesWouldEmpty === 1 ? "" : "s"} would become empty)`}. This does not change the overwrite checkbox above.</>} checked={riskyConfirmed}
+												<CheckboxField compact label={<>I authorize exactly this content change{safetyInfo.filesWouldEmpty > 0 && ` (${safetyInfo.filesWouldEmpty} file${safetyInfo.filesWouldEmpty === 1 ? "" : "s"} would become empty)`}. This does not change the overwrite setting.</>} checked={riskyConfirmed}
 														onChange={(event) =>
 															setRiskyConfirmed(event.target.checked)
 														}
@@ -599,7 +585,7 @@ export default function RecoveryHistoryModal({ sessionId, projectName, running =
 												{safetyInfo.needsForce && (
 													<p className="text-[var(--text-secondary)]">
 														A refused restore additionally requires the overwrite
-														checkbox above — both confirmations are needed.
+														setting — both confirmations are needed.
 													</p>
 												)}
 											</div>
@@ -617,17 +603,13 @@ export default function RecoveryHistoryModal({ sessionId, projectName, running =
 									</p>
 								)}
 								<div className="recovery-actions">
-<CheckboxField compact label={"Overwrite later edits (leave off to keep newer work)"} checked={force}
+<CheckboxField compact label={"Overwrite later edits (leave off to keep newer work)"} checked={force} disabled={busy}
 										onChange={(event) => {
 											const next = event.target.checked;
 											setForce(next);
 											setPreview(null);
 											setConfirming(false);
 											setRiskyConfirmed(false);
-											// The safety verdict depends on the flags: refresh the
-											// preview so the panel always describes the current
-											// basis instead of vanishing until the next click.
-											if (selectedId != null) runPreviewWith(next);
 										}}
 										/>
 
@@ -715,19 +697,33 @@ export default function RecoveryHistoryModal({ sessionId, projectName, running =
 }
 
 
+function PreviewGroup({ label, items, tone = "" }) {
+	if (!items?.length) return null;
+	return (
+		<details className={tone}>
+			<summary className="cursor-pointer font-medium">{label} ({items.length})</summary>
+			<ul className="max-h-32 overflow-auto font-mono">
+				{items.map((item, index) => (
+					<li key={index}>{item.path ?? item}{item.reason && ` (${item.reason})`}</li>
+				))}
+			</ul>
+		</details>
+	);
+}
+
 function RecoveryFileEntry({ item, selectable, selected, disabled, onSelect }) {
  const parts = item.path.split(/[\\/]/);
  const name = parts.pop();
  const folder = parts.join('/');
  const statuses = { deleted: 'Missing now · can recover', created: 'Not in saved state · will remove', modified: 'Different now', unchanged: 'Matches saved state', conflict: 'Needs review', unavailable: 'Not captured', unverifiable: 'Cannot verify' };
  const metadata = item.recorded === 'file' ? `Saved file${item.recordedSize != null ? ` · ${item.recordedSize.toLocaleString()} bytes` : ''}` : item.recorded === 'absent' ? 'Saved state: this path did not exist' : item.recorded === 'dir' ? 'Saved folder' : `Saved state: ${item.recorded}`;
- return <li className="recovery-file-entry">
-  <header className="recovery-file-header">{selectable&&<input type="checkbox" aria-label={`Select ${item.path}`} checked={selected} disabled={disabled} onChange={event => onSelect(event.target.checked)}/>}<LuFileText size={17} aria-hidden="true"/><div className="recovery-file-identity"><Tooltip content={item.path}><strong>{name}</strong></Tooltip>{folder&&<div className="recovery-file-folder">{folder}/</div>}<div className="recovery-file-meta">{metadata}</div></div><span className={`recovery-file-status ${STATUS_TONE[item.status] ?? STATUS_TONE.unverifiable}`}>{statuses[item.status] ?? item.status}</span></header>
+ return <li className="recovery-file-entry sk-surface-panel">
+  <header className="recovery-file-header">{selectable&&<CheckboxField compact className="recovery-file-check" aria-label={`Select ${item.path}`} checked={selected} disabled={disabled} onChange={event => onSelect(event.target.checked)}/>}<LuFileText size={17} aria-hidden="true"/><div className="recovery-file-identity"><Tooltip content={item.path}><strong>{name}</strong></Tooltip>{folder&&<div className="recovery-file-folder">{folder}/</div>}<div className="recovery-file-meta">{metadata}</div></div><span className={`recovery-file-status ${STATUS_TONE[item.status] ?? STATUS_TONE.unverifiable}`}>{statuses[item.status] ?? item.status}</span></header>
   {item.reason&&<p className="recovery-file-reason">{item.reason}</p>}
   {item.diff && !item.diff.identical && <details className="recovery-file-comparison" open><summary>Changed content <span>Saved checkpoint compared with your current file</span></summary>
    {item.diff.truncated ? <p className="recovery-file-reason">Preview too large to display. Changed lines: −{item.diff.hunks[0]?.oldCount ?? '?'} / +{item.diff.hunks[0]?.newCount ?? '?'}</p> : (item.diff.hunks ?? []).map((hunk,index)=><div className="recovery-diff-pair" key={index}>
-    <div className="recovery-diff-side"><div className="recovery-diff-label"><span>Saved checkpoint</span><small>Content available to restore</small></div><pre>{hunk.oldLines?.length ? hunk.oldLines.join('\n') : '(No lines in saved version)'}</pre></div>
-    <div className="recovery-diff-side"><div className="recovery-diff-label"><span>Current file</span><small>Content on disk now</small></div><pre>{hunk.newLines?.length ? hunk.newLines.join('\n') : '(No lines in current version)'}</pre></div>
+    <div className="recovery-diff-side sk-surface-inset"><div className="recovery-diff-label"><span>Saved checkpoint</span><small>Content available to restore</small></div><pre>{hunk.oldLines?.length ? hunk.oldLines.join('\n') : '(No lines in saved version)'}</pre></div>
+    <div className="recovery-diff-side sk-surface-inset"><div className="recovery-diff-label"><span>Current file</span><small>Content on disk now</small></div><pre>{hunk.newLines?.length ? hunk.newLines.join('\n') : '(No lines in current version)'}</pre></div>
    </div>)}
   </details>}
  </li>;

@@ -1,5 +1,12 @@
-// Only aggregate information about the attached request. Tool inputs, replies
-// and private worker transcripts never travel to the status panel.
+export function recoveryLabel(recovery) {
+  if (recovery?.state === 'waiting')
+    return `Connection unavailable · retry ${recovery.attempt} of ${recovery.maxRetries} in about ${Math.ceil(recovery.delayMs / 1000)}s.`;
+  if (recovery?.state === 'retrying') return 'Reconnecting…';
+  if (recovery?.state === 'decision' || recovery?.state === 'exhausted') return 'Provider paused · check chat';
+  return '';
+}
+
+// Only a bounded final answer excerpt may accompany the aggregate status.
 export function mascotStatus(session = {}, expression = 'idle') {
   const tools = [...(session.tools?.values() ?? [])];
   const active = tools.filter(t => ['running','in_progress','pending','preparing'].includes(t.status));
@@ -13,7 +20,8 @@ export function mascotStatus(session = {}, expression = 'idle') {
     const id = t.childSessionId || t.result?.child_session_id || t.result?.childSessionId;
     if (id) children.set(id,t.result?.status || t.status);
   }
-  return {expression, request:session.requestId, run:session.runId, active:!!session.active,
+  return {expression, attention:session.attention, recovery:session.recovery, preview:session.settled ? '' : session.preview,
+    completedAt:session.completedAt, settled:session.settled, request:session.requestId, run:session.runId, active:!!session.active,
     started:session.startedAt, duration:session.durationMs, outcome:session.outcome,
     tool:tool && name(tool), responding:session.responding, crew, children:[...children]};
 }
@@ -38,6 +46,8 @@ export function elapsed(ms) {
 export function describeStatus(s) {
   if (s.approval) return 'I need your permission.';
   if (s.question) return 'I have a question.';
+  if (s.recovery) return s.recovery;
+  if (s.attention) return 'Waiting for input…';
   if (s.active || (s.busy && !s.outcome)) {
     if (s.tool === 'run_tests') return 'Running tests…';
     if (/search_web|web_search/.test(s.tool)) return 'Searching the web…';
@@ -50,11 +60,11 @@ export function describeStatus(s) {
   if (s.outcome==='completed') return 'Finished in '+elapsed(s.duration || 0)+'.';
   if (s.outcome==='cancelled') return 'Generation stopped.';
   if (s.outcome) return 'Something went wrong.';
-  return s.expression==='sleepy' ? 'Model unloaded' : 'Ready';
+  return '';
 }
 
 export function workerLine(label,counts) {
   if (!counts?.dispatched) return '';
-  return [label+' · '+counts.dispatched+' dispatched', counts.working+' working',counts.finished+' finished',
+  return [label+' '+counts.dispatched, counts.working+' working',counts.finished+' done',
     counts.waiting && counts.waiting+' waiting', counts.blocked && counts.blocked+' blocked'].filter(Boolean).join(' · ');
 }

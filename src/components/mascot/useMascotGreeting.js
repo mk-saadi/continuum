@@ -1,40 +1,22 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { createMascotGreeting } from '../../lib/mascotGreeting.mjs';
 
 export function useMascotGreeting(activity, enabled = true, restingState = activity.state) {
-    const [greeting, setGreeting] = useState('');
-    const timer = useRef(null);
-    const hovering = useRef(false);
-    function clearGreeting() {
-        hovering.current = false;
-        clearTimeout(timer.current);
-        setGreeting('');
-    }
+    const [reaction, setReaction] = useState('');
+    const [greeting] = useState(() => createMascotGreeting(setReaction));
     useEffect(() => {
-        clearGreeting();
-        const visibility = () => { if (document.hidden) clearGreeting(); };
+        const visibility = () => { if (document.hidden) greeting.clear(); };
         document.addEventListener('visibilitychange', visibility);
         return () => {
-            clearTimeout(timer.current);
+            greeting.clear();
             document.removeEventListener('visibilitychange', visibility);
         };
-    }, [activity.state, activity.busy, activity.id, enabled, restingState]);
-    function onPointerEnter(event) {
-        if (!enabled || event.pointerType === 'touch' || activity.busy || !['idle','sleepy'].includes(restingState) || hovering.current) return;
-        clearTimeout(timer.current);
-        hovering.current = true;
-        if (greeting === 'annoyed') return;
-        setGreeting('excited');
-        timer.current = setTimeout(() => {
-            if (hovering.current) setGreeting('annoyed');
-        }, 3000);
-    }
-    function onPointerLeave() {
-        if (!hovering.current) return;
-        hovering.current = false;
-        clearTimeout(timer.current);
-        // Let the reaction finish before the renderer eases back to rest.
-        timer.current = setTimeout(() => setGreeting(''), 2000);
-    }
-    const state = greeting && enabled && !activity.busy && ['idle','sleepy'].includes(restingState) ? greeting : restingState;
-    return {state, onPointerEnter, onPointerLeave, onPointerCancel: clearGreeting};
+    }, [greeting, activity.state, activity.busy, activity.id, enabled, restingState]);
+    const state = reaction && enabled && !activity.busy && ['idle','sleepy'].includes(restingState) ? reaction : restingState;
+    return {
+        state,
+        onPointerEnter: event => { if (enabled) greeting.enter(event, restingState, activity.busy); },
+        onPointerLeave: greeting.leave,
+        onPointerCancel: greeting.clear,
+    };
 }

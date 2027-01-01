@@ -6,7 +6,12 @@ import {
   LuCopy,
   LuCheck,
 } from 'react-icons/lu';
-import '../calendar.css';
+import { SelectField, TextField } from '../FormControls';
+import {
+  SettingsButton, SettingsCard, SettingsCheckRow, SettingsHint,
+  SettingsMessage, SettingsStatus,
+} from './SettingsSection';
+
 const services = [
   [
     'calendar',
@@ -64,7 +69,7 @@ export default function GoogleServices() {
       setBusy(false);
     }
   }
-  if (!draft) return <p>{error || 'Loading…'}</p>;
+  if (!draft) return error ? <SettingsMessage>{error}</SettingsMessage> : <SettingsHint>Loading…</SettingsHint>;
   const change = (patch) => setDraft({ ...draft, ...patch });
   const toggle = (field, k) =>
     change({
@@ -73,128 +78,131 @@ export default function GoogleServices() {
         : [...draft[field], k],
     });
   const dirty = draft !== saved;
+  const locked = busy || !!saved.link;
   return (
-    <div className="cal-ui g-services space-y-4 text-sm">
-      <div className="flex items-center justify-between">
-        <strong>Desktop OAuth credentials</strong>
-        <span>
-          {saved.connected
-            ? 'Connected'
-            : saved.link
-              ? 'Waiting for Google…'
-              : 'Disconnected'}
-        </span>
-      </div>
-      <p>
-        In Google Cloud, enable both the API and MCP API for each service you use
-        (Calendar, Gmail, Drive and Docs). Add your test account and create a
-        <b> Desktop app</b> OAuth client with <b>Use this client for an AI-powered agent</b>
-        {' '}enabled. Google may ask you to confirm actions separately. Choose at least one service,
-        save settings, then click Log in to copy a link. Credentials are
-        encrypted on this device.
-      </p>
-      <p>
-        In Testing, access can expire after seven days. For regular use,
-        consider publishing the consent screen to Production.
-      </p>
-      {saved.calendarReconnect && (
-        <p>Reconnect to grant permission to list your Google calendars.</p>
-      )}
-      {saved.gmailReconnect && (
-        <p>Reconnect to grant Gmail permission to organize and trash messages.</p>
-      )}
-      <fieldset disabled={busy || !!saved.link} className="space-y-3">
-        <label>
-          Client ID
-          <input
+    <>
+      <SettingsCard
+        title="Desktop OAuth credentials"
+        description="Credentials are encrypted on this device."
+        action={
+          <SettingsStatus active={saved.connected || !!saved.link} pulse={!!saved.link}>
+            {saved.link ? 'Waiting for Google…' : saved.connected ? 'Connected' : 'Disconnected'}
+          </SettingsStatus>
+        }
+      >
+        <details open={!saved.clientId} className="mb-3 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+          <summary className="cursor-pointer text-xs font-medium">Google Cloud setup</summary>
+          <ol className="mt-2 list-decimal space-y-1 pl-5">
+            <li>Enable the API and MCP API for each service you use (Calendar, Gmail, Drive and Docs).</li>
+            <li>Add your test account. Create a <b>Desktop app</b> OAuth client and enable <b>Use this client for an AI-powered agent</b>.</li>
+            <li>Enter your credentials, choose at least one service and save settings. Click Log in, then copy the login link into your browser.</li>
+          </ol>
+          <SettingsHint>In Testing, access can expire after seven days. For regular use, consider publishing the consent screen to Production.</SettingsHint>
+        </details>
+        <div className="flex flex-wrap gap-3">
+          <TextField
+            className="min-w-0 flex-[2_1_18rem]"
+            label="Client ID"
+            disabled={locked}
             autoComplete="off"
             placeholder="…apps.googleusercontent.com"
             value={draft.clientId || ''}
             onChange={(e) => change({ clientId: e.target.value })}
           />
-        </label>
-        <label>
-          Client secret
-          <input
+          <TextField
+            className="min-w-0 flex-[1_1_14rem]"
+            label="Client secret"
+            disabled={locked}
             type="password"
             autoComplete="new-password"
-            placeholder={
-              saved.clientId
-                ? 'Saved securely · leave blank to keep'
-                : 'Enter your client secret'
-            }
+            placeholder={saved.clientId ? 'Saved securely · leave blank to keep' : 'Enter your client secret'}
             value={draft.secret || ''}
             onChange={(e) => change({ secret: e.target.value })}
           />
-        </label>
-        {services.map(([k, label, Icon, hint]) => (
-          <div key={k} className="cal-card space-y-2">
-            <label className="flex items-center gap-2">
-              <Icon />
-              <b>{label}</b>
-              <input
-                className="ml-auto"
-                type="checkbox"
-                checked={draft.enabled.includes(k)}
+        </div>
+        {saved.calendarReconnect && (
+          <SettingsMessage tone="info">Reconnect to grant permission to list your Google calendars.</SettingsMessage>
+        )}
+        {saved.gmailReconnect && (
+          <SettingsMessage tone="info">Reconnect to grant Gmail permission to organize and trash messages.</SettingsMessage>
+        )}
+      </SettingsCard>
+      {services.map(([k, label, Icon, hint]) => {
+        const enabled = draft.enabled.includes(k);
+        return (
+          <SettingsCard
+            key={k}
+            icon={Icon}
+            title={label}
+            description={hint}
+            action={
+              <SettingsCheckRow
+                label="Enabled"
+                aria-label={`Enable ${label}`}
+                checked={enabled}
+                disabled={locked}
                 onChange={() => toggle('enabled', k)}
               />
-            </label>
-            <p>{hint}</p>
-            {draft.enabled.includes(k) && (
-              <>
+            }
+          >
+            {enabled && (
+              <div className="space-y-2">
                 {k === 'drive' && (
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={!!draft.fullDrive}
-                      onChange={() => change({ fullDrive: !draft.fullDrive })}
-                    />{' '}
-                    Request full Drive access, including existing files
-                  </label>
+                  <SettingsCheckRow
+                    label="Request full Drive access, including existing files"
+                    checked={!!draft.fullDrive}
+                    disabled={locked}
+                    onChange={() => change({ fullDrive: !draft.fullDrive })}
+                  />
                 )}
-                <div className="flex gap-3">
+                <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-3">
                   {[
                     ['askReads', 'Reads', true],
                     ['allow', 'Changes', false],
                   ].map(([field, text, invert]) => (
-                    <label className="flex-1" key={field}>
-                      {text}
-                      <select
-                        value={
-                          draft[field].includes(k) !== invert ? 'allow' : 'ask'
-                        }
-                        onChange={() => toggle(field, k)}
-                      >
-                        <option value="ask">Ask</option>
-                        <option value="allow">Always allow</option>
-                      </select>
-                    </label>
+                    <SelectField
+                      key={field}
+                      label={text}
+                      disabled={locked}
+                      value={draft[field].includes(k) !== invert ? 'allow' : 'ask'}
+                      onChange={(event) => {
+                        const shouldInclude = (event.target.value === "allow") !== invert;
+                        if (draft[field].includes(k) !== shouldInclude) toggle(field, k);
+                      }}
+                    >
+                      <option value="ask">Ask</option>
+                      <option value="allow">Always allow</option>
+                    </SelectField>
                   ))}
                 </div>
-              </>
+              </div>
             )}
-          </div>
-        ))}
-        {dirty && saved.connected && (
-          <p>Changing credentials or service scopes requires a new login.</p>
-        )}
-        <div className="flex gap-2">
-          <button
+          </SettingsCard>
+        );
+      })}
+      <SettingsHint>Google may ask you to confirm actions separately.</SettingsHint>
+      {dirty && saved.connected && (
+        <SettingsMessage tone="info">Changing credentials or service scopes requires a new login.</SettingsMessage>
+      )}
+      {!saved.link && (
+        <fieldset disabled={busy} className="flex flex-wrap gap-2">
+          <SettingsButton
+            variant={dirty ? 'primary' : 'secondary'}
             disabled={!dirty}
             onClick={() => run(() => window.api.googleConfigure(draft))}
           >
             Save settings
-          </button>
+          </SettingsButton>
           {saved.clientId && !dirty && saved.enabled.length > 0 && (
-            <button
-              className="primary"
+            <SettingsButton
+              variant="primary"
               onClick={() => run(window.api.googleLogin)}
             >
               {saved.connected ? 'Reconnect' : 'Log in'}
-            </button>
+            </SettingsButton>
           )}
           {saved.clientId && (
-            <button
+            <SettingsButton
               onClick={() => {
                 if (
                   window.confirm(
@@ -205,26 +213,25 @@ export default function GoogleServices() {
               }}
             >
               Disconnect
-            </button>
+            </SettingsButton>
           )}
-        </div>
-      </fieldset>
+        </fieldset>
+      )}
       {saved.link && (
-        <div className="cal-card space-y-3">
-          <strong>Sign in on this computer</strong>
-          <p>
+        <SettingsCard title="Sign in on this computer" className="space-y-3">
+          <SettingsHint>
             Copy this link into your browser within five minutes. Keep Continuum
             running. Google will send you back to the app automatically.
-          </p>
-          <input
+          </SettingsHint>
+          <TextField
             readOnly
             aria-label="Google login link"
             onFocus={(e) => e.target.select()}
             value={saved.link}
           />
           <div className="flex gap-2">
-            <button
-              className="primary"
+            <SettingsButton
+              variant="primary"
               onClick={async () => {
                 try {
                   await navigator.clipboard.writeText(saved.link);
@@ -236,12 +243,12 @@ export default function GoogleServices() {
             >
               {copied ? <LuCheck /> : <LuCopy />}
               {copied ? 'Copied' : 'Copy login link'}
-            </button>
-            <button onClick={() => run(window.api.googleCancel)}>Cancel</button>
+            </SettingsButton>
+            <SettingsButton onClick={() => run(window.api.googleCancel)}>Cancel</SettingsButton>
           </div>
-        </div>
+        </SettingsCard>
       )}
-      {(error || saved.error) && <p role="alert">{error || saved.error}</p>}
-    </div>
+      <SettingsMessage>{error || saved.error}</SettingsMessage>
+    </>
   );
 }

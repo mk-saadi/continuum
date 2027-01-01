@@ -11,7 +11,7 @@ export function readFavorites() {
   } catch { return {}; }
 }
 
-export default memo(function ComposerModelSelect({ cloudFavorites, modelId, models = [], cloudProviders = [], engines = [], engineRunning,
+export default memo(function ComposerModelSelect({ recovery, cloudFavorites, modelId, models = [], cloudProviders = [], engines = [], engineRunning,
   contextStatus, loadProgress = 0, loadWarning, serverError, onSelectModel, onLoadModel, onUnloadModel, onOpenModelSelector, disabled }) {
   const modals = useModalActions();
   const [storedFavorites, setFavorites] = useState(readFavorites);
@@ -60,6 +60,7 @@ export default memo(function ComposerModelSelect({ cloudFavorites, modelId, mode
   const selectModel = async (id) => {
     if (disabled || loading || pending.current) return;
     setError("");
+    if (recovery) return recovery.select(id);
     onSelectModel?.(id);
     const loaded = isLoaded(id);
     if (id.startsWith("cloud:") || loaded || !onLoadModel) return;
@@ -69,7 +70,8 @@ export default memo(function ComposerModelSelect({ cloudFavorites, modelId, mode
     finally { pending.current = false; setBusy(false); }
   };
   return <div className="composer-model-select relative min-w-0">
-    <SelectField aria-label="Select model" value={modelId || ""} items={items}
+    <SelectField aria-label="Select model" value={modelId || ""} menuHandle={recovery?.menu}
+      items={recovery ? items.filter(item => item.value !== modelId) : items}
       triggerLabel={name.split(/\s+/).slice(0, 3).join(" ")} tooltip={[name, status, loadWarning].filter(Boolean).join(" · ")}
       placeholder="Select model" hideChevron openTop menuMinWidth={300} disabled={disabled || busy || loading}
       onChange={event => { void selectModel(event.target.value); }}
@@ -78,8 +80,8 @@ export default memo(function ComposerModelSelect({ cloudFavorites, modelId, mode
         {(error || serverError) && <div role="alert" className="px-2 py-1 text-[11px] text-[var(--error)]">{error || serverError}</div>}
         <div className="flex items-center gap-2 p-1">
           <button type="button" className="ui-secondary-button material-control sk-button flex-1 px-2 py-1 text-xs cursor-pointer"
-            onClick={() => { close(); if(onOpenModelSelector)onOpenModelSelector();else modals?.openModelSelector(); }}>All models…</button>
-          {!cloud && modelId && action && <button type="button" aria-label={engineRunning ? "Unload model" : "Load model"}
+            onClick={() => { close(); if(recovery) recovery.setAllModels(true);else if(onOpenModelSelector)onOpenModelSelector();else modals?.openModelSelector(); }}>All models…</button>
+          {!recovery && !cloud && modelId && action && <button type="button" aria-label={engineRunning ? "Unload model" : "Load model"}
             disabled={disabled || busy || loading} aria-busy={busy || loading}
             className="ui-secondary-button material-control sk-button px-2 py-1 text-xs cursor-pointer disabled:opacity-40"
             onClick={toggleEngine}>{busy || loading ? "Please wait…" : engineRunning ? "Unload" : "Load"}</button>}

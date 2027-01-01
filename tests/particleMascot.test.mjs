@@ -16,6 +16,7 @@ test('canvas lifecycle, independent instances, complete density, preferences and
     const originals = Object.fromEntries(['window','document','requestAnimationFrame','cancelAnimationFrame','ResizeObserver','IntersectionObserver','OffscreenCanvas'].map(key => [key, globalThis[key]]));
     const callbacks = new Map(); let serial = 0, clock = performance.now(), fills = 0, clears = 0, blits = 0;
     const intersections = [];
+    let geometry;
     const root = {...target(), style:{setProperty() { throw Error('Renderer must not recolor application root'); }}};
     const document = {...target(), hidden:false, documentElement:root};
     const window = {...target(), devicePixelRatio:2};
@@ -31,8 +32,9 @@ test('canvas lifecycle, independent instances, complete density, preferences and
         getBoundingClientRect:()=>({width:128,height:128,left:0,top:0}),
         getContext:()=>new Proxy({}, {get:(_, key)=>(...args)=>{
             for (const arg of args) if (typeof arg === 'number') assert.ok(Number.isFinite(arg), key);
+            if (key === 'arc' && geometry) geometry.push(args.slice(0,3));
             if (key === 'fill') fills++;
-            if (key === 'clearRect') clears++;
+            if (key === 'clearRect') { clears++; if (geometry) geometry.length=0; }
             if (key === 'drawImage') blits++;
         }})});
     function tick(n=1) { for (let i=0;i<n;i++) { clock+=1000/60; const pending=[...callbacks.values()]; callbacks.clear(); for(const fn of pending)fn(clock); } }
@@ -57,6 +59,22 @@ test('canvas lifecycle, independent instances, complete density, preferences and
         for (const state of Object.keys(MASCOT_STATES)) {
             first.update({state,reduced:true,particleStyle:'asterisk'});tick(100);
             assert.equal(a.dataset.state,state);assert.equal(callbacks.size,0);
+        }
+        for (const state of ['files','file-process','subagents','crew']) {
+            function capture(depth) {
+                first.update({state, depth, reduced:true, particleStyle:'dot'});
+                tick(100);
+                geometry = [];
+                first.update({state, depth, reduced:true, particleStyle:'dot'});
+                tick();
+                return geometry.slice();
+            }
+            const flat=capture(0), curved=capture(100);
+            assert.ok(flat.length>10 && flat.every(([, ,radius])=>radius===3.8),state);
+            assert.equal(curved.length,flat.length,state);
+            assert.ok(curved.some(([, ,radius])=>radius>4),state+' projects the center toward the viewer');
+            assert.ok(curved.some(([x])=>Math.abs((x-150)/8.6-Math.round((x-150)/8.6))>.1),state+' bends the grid');
+            geometry=undefined;
         }
         first.update({reduced:false});tick();assert.ok(callbacks.size>0);
         const previousClears = clears;

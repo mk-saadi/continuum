@@ -463,7 +463,7 @@ export default function ModelSelectorModal({
 			<div className="flex h-full min-h-0 flex-col">
 				<header className="material-header sk-window-header sk-texture-grain flex shrink-0 items-center justify-between gap-3 px-4 py-4">
 					<div className="flex min-w-0 items-center gap-3">
-						<span className="material-fill sk-fill grid size-9 shrink-0 place-items-center text-[var(--accent)]">
+						<span className="ui-page-heading-icon">
 							<LuCpu
 								size={18}
 								aria-hidden="true"

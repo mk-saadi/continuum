@@ -29,7 +29,7 @@ const ChatInputBar = memo(
             toolProfileChatType = "casual",
             toolProfileProjectId = null,
             messageLabel = "Message",
-            modelControls,
+            modelControls, modelRecovery,
 			gitProjectId,
 			gitActive = true,
 			sessionId,
@@ -181,7 +181,11 @@ const ChatInputBar = memo(
 					value={draftText}
 					onChange={(event) => updateDraft(event.target.value)}
 					onFocus={() => setFocused(true)}
-					onBlur={() => setFocused(false)}
+					onBlur={event => {
+						// A window blur leaves the draft as the document's active element.
+						const input = event.currentTarget;
+						if (input.ownerDocument.activeElement !== input) setFocused(false);
+					}}
 					onPaste={(event) => {
 						if (!onPasteFiles) return;
 						const files = collectPastedFiles(event);
@@ -249,7 +253,8 @@ const ChatInputBar = memo(
 							activeChatProvider={activeChatProvider}
 						/>
 						)}
-						{modelControls && <ComposerModelSelect {...modelControls} disabled={streaming || loading} />}
+						{modelControls && <ComposerModelSelect key={modelRecovery?.decisionId || 'normal'} {...modelControls}
+							recovery={modelRecovery} disabled={modelRecovery ? !!modelRecovery.action : streaming || loading} />}
                         {modernComposer && gitProjectId && <WorkspaceGitIndicator key={gitProjectId} projectId={gitProjectId} active={gitActive} />}
 					</div>
 

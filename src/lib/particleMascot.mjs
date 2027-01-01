@@ -47,7 +47,7 @@ export function createParticleMascot(canvas, initial = {}) {
         original: { tint: 0, brightness: 1 },
         bright: { tint: .25, brightness: 1.12 }
     };
-    let glassSphere = false, glass = null;
+    let glassSphere = false, glass = null, glassPalette;
     const dragMotion = createParticleDrag();
     const idleMotion = createMascotIdleMotion(performance.now());
     let gazeTarget = null;
@@ -1102,17 +1102,7 @@ export function createParticleMascot(canvas, initial = {}) {
         }
     };
 
-    function drawSymbol(name, weight, t) {
-        for (let y = -10; y <= 10; y++) {
-            for (let x = -13; x <= 13; x++) {
-                const strength = symbols[name](x, y, t) * weight;
-                if (!strength) continue;
-                const level = Math.round(clamp(strength, 0, 1) * (LEVELS - 1));
-                buckets[level].push(CENTER + x * 8.6, CENTER + y * 8.6, 3.8,
-                    particleType === 3 ? (x + y + 24) % 3 : particleType);
-            }
-        }
-    }
+    const symbolExtent = [RADIUS, RADIUS];
 
     const LEVELS = 32;
 
@@ -1255,10 +1245,55 @@ export function createParticleMascot(canvas, initial = {}) {
         }
 
 
+        // Icons keep their own grid, but use the same surface, lighting and camera.
+        const lightDirection = mascotLightDirection(look.x, look.y);
+        const projection = {};
+        function project(x, y, extent) {
+            const u = x / (extent[0] * 1.12), v = y / (extent[1] * 1.12);
+            const bend = depth * .9;
+            const surfaceX = x * (1 - bend) + Math.sin(u * 1.15) * extent[0] * 1.02 * bend;
+            const surfaceY = y * (1 - bend) + Math.sin(v * 1.15) * extent[1] * 1.02 * bend;
+            const nx = Math.sin(u * 1.2), ny = Math.sin(v * 1.2);
+            const nz = Math.max(.08, Math.cos(u * 1.2) * Math.cos(v * 1.2));
+            const {x:lx, y:ly, z:lz} = lightDirection;
+            const lambert = Math.max(0, (nx * lx + ny * ly + nz * lz) /
+                (Math.hypot(nx, ny, nz) * Math.hypot(lx, ly, lz)));
+            // Keep directional highlights, but ambient fill prevents the unlit side
+            // from losing more than 20% of its expression brightness (especially Sleepy).
+            const light = Math.max(-cur.brightness * .2,
+                (lambert * .96 - .46) * (.35 + depth * .65));
+            const yaw = look.x * .065 * depth, pitch = -look.y * .05 * depth;
+            const z = (nz - .4) * 115 * depth;
+            const rx = surfaceX * Math.cos(yaw) + z * Math.sin(yaw);
+            const rz = -surfaceX * Math.sin(yaw) + z * Math.cos(yaw);
+            const ry = surfaceY * Math.cos(pitch) - rz * Math.sin(pitch);
+            const pz = surfaceY * Math.sin(pitch) + rz * Math.cos(pitch);
+            const perspective = 750 / (750 - pz);
+            projection.rx = rx;
+            projection.ry = ry;
+            projection.perspective = perspective;
+            projection.light = light;
+            return projection;
+        }
+
         let faceOpacity = 1;
         for (const name of Object.keys(symbols)) {
             if (weights[name] <= .001) continue;
-            drawSymbol(name, weights[name], time * calm);
+            for (let row = -10; row <= 10; row++) {
+                for (let col = -13; col <= 13; col++) {
+                    const strength = symbols[name](col, row, time * calm);
+                    if (!strength) continue;
+                    const {rx, ry, perspective, light} = project(col * 8.6, row * 8.6, symbolExtent);
+                    const opacity = strength * weights[name] * clamp(1 + light, .08, 1);
+                    const level = Math.round(opacity * (LEVELS - 1));
+                    buckets[level].push(
+                        CENTER + (rx * bodyCos - ry * bodySin) * perspective + idlePose.x,
+                        CENTER + (rx * bodySin + ry * bodyCos) * perspective + idlePose.y,
+                        3.8 * perspective * idlePose.scale,
+                        particleType === 3 ? (col + row + 24) % 3 : particleType
+                    );
+                }
+            }
             faceOpacity -= weights[name];
         }
 
@@ -1266,7 +1301,6 @@ export function createParticleMascot(canvas, initial = {}) {
 
         // Evaluate particle animation and eye geometry.
 
-        const lightDirection = mascotLightDirection(look.x, look.y);
         if (faceOpacity > .01) for (const d of dots) {
 
             let b = 0;
@@ -1345,30 +1379,7 @@ export function createParticleMascot(canvas, initial = {}) {
             }
 
 
-            // Curved surface normals give the cursor light a coherent direction.
-            // No per-particle phases: only the shared light and expression affect shade.
-            const extent = SHAPES[shape].ext;
-            const u = x / (extent[0] * 1.12), v = y / (extent[1] * 1.12);
-            const bend = depth * .9;
-            const surfaceX = x * (1 - bend) + Math.sin(u * 1.15) * extent[0] * 1.02 * bend;
-            const surfaceY = y * (1 - bend) + Math.sin(v * 1.15) * extent[1] * 1.02 * bend;
-            const nx = Math.sin(u * 1.2), ny = Math.sin(v * 1.2);
-            const nz = Math.max(.08, Math.cos(u * 1.2) * Math.cos(v * 1.2));
-            const {x:lx, y:ly, z:lz} = lightDirection;
-            const lambert = Math.max(0, (nx * lx + ny * ly + nz * lz) /
-                (Math.hypot(nx, ny, nz) * Math.hypot(lx, ly, lz)));
-            // Keep directional highlights, but ambient fill prevents the unlit side
-            // from losing more than 20% of its expression brightness (especially Sleepy).
-            const light = Math.max(-cur.brightness * .2,
-                (lambert * .96 - .46) * (.35 + depth * .65));
-            const yaw = look.x * .065 * depth, pitch = -look.y * .05 * depth;
-            const z = (nz - .4) * 115 * depth;
-            const rx = surfaceX * Math.cos(yaw) + z * Math.sin(yaw);
-            const rz = -surfaceX * Math.sin(yaw) + z * Math.cos(yaw);
-            const ry = surfaceY * Math.cos(pitch) - rz * Math.sin(pitch);
-            const pz = surfaceY * Math.sin(pitch) + rz * Math.cos(pitch);
-            const perspective = 750 / (750 - pz);
-
+            const {rx, ry, perspective, light} = project(x, y, SHAPES[shape].ext);
 
             // Shape appearance transition.
 
@@ -1424,7 +1435,7 @@ export function createParticleMascot(canvas, initial = {}) {
         ctx.clearRect(0, 0, SIZE, SIZE);
         if (glassSphere) {
             const pixels = Math.round(canvas.width * .84);
-            if (glass?.pixels !== pixels) glass = glassLayers(pixels);
+            if (glass?.pixels !== pixels) glass = glassLayers(pixels, glassPalette);
             ctx.save();
             // The window already follows the pointer. Let the shell give a
             // little under the existing drag spring, with the face trailing.
@@ -1510,7 +1521,8 @@ export function createParticleMascot(canvas, initial = {}) {
         const nextState = Object.hasOwn(MASCOT_STATES, options.state) ? MASCOT_STATES[options.state] : 'idle';
         state = nextState;
         glassSphere = options.glassSphere === true;
-        if (!glassSphere) glass = null;
+        if (!glassSphere || glassPalette !== options.glassPalette) glass = null;
+        glassPalette = options.glassPalette;
         expressionColor = Array.isArray(options.color) && options.color.length === 3 && options.color.every(Number.isFinite)
             ? options.color.map(value => Math.max(0, Math.min(255, value))) : null;
         canvas.dataset.colorMode = options.colorMode === 'theme' ? 'theme' : 'expression';
@@ -1560,11 +1572,10 @@ export function createParticleMascot(canvas, initial = {}) {
     update(initial);
     return {
         update,
-        get faceColor() {
+        get faceRgb() {
             const tint = SHADES[shade].tint;
-            const rgb = (expressionColor || STATES[state].color).map(base =>
+            return (expressionColor || STATES[state].color).map(base =>
                 Math.round(tint < 0 ? base * (1 + tint) : base + (255 - base) * tint));
-            return 'rgb(' + rgb.join(',') + ')';
         },
         setDesktopTracking(enabled) {
             desktopTracking = enabled;

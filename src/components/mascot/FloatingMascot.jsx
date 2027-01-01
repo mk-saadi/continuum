@@ -1,5 +1,5 @@
 import { observeStatus } from '../../hooks/companionStatus';
-import { hudCard, renderHud } from '../../lib/mascotHud.mjs';
+import { hudCard, hudPlacement, renderHud } from '../../lib/mascotHud.mjs';
 import '../../main/companion/panel.css';
 import { useComposerAnchor } from './useComposerAnchor';
 import { useMascotGreeting } from './useMascotGreeting';
@@ -29,7 +29,7 @@ export function useReducedAnimation(mode) {
     return mode === 'reduced' || (mode === 'system' && system);
 }
 
-function StatusHud({tab, activity, color, reduced, position, size, viewport}) {
+function StatusHud({tab, activity, colors, reduced, position, size, viewport}) {
     const host = useRef(null);
     const [status, setStatus] = useState({});
     const id = tab?.sessionId;
@@ -37,21 +37,15 @@ function StatusHud({tab, activity, color, reduced, position, size, viewport}) {
         if (id) return observeStatus(id, setStatus, {reminders:false});
     }, [id]);
     useLayoutEffect(() => {
-        const card = hudCard({...status, busy:activity.busy, approval:tab?.status === 'awaiting_approval'},
-            tab?.title || 'Continuum');
-        if (activity.id === 'attention' && tab?.status !== 'awaiting_approval') {
-            card.tag = 'WAIT';
-            card.label = 'Waiting for input…';
-        }
+        const card = hudCard({...status, expression:activity.state, busy:activity.busy,
+            approval:tab?.status === 'awaiting_approval'}, tab?.title || 'Continuum');
         return renderHud(host.current,card);
-    }, [status, activity, tab?.title, tab?.status]);
+    }, [status, activity.state, activity.busy, tab?.title, tab?.status]);
     const width = Math.min(302, viewport.width);
-    const center = position.x + size / 2;
-    const left = Math.max(0, Math.min(center - width / 2, viewport.width - width));
-    const below = position.y < 140 && position.y + size / 2 < viewport.height / 2;
+    const {left, below, edge, anchor} = hudPlacement(position.x, position.y, size, size, viewport, width);
     return <div ref={host} role="status" className={`mascot-hud${below ? ' below' : ''}${reduced ? ' reduced' : ''}`}
-        style={{position:'absolute', width, left:left-position.x, [below ? 'top' : 'bottom']:size,
-            '--anchor':Math.max(24,Math.min(width-24,center-left))+'px', '--face':color}} />;
+        style={{width, left:left-position.x, top:-position.y, '--hud-edge':edge+'px',
+            '--anchor':anchor+'px', ...colors}} />;
 }
 
 export default function FloatingMascot({tab}) {
@@ -64,7 +58,7 @@ export default function FloatingMascot({tab}) {
     const [pinned, setPinned] = useState(false);
     const [hover, setHover] = useState(false);
     const [moving, setMoving] = useState(false);
-    const [color, setColor] = useState();
+    const [colors, setColors] = useState();
     function toggleHud() {
         setHover(false);
         setPinned(value => !value);
@@ -206,7 +200,7 @@ export default function FloatingMascot({tab}) {
             style={{ position: 'fixed', left: 0, top: 0, width: size, height: size, zIndex: 1, pointerEvents: 'none',
                 transform: `translate3d(${position.x}px,${position.y}px,0)`, userSelect: 'none' }}>
             {(pinned || hover) && !menu && !moving && <StatusHud key={tab?.sessionId} tab={tab} activity={activity}
-                color={color} reduced={reduced} position={position} size={size} viewport={viewport} />}
+                colors={colors} reduced={reduced} position={position} size={size} viewport={viewport} />}
             <button type="button"
                 aria-label={`Continuum mascot: ${label(state)}. ${settings.locked ? 'Position locked.' : 'Drag or use arrow keys to move.'}`}
                 aria-expanded={menu} aria-pressed={pinned}
@@ -217,7 +211,7 @@ export default function FloatingMascot({tab}) {
                 onContextMenu={event => { event.preventDefault(); setMenu(open => !open); }}
                 style={{ display: 'block', width: '100%', height: size, padding: 0, border: 0,
                     background: 'transparent', pointerEvents: 'auto', WebkitAppRegion: 'no-drag', touchAction: 'none', cursor: settings.locked ? 'pointer' : 'grab' }}>
-                <MascotArtwork onFaceColor={setColor} ref={artwork} {...settings} state={state} reduced={reduced} />
+                <MascotArtwork onHudColors={setColors} ref={artwork} {...settings} state={state} reduced={reduced} />
             </button>
             {menu && (
                 <div role="group" aria-label="Mascot actions" onContextMenu={event => { event.preventDefault(); setMenu(false); }} style={{ position: 'absolute',

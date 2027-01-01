@@ -35,6 +35,7 @@ export function WorkspaceMessage({
 	message,
 	index,
 	lastMessageId = null,
+	providerRecovery,
 	streamBuffer,
 	activeStreamMessageId,
 	onStreamFrame,
@@ -90,6 +91,7 @@ export function WorkspaceMessage({
             compactionActivity={activityForReply(compactionActivity, message)}
 			measureRef={measureRef}
 			message={message}
+			providerRecovery={providerRecovery}
 			streamBuffer={
 				message.streaming && activeStreamMessageId === message.id ? streamBuffer : undefined
 			}
@@ -351,6 +353,7 @@ function RunSection({
     compactionActivity = [],
 	message,
 	measureRef,
+	providerRecovery,
 	streamBuffer,
 	onStreamFrame,
 	projectId,
@@ -423,6 +426,7 @@ function RunSection({
 					className="group mt-1 min-w-0 scroll-mt-24 border-t border-[var(--subtle-border)] pt-3 text-[var(--text-primary)] select-text"
 				>
 					<ChatMessage
+						providerRecovery={providerRecovery}
 						message={message}
 						streamBuffer={streamBuffer}
 						onStreamFrame={onStreamFrame}

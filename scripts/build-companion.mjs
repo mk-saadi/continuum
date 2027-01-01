@@ -28,7 +28,7 @@ export function companionPlugin() {
     async configureServer(server) {
       await buildCompanion(directory);
       server.watcher.on('change',file => {
-        if (/[/\\]companion[/\\]|chat-surfaces.css|scrollbars.css|ChatMarkdown|ComposerModelSelect|FormControls|particleMascot|mascotStatus|mascotHud|mascotSphere/.test(file) && !file.startsWith(directory))
+        if (/[/\\]companion[/\\]|chat-surfaces.css|scrollbars.css|ChatMarkdown|ComposerModelSelect|FormControls|particleMascot|mascotStatus|mascotHud|mascotGreeting|mascotSphere/.test(file) && !file.startsWith(directory))
           buildCompanion(directory).catch(error => server.config.logger.error(error.message));
       });
     },

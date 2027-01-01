@@ -17,10 +17,15 @@
 <div id="welcome"><canvas id="mascot" role="button" tabindex="0" aria-label="Click to pin status, double-click or press Enter to open Continuum chat"></canvas><h1>Continuum</h1><span>Ask from anywhere. Saved to your chat history.</span></div>
 <template id="copyIcon"><!-- icon:FiCopy --></template>
 <section id="history"></section>
+<div id="runStatus">
+  <div id="activity" role="status">Connecting…</div>
+  <div id="workers" role="status"></div>
+  <div id="recovery"></div>
+  <div id="runProgress"></div>
+</div>
 </main>
 <div id="lower">
 <button id="bottom" title="Latest message" hidden data-icon="M12 3v18m-8-8 8 8 8-8"></button>
-<div id="activity" role="status">Connecting…</div>
 <div id="requests"></div><div id="queue"></div>
 <div id="notice"></div><div id="error" role="alert"></div>
 <div id="composer" class="material-chat-composer modern-composer sk-composer">

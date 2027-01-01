@@ -1,8 +1,18 @@
+import { isDelegationTool, workerSummary } from '../lib/mascotHud.mjs';
 import { observeStatus } from './companionStatus.js';
 import { readFavorites } from '../components/ComposerModelSelect.jsx';
 import { recentConversation, projectReply, companionActivity } from '../lib/companionDisplay.mjs';
 import { getMascotSettings, subscribeMascotSettings, initializeMascotSettings } from '../lib/mascotStore.mjs';
 import { useCallback, useLayoutEffect, useRef } from 'react';
+
+function validModel(owner, value) {
+  const controls = owner.modelControls;
+  if (typeof value !== 'string' || !value) return false;
+  if (!value.startsWith('cloud:')) return (controls?.models ?? owner.models).some(m => m.id === value);
+  const favorites = controls?.cloudFavorites ?? readFavorites();
+  return controls?.cloudProviders?.some(p => p.configured && Array.isArray(favorites[p.id]) &&
+    favorites[p.id].some(id => value === 'cloud:' + p.id + ':' + id));
+}
 
 // The existing pane is the only execution owner. A companion cannot construct
 // a prompt, choose a session for a command, or supply approval arguments.
@@ -49,7 +59,14 @@ export function useCompanionOwner(owner) {
       const tool = activity === 'Working' ? last?.executionSteps?.at(-1)?.toolName : undefined;
       const prev = previous.current;
       const mc = o.modelControls || {};
-      const controls = {activity,tool,run:o.activeRunId,streaming:o.streaming,
+      // The owning pane retains the request ID, engine lifecycle and pending action.
+      const decision = o.modelRecovery;
+      const recovery = decision ? {
+        decisionId:decision.decisionId, canRetry:decision.canRetry, reason:decision.reason,
+        status:decision.status, action:decision.action, error:decision.error
+      } : null;
+      const {workers,progress} = o.streaming ? status.current : {};
+      const controls = {activity,tool,workers:workers || '',progress:progress || null,delegating:isDelegationTool(tool),recovery,run:o.activeRunId,streaming:o.streaming,
         busy:o.loading || o.agentLoading || o.historyPending || o.steeringBusy,
         available:o.chatAvailable, model:o.selectedModel, title:o.title,
         engineRunning:mc.engineRunning ?? (o.chatAvailable && !o.selectedModel?.startsWith('cloud:')),
@@ -67,7 +84,7 @@ export function useCompanionOwner(owner) {
       if (prev.models !== models || prev.providers !== mc.cloudProviders) {
         update.models = models.map(({id,name})=>({id,name}));
         update.cloudProviders = mc.cloudProviders?.map(({id,name,configured})=>({id,name,configured}));
-        update.cloudFavorites = readFavorites();
+        update.cloudFavorites = mc.cloudFavorites ?? readFavorites();
       }
       const projection = recent.map((m,i) => {
         const text = m === last ? live : undefined;
@@ -107,10 +124,19 @@ export function useCompanionOwner(owner) {
       const stop=observeStatus(owner.id,emitStatus);
       return ()=>{stop(); status.current={};};
     }
+    const stopStatus = observeStatus(owner.id, snapshot => {
+      const workers = snapshot.active ? workerSummary(snapshot.workers) : '';
+      const progress = snapshot.active ? {started:snapshot.started,plan:snapshot.plan,pulse:true} : null;
+      if (workers === status.current.workers && progress?.started === status.current.progress?.started &&
+          progress?.plan === status.current.progress?.plan) return;
+      status.current.progress = progress;
+      status.current.workers = workers;
+      schedule();
+    }, {reminders:false});
     const refresh = () => { previous.current.models = null; schedule(); };
     window.addEventListener('cloud-model-favorites-changed',refresh);
     const stop = owner.streamBuffer.subscribe(schedule);
-    return () => { window.removeEventListener('cloud-model-favorites-changed',refresh); stop(); clearTimeout(timer.current); timer.current = null; previous.current = {}; };
+    return () => { stopStatus(); status.current={}; window.removeEventListener('cloud-model-favorites-changed',refresh); stop(); clearTimeout(timer.current); timer.current = null; previous.current = {}; };
   }, [api,key,compact,owner.id,schedule,owner.streamBuffer,emitStatus]);
   useLayoutEffect(() => {
     if (!key) return;
@@ -118,7 +144,7 @@ export function useCompanionOwner(owner) {
       const root = document.documentElement;
       const styles = getComputedStyle(root);
       const palette = {};
-      for (const name of ['bg-primary','bg-secondary','sk-inset','material-line-soft','surface','surface-raised','surface-hover','user-bubble',
+      for (const name of ['bg-primary','bg-secondary','bg-tertiary','bg-input','sk-inset','material-line-soft','surface','surface-raised','surface-hover','user-bubble',
         'text-primary','text-secondary','text-muted','accent','on-accent','error','border','subtle-border',
         'control-border','shadow','flat-action-ink','flat-action-tint','flat-surface-border','ui-radius-control',
         'ui-radius-surface','window-shadow','link','inline-code-bg','inline-code-text','scrollbar-thumb','accent-hover','ui-radius-round']) {
@@ -130,7 +156,7 @@ export function useCompanionOwner(owner) {
     };
     const unsubscribe = subscribeMascotSettings(syncMascot);
     const observer = new MutationObserver(syncMascot);
-    observer.observe(document.documentElement, {attributes:true,attributeFilter:['data-appearance','data-theme','data-theme-mode']});
+    observer.observe(document.documentElement, {attributes:true,attributeFilter:['data-appearance','data-theme','data-theme-mode','style','class']});
     initializeMascotSettings();
     syncMascot();
     let submitting = false;
@@ -155,6 +181,17 @@ export function useCompanionOwner(owner) {
           return;
         }
 
+        if (type === 'recovery') {
+          const decision = o.modelRecovery;
+          if (!decision || !o.localStream || o.companion?.compact || decision.action ||
+              decision.decisionId !== value?.decisionId) return;
+          const {choice,modelId} = value;
+          if (choice === 'allModels') return decision.setAllModels(true);
+          if (choice === 'stop' || (choice === 'retry' && decision.canRetry)) return decision.respond(choice);
+          if (choice === 'switch' && typeof modelId === 'string' && validModel(o,modelId))
+            return decision.select(modelId);
+          return;
+        }
         if (type === 'decision') {
           const request = o.toolApprovals.find(a => a.approvalId === value.id);
           if (!request || request.state === 'reviewing' || !['allow','deny'].includes(value.choice)
@@ -197,11 +234,7 @@ export function useCompanionOwner(owner) {
           return;
         }
         if (type === 'model') {
-          const providers = o.modelControls?.cloudProviders || [];
-          const favorites = readFavorites();
-          const validCloud = providers.some(p => p.configured && Array.isArray(favorites[p.id]) &&
-            favorites[p.id].some(id => value === 'cloud:' + p.id + ':' + id));
-          if (validCloud || o.models.some(m => m.id === value)) o.onSelectModel(value);
+          if (validModel(o,value)) o.onSelectModel(value);
         }
         if (type === 'load' && o.modelControls?.models?.some(m => m.id === value) && !value.startsWith('cloud:'))
           await o.modelControls.onLoadModel(value, {throwOnError:true});

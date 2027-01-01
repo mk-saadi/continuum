@@ -1,10 +1,14 @@
 .mascot-hud {
   --face: rgb(155 195 255);
-  --rim: color-mix(in srgb, var(--face) 38%, transparent);
-  position: relative;
+  --rim: color-mix(in srgb, var(--face) 38%, var(--glass-rim, transparent));
+  /* Percentages track the actual card height in the same layout pass as text wrapping. */
+  position: absolute;
+  top: 0;
+  --hud-top: calc(var(--hud-edge) - 100%);
+  transform: translateY(clamp(0px, var(--hud-top), 100vh - 100%));
   pointer-events: none;
-  color: var(--face);
-  font: 12px/1.4 ui-monospace, "JetBrains Mono", Consolas, monospace;
+  color: var(--glass-text, var(--face));
+  font: 11px/1.4 ui-monospace, "JetBrains Mono", Consolas, monospace;
   text-align: left;
   padding: 8px 6px 14px;
   box-sizing: border-box;
@@ -17,36 +21,40 @@
   bottom: 1px;
   height: 13px;
   width: 2px;
-  background: linear-gradient(currentColor, transparent);
+  background: linear-gradient(var(--face), transparent);
   opacity: .75;
 }
-.mascot-hud.below { padding-block: 14px 8px; }
+.mascot-hud.below { --hud-top: var(--hud-edge); padding-block: 14px 8px; }
 .mascot-hud.below::after { top: 1px; transform: rotate(180deg); }
 .mascot-hud .hud-glass {
   border-radius: 16px;
   border: 1px solid var(--rim);
   background:
-    repeating-linear-gradient(transparent 0 3px, #ffffff07 3px 4px),
-    radial-gradient(ellipse at 34% -45%, #303036, #16161a 29%, #09090b 64%, #020203 92%, #000);
-  box-shadow: inset 0 1px 0 #ffffff24, inset 0 -12px 20px color-mix(in srgb,var(--face) 9%,transparent), 0 3px 7px #0009;
-  padding: 10px 14px;
+    repeating-linear-gradient(transparent 0 3px, var(--glass-line, #ffffff07) 3px 4px),
+    radial-gradient(ellipse at 34% -45%, var(--glass-stops, #303036, #16161a 29%, #09090b 64%, #020203 92%, #000));
+  box-shadow: inset 0 1px 0 var(--glass-light, #ffffff24), inset 0 -12px 20px color-mix(in srgb,var(--face) 9%,transparent), 0 3px 7px var(--glass-shadow, #0009);
+  padding: 8px 12px;
   display: grid;
   grid-template-columns: minmax(0,1fr);
-  gap: 8px;
+  gap: 6px;
 }
 .mascot-hud .hud-row, .mascot-hud .hud-bars { display: flex; align-items: center; gap: 9px; }
-.mascot-hud .hud-led, .mascot-hud .hud-on { background: currentColor; box-shadow: 0 0 7px currentColor; }
+.mascot-hud .hud-led, .mascot-hud .hud-on { background: var(--face); box-shadow: 0 0 7px var(--face); }
 .mascot-hud .hud-led { width: 7px; height: 7px; border-radius: 50%; flex: none; }
 .mascot-hud .hud-tag { font-weight: 700; letter-spacing: .08em; }
-.mascot-hud .hud-title { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: color-mix(in srgb,var(--face) 65%, white); }
-.mascot-hud .hud-status { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.mascot-hud .hud-title { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: color-mix(in srgb,var(--glass-text, var(--face)) 65%, var(--glass-ink, white)); }
+.mascot-hud .hud-status { font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
 .mascot-hud .hud-counts { font-size: 11px; }
-.mascot-hud .hud-details { opacity: .82; text-wrap: balance; }
+.mascot-hud .hud-tag + .hud-title { border-inline-start: 1px solid var(--rim); padding-inline-start: 9px; }
 .mascot-hud .hud-bars { flex: 1; gap: 4px; }
 .mascot-hud .hud-bars > div { height: 5px; border-radius: 2px; flex: 1; }
 .mascot-hud .hud-off { background: var(--rim); opacity: .48; }
+.mascot-hud .hud-preview { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+@keyframes mascotPreviewFade { to { opacity: 0; } }
 @keyframes mascotHudPulse { 50% { opacity: .45; transform: scale(.88); } }
 @media (prefers-reduced-motion: no-preference) {
+  .mascot-hud:not(.reduced) .hud-preview { animation-name: mascotPreviewFade; animation-duration: 4.5s; animation-fill-mode: forwards; }
   .mascot-hud:not(.reduced) .hud-pulse { animation: mascotHudPulse 1.6s ease-in-out infinite; }
 }
+body.hud-panel .mascot-hud { width: 100%; }
 body.hud-panel { margin: 0; overflow: hidden; background: transparent; }

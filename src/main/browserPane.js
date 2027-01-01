@@ -15,6 +15,10 @@ function allowBrowserFrame(event) {
     && event.initiator?.url === PDF_VIEWER + 'index.html';
 }
 const PARTITION = 'persist:continuum-browser';
+function addressBarUrl(value) {
+  return localAddress(value) || browserUrl(value);
+}
+
 function browserUrl(value) {
   if (typeof value !== 'string' || !value.trim() || value.length > 8192) throw new Error('Enter an address or search term.');
   if (localAddress(value)) throw Error('Local files can only be opened from the address bar.');
@@ -272,7 +276,7 @@ function createBrowserPane({ permissionDb, window, WebContentsView, session, ope
       if (tab.navigationRequest === request && tabs.has(tab.id) && error.code !== 'ERR_ABORTED' && error.errno !== -3) { tab.error = error.message || 'Could not load this page.'; tab.loading = false; publish(tab); }
     }
   }
-  function create({ id, url, sessionId = null, deferLoad = false, html, commandId, dormant = false }, popup = null, scope = null, inheritedPartition = null) {
+  function create({ id, url, sessionId = null, deferLoad = false, html, commandId, dormant = false, fromAddressBar = false }, popup = null, scope = null, inheritedPartition = null) {
     if (scope && (scope.finished || ownedTabs(scope).length >= childTabLimit)) throw Error('Delegated browser tab limit reached. Close an unused tab first.');
     checkMaintenance();
     restore();
@@ -280,7 +284,8 @@ function createBrowserPane({ permissionDb, window, WebContentsView, session, ope
     if (sessionId !== null && (typeof sessionId !== 'string' || !sessionId || sessionId.length > 160)) throw new Error('Invalid browser owner.');
     if (html !== undefined && (typeof html !== 'string' || Buffer.byteLength(html) > 1024 * 1024)) throw new Error('HTML preview must be at most 1 MiB.');
     if (commandId !== undefined && (typeof commandId !== 'string' || commandId.length > 160)) throw new Error('Invalid project command.');
-    const target = popup && url === "about:blank" ? url : browserUrl(url);
+    const target = popup && url === "about:blank" ? url
+      : fromAddressBar === true && !popup && !scope ? addressBarUrl(url) : browserUrl(url);
     if (dormant) {
       const tab={id,sessionId,url:target,title:new URL(target).host,html,commandId,view:null,needsRestore:true,loading:false,error:'',viewport:{width:1280,height:900},autoHeight:true,zoom:1};
       tabs.set(id,tab); if (!selectedByChat.has(sessionId)) activate(sessionId,id); return snapshot(tab);
@@ -596,7 +601,7 @@ function createBrowserPane({ permissionDb, window, WebContentsView, session, ope
       if (!tab.viewport) scheduleFit(tab);
     }
     else if (action === 'navigate') {
-      const address = localAddress(url) || browserUrl(url);
+      const address = addressBarUrl(url);
       tab.transient = false; delete tab.html; tab.commandId = undefined;
       navigate(tab, address);
     }

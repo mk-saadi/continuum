@@ -12,25 +12,10 @@ function install(getOwner, electron = require('electron'), directory = path.join
   let win, binding, timer, registered, ready = false;
   const panel=require('./statusPanel').statusPanel(electron,directory,()=>win);
   const {menuItems,workerStates,offerFolder}=require('./mascotActions');
-  let workerTimer, latest, lastWorkers;
+  let latest;
   function clearMascot() {
-    clearInterval(workerTimer);
-    workerTimer=null;latest=null;lastWorkers=null;
+    latest=null;
     panel.dispose();
-  }
-  function workers() {
-    if (!latest || !binding || !prefs.compact) return;
-    let counts;
-    try { counts=workerStates(binding.id,latest); }
-    catch (error) {
-      clearInterval(workerTimer);workerTimer=null;
-      console.warn('Mascot worker status unavailable',error.message);
-      return;
-    }
-    const signature=JSON.stringify(counts);
-    if (lastWorkers===signature) return;
-    lastWorkers=signature;
-    send(win.webContents,'update',{key:binding.key,workers:counts});
   }
   const liveOwner = () => {
     const window = getOwner();
@@ -40,8 +25,10 @@ function install(getOwner, electron = require('electron'), directory = path.join
   const send = (target, channel, data) => {
     if (target && !target.isDestroyed()) target.send('companion:' + channel, data);
   };
-  let cursorTimer;
+  let cursorTimer, pointerReader;
   function stopCursor() {
+    pointerReader?.stop();
+    pointerReader = null;
     clearInterval(cursorTimer);
     cursorTimer = null;
   }
@@ -121,6 +108,13 @@ function install(getOwner, electron = require('electron'), directory = path.join
     return true;
   }
   register(prefs.shortcut);
+  ipcMain.handle('companion:worker-counts', (event, detail) => {
+    if (event.sender !== owner() || event.senderFrame !== event.sender.mainFrame ||
+        typeof detail?.sessionId !== 'string' || !Array.isArray(detail.children)) return null;
+    const {agents,members} = workerStates(detail.sessionId,detail);
+    const {countWorkers} = require('../../lib/mascotStatus.mjs');
+    return {agents:countWorkers(agents),crew:countWorkers(members)};
+  });
   ipcMain.handle('companion:preferences', (event, patch) => {
     if (!event.sender || event.sender !== owner() || event.senderFrame !== event.sender.mainFrame)
       throw new Error('Open Settings in Continuum.');
@@ -153,20 +147,15 @@ function install(getOwner, electron = require('electron'), directory = path.join
     if (!ready || !binding || state?.key !== binding.key) return;
     // Settings use main-window CSS pixels. BrowserWindow bounds already
     // account for display scaling, but not the owner's page zoom.
-    if (state.palette) panel.theme(state.palette);
     if (state.status) {
       if (!prefs.compact) return;
       const detail=state.status;
-      if (latest?.request!==detail.request) { lastWorkers=null;clearInterval(workerTimer);workerTimer=null; }
       if (detail.tool) detail.category=({read:'Reading a file…',edit:'Editing files…',command:'Running a command…',
         web:'Browsing…',delegate:'Working with agents…'})[require('../turnDigest').classifyTool(detail.tool)];
-      if (!detail.active && latest?.active) workers();
       latest=detail;
       const {children,...safe}=detail;
+      if (prefs.privacy) delete safe.preview;
       send(win.webContents,'update',{key:binding.key,status:safe});
-      if (detail.active && (detail.crew || children.length)) {
-        if (!workerTimer) { workerTimer=setInterval(workers,1500);workers(); }
-      } else { clearInterval(workerTimer);workerTimer=null; }
       return;
     }
     if (state.openCreated && prefs.compact) {
@@ -213,18 +202,25 @@ function install(getOwner, electron = require('electron'), directory = path.join
     stopCursor();
     if (!enabled || !prefs.compact || !ready) return;
     let previous;
+    function publishPoint(x,y) {
+      if (previous?.x === x && previous.y === y) return;
+      send(win.webContents, 'cursor', previous = {x, y});
+    }
+    pointerReader = require('./x11Cursor').x11Cursor(win,(x,y)=>{
+      if (!win || win.isDestroyed()) return;
+      const scale = screen.getDisplayMatching(win.getContentBounds()).scaleFactor * win.webContents.getZoomFactor();
+      publishPoint(x/scale,y/scale);
+    });
     cursorTimer = setInterval(() => {
       if (!win || win.isDestroyed() || !win.isVisible() || win.isMinimized()) return;
+      if (pointerReader?.query()) return;
       // Both positions use desktop DIPs, including on displays with negative origins.
       const point = screen.getCursorScreenPoint();
       const {x:left, y:top} = win.getContentBounds();
       const zoom = win.webContents.getZoomFactor();
-      const x = (point.x - left) / zoom, y = (point.y - top) / zoom;
-      if (previous?.x === x && previous.y === y) return;
-      send(win.webContents, 'cursor', previous = {x, y});
+      publishPoint((point.x - left) / zoom, (point.y - top) / zoom);
     }, 33);
   });
-  listen('measured',panel.target,panel.measured);
   async function folder(key,source) {
     try {
       if (!source) {
@@ -314,7 +310,7 @@ function install(getOwner, electron = require('electron'), directory = path.join
     if (['pin','compact','privacy'].includes(data.type)) {
       save(); send(win.webContents, 'binding', options()); return;
     }
-    if (['reveal','new','project','insert','draft','send','stop','answer','decision','files','remove','model','load','unload','allModels','withdraw'].includes(data.type))
+    if (['reveal','new','project','insert','draft','send','stop','answer','decision','recovery','files','remove','model','load','unload','allModels','withdraw'].includes(data.type))
       send(owner(), 'command', { ...data, id: binding.id });
   }
   return { destroy, disconnected() {

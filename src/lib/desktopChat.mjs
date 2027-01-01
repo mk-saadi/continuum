@@ -1,3 +1,4 @@
+import { progressTextOffset } from './executionEvents.mjs';
 import { mascotEvent } from './mascotActivity.mjs';
 // Keep Electron events scoped to this request and remove listeners on every exit.
 // Reasoning is not a renderer-supplied wire parameter. The selected intent is
@@ -37,8 +38,15 @@ export async function runDesktopChat({ activeChatProvider, modelId, modelName, d
     if (nextIndexing !== undefined) onIndexing?.(nextIndexing);
     for (const tool of tools) onTool?.(tool);
   };
+  let reconnecting = false;
   const unsubscribe = api.onEvent(event => {
     if (event.requestId !== requestId || (signal?.aborted && !['step-update', 'message-created', 'stats'].includes(event.type))) return;
+    if (event.type === 'recovery' && event.sessionId === sessionId) reconnecting = event.recovery?.state === 'retrying';
+    if (reconnecting && ['text','thinking','tool_start','tool'].includes(event.type)) {
+      reconnecting = false;
+      mascotEvent(sessionId, requestId, {type:'recovery', recovery:{state:'connected'}});
+      onRecovery?.(null);
+    }
     mascotEvent(sessionId, requestId, event);
     if (event.type === 'run-started') { onRunStarted?.(event.runId); return; }
     if (event.type === 'recovery' && event.sessionId === sessionId) { onRecovery?.({ ...event.recovery, requestId }); return; }
@@ -88,7 +96,7 @@ export async function runDesktopChat({ activeChatProvider, modelId, modelName, d
     if (result.stats) stats = result.stats;
     if (result.executionSteps) executionSteps = result.executionSteps;
     mascotEvent(sessionId, requestId, {
-      type: "end", reply: result.text || result.message?.content || "",
+      type: "end", replyOffset: progressTextOffset(result.executionSteps ?? result.message?.executionSteps), reply: result.text || result.message?.content || "",
       outcome: signal?.aborted ? "cancelled"
         : result.incompleteTask || ["interrupted", "error", "failed"].includes(result.message?.status) ? "interrupted" : "completed",
     });

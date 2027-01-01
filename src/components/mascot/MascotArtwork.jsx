@@ -1,8 +1,10 @@
 import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { createParticleMascot } from '../../lib/particleMascot.mjs';
 
+import { mascotTheme, hudColors } from '../../lib/mascotSphere.mjs';
+
 const MascotArtwork = forwardRef(function MascotArtwork({ state = 'idle', reduced = false, colorMode = 'expression',
-    glassSphere = false, shape = 'cat', depth = 65, particleStyle = 'dot', particleCount = 500, eyeSize = 100, shade = 'original', onFaceColor }, ref) {
+    glassSphere = false, glassMode = 'black', shape = 'cat', depth = 65, particleStyle = 'dot', particleCount = 500, eyeSize = 100, shade = 'original', onHudColors }, ref) {
     const canvas = useRef(null), renderer = useRef(null);
     useImperativeHandle(ref, () => ({
         beginDrag: (x, y) => renderer.current?.beginDrag(x, y),
@@ -10,37 +12,30 @@ const MascotArtwork = forwardRef(function MascotArtwork({ state = 'idle', reduce
         endDrag: () => renderer.current?.endDrag(),
         setGazeTarget: target => renderer.current?.setGazeTarget(target),
     }), []);
-    const [themeColor, setThemeColor] = useState(null);
+    const [theme, setTheme] = useState(() => mascotTheme(colorMode, glassMode));
     useEffect(() => {
-        if (colorMode !== 'theme') { setThemeColor(null); return; }
-        const probe = document.createElement('canvas');
-        probe.width = probe.height = 1;
-        const context = probe.getContext('2d', {willReadFrequently: true});
         const refresh = () => {
-            const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
-            context.clearRect(0, 0, 1, 1);
-            context.fillStyle = accent || '#5b9bff';
-            context.fillRect(0, 0, 1, 1);
-            const rgb = Array.from(context.getImageData(0, 0, 1, 1).data).slice(0, 3);
-            setThemeColor(previous => previous?.every((v, i) => v === rgb[i]) ? previous : rgb);
+            const next = mascotTheme(colorMode, glassMode);
+            setTheme(previous => JSON.stringify(previous) === JSON.stringify(next) ? previous : next);
         };
         refresh();
+        if (colorMode !== 'theme' && glassMode !== 'theme') return;
         const observer = new MutationObserver(refresh);
         observer.observe(document.documentElement, {attributes:true,
             attributeFilter:['data-theme','data-theme-mode','data-appearance','style','class']});
         return () => observer.disconnect();
-    }, [colorMode]);
+    }, [colorMode, glassMode]);
     const options = useRef(null);
-    options.current = { state, reduced, colorMode, color: colorMode === 'theme' ? themeColor : null, glassSphere, shape, depth, particleStyle, particleCount, eyeSize, shade };
+    options.current = { state, reduced, colorMode, ...theme, glassSphere, shape, depth, particleStyle, particleCount, eyeSize, shade };
     useEffect(() => {
         renderer.current = createParticleMascot(canvas.current, options.current);
         return () => { renderer.current?.dispose(); renderer.current = null; };
     }, []);
     useEffect(() => {
         renderer.current?.update(options.current);
-        onFaceColor?.(renderer.current?.faceColor);
+        onHudColors?.(hudColors(renderer.current?.faceRgb, theme.glassPalette));
     },
-        [onFaceColor, state, reduced, colorMode, themeColor, glassSphere, shape, depth, particleStyle, particleCount, eyeSize, shade]);
+        [onHudColors, state, reduced, colorMode, theme, glassSphere, shape, depth, particleStyle, particleCount, eyeSize, shade]);
     return <canvas ref={canvas} aria-hidden="true" className="mascot-particle-canvas"
         style={{ display: 'block', width: '100%', height: '100%', pointerEvents: 'none' }} />;
 });

@@ -10,6 +10,7 @@ import {
   LuBot,
   LuClock,
 } from 'react-icons/lu';
+import { CheckboxField, SelectField } from './FormControls.jsx';
 import './calendar.css';
 const views = ['Day', '3 Days', 'Week', 'Month', 'Tasks'];
 const pad = (n) => String(n).padStart(2, '0');
@@ -72,11 +73,11 @@ function Editor({ item, connected, onClose, save, busy, error }) {
   return (
     <dialog
       ref={ref}
-      className="cal-ui material-dialog sk-window sk-dialog cal-editor"
+      className="cal-ui sk-surface-floating material-dialog sk-window sk-dialog cal-editor"
       onCancel={onClose}
     >
       <form
-        className="space-y-3"
+        className="cal-editor-form"
         onSubmit={(e) => {
           e.preventDefault();
           const format = (v) =>
@@ -87,10 +88,15 @@ function Editor({ item, connected, onClose, save, busy, error }) {
           );
         }}
       >
-        <div className="flex justify-between items-center">
-          <strong>
-            {x.id ? 'Edit' : 'New'} {x.task ? 'task' : 'event'}{' '}
-            {google ? ' · Google' : ''}
+        <div className="cal-editor-heading material-header sk-window-header sk-texture-grain flex justify-between items-center">
+          <strong className="flex items-center gap-3">
+            <span className="ui-page-heading-icon">
+              <LuCalendar size={18} aria-hidden="true" />
+            </span>
+            <span>
+              {x.id ? 'Edit' : 'New'} {x.task ? 'task' : 'event'}{' '}
+              {google ? ' · Google' : ''}
+            </span>
           </strong>
           <button
             type="button"
@@ -102,7 +108,7 @@ function Editor({ item, connected, onClose, save, busy, error }) {
           </button>
         </div>
         <input
-          className="sk-field"
+          className="text-field-frame material-well sk-well cal-field"
           {...field('title')}
           autoFocus
           required
@@ -110,8 +116,7 @@ function Editor({ item, connected, onClose, save, busy, error }) {
           maxLength={500}
         />
         {!x.id && (
-          <select
-            className="sk-field"
+          <SelectField
             aria-label="Calendar"
             value={google ? 'Google' : x.task ? 'task' : 'local'}
             onChange={(e) =>
@@ -125,25 +130,23 @@ function Editor({ item, connected, onClose, save, busy, error }) {
           >
             <option value="local">Local event</option>
             <option value="task">Local task</option>
-            {connected && <option>Google</option>}
-          </select>
+            {connected && <option value="Google">Google</option>}
+          </SelectField>
         )}
-        <label>
-          <input
-            type="checkbox"
-            checked={!!x.allDay}
-            onChange={(e) =>
-              change({
-                allDay: e.target.checked,
-                end:
-                  e.target.checked && x.start
-                    ? input(add(key(x.start), 1))
-                    : x.end,
-              })
-            }
-          />{' '}
-          All day
-        </label>
+        <CheckboxField
+          compact
+          label="All day"
+          checked={!!x.allDay}
+          onChange={(e) =>
+            change({
+              allDay: e.target.checked,
+              end:
+                e.target.checked && x.start
+                  ? input(add(key(x.start), 1))
+                  : x.end,
+            })
+          }
+        />
         <div className="flex gap-2 flex-wrap">
           {(x.task ? ['start'] : ['start', 'end']).map((k) => (
             <label key={k} className="flex-1">
@@ -155,7 +158,7 @@ function Editor({ item, connected, onClose, save, busy, error }) {
                     ? 'End (exclusive)'
                     : 'End'}
               <input
-                className="sk-field"
+                className="text-field-frame material-well sk-well cal-field"
                 required={!x.task}
                 type={x.allDay ? 'date' : 'datetime-local'}
                 value={x[k]?.slice(0, x.allDay ? 10 : 16) || ''}
@@ -167,49 +170,44 @@ function Editor({ item, connected, onClose, save, busy, error }) {
         {!google && (
           <>
             <div className="flex gap-2">
-              <label className="flex-1">
-                Repeat
-                <select className="sk-field" {...field('repeat')}>
-                  {Object.entries({
-                    '': 'Never',
-                    daily: 'Daily',
-                    weekdays: 'Weekdays',
-                    weekly: 'Weekly',
-                    monthly: 'Monthly',
-                    every_n_days: 'Every N days',
-                  }).map(([k, l]) => (
-                    <option key={k} value={k}>
-                      {l}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="flex-1">
-                Remind me
-                <select
-                  className="sk-field"
-                  value={x.reminder ?? ''}
-                  onChange={(e) =>
-                    change({
-                      reminder:
-                        e.target.value === '' ? null : Number(e.target.value),
-                    })
-                  }
-                >
-                  <option value="">Off</option>
-                  {[0, 5, 10, 15, 30, 60, 1440].map((m) => (
-                    <option key={m} value={m}>
-                      {m ? m + ' min before' : 'At start'}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <SelectField label="Repeat" className="flex-1" {...field('repeat')}>
+                {Object.entries({
+                  '': 'Never',
+                  daily: 'Daily',
+                  weekdays: 'Weekdays',
+                  weekly: 'Weekly',
+                  monthly: 'Monthly',
+                  every_n_days: 'Every N days',
+                }).map(([k, l]) => (
+                  <option key={k} value={k}>
+                    {l}
+                  </option>
+                ))}
+              </SelectField>
+              <SelectField
+                label="Remind me"
+                className="flex-1"
+                value={x.reminder ?? ''}
+                onChange={(e) =>
+                  change({
+                    reminder:
+                      e.target.value === '' ? null : Number(e.target.value),
+                  })
+                }
+              >
+                <option value="">Off</option>
+                {[0, 5, 10, 15, 30, 60, 1440].map((m) => (
+                  <option key={m} value={m}>
+                    {m ? m + ' min before' : 'At start'}
+                  </option>
+                ))}
+              </SelectField>
             </div>
             {x.repeat === 'every_n_days' && (
               <label>
                 Days
                 <input
-                  className="sk-field"
+                  className="text-field-frame material-well sk-well cal-field"
                   type="number"
                   min="1"
                   max="3650"
@@ -224,20 +222,20 @@ function Editor({ item, connected, onClose, save, busy, error }) {
               <p>Editing or deleting affects the entire series.</p>
             )}
             <input
-              className="sk-field"
+              className="text-field-frame material-well sk-well cal-field"
               {...field('tag')}
               placeholder="Tag"
             />
           </>
         )}
         <textarea
-          className="sk-field"
+          className="text-field-frame material-well sk-well cal-field"
           {...field('notes')}
           placeholder="Notes"
           rows={3}
         />
         {error && <p role="alert">{error}</p>}
-        <div className="flex gap-2 justify-end">
+        <div className="cal-editor-actions flex gap-2 justify-end">
           {x.id && (
             <button
               disabled={busy}
@@ -268,7 +266,7 @@ function Editor({ item, connected, onClose, save, busy, error }) {
     </dialog>
   );
 }
-export default function CalendarPage({ close }) {
+export default function CalendarPage() {
   const [day, setDay] = useState(key(new Date())),
     [view, setView] = useState(
       () =>
@@ -379,7 +377,6 @@ export default function CalendarPage({ close }) {
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight')
         step(e.key === 'ArrowLeft' ? -1 : 1);
       if (e.key === 't') setDay(today);
-      if (e.key === 'Escape') close();
     }
     window.addEventListener('keydown', hot);
     return () => window.removeEventListener('keydown', hot);
@@ -435,20 +432,20 @@ export default function CalendarPage({ close }) {
         onDragEnd={() => (drag.current = null)}
       >
         {e.task && (
-          <input
-            type="checkbox"
+          <CheckboxField
+            compact
             aria-label={'Complete ' + e.title}
             checked={!!e.done}
             onChange={() => save({ ...e, done: !e.done }, 'complete')}
           />
         )}
-        <button onClick={() => open(e)}>
-          <span className="truncate">{e.title}</span>
+        <button className="cal-event sk-hover-surface" onClick={() => open(e)}>
+          <span className="cal-title truncate">{e.title}</span>
           {e.agent && <LuBot />}
           {e.repeat && <LuRepeat />}
-          {e.source && <small>Google</small>}
+          {e.source && <small className="cal-source">Google</small>}
           {!compact && (
-            <small>
+            <small className="cal-time">
               {e.start
                 ? short(e.start) +
                   (e.allDay
@@ -482,7 +479,7 @@ export default function CalendarPage({ close }) {
           !e.repeat &&
           key(e.start) < today && (
             <button
-              className="carry"
+              className="carry sk-hover-surface"
               onClick={() =>
                 save(
                   { ...e, start: today + input(e.start).slice(10) },
@@ -554,7 +551,7 @@ export default function CalendarPage({ close }) {
           <h1>Calendar</h1>
           <p>{label(day, { month: 'long', year: 'numeric' })}</p>
         </div>
-        <div className="ui-tab-strip">
+        <div id="calendar-views" className="ui-tab-strip">
           {views.map((v) => (
             <button
               key={v}
@@ -565,40 +562,35 @@ export default function CalendarPage({ close }) {
             </button>
           ))}
         </div>
-        <button
-          aria-label="Previous"
-          className="ui-secondary-button material-control sk-button"
-          onClick={() => step(-1)}
-        >
-          <LuChevronLeft />
-        </button>
-        <button
-          className="ui-secondary-button material-control sk-button"
-          onClick={() => setDay(today)}
-        >
-          Today
-        </button>
-        <button
-          aria-label="Next"
-          className="ui-secondary-button material-control sk-button"
-          onClick={() => step(1)}
-        >
-          <LuChevronRight />
-        </button>
-        <button
-          className="material-primary sk-button sk-primary"
-          onClick={() => create()}
-        >
-          <LuPlus />
-          Add
-        </button>
-        <button
-          aria-label="Close calendar"
-          className="ui-secondary-button material-control sk-button"
-          onClick={close}
-        >
-          <LuX />
-        </button>
+        <div className="cal-actions">
+          <button
+            aria-label="Previous"
+            className="ui-secondary-button material-control sk-button"
+            onClick={() => step(-1)}
+          >
+            <LuChevronLeft />
+          </button>
+          <button
+            className="ui-secondary-button material-control sk-button"
+            onClick={() => setDay(today)}
+          >
+            Today
+          </button>
+          <button
+            aria-label="Next"
+            className="ui-secondary-button material-control sk-button"
+            onClick={() => step(1)}
+          >
+            <LuChevronRight />
+          </button>
+          <button
+            className="material-primary sk-button sk-primary"
+            onClick={() => create()}
+          >
+            <LuPlus />
+            Add
+          </button>
+        </div>
       </header>
       <form
         className="cal-quick"
@@ -632,7 +624,7 @@ export default function CalendarPage({ close }) {
         }}
       >
         <input
-          className="sk-field"
+          className="text-field-frame material-well sk-well cal-field"
           aria-label="Quick add"
           placeholder="Quick add · Lunch with Sam Friday 1pm"
           value={text}
@@ -640,14 +632,14 @@ export default function CalendarPage({ close }) {
         />
         {connected ? (
           <>
-            <span>{status}</span>
+            {status !== 'Syncing…' && <span>{status}</span>}
             <button
               type="button"
               className="ui-secondary-button material-control sk-button"
               onClick={() => setSync((n) => n + 1)}
             >
               <LuCloud />
-              Sync
+              {status === 'Syncing…' ? status : 'Sync'}
             </button>
           </>
         ) : (
@@ -655,7 +647,7 @@ export default function CalendarPage({ close }) {
         )}
       </form>
       {error && !edit && <p role="alert">{error}</p>}
-      <div className="cal-body" key={view}>
+      <div className="cal-body material-panel sk-surface-panel" key={view}>
         {view === 'Month' && (
           <div className="cal-month">
             {visible.slice(0, 7).map((d) => (
@@ -672,7 +664,7 @@ export default function CalendarPage({ close }) {
                 }}
               >
                 <button
-                  className="cal-num"
+                  className="cal-num sk-hover-surface"
                   aria-current={key(d) === today ? 'date' : undefined}
                   onClick={() => choose(d)}
                 >
@@ -682,7 +674,7 @@ export default function CalendarPage({ close }) {
                   .slice(0, 3)
                   .map((e) => row(e, true))}
                 {entries(d).length > 3 && (
-                  <button onClick={() => choose(d)}>
+                  <button className="sk-hover-surface" onClick={() => choose(d)}>
                     +{entries(d).length - 3} more
                   </button>
                 )}
@@ -696,6 +688,8 @@ export default function CalendarPage({ close }) {
               {visible.map((d) => (
                 <button
                   key={key(d)}
+                  className="sk-hover-surface ui-radius-control"
+                  data-selected={key(d) === day}
                   aria-pressed={key(d) === day}
                   onClick={() => setDay(key(d))}
                 >
@@ -707,7 +701,7 @@ export default function CalendarPage({ close }) {
             </div>
             <h2>
               {day === today ? 'Today' : short(day)} · {entries(day).length}{' '}
-              items
+              {entries(day).length === 1 ? 'item' : 'items'}
             </h2>
             {day === today && group('Overdue', overdue)}
             {entries(day).map((e) => row(e))}
@@ -748,7 +742,7 @@ export default function CalendarPage({ close }) {
           >
             <span />
             {visible.map((d) => (
-              <button key={key(d)} onClick={() => choose(d)}>
+              <button className="sk-hover-surface" key={key(d)} onClick={() => choose(d)}>
                 {label(d, { weekday: 'short', day: 'numeric' })}
               </button>
             ))}

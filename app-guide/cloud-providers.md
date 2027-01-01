@@ -4,7 +4,7 @@ Agent inference requests retry temporary connection failures and transient HTTP 
 
 Response streams also recover from dropped connections, unexpected closure without a completion marker, or 60 seconds without data. Header and stream failures share the ten-retry budget for that model response. The main chat retains partial text with an interruption notice and regenerates the interrupted response from the last complete conversation boundary. Incomplete tool arguments are never executed; tools completed before the interruption are not repeated. Subagents and Crew retry their interrupted generation using the same assignment and member model, subject to their existing execution limits.
 
-Switching providers/models and restoring runs after an app restart remain separate recovery stages. Exhausted retries and permanent errors still report the failure through the existing interrupted-run handling. A regenerated answer can repeat some partial text, and an interrupted request may still incur provider charges.
+In both main and floating chat, the retry notice appears in the conversation under the agent response. If the run pauses, choose **Keep trying** when available, **Stop**, or **Switch model and retry**. The last option opens the composer’s model picker. Choose a different model to retry the paused run. Continuum prepares a local model before retrying with it. A regenerated answer can repeat some partial text, and an interrupted request may still incur provider charges.
 
 ## How do I add a cloud provider?
 

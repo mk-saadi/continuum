@@ -117,7 +117,10 @@ app.whenReady().then(async () => {
       check(preview && !preview.disabled, 'preview available');
       preview.click(); await tick(); await tick();
       check(text().includes('Preview: partial restore'), 'preview shows partial, not complete');
-      check(text().includes('big.bin (uncapturable)'), 'preview lists unrestorable paths');
+      const groups = [...document.querySelectorAll('.recovery-preview-groups details')];
+      check(groups.length === 2 && groups.every(group => !group.open), 'preview paths start collapsed');
+      groups[1].querySelector('summary').click(); await tick();
+      check(groups[1].open && groups[1].innerText.includes('big.bin (uncapturable)'), 'preview lists unrestorable paths');
       document.querySelector('input[name="recovery-scope"]:not(:checked)').click(); await tick();
       check([...document.querySelectorAll('button')].find(b=>b.textContent==='Preview selected files').disabled,'empty selected scope cannot preview');
       check(document.querySelector('input[aria-label="Select big.bin"]').disabled,'uncaptured path cannot be selected');

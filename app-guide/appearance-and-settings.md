@@ -100,11 +100,11 @@ The in-app mascot follows the cursor and remains visible above dialogs. Size is 
 
 ### Floating window and desktop mascot
 
-In Casual Chat or a Workspace chat, choose **Run Settings → Open floating window**. The window shares the current conversation and draft. Choose **Switch mascot mode** to show just the mascot on your desktop. Drag it to move it. Click it or press Enter or Space while it has focus to return to chat.
+In Casual Chat or a Workspace chat, choose **Run Settings → Open floating window**. The window shares the current conversation and draft. Choose **Switch mascot mode** to show just the mascot on your desktop. Drag it to move it. Click or press Space to pin or unpin the status card. Double-click or press Enter to return to chat.
 
-The mascot follows your cursor even outside Continuum when animation is enabled. Both mascots share the size, appearance, and optional **Glass sphere** setting in **Settings → Mascot**. Choose **Reduced** animation to keep the face still.
+The mascot follows your cursor even outside Continuum when animation is enabled. Both mascots share the size, appearance, and optional **Glass sphere** setting in **Settings → Mascot**. Under **Sphere and HUD**, keep **Black glass** (the default) or choose **Follow app theme** to adapt the background, border, highlights and shadows. Your particle color choice stays unchanged. Choose **Reduced** animation to keep the face still.
 
-Hover over the desktop mascot for half a second to see the attached chat, elapsed time, activity and available plan progress. Bubbles announce work, questions, approvals and results. Worker counts refer to this request only. The mascot can also show upcoming scheduled tasks within ten minutes of their next run.
+Hover over the desktop mascot for half a second to see the attached chat, elapsed time, activity and available plan progress. The title beside the status is the attached chat. Typing shows **Listening**. After a reply, a one-line preview fades away. Worker counts refer to this request only. The mascot can also show upcoming scheduled tasks within ten minutes of their next run.
 
 Right-click to start a Casual or Workspace chat, switch between open conversations, stop generation, reveal the main window, return to floating chat or hide the mascot. Hiding it leaves the chat running.
 
@@ -122,9 +122,11 @@ In **Settings → Appearance → Floating window**, **Hide messages in the float
 
 In full (non-mascot) mode the floating window is a working chat, not just a preview: it shows the transcript, a composer, an attach-files button, and a model selector toolbar. You can send a message, steer a running agent, stop generation, answer questions, allow or deny approvals, withdraw queued steering, switch models, and load or unload local models. Attachment drops accept up to 10 files, 20 MB each and 50 MB total.
 
+During a run, look below the agent response for the current activity, elapsed time and, when a plan exists, a segmented bar showing completed steps out of the total. Floating chat and both mascot status cards use the same worker counts. For example, **Subagents 2 · 1 working · 1 done** means two agents received work on this request. Crew members appear on a separate line.
+
 #### The mascot mode
 
-In mascot mode the window shrinks to the mascot. Dragging moves it; a plain click returns to the floating chat. Hovering shows a status card with the chat title, current activity, elapsed time, subagent/Crew worker counts for the current request only, and plan progress when available. Bubbles appear for questions, approvals, work changes, outcomes, and scheduled-task reminders within ten minutes of their next run.
+In mascot mode the window shrinks to the mascot. Drag to move it, click to pin or unpin the status card, or double-click to return to floating chat. Hovering shows a status card with the chat title, current activity, elapsed time, subagent/Crew worker counts for the current request only, and plan progress when available. Bubbles appear for questions, approvals, work changes, outcomes, and scheduled-task reminders within ten minutes of their next run.
 
 The right-click menu offers **New Casual chat**, **New Workspace chat** (choosing an existing project, or a folder picker when none is listed), **Switch conversation**, **Stop generation**, **Open main application**, **Open floating chat**, and **Hide mascot**. In privacy mode, conversation names in the menu are shown as numbers instead of titles.
 

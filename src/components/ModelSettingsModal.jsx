@@ -17,7 +17,8 @@ function formatMemory(mib) {
 }
 const integerFields = [["contextLength", "Context length", "Total context tokens shared across concurrent predictions."], ["threads", "CPU threads", "CPU thread pool size."], ["evalBatch", "Evaluation batch size", "Maximum logical batch size."], ["physicalBatch", "Physical batch size", "Must not exceed the evaluation batch size."], ["parallel", "Concurrent predictions", "Maximum simultaneous predictions. The total context is shared across these slots; each request may have a smaller runtime limit."]];
 const cardClass = "model-settings-section sk-surface-panel material-fill sk-fill min-w-0 p-3";
-const secondaryButton = "ui-secondary-button material-control sk-button inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 px-2.5 py-1.5 text-[11px] font-medium";
+const secondaryButtonBase = "ui-secondary-button material-control sk-button inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 px-2.5 py-1.5 font-medium";
+const secondaryButton = `${secondaryButtonBase} text-[11px]`;
 function SectionHeading({
   Icon,
   title,
@@ -173,7 +174,7 @@ function LlamaModelSettingsModal({
     }} className="flex h-full min-h-0 flex-col">
 				<header className="material-header sk-window-header sk-texture-grain flex shrink-0 items-center justify-between gap-3 px-4 py-4">
 					<div className="flex min-w-0 items-center gap-3">
-                        <span className="material-fill sk-fill grid size-9 shrink-0 place-items-center text-[var(--accent)]">
+                        <span className="ui-page-heading-icon">
                             <LuSlidersHorizontal size={18} aria-hidden="true" />
                         </span>
                         <div className="min-w-0">
@@ -409,27 +410,15 @@ Advanced settings
 
 				<footer className="material-footer sk-window-footer flex shrink-0 flex-wrap items-center justify-end gap-2 px-4 py-3">
 					<div className="mr-auto">
-						<CheckboxField label="Remember settings for this model" disabled={busy || !config} checked={remember} onChange={event => setRemember(event.target.checked)} />
+						<CheckboxField compact label="Remember settings for this model" disabled={busy || !config} checked={remember} onChange={event => setRemember(event.target.checked)} />
 					</div>
-					<button type="button" style={{
-          height: 40,
-          minHeight: 40,
-          boxSizing: "border-box"
-        }} disabled={busy || !config} onClick={resetDefaults} className={`${secondaryButton} h-10 py-0`}>
+					<button type="button" disabled={busy || !config} onClick={resetDefaults} className={`${secondaryButtonBase} text-xs`}>
 						Reset to defaults
 					</button>
-					<button type="button" style={{
-          height: 40,
-          minHeight: 40,
-          boxSizing: "border-box"
-        }} disabled={busy} onClick={onClose} className={`${secondaryButton} h-10 py-0`}>
+					<button type="button" disabled={busy} onClick={onClose} className={`${secondaryButtonBase} text-xs`}>
 						Cancel
 					</button>
-					<button type="submit" style={{
-          height: 40,
-          minHeight: 40,
-          boxSizing: "border-box"
-        }} disabled={busy || !config} className="material-primary sk-button sk-primary inline-flex h-10 cursor-pointer items-center justify-center gap-2 px-3 py-0 text-xs font-semibold">
+					<button type="submit" disabled={busy || !config} className="material-primary sk-button sk-primary inline-flex cursor-pointer items-center justify-center gap-2 px-2.5 py-1.5 text-xs font-semibold">
 						{busy ? <LuSparkles size={16} aria-hidden="true" /> : <LuPlay size={16} aria-hidden="true" />}
 						{busy ? "Starting…" : confirmTextOnly ? "Load text only" : "Load model"}
 					</button>

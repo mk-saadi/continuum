@@ -153,6 +153,7 @@ function flattenSelectOptions(children) {
 
 export const SelectField = forwardRef(function SelectField(
 	{
+		menuHandle,
         onOpenChange,
 		label,
 		hint,
@@ -203,6 +204,7 @@ export const SelectField = forwardRef(function SelectField(
 	const handleOpen = () => {
 		if (!disabled) setIsOpen(true);
 	};
+	React.useImperativeHandle(menuHandle, () => ({open: handleOpen}), [disabled]);
 
 	useEffect(() => {
 		if (!isOpen) return;

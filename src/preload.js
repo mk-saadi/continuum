@@ -262,6 +262,8 @@ contextBridge.exposeInMainWorld('api', {
   retargetAttachments: input => ipcRenderer.invoke('attachment:retarget', input),
   openAttachment: input => ipcRenderer.invoke('attachment:open', input),
   inspectAttachment: input => ipcRenderer.invoke('attachment:inspect', input),
+  listChatAttachments: sessionId => ipcRenderer.invoke("attachment:list-chat", {sessionId}),
+  previewChatDocument: input => ipcRenderer.invoke("attachment:document", input),
   previewAttachment: input => ipcRenderer.invoke('attachment:preview', input),
   recoverAttachment: input => ipcRenderer.invoke('attachment:recover', input),
   attachmentIssues: sessionId => ipcRenderer.invoke('attachment:issues', {sessionId}),
@@ -559,6 +561,7 @@ contextBridge.exposeInMainWorld('workSideChat', Object.fromEntries(
 
 contextBridge.exposeInMainWorld('desktopCompanion', {
   preferences: patch => ipcRenderer.invoke('companion:preferences',patch),
+  workerCounts: detail => ipcRenderer.invoke('companion:worker-counts',detail),
   open: (id, restore = false) => ipcRenderer.send('companion:open', { id, restore }),
   init: () => ipcRenderer.send('companion:init'),
   detach: key => ipcRenderer.send('companion:detach', key),

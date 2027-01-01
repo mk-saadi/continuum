@@ -44,13 +44,12 @@ export default function BasaltModelSettingsModal({ model, onClose, onLoaded }) {
       onLoaded(result); onClose();
     } catch (e) { setError(e.message); } finally { setBusy(false); }
   }
-  const button = 'ui-secondary-button material-control sk-button inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 px-2.5 text-[11px] font-medium h-10 py-0';
-  const buttonStyle = { height: 40, minHeight: 40, boxSizing: 'border-box' };
+  const button = 'ui-secondary-button material-control sk-button inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 px-2.5 text-xs font-medium py-1.5';
   return <dialog ref={dialog} onCancel={e => { e.preventDefault(); if (!busy) onClose(); }} aria-labelledby="basalt-load-title" className="model-settings-modal sk-surface-floating material-dialog sk-window sk-dialog fixed inset-0 m-auto h-[85dvh] max-h-[85dvh] w-[calc(100%-24px)] max-w-[1000px] overflow-clip p-0">
     <form onSubmit={submit} className="flex h-full min-h-0 flex-col">
       <header className="material-header sk-window-header sk-texture-grain flex shrink-0 items-center justify-between gap-3 px-4 py-4">
         <div className="flex min-w-0 items-center gap-3">
-          <span className="material-fill sk-fill grid size-9 shrink-0 place-items-center text-[var(--accent)]"><LuSlidersHorizontal size={18} aria-hidden="true" /></span>
+          <span className="ui-page-heading-icon"><LuSlidersHorizontal size={18} aria-hidden="true" /></span>
           <div className="min-w-0"><h2 id="basalt-load-title" className="text-sm font-semibold">Model load settings · Basalt</h2>
             <Tooltip content={model.name || model.id}><p className="mt-0.5 truncate text-[11px] text-[var(--text-muted)]">{model.generalName || model.name || model.id}</p></Tooltip>
           </div>
@@ -99,10 +98,10 @@ export default function BasaltModelSettingsModal({ model, onClose, onLoaded }) {
         </fieldset>}
       </div>
       <footer className="material-footer sk-window-footer flex shrink-0 flex-wrap items-center justify-end gap-2 px-4 py-3">
-        <div className="mr-auto"><CheckboxField label="Remember settings for this model" checked={remember} disabled={busy || !config} onChange={e => setRemember(e.target.checked)} /></div>
-        <button type="button" className={button} style={buttonStyle} disabled={busy || !config} onClick={() => { setConfig({ ...defaults }); setError(''); }}>Reset to defaults</button>
-        <button type="button" className={button} style={buttonStyle} disabled={busy} onClick={onClose}>Cancel</button>
-        <button type="submit" style={buttonStyle} className="material-primary sk-button sk-primary inline-flex h-10 cursor-pointer items-center justify-center gap-2 px-3 py-0 text-xs font-semibold" disabled={!config || busy}>{busy ? <LuSparkles size={16} aria-hidden="true" /> : <LuPlay size={16} aria-hidden="true" />}{busy ? 'Starting…' : 'Load model'}</button>
+        <div className="mr-auto"><CheckboxField compact label="Remember settings for this model" checked={remember} disabled={busy || !config} onChange={e => setRemember(e.target.checked)} /></div>
+        <button type="button" className={button} disabled={busy || !config} onClick={() => { setConfig({ ...defaults }); setError(''); }}>Reset to defaults</button>
+        <button type="button" className={button} disabled={busy} onClick={onClose}>Cancel</button>
+        <button type="submit" className="material-primary sk-button sk-primary inline-flex cursor-pointer items-center justify-center gap-2 px-2.5 py-1.5 text-xs font-semibold" disabled={!config || busy}>{busy ? <LuSparkles size={16} aria-hidden="true" /> : <LuPlay size={16} aria-hidden="true" />}{busy ? 'Starting…' : 'Load model'}</button>
       </footer>
     </form>
   </dialog>;

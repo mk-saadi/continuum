@@ -1,3 +1,5 @@
+import { recoveryLabel } from './mascotStatus.mjs';
+
 const listeners = new Set(), sessions = new Map();
 let foreground = null, snapshot = { state: 'idle', id: 'idle', busy: false };
 export const subscribeMascotActivity = fn => { listeners.add(fn); return () => listeners.delete(fn); };
@@ -6,6 +8,7 @@ export const LONG_WORK_MS = 30 * 60 * 1000;
 export function chooseActivity(s) {
     if (s.attention)
         return { state: 'confused', id: 'attention', busy: true };
+    if (s.active && s.recovery) return {state:'confused', busy:true};
     if (s.active) {
         const active = [...s.tools.values()].filter(t => ['pending', 'running', 'preparing'].includes(t.status));
         const names = active.map(t => t.toolName || t.functionName || '');
@@ -38,7 +41,7 @@ export function watchMascotExpression(id, notify) {
     function check() {
         const session = sessions.get(id);
         const state = id === foreground ? snapshot.state : session ? chooseActivity(session).state : 'idle';
-        const signature = [state,session?.requestId,session?.runId,session?.revision,session?.outcome,session?.responding].join('|');
+        const signature = [state,session?.requestId,session?.runId,session?.revision,session?.settled,session?.outcome,session?.responding].join('|');
         if (previous === signature) return;
         previous = signature;
         notify(state,session);
@@ -102,6 +105,10 @@ export function mascotEvent(sessionId, requestId, event) {
     }
     if (!s || s.requestId !== requestId)
         return;
+    if (event.type === 'recovery' && s.active && (!event.sessionId || event.sessionId === sessionId)) {
+        s.recovery = recoveryLabel(event.recovery);
+        s.revision = (s.revision || 0) + 1;
+    }
     if (event.type === 'run-started') s.runId = event.runId;
     if (['tool','tool_start','step-update'].includes(event.type)) s.revision=(s.revision||0)+1;
     if (event.type === 'text') s.responding = true;
@@ -125,6 +132,7 @@ export function mascotEvent(sessionId, requestId, event) {
     if (event.type === 'indexing') s.indexing = event.progress !== null;
     if (typeof event.reply === 'string') s.previewText = event.reply.slice(0,12000);
     if (['end', 'task-outcome'].includes(event.type) && !event.parentRunId && !event.subagentId && !s.outcome) {
+        s.recovery = '';
         s.active = false;
         s.preparing = false;
         s.indexing = false;
@@ -133,7 +141,13 @@ export function mascotEvent(sessionId, requestId, event) {
         s.durationMs = Math.max(0, Date.now() - (s.startedAt ?? Date.now()));
         s.tools.clear();
     }
+    if (event.type === 'end' && event.outcome === 'completed' && !event.parentRunId && !event.subagentId && typeof event.reply === 'string') {
+        const text = event.reply.slice(event.replyOffset || 0, (event.replyOffset || 0) + 256).trim();
+        s.preview = text.split(/\s+/).slice(0,12).join(' ').slice(0,100);
+        s.revision = (s.revision || 0) + 1;
+    }
     if (s.outcome === 'completed' && !s.settleTimer) {
+        s.completedAt = Date.now();
         s.settleTimer = setTimeout(() => { s.settled = true; publish(); }, 8000);
         s.settleTimer.unref?.();
     }

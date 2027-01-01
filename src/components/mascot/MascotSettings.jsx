@@ -43,6 +43,9 @@ export default function MascotSettings({ active }) {
             )}
             {checkbox('enabled', 'Enable mascot')}
             {checkbox('glassSphere', 'Glass sphere')}
+            <RadioGroupField className="py-2" label="Sphere and HUD" value={settings.glassMode}
+                onChange={event => change('glassMode', event.target.value)}
+                options={[{value:'black',label:'Black glass'}, {value:'theme',label:'Follow app theme'}]} />
             <SliderField label="Size" valueLabel={`${settings.size} px`} aria-label="Mascot size"
                 min={80} max={240} step={1} value={settings.size}
                 onChange={event => change('size', Number(event.target.value))} />

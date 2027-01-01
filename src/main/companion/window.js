@@ -1,3 +1,5 @@
+import { renderProgress } from '../../lib/mascotHud.mjs';
+import { mascotTheme } from '../../lib/mascotSphere.mjs';
 import { mascotMode } from './mascotMode.js';
 import { createParticleMascot } from '../../lib/particleMascot.mjs';
 'use strict';
@@ -13,7 +15,7 @@ function updateToolbar() {
   if (toolbar) return controls();
   import('./picker.jsx').then(({createToolbar}) => {
     if (config.compact) return;
-    toolbar ??= createToolbar($('toolbar'),action,()=> $('pick').click(),send);
+    toolbar ??= createToolbar($('toolbar'),$('recovery'),action,()=> $('pick').click(),send);
     controls();
   });
 }
@@ -69,7 +71,7 @@ function setIcon(b) {
   svg.append(path); b.replaceChildren(svg);
   b.setAttribute('aria-label',b.title);
 }
-const mode=mascotMode($('mascot'),action,updateMascot,()=>config,()=>({color:mascot?.faceColor,reduced:appearance.animation==='reduced'}));
+const mode=mascotMode($('mascot'),action,updateMascot,()=>config,()=>({color:mascot?.faceRgb,glassPalette:appearance.glassPalette,reduced:appearance.animation==='reduced'}));
 let grab;
 $('mascot').onpointerdown = e => {
   if (!config.compact || e.button !== 0) return;
@@ -233,11 +235,14 @@ scroll.onscroll = () => {
 $('bottom').onclick = () => { stick = true; follow(); };
 const layout = new ResizeObserver(follow);
 layout.observe(replies);
+const runStatus = $('runStatus');
+layout.observe(runStatus);
 layout.observe(scroll);
 function transcript(keep = 0) {
   const messages = state.messages || [];
   $('welcome').hidden = messages.length > 0 && !config.compact;
   if (config.compact || config.privacy) keep = 0;
+  if (runStatus.parentNode !== scroll) scroll.append(runStatus);
   while (replies.children.length > keep) {
     const child = replies.lastElementChild;
     mountedReplies.get(child)?.dispose?.();
@@ -295,14 +300,27 @@ function transcript(keep = 0) {
       }
       article.append(meta);
     }
+    if (m.streaming && m === messages.at(-1) && m.role === 'assistant') article.append(runStatus);
     replies.append(article);
   }
   follow();
+}
+let progressKey, stopProgress;
+function updateProgress() {
+  const progress = !config.compact && !config.privacy && state.progress;
+  const key = progress && JSON.stringify(progress);
+  if (key === progressKey) return;
+  progressKey = key;
+  stopProgress?.();
+  const host = $('runProgress');
+  host.replaceChildren();
+  stopProgress = progress ? renderProgress(host,progress) : null;
 }
 function render(keep = 0, redraw = true) {
   document.body.classList.toggle('compact',!!config.compact);
   document.body.dataset.chatMode = state.workspace ? 'workspace' : 'casual';
   if (redraw) transcript(keep);
+  updateProgress();
   updateMascot();
   updateToolbar();
   if (config.compact) return;
@@ -312,7 +330,9 @@ function render(keep = 0, redraw = true) {
   $('workspace').hidden = !state.workspace;
   $('title').textContent = config.privacy ? 'Private' : [state.workspace || 'Casual', state.title || 'New chat'].filter(Boolean).join(' · ');
   $('title').title = $('title').textContent;
-  $('activity').textContent = state.activity ?? 'Connecting…';
+  const workers = !config.privacy && !state.recovery && state.workers;
+  $('activity').textContent = state.recovery || (workers && state.delegating) ? '' : state.activity ?? 'Connecting…';
+  $('workers').textContent = workers || '';
   $('notice').textContent = config.privacy ? '' : state.notice || (state.quote ? 'Included selection · '+state.quote : '');
   for (const id of ['requests','queue','files']) $(id).hidden = !!config.privacy;
   $('queue').replaceChildren(...(state.queue ?? []).map(item => {
@@ -339,7 +359,6 @@ bridge.onBinding(next => {
 bridge.onUpdate(update => {
   if (update.key !== config.key) return;
   if (update.status) return mode.receive(update.status);
-  if (update.workers) return mode.workers(update.workers);
   if (update.dropped && config.compact) {
     mode.process(false);
     if (config.privacy) mode.speak('Added to your private draft.');
@@ -359,12 +378,7 @@ bridge.onUpdate(update => {
       if (name.startsWith('--') && !update.palette?.[name.slice(2)]) root.style.removeProperty(name);
     }
     for (const [name, value] of Object.entries(update.palette || {})) root.style.setProperty('--'+name, value);
-    if (appearance.colorMode === 'theme') {
-      const paint = document.createElement('canvas').getContext('2d');
-      paint.fillStyle = update.palette?.accent || '#dbb878';
-      paint.fillRect(0,0,1,1);
-      appearance.color = Array.from(paint.getImageData(0,0,1,1).data).slice(0,3);
-    }
+    Object.assign(appearance, mascotTheme(appearance.colorMode, appearance.glassMode));
     updateMascot(); mode.paint(); return;
   }
   if (update.error) {

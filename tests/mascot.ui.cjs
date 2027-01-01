@@ -64,19 +64,70 @@ app.whenReady().then(async () => {
  window.memoryPalace={getPlan:async()=>({steps:[{status:'completed'},{status:'pending'}]})};
  const hud=()=>document.querySelector('.continuum-mascot .mascot-hud');
  const toggleHud=()=>mascot.querySelector('button').click();
+ function checkPlacement(){
+   const rect=hud().getBoundingClientRect(), face=mascot.getBoundingClientRect();
+   check(rect.top>=-.5 && rect.bottom<=innerHeight+.5,'Entire HUD remains visible');
+   check(Math.min(Math.abs(rect.bottom-face.top),Math.abs(rect.top-face.bottom))<1,'HUD anchored to mascot');
+ }
  check(!hud(),'HUD starts hidden');
  toggleHud();await wait();
  check(hud() && getComputedStyle(hud()).color==='rgb(255, 136, 68)','Pinned HUD uses face color');
+
+ checkPlacement();
+ const glassStyle=()=>getComputedStyle(hud().querySelector('.hud-glass'));
+ const glassLook=()=>[glassStyle().backgroundImage,glassStyle().borderColor,glassStyle().boxShadow];
+ const black=glassLook();
+ const setTheme=(theme,themeMode)=>Object.assign(document.documentElement.dataset,{theme,themeMode});
+ setTheme('nord','light');
+ await api.update({glassMode:'theme',glassSphere:true});await wait(500);
+ const light=glassLook();
+ const baseStop=()=>hud().style.getPropertyValue('--glass-stops').includes('rgba(229,233,240,1) 64%');
+ check(baseStop(),'Nord glass uses the darkest bg token and ignores the darker surface-hover');
+ check(light.every((v,i)=>v!==black[i]),'Themed HUD changes background, rim and shadows');
+ const sample=()=>canvas.getContext('2d').getImageData(canvas.width*.5,canvas.height*.85,1,1).data[0];
+ check(sample()>180 && canvas.style.getPropertyValue('--mascot-rgb')==='255,136,68','Light sphere preserves accent');
+ check(getComputedStyle(hud().querySelector('.hud-led')).backgroundColor==='rgb(255, 136, 68)' && getComputedStyle(hud()).color!=='rgb(255, 136, 68)','Low contrast lettering adapts without changing accent LED');
+ setTheme('ayu-dark','dark');
+ await wait(500);
+ check(hud().style.getPropertyValue('--glass-stops').includes('rgba(15,19,26,1) 64%') && sample()<100 && glassLook()[0]!==light[0],'Live theme change refreshes cached sphere and HUD');
+ await api.update({glassMode:'black',glassSphere:false});await wait(500);
+ check(glassLook().every((v,i)=>v===black[i]),'Black HUD restored');
+ setTheme('dark','dark');
  api.select('theme-test');api.event('theme-test','color-test',{type:'begin'});api.event('theme-test','color-test',{type:'tool',id:'cmd',toolName:'exec_command',status:'running'});await wait(1500);
  check(canvas.style.getPropertyValue('--mascot-rgb')==='255,136,68','Theme primary applies to Terminal too');
  check(hud().innerText.includes('Running a command') && hud().innerText.includes('Update calendar'),'Active chat title and tool status');
  check(hud().querySelectorAll('.hud-on').length===1 && hud().innerText.includes('1/2'),'Plan progress segments');
+ window.desktopCompanion={workerCounts:async detail=>{
+   check(detail.sessionId==='theme-test' && detail.children.length===1,'Worker query stays with current session');
+   return {agents:{dispatched:1,working:1,finished:0},crew:{dispatched:3,working:1,finished:2}};
+ }};
+ api.event('theme-test','color-test',{type:'step-update',executionSteps:[
+   {id:'child',type:'tool_call',toolName:'spawn_sub_agent',childSessionId:'one',status:'completed'},
+   {id:'crew',type:'tool_call',toolName:'manage_crew',status:'completed'}]});await wait();
+ const counts=[...hud().querySelectorAll('.hud-counts')].map(el=>el.innerText);
+ check(counts.length===2 && counts[0]==='Subagents 1 · 1 working · 0 done' &&
+   counts[1]==='Crew 3 · 1 working · 2 done','Separate in-app worker counts');
+ checkPlacement();
  delete window.memoryPalace;
  document.documentElement.style.setProperty('--accent','#44aaee');await wait(1500);
  check(canvas.style.getPropertyValue('--mascot-rgb')==='68,170,238','Theme changes update the mascot live');
  check(getComputedStyle(hud()).color==='rgb(68, 170, 238)','HUD follows theme changes');
+ api.event('theme-test','color-test',{type:'recovery',recovery:{state:'waiting',attempt:3,maxRetries:10,delayMs:5000}});await wait();
+ checkPlacement();
+ check(hud().innerText.includes('Connection unavailable · retry 3') && art().dataset.state==='confused','Retry replaces stale tool status');
+ await api.update({animation:'full'});
+ api.event('theme-test','color-test',{type:'task-outcome',outcome:'completed'});
+ api.event('theme-test','color-test',{type:'end',outcome:'completed',reply:'Your requested update is ready for review and here is a long excerpt from it.'});await wait();
+ checkPlacement();
+ const excerpt=hud().querySelector('.hud-preview');
+ check(excerpt?.innerText.startsWith('Your requested update') && getComputedStyle(excerpt).whiteSpace==='nowrap','Single line completion preview');
+ const fade=excerpt.getAnimations()[0];
+ check(fade,'Completion preview animates');
+ fade.currentTime=7900;
+ check(Number(getComputedStyle(excerpt).opacity)<.1,'Preview fades to zero');
  toggleHud();await wait();check(!hud(),'Second click hides HUD');
- api.event('theme-test','color-test',{type:'end',outcome:'cancelled'});api.select(null);
+ delete window.desktopCompanion;
+ api.select(null);
  await api.update({colorMode:'expression',shade:'bright'});document.documentElement.style.removeProperty('--accent');await wait(1500);
  check(canvas.dataset.colorMode==='expression'&&canvas.style.getPropertyValue('--mascot-rgb')!=='68,170,238','Default expression palette is restored');
  const pixels=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
@@ -98,6 +149,11 @@ app.whenReady().then(async () => {
  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(composer,'A new prompt');
  composer.dispatchEvent(new Event('input',{bubbles:true}));await wait();
  check(art().dataset.state==='listening','Typing a focused prompt shows Listening');
+ toggleHud();await wait();
+ check(hud().innerText.includes('LISTENING') && !hud().querySelector('.hud-preview'),'Typing supersedes completion');
+ toggleHud();
+ composer.dispatchEvent(new FocusEvent('focusout',{bubbles:true}));await wait();
+ check(art().dataset.state==='listening','Window losing focus while composer stays active preserves listening');
  composer.blur();await wait();check(art().dataset.state==='idle','Leaving composer clears Listening');
  composer.focus();await wait();check(art().dataset.state==='listening','Returning to a draft shows Listening');
  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(composer,'');

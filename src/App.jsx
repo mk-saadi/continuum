@@ -389,7 +389,7 @@ function AppContent() {
 			<Titlebar><TabBar projects={projects} /></Titlebar>
             <div ref={utilityHeaderHost} className="shrink-0" />
             <CalendarReminders open={() => openUtility('calendar')} />
-            {utilityPage === 'calendar' && <CalendarPage close={() => openUtility(null)} />}
+            {utilityPage === 'calendar' && <CalendarPage />}
             <ModelsPage active={utilityPage === "models"} onDownloaded={handleScanClick} />
             {utilityPage === "engine" && <div className="flex min-h-0 flex-1 flex-col">
               <EnginePage engines={engines} serverError={serverError} active={utilityPage === "engine"} />

@@ -458,8 +458,7 @@ export default function TaskEditor({ task = null, tasks = [], models = [], proje
 				<footer className="material-footer sk-window-footer tasks-editor-footer">
 					<button
 						type="button"
-						className="ui-secondary-button material-control sk-button inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 px-2.5 py-0 text-[11px] font-medium"
-                        style={{ height: 40, minHeight: 40, boxSizing: "border-box" }}
+						className="ui-secondary-button material-control sk-button inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-medium"
 						onClick={onClose}
 						disabled={busy}
 					>
@@ -467,8 +466,7 @@ export default function TaskEditor({ task = null, tasks = [], models = [], proje
 					</button>
 					<button
 						type="submit"
-						className="material-primary sk-button sk-primary inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 px-3 py-0 text-xs font-semibold"
-                        style={{ height: 40, minHeight: 40, boxSizing: "border-box" }}
+						className="material-primary sk-button sk-primary inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 px-2.5 py-1.5 text-xs font-semibold"
 						disabled={busy}
 					>
 						{task ? <LuSave size={16} aria-hidden="true" /> : <LuPlus size={16} aria-hidden="true" />}

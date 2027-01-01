@@ -62,18 +62,38 @@
 .browser-pane-tab-strip { scrollbar-width: none; }
 .browser-pane-tab-strip::-webkit-scrollbar { display: none; }
 
-.browser-pane-surface:has(.work-panel-home) { overflow:auto; background:var(--bg-primary); }
-.work-panel-home { padding:20px; max-width:1000px; margin:auto; }
-.work-panel-home h2 { font-size:16px; margin:0 0 6px; }
-.work-panel-home h3 { font-size:13px; margin:22px 0 10px; }
-.work-panel-home p { padding:0; }
-.work-panel-muted { color:var(--text-muted, #9299a4); font-size:12px; }
-.work-panel-tools,.work-panel-sites { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; }
-.work-panel-tools { margin-top:18px; }
-.work-panel-tools button,.work-panel-sites button { display:flex; align-items:center; gap:10px; padding:11px; border:1px solid var(--border); border-radius:10px; background:var(--bg-secondary); text-align:left; font-size:13px; min-width:0; }
+.browser-pane-surface:has(> :is(.work-panel-home,.work-file)) { overflow:auto; color:var(--text-primary); background:var(--bg-primary); }
+.work-panel-home { padding:16px; max-width:1000px; margin:auto; }
+.work-panel-home h2 { font-size:14px; font-weight:600; margin:0 0 12px; }
+.work-panel-home h3 { display:flex; gap:8px; align-items:center; font-size:12px; font-weight:600; margin:20px 0 8px; }
+.work-panel-home p { padding:0; font-size:11px; color:var(--text-muted); }
+.work-panel-tools { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+.work-panel-tools button,.work-panel-sites button { display:flex; align-items:center; gap:8px; padding:10px; text-align:left; font-size:12px; min-width:0; cursor:pointer; }
+.work-panel-tools button { justify-content:center; }
+.work-panel-tools svg,.work-panel-sites svg { flex:none; color:var(--accent); font-size:15px; }
 .work-panel-tools button:disabled { opacity:.5; cursor:default; }
-.work-panel-home small { display:block; font-size:10px; color:var(--text-muted); }
-.work-panel-sites span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.work-panel-home small { display:block; font-size:11px; font-weight:400; color:var(--text-muted); }
+.work-panel-sites { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr)); padding:4px; background:var(--surface); border:1px solid var(--border); border-radius:var(--ui-radius-surface); }
+.work-panel-sites button { border-radius:var(--ui-radius-control); }
+.work-panel-sites button:hover { background:var(--surface-hover); }
+.work-panel-sites :is(span,small) { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.work-panel-home ul { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,122px),1fr)); gap:10px; list-style:none; margin:0; padding:0; }
+.work-panel-home li { min-width:0; }
+.work-panel-home li > div,.work-panel-home li button { width:100%; }
+.work-panel-home li button { border:1px solid var(--border); border-radius:var(--ui-radius-surface); }
+.work-panel-home li button:hover { border-color:var(--accent); }
+.work-file { display:flex; flex-direction:column; height:100%; font-size:12px; }
+.work-file header { display:flex; align-items:center; gap:8px; padding:10px; background:var(--surface); }
+.work-file strong { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.work-file button { padding:6px; cursor:pointer; }
+.work-file-content { overflow:auto; min-height:0; flex:1; background:var(--surface); }
+.work-file-content img { width:100%; max-width:1200px; margin:auto; display:block; }
+.work-file-content audio { width:100%; padding:8px; }
+.work-file-content pre { white-space:pre-wrap; overflow-wrap:anywhere; padding:14px; line-height:1.6; }
+@container work-panel (max-width:410px) {
+  .work-panel-tools button { flex-direction:column; gap:5px; padding:8px 2px; font-size:11px; }
+  .work-panel-home { padding:12px; }
+}
 
 .browser-pane-surface:has(> .work-terminal) { display:flex; overflow:hidden; }
 .work-terminal { display:flex; flex:1; flex-direction:column; height:100%; min-height:0; min-width:0; overflow:hidden; background:var(--terminal,#111820); color:var(--terminal-text,var(--text-primary)); }
@@ -267,3 +287,5 @@ html[data-appearance="flat"] .browser-pane-chrome .browser-pane-button:is(:hover
 }
 .browser-pane-tab-label > .browser-tab-icon,
 .browser-pane-tab-label > svg { width:14px; height:14px; flex:none; object-fit:contain; }
+.work-file-card { overflow:hidden; text-align:left; background:var(--surface-raised); cursor:pointer; }
+.work-file-card > span:first-child { background:var(--surface); color:var(--text-muted); }

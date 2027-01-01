@@ -1750,6 +1750,8 @@ function registerIpcHandlers({
             return shell.openPath(row.file_path);
         },
         "attachment:inspect": ({sessionId,attachment}) => require('./attachmentStore').inspect(attachment,sessionId),
+        "attachment:list-chat": ({sessionId}) => require("./workPanelFiles").list(sessionId),
+        "attachment:document": input => require("./workPanelFiles").preview(input),
         "attachment:preview": ({sessionId,attachment,thumbnail}) => require('./attachmentStore').preview(attachment,sessionId,thumbnail === true),
         "attachment:recover": async ({sessionId,attachment,action}) => {
             const store=require('./attachmentStore'); store.checkSession(sessionId); store.authorize(attachment,sessionId);

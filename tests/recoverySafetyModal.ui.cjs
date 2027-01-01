@@ -76,7 +76,7 @@ app.whenReady().then(async () => {
     const assets = path.resolve('dist/assets');
     const css = (await fs.readdir(assets)).filter(name => /^(index|App)-.*\.css$/.test(name));
     const { pathToFileURL } = require('node:url');
-    await fs.writeFile(path.join(directory, 'index.html'), '<html><head>' + css.map(name => '<link rel="stylesheet" href="' + pathToFileURL(path.join(assets, name)).href + '">').join('') + '</head><body><div id="root"></div><script src="fixture.js"></script></body></html>');
+    await fs.writeFile(path.join(directory, 'index.html'), '<html><head>' + css.map(name => '<link rel="stylesheet" href="' + pathToFileURL(path.join(assets, name)).href + '">').join('') + '<link rel="stylesheet" href="fixture.css"></head><body><div id="root"></div><script src="fixture.js"></script></body></html>');
     await window.loadFile(path.join(directory, 'index.html'));
     // Rejections inside executeJavaScript are invisible to the outer catch
     // in this harness, so the evaluated script returns errors as values and
@@ -106,6 +106,12 @@ app.whenReady().then(async () => {
       for (let i = 0; i < 80 && !text().includes('a.txt'); i++) await tick();
       check(text().includes('1 empty'), 'history marks checkpoints containing empty files');
       check(text().includes('1 recorded file(s) is empty'), 'detail calls out empty recorded files');
+      const search = document.querySelector("input[type=search]").getBoundingClientRect();
+      const scopes = [...document.querySelectorAll(".recovery-selection-controls .radio-field")];
+      check(scopes.length === 2 && scopes.every(label => {
+        const rect = label.getBoundingClientRect();
+        return rect.top < search.bottom && rect.bottom > search.top;
+      }), "both restore options share the search row at desktop width");
 
       // 1. Safe preview: normal result, no authorization UI, options pass through.
       window.scenario = 'safe';
@@ -153,7 +159,8 @@ app.whenReady().then(async () => {
       await setBox(riskyBox(), true);
       check(button('Confirm restore').disabled, 'risky alone is not enough for refused');
       await setBox(forceBox(), true);
-      for (let i = 0; i < 40 && window.apiCalls.preview.length < previewsBefore + 2; i++) await tick();
+      check(!riskyBox() && window.apiCalls.preview.length === previewsBefore + 1, 'overwrite clears authorization and waits for explicit preview');
+      button('Preview restore').click(); await tick(); await tick();
       check(text().includes('Restore refused'), 'preview refreshed for the new flags');
       await setBox(riskyBox(), true);
       await openConfirm(); await tick();
@@ -163,7 +170,7 @@ app.whenReady().then(async () => {
       check(window.apiCalls.restore[0].allowRisky === true && window.apiCalls.restore[0].force === true, 'both flags sent');
       const previewsAfter = window.apiCalls.preview.length;
       await setBox(forceBox(), false);
-      for (let i = 0; i < 40 && window.apiCalls.preview.length < previewsAfter + 1; i++) await tick();
+      check(window.apiCalls.preview.length === previewsAfter, 'unchecking overwrite does not launch a preview');
 
       // 5. Stale preview: verdict change between preview and confirm blocks the apply.
       window.scenario = 'stale-first';

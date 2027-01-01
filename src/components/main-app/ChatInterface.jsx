@@ -5,7 +5,8 @@ import ContextUsage from "../ContextUsage.jsx";
 import { attachmentFailure } from '../../lib/runStopDisplay.mjs';
 import { restartRecoveryState } from '../../lib/restartRecovery.mjs';
 import { prepareRecoveryModel } from '../../lib/prepareRecoveryModel.mjs';
-import RecoveryModelSwitch from '../chat/RecoveryModelSwitch.jsx';
+import { useProviderRecovery } from '../chat/ProviderRecovery.jsx';
+import ModelSelectorModal from './ModelSelectorModal.jsx';
 import {useHibernationCache, useHibernationState} from "./HibernatingTab.jsx";
 import BrowserLiveCard from '../browser/BrowserLiveCard.jsx';
 import { RichResponseContext } from '../chat/RichResponseContext.jsx';
@@ -1077,6 +1078,9 @@ export function ChatInterface({
 		try {
 			if (kind === "delete") {
 				const retained = await palace.api.deleteMessage(palace.sessionId, messageId);
+				window.dispatchEvent(new CustomEvent("chat-files-changed", {
+					detail: { sessionId: palace.sessionId, deleted: true },
+				}));
 				setMessages(retained);
 				if (editing === messageId) setEditing(null);
 				await palace.refresh();
@@ -1766,6 +1770,7 @@ export function ChatInterface({
 				const requestMessages = edit
 					? undefined
 					: recoveryContinuation ? [] : await palace.prepareMessages(text, retry, attachments);
+                if (attachments.length) window.dispatchEvent(new CustomEvent("chat-files-changed", { detail: { sessionId: palace.sessionId } }));
 
 				prepared = true;
 				if (!queued && !edit && !retry) {
@@ -2128,6 +2133,7 @@ export function ChatInterface({
 				),
 			);
 		};
+		setProviderRecovery(null);
 		activeStreamMessageIdRef.current = message.id;
 		streamBuffer.start();
 		updateDraft({});
@@ -2248,8 +2254,9 @@ export function ChatInterface({
 			abortRef.current.abort({ code: "user-cancelled" });
 		}
 	};
+    const modelRecovery = useProviderRecovery(streaming ? providerRecovery : null, modelControls, selectedModel, onSelectModel);
     const companionDraft = useCompanionOwner({
-        companion, streamBuffer, activeStreamMessageIdRef, avatarSettings, activeModelName, id:palace.sessionId, title:sessionRow?.title || companionTitle, chatProjectId, project,
+        companion, providerRecovery, modelRecovery, streamBuffer, activeStreamMessageIdRef, avatarSettings, activeModelName, id:palace.sessionId, title:sessionRow?.title || companionTitle, chatProjectId, project,
         streaming, loading, agentLoading, historyPending, activeRunId, selectedModel, models, modelControls,
         onSelectModel, chatAvailable, messages, selectedFiles, setSelectedFiles, addAttachments, composerRef,
         pendingQuestions, toolApprovals, answerQuestion, steeringForRun, steeringItems, steeringError, steeringBusy,
@@ -2520,6 +2527,7 @@ export function ChatInterface({
 										{virtual.mountedMessages.map((msg, i) => (
 											<RichResponseContext.Provider key={msg?.id ?? `ws-${virtual.first + i}`} value={{ workspace: true, messageId: msg.id, selections: choiceSelections, disabled: streaming || loading, onChange: (key, value) => setChoiceSelections(previous => ({ ...previous, [key]: value })) }}>
 <WorkspaceMessage
+												providerRecovery={streaming && msg.streaming && msg.id === activeStreamMessageIdRef.current ? modelRecovery ?? providerRecovery : null}
 												compactionActivity={compactionActivity}
 												key={msg?.id ?? `ws-${virtual.first + i}`}
 												message={msg}
@@ -2689,6 +2697,7 @@ export function ChatInterface({
 																{msg.role === "assistant" ? (
 																	<RichResponseContext.Provider value={{ workspace: !!chatProjectId, messageId: msg.id, selections: choiceSelections, disabled: streaming || loading, onChange: (key, value) => setChoiceSelections(previous => ({ ...previous, [key]: value })) }}>
 <ChatMessage
+																		providerRecovery={streaming && msg.streaming && msg.id === activeStreamMessageIdRef.current ? modelRecovery ?? providerRecovery : null}
 																		compactionActivity={
 																			compactionActivity
 																		}
@@ -2849,29 +2858,15 @@ export function ChatInterface({
                             {retryAttachment && <FiRefreshCw aria-hidden="true" />}
                             {retryAttachment ? "Retry request" : "Continue"}
                           </button>}
-                        {streaming && providerRecovery?.state === 'decision' && (
-                          <div className="px-4 py-2 text-sm text-[var(--text-muted)]">
-                            <p role="status">{providerRecovery.canRetry ? 'The provider is still unavailable. Your run is paused.' :
-                              providerRecovery.reason === 'content-policy' ? 'The provider blocked this response under its content policy.' :
-                              providerRecovery.reason === 'context-or-size' ? 'The provider could not fit this request.' :
-                              `The provider rejected this request (HTTP ${providerRecovery.status}).`}</p>
-                            {['retry', 'stop'].filter(action => action === 'stop' || providerRecovery.canRetry).map(action => (
-                              <button key={action} type="button" className="mr-2 mt-2 rounded border px-3 py-1"
-                                onClick={() => window.chatAPI.respondToRecovery(providerRecovery.requestId, providerRecovery.decisionId, action)
-                                  .catch(error => setHistoryError(error.message))}>
-                                {action === 'retry' ? 'Keep trying' : 'Stop'}
-                              </button>
-                            ))}
-                            <RecoveryModelSwitch controls={modelControls} currentModel={selectedModel}
-                              onSwitch={async modelId => {
-                                await window.chatAPI.respondToRecovery(providerRecovery.requestId, providerRecovery.decisionId, 'switch', modelId);
-                                (modelControls?.onSelectModel || onSelectModel)(modelId);
-                              }} />
-                          </div>
-                        )}
-                        {streaming && providerRecovery?.state === 'waiting'  && <div role="status" className="px-4 py-2 text-sm text-[var(--text-muted)]">
-                          Connection unavailable · retry {providerRecovery.attempt} of {providerRecovery.maxRetries} in about {Math.ceil(providerRecovery.delayMs / 1000)}s. Your run is preserved. Use Stop to cancel.
-                        </div>}
+                        {modelRecovery?.allModels && <ModelSelectorModal
+                          {...modelControls} selectedModel={selectedModel} activeChatProvider={activeChatProvider}
+                          onSelectModel={modelRecovery.select}
+                          onSelectProvider={provider => {
+                            if (provider.type === 'cloud') modelRecovery.select(`cloud:${provider.provider}:${provider.model}`);
+                          }}
+                          onLoaded={result => modelRecovery.select(result.modelPath)}
+                          onClose={() => modelRecovery.setAllModels(false)}
+                        />}
 						<PendingInteractions
 							pendingQuestions={pendingQuestions}
 							skillProposals={skillProposals}
@@ -3142,6 +3137,7 @@ export function ChatInterface({
                                 toolProfileChatType={isWorkspaceChat ? "workspace" : "casual"}
                                 toolProfileProjectId={isWorkspaceChat ? project?.id : null}
                                 modelControls={modelControls}
+                                modelRecovery={modelRecovery}
 								gitProjectId={isWorkspaceChat ? chatProjectId : null}
 								gitActive={presentationActive}
 								onComposingChange={handleComposingChange}
