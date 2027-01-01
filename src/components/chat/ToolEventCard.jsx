@@ -52,14 +52,14 @@ function StatusIcon({ tone }) {
 		return (
 			<PiWarning
 				aria-hidden="true"
-				className="shrink-0 text-amber-500"
+				className="shrink-0 text-[var(--warning)]"
 			/>
 		);
 	if (tone === "success")
 		return (
 			<FiCheck
 				aria-hidden="true"
-				className="shrink-0 text-emerald-500"
+				className="shrink-0 text-[var(--success)]"
 			/>
 		);
 	if (tone === "running")

@@ -14,6 +14,16 @@ import { TbReload } from "react-icons/tb";
 // switch.
 
 const STATUS_META = {
+	skipped: {
+		label: "Skipped",
+		dotClass: "bg-[var(--text-muted)]",
+		textClass: "text-[var(--text-muted)]",
+	},
+	incomplete: {
+		label: "Incomplete",
+		dotClass: "bg-[var(--warning)]",
+		textClass: "text-[var(--warning)]",
+	},
 	pending: {
 		label: "Pending",
 		dotClass: "bg-[var(--text-muted)]",
@@ -26,13 +36,13 @@ const STATUS_META = {
 	},
 	completed: {
 		label: "Completed",
-		dotClass: "bg-emerald-500",
+		dotClass: "bg-[var(--success)]",
 		textClass: "text-[var(--text-muted)]",
 	},
 	blocked: {
 		label: "Blocked",
-		dotClass: "bg-amber-500",
-		textClass: "text-amber-500",
+		dotClass: "bg-[var(--warning)]",
+		textClass: "text-[var(--warning)]",
 	},
 };
 
@@ -76,7 +86,7 @@ function PlanStep({ step }) {
 						<p
 							data-step-note=""
 							className={`mt-0.5 whitespace-pre-wrap text-[10px] ${
-								step.status === "blocked" ? "text-amber-500" : "text-[var(--text-muted)]"
+								step.status === "blocked" ? "text-[var(--warning)]" : "text-[var(--text-muted)]"
 							}`}
 						>
 							{step.note}
@@ -88,7 +98,7 @@ function PlanStep({ step }) {
 	);
 }
 
-export function WorkspacePlanCard({ sessionId }) {
+export function WorkspacePlanCard({ sessionId, running }) {
 	const api = typeof window !== "undefined" ? window.memoryPalace : null;
 	const [loading, setLoading] = useState(true);
 	const [plan, setPlan] = useState(null);
@@ -141,7 +151,18 @@ export function WorkspacePlanCard({ sessionId }) {
 		return typeof unsubscribe === "function" ? unsubscribe : undefined;
 	}, [api, sessionId]);
 
-	const steps = Array.isArray(plan?.steps) ? plan.steps : [];
+	// Preserve the durable plan for resumption without implying a live run.
+	const steps = (plan?.steps ?? []).map(step => {
+		if (!running && ["pending", "in_progress"].includes(step.status))
+			return { ...step, status: "incomplete" };
+		// Older agents had no skipped state for explicit user holds.
+		if (step.status === "blocked" && !step.completion_blocker &&
+			/^user (?:asked|requested) (?:to )?(?:hold off on|skip|defer|not to|not)\b/i.test(step.note))
+			return { ...step, status: "skipped" };
+		return step;
+	});
+	const skipped = steps.filter(step => step.status === "skipped").length;
+	const incomplete = steps.filter(step => step.status === "incomplete").length;
 	const total = steps.length;
 	const completed = steps.filter((step) => step.status === "completed").length;
 	const complete = total > 0 && completed === total && plan?.coverage?.complete !== false;
@@ -225,17 +246,19 @@ export function WorkspacePlanCard({ sessionId }) {
 							Plan last updated <time dateTime={updatedDate.toISOString()}>{updatedLabel}</time>
 						</p>
 					) : null}
-					<p data-plan-progress="" className={complete ? "mt-2 text-[11px] text-emerald-500" : "mt-2 text-[11px] text-[var(--text-muted)]"}>
+					<p data-plan-progress="" className={complete ? "mt-2 text-[11px] text-[var(--success)]" : "mt-2 text-[11px] text-[var(--text-muted)]"}>
 						{completed} of {total} complete{complete ? " · All steps completed." : ""}
+						{skipped ? ` · ${skipped} skipped` : ""}
+						{incomplete ? ` · ${incomplete} incomplete` : ""}
 						{inProgress ? ` · ${inProgress} in progress` : ""}
 						{blocked ? ` · ${blocked} blocked` : ""}
 						{pending ? ` · ${pending} pending` : ""}
 					</p>
 					{plan.coverage?.total > 0 && (
                       <details data-plan-requirements="" className="mt-2 text-[10px] text-[var(--text-muted)]">
-                        <summary className={plan.coverage.complete ? "cursor-pointer text-emerald-500" : "cursor-pointer"}>Requirements: {plan.coverage.verified} verified · {plan.coverage.reported} reported{!plan.coverage.complete ? ` · ${plan.coverage.unmet.length} unfinished` : ''}</summary>
+                        <summary className={plan.coverage.complete ? "cursor-pointer text-[var(--success)]" : "cursor-pointer"}>Requirements: {plan.coverage.verified} verified · {plan.coverage.reported} reported{!plan.coverage.complete ? ` · ${plan.coverage.unmet.length} unfinished` : ''}</summary>
                         <ul className="mt-1 space-y-1">
-                          {plan.requirements.map(item => <li key={item.id} data-requirement-status={item.status} className={['verified','reported'].includes(item.status) ? 'text-emerald-500' : ['skipped','blocked','not_exercised'].includes(item.status) ? 'text-amber-500' : ''}>{item.id} · {item.status.replaceAll('_',' ')}: {item.text}{item.note ? ` — ${item.note}` : ''}</li>)}
+                          {plan.requirements.map(item => <li key={item.id} data-requirement-status={item.status} className={['verified','reported'].includes(item.status) ? 'text-[var(--success)]' : ['blocked','not_exercised'].includes(item.status) ? 'text-[var(--warning)]' : ''}>{item.id} · {item.status.replaceAll('_',' ')}: {item.text}{item.note ? ` — ${item.note}` : ''}</li>)}
                         </ul>
                       </details>
                     )}
@@ -250,7 +273,7 @@ export function WorkspacePlanCard({ sessionId }) {
 						>
 							<div
 								className="material-track__fill sk-track-fill h-full transition-[width] duration-300 motion-reduce:transition-none"
-								style={{ background: complete ? "var(--color-emerald-500, #10b981)" : undefined, width: `${Math.round((completed / total) * 100)}%` }}
+								style={{ background: complete ? "var(--success)" : undefined, width: `${Math.round((completed / total) * 100)}%` }}
 							/>
 						</div>
 					) : null}

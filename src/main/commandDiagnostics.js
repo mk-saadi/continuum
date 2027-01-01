@@ -29,6 +29,10 @@ function causes(error) {
   return result;
 }
 function guidance(code, stage) {
+  if (code === 'SANDBOX_OOM') return 'Check partial outputs first. Wait for memory to recover, then run only the unfinished step. Split tests or use node --test --test-concurrency=1 with the relevant files. Reduce build parallelism. Increasing timeout will not fix memory exhaustion.';
+  if (code === 'SANDBOX_LOW_RESOURCES') return 'Wait for available RAM or process slots to recover before starting the command. Do not retry in a loop.';
+  if (code === 'SANDBOX_QUEUE_TIMEOUT') return 'Wait for the current build or test to finish, then start only the missing step with enough time.';
+  if (code === 'NETWORK_COMMAND_LIMIT' || code === 'NETWORK_OWNER_LIMIT') return 'Wait for an active sandbox command to finish before starting more work. Do not stop unrelated commands.';
   if (['PERMISSION_REVOKED', 'NETWORK_AUTHORIZATION_REVOKED', 'NETWORK_POLICY_REVOKED'].includes(code))
     return 'Execution authority changed. Refresh current tool availability and stop using stale authority; retry only after intended authorization or networking policy changes.';
   if (['PERMISSION_DENIED', 'APPROVAL_DENIED', 'NETWORK_AUTHORIZATION_DENIED', 'NETWORK_WORKSPACE_DENIED'].includes(code)) return 'Respect the permission or approval denial; do not perform the same denied operation through another tool.';
@@ -81,3 +85,34 @@ function eventError(event) {
   return failure;
 }
 module.exports = { text, fromError, attach, eventError };
+
+// Keep the real shell exit code. An echo or output filter can return zero
+// without providing any evidence of the underlying verification outcome.
+function inspectResult(command, result) {
+  if (!['completed','nonzero_exit'].includes(result.status)) return;
+  const output = [result.stdout, result.stderr].join('\n');
+  const failed = (code, error, suggested_action) => Object.assign(result, {
+    status: result.status === 'completed' ? 'failed' : result.status,
+    code, error, stage:'process_exit', suggested_action,
+  });
+  if (result.status === 'nonzero_exit' && result.taskLimitHit) {
+    return failed('SANDBOX_TASK_LIMIT', `Linux rejected process or thread creation in this shared sandbox during execution (limit ${result.sandboxBudget.tasks}).`,
+      'Wait for existing work to finish. Reduce parallel jobs or use node --test --test-concurrency=1 with the relevant test files.');
+  }
+  if (result.status === 'nonzero_exit' && /\bEMFILE\b|too many open files/i.test(output)) {
+    const files = result.sandboxBudget?.files;
+    return failed('COMMAND_OPEN_FILES', `Command reported too many open files${files ? ' (sandbox limit ' + files + ' per process)' : ''}.`,
+      'Reduce file or test concurrency. Check for unclosed files before retrying the failed step.');
+  }
+  if (result.status !== 'completed' || !require('./sandboxBudget').heavy.test(command)) return;
+  const marker = /\b(?:BUILD|TESTS?)_EXIT=\$\?/.test(command);
+  const filtered = /\|\s*(?:tail|head|tee)\b/.test(command) && !/\bpipefail\b/.test(command);
+  if (!marker && !filtered) return;
+  const reported = marker && output.match(/^(?:BUILD|TESTS?)_EXIT=(\d+)\s*$/m);
+  if (reported && Number(reported[1]) === 0 && !filtered) return;
+  const code = reported && Number(reported[1]);
+  failed(code ? 'VERIFICATION_FAILED' : 'VERIFICATION_STATUS_MASKED',
+    code ? `Verification reported exit ${code} despite shell exit 0.` : 'The shell returned 0 but the wrapper hid the build or test exit status. Outcome unverified.',
+    'Inspect retained output or the redirected log first. If still needed, run the failing check directly without head/tail, or save its status immediately with rc=$? and finish with exit "$rc".');
+}
+module.exports.inspectResult = inspectResult;

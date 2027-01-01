@@ -58,6 +58,11 @@ const TABS_SOURCE = `
   import WorkspacePlanCard from './src/components/chat/WorkspacePlanCard';
   window.__plans = { a: ${JSON.stringify(TAB_PLAN)}, b: ${JSON.stringify(OTHER_PLAN)} };
   window.__planListeners = [];
+  function ActivePlan() {
+    const [running, setRunning] = React.useState(true);
+    window.endRun = () => setRunning(false);
+    return <WorkspacePlanCard running={running} sessionId="a" />;
+  }
   window.__renderCounts = { a: 0, b: 0 };
   window.memoryPalace = {
     getPlan: async (sessionId) => window.__plans[sessionId] ?? null,
@@ -70,7 +75,7 @@ const TABS_SOURCE = `
   createRoot(document.getElementById('root')).render(
     <>
       <React.Profiler id="a" onRender={() => { window.__renderCounts.a += 1; }}>
-        <WorkspacePlanCard sessionId="a" />
+        <ActivePlan />
       </React.Profiler>
       <React.Profiler id="b" onRender={() => { window.__renderCounts.b += 1; }}>
         <WorkspacePlanCard sessionId="b" />
@@ -114,7 +119,7 @@ const STATES_SOURCE = `
   function Harness() {
     const [sessionId, setSessionId] = useState('chat-1');
     window.__switchTo = setSessionId;
-    return <WorkspacePlanCard sessionId={sessionId} />;
+    return <WorkspacePlanCard running sessionId={sessionId} />;
   }
   createRoot(document.getElementById('root')).render(<Harness />);
 `;
@@ -138,7 +143,7 @@ const SWITCH_SOURCE = `
   function Harness() {
     const [sessionId, setSessionId] = useState('old');
     window.__switchTo = setSessionId;
-    return <WorkspacePlanCard sessionId={sessionId} />;
+    return <WorkspacePlanCard running sessionId={sessionId} />;
   }
   createRoot(document.getElementById('root')).render(<Harness />);
 `;
@@ -168,8 +173,8 @@ app.whenReady().then(async () => {
       check(progress.getAttribute('aria-valuemax') === '4', 'progress maximum tracks total steps');
       check(card('b').textContent.includes('All steps completed.'), 'completed tab shows completion state');
       check(card('b').textContent.includes('2 of 2 complete'), 'completed tab progress shown');
-      check(card('b').querySelector('[data-plan-progress]').classList.contains('text-emerald-500'), 'completed plan is green');
-      check(!card('a').querySelector('[data-plan-progress]').classList.contains('text-emerald-500'), 'blocked plan is not green');
+      check(card('b').querySelector('[data-plan-progress]').classList.contains('text-[var(--success)]'), 'completed plan is green');
+      check(!card('a').querySelector('[data-plan-progress]').classList.contains('text-[var(--success)]'), 'blocked plan is not green');
 
       const beforeA = window.__renderCounts.a;
       const beforeB = window.__renderCounts.b;
@@ -184,6 +189,16 @@ app.whenReady().then(async () => {
       check(window.__renderCounts.b === beforeB, 'unrelated tab did not re-render');
       check(!card('b').textContent.includes('Credentials arrived'), 'unrelated tab content unchanged');
 
+      window.endRun();
+      await tick(80);
+      check(card('a').textContent.includes('3 incomplete') && !card('a').querySelector('[aria-current]'), 'idle plan stops showing active or pending work');
+      window.__emitPlan({sessionId:'a',plan:{steps:[
+        {id:1,status:'blocked',description:'Commit',note:'User asked to hold off on committing.'},
+        {id:2,status:'skipped',description:'Publish'},
+        {id:3,status:'blocked',description:'Verify',note:'Build failed'}
+      ]}});
+      await tick(80);
+      check(card('a').textContent.includes('2 skipped') && card('a').textContent.includes('1 blocked'), 'explicit holds and genuine blockers remain distinct');
       const afterA = window.__renderCounts.a;
       const afterB = window.__renderCounts.b;
       window.__emitPlan({ sessionId: 'missing', plan: ${JSON.stringify(TAB_PLAN)} });
@@ -253,9 +268,9 @@ app.whenReady().then(async () => {
     await window.webContents.executeJavaScript(`(async()=>{
       await new Promise(resolve=>setTimeout(resolve,350));
       const text=document.body.textContent;
-      if (!text.includes('Answer delivered.') || text.includes('r1 (unmapped)') || !text.includes('Plan checks pending') ||
+      if (!text.includes('Answer delivered.') || text.includes('r1 (unmapped)') || !text.includes('Plan checks incomplete') ||
           !text.includes('You stopped this run.') || !text.includes('Interrupted') ||
-          !document.querySelector('[aria-label="Run status: Completed"]')?.classList.contains('text-emerald-500'))
+          !document.querySelector('[aria-label="Run status: Completed"]')?.classList.contains('text-[var(--success)]'))
         throw new Error('Unexpected response presentation '+text.slice(0,400));
     })()`);
     console.log('Workspace plan UI: statuses, blocker notes, live updates, tab isolation, loading/error/retry/empty/completed, stale switch guard passed.');

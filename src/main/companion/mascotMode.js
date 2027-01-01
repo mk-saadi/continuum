@@ -1,17 +1,28 @@
-import {countWorkers,describeStatus,workerLine} from '../../lib/mascotStatus.mjs';
+import {countWorkers,workerLine} from '../../lib/mascotStatus.mjs';
+import {hudCard} from '../../lib/mascotHud.mjs';
 
-export function mascotMode(canvas,action,refresh,config) {
-  let status, agents, crew, hover, hoverTimer, bubble, bubbleTimer, dragging=false, processing=false;
+export function mascotMode(canvas,action,refresh,config,appearance) {
+  let status, agents, crew, hover, pinned=false, hoverTimer, bubble, bubbleTimer, dragging=false, processing=false;
   function detail() {
     return config().privacy ? '' : [workerLine('Subagents',agents),workerLine('Crew',crew)].filter(Boolean).join('\n');
   }
   function paint() {
     if (!config().compact) return;
-    const label=describeStatus(status || {});
-    const counts=detail();
-    const card=hover ? {title:config().privacy?'Private chat':status?.title || 'New chat',label,counts,
-      started:status?.started,duration:status?.duration,plan:config().privacy?null:status?.plan} : bubble;
-    action('card',card || null);
+    const title=config().privacy?'Private chat':status?.title || 'New chat';
+    const card=bubble || ((hover || pinned) && hudCard({...status,plan:config().privacy?null:status?.plan},title,detail()));
+    action('card',card ? {...card,...appearance()} : null);
+  }
+  function privacyChanged() {
+    clearTimeout(bubbleTimer);
+    bubble=null;
+    paint();
+  }
+  function toggle() {
+    clearTimeout(hoverTimer);
+    hover=false;
+    bubble=null;
+    pinned=!pinned;
+    paint();
   }
   function speak(label,counts='',duration=3800) {
     clearTimeout(bubbleTimer);
@@ -26,16 +37,14 @@ export function mascotMode(canvas,action,refresh,config) {
   function reset() {
     clearTimeout(hoverTimer);clearTimeout(bubbleTimer);
     status=agents=crew=bubble=null;
-    dragging=processing=hover=false;
+    dragging=processing=pinned=hover=false;
   }
   canvas.addEventListener('pointerenter',()=>{
     if (!config().compact) return;
+    clearTimeout(hoverTimer);
     hoverTimer=setTimeout(()=>{hover=true;paint();},500);
   });
   canvas.addEventListener('pointerleave',leave);
-  canvas.addEventListener('pointerdown',()=>{
-    leave();bubble=null;paint();
-  });
   canvas.addEventListener('contextmenu',e=>{
     if (!config().compact) return;
     e.preventDefault();leave();action('menu');
@@ -44,24 +53,15 @@ export function mascotMode(canvas,action,refresh,config) {
     const prev=status;
     if (prev?.request!==next.request) agents=crew=null;
     status=next;
-    const label=describeStatus(next);
-    if (next.question || next.approval) speak(label,'',0);
-    else if (next.reminder && !config().privacy) speak(next.reminder,'',6500);
-    else if (prev && next.outcome && (next.request!==prev.request || next.outcome!==prev.outcome))
-      speak(label,detail(),6500);
-    else if ((next.busy || next.active) && (!prev || label!==describeStatus(prev))) speak(label);
-    else {
-      if (prev?.question || prev?.approval || prev?.request!==next.request) bubble=null;
-      paint();
-    }
     refresh();
+    if (next.reminder && !config().privacy && (hover || pinned)) speak(next.reminder,'',6500);
+    else paint();
   }
   function workers(value) {
     agents=countWorkers(value.agents);
     crew=countWorkers(value.members);
-    if (detail() && !status?.approval && !status?.question) speak(crew.dispatched?'Crew activity':'Subagent activity',detail(),5000);
-    else paint();
     refresh();
+    paint();
   }
   function expression() {
     if (processing) return 'file-process';
@@ -73,8 +73,8 @@ export function mascotMode(canvas,action,refresh,config) {
     }
     return status?.expression || 'idle';
   }
-  return {reset,receive,workers,expression,speak,
-    drag(value){if (dragging!==value) {dragging=value;refresh();}},
-    process(value){processing=value;refresh();},
+  return {toggle,paint,privacyChanged,reset,receive,workers,expression,speak,
+    drag(value){if (dragging!==value) {dragging=value;refresh();paint();}},
+    process(value){processing=value;refresh();paint();},
     get busy(){return processing || status?.busy || status?.active;}};
 }

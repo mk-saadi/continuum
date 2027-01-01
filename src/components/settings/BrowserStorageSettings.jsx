@@ -43,8 +43,8 @@ export default function BrowserStorageSettings() {
       <div><span className="text-[var(--text-muted)]">Browser profile on disk</span><strong className="block mt-1">{formatBrowserBytes(report?.profileBytes)}{report?.profilePartial?' (partial)':''}</strong></div>
       <div><span className="text-[var(--text-muted)]">HTTP cache</span><strong className="block mt-1">{formatBrowserBytes(report?.cacheBytes)}</strong></div>
     </div>
-    {!!warnings.length&&<p role="status" className="mb-3 text-xs text-[var(--warning,#e9ad42)]">⚠ {warnings.length} website{warnings.length===1?' is':'s are'} using at least {formatBrowserBytes(report.siteWarningBytes)} each. Review the highlighted sites below.</p>}
-    {report?.profileBytes>=report?.profileWarningBytes&&<p role="status" className="mb-3 text-xs text-[var(--warning,#e9ad42)]">⚠ The browser profile is using over {formatBrowserBytes(report.profileWarningBytes)}. Review website data and cached files to recover space.</p>}
+    {!!warnings.length&&<p role="status" className="mb-3 text-xs text-[var(--warning)]">⚠ {warnings.length} website{warnings.length===1?' is':'s are'} using at least {formatBrowserBytes(report.siteWarningBytes)} each. Review the highlighted sites below.</p>}
+    {report?.profileBytes>=report?.profileWarningBytes&&<p role="status" className="mb-3 text-xs text-[var(--warning)]">⚠ The browser profile is using over {formatBrowserBytes(report.profileWarningBytes)}. Review website data and cached files to recover space.</p>}
     <p className="text-[11px] text-[var(--text-muted)] mb-3">Site sizes are estimates for databases, offline storage and local storage. Cookies are counted separately; shared HTTP cache and browser overhead cannot be assigned precisely to sites. On-disk totals can take time to shrink.</p>
     {!!report?.cookieChoices?.length && <section className="my-4 text-xs">
       <h4 className="font-semibold">Embedded cookie permissions</h4>
@@ -62,7 +62,7 @@ export default function BrowserStorageSettings() {
       {sites.map(site=><div key={site.origin} className="py-3 flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0 flex-1"><div className="text-xs break-all font-medium">{site.origin}</div>
           <div className="text-[11px] text-[var(--text-muted)]">{formatBrowserBytes(site.usageBytes)} estimated · {site.cookieCount} cookies{site.lastVisited?` · Last visited ${new Date(site.lastVisited).toLocaleDateString()}`:''}{site.estimateIncomplete?' · Some storage could not be measured':''}</div>
-          {site.warning&&<span className="text-[11px] text-[var(--warning,#e9ad42)]">⚠ High storage usage</span>}
+          {site.warning&&<span className="text-[11px] text-[var(--warning)]">⚠ High storage usage</span>}
         </div>
         <SettingsButton disabled={busy} onClick={()=>setConfirmation({origin:site.origin,categories:['cache']})}>Clear cache</SettingsButton>
         <SettingsButton disabled={busy} onClick={()=>setConfirmation({origin:site.origin,categories:['siteData']})}>Clear website data</SettingsButton>

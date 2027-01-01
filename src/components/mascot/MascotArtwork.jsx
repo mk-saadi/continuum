@@ -2,7 +2,7 @@ import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } f
 import { createParticleMascot } from '../../lib/particleMascot.mjs';
 
 const MascotArtwork = forwardRef(function MascotArtwork({ state = 'idle', reduced = false, colorMode = 'expression',
-    glassSphere = false, shape = 'cat', depth = 65, particleStyle = 'dot', particleCount = 500, eyeSize = 100, shade = 'original' }, ref) {
+    glassSphere = false, shape = 'cat', depth = 65, particleStyle = 'dot', particleCount = 500, eyeSize = 100, shade = 'original', onFaceColor }, ref) {
     const canvas = useRef(null), renderer = useRef(null);
     useImperativeHandle(ref, () => ({
         beginDrag: (x, y) => renderer.current?.beginDrag(x, y),
@@ -36,8 +36,11 @@ const MascotArtwork = forwardRef(function MascotArtwork({ state = 'idle', reduce
         renderer.current = createParticleMascot(canvas.current, options.current);
         return () => { renderer.current?.dispose(); renderer.current = null; };
     }, []);
-    useEffect(() => { renderer.current?.update(options.current); },
-        [state, reduced, colorMode, themeColor, glassSphere, shape, depth, particleStyle, particleCount, eyeSize, shade]);
+    useEffect(() => {
+        renderer.current?.update(options.current);
+        onFaceColor?.(renderer.current?.faceColor);
+    },
+        [onFaceColor, state, reduced, colorMode, themeColor, glassSphere, shape, depth, particleStyle, particleCount, eyeSize, shade]);
     return <canvas ref={canvas} aria-hidden="true" className="mascot-particle-canvas"
         style={{ display: 'block', width: '100%', height: '100%', pointerEvents: 'none' }} />;
 });

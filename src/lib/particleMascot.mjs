@@ -1560,6 +1560,12 @@ export function createParticleMascot(canvas, initial = {}) {
     update(initial);
     return {
         update,
+        get faceColor() {
+            const tint = SHADES[shade].tint;
+            const rgb = (expressionColor || STATES[state].color).map(base =>
+                Math.round(tint < 0 ? base * (1 + tint) : base + (255 - base) * tint));
+            return 'rgb(' + rgb.join(',') + ')';
+        },
         setDesktopTracking(enabled) {
             desktopTracking = enabled;
             if (!enabled) resetGaze();

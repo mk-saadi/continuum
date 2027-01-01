@@ -13,7 +13,7 @@
 .bc-command { --bc-color: var(--text-muted); border: 1px solid var(--border); border-left: 2px solid var(--bc-color); border-radius: var(--ui-radius-control); background: var(--material-gloss-panel), var(--surface); box-shadow: inset 0 1px 0 #ffffff0d, 0 1px 2px #0002; overflow: hidden; min-width: 0; }
 .bc-running { --bc-color: var(--accent); }
 .bc-completed { --bc-color: var(--success); }
-.bc-failed, .bc-timed_out { --bc-color: var(--error, #e88b86); }
+.bc-failed, .bc-timed_out { --bc-color: var(--error); }
 .bc-summary { display: block; padding: 9px 10px; cursor: pointer; list-style: none; }
 .bc-summary::-webkit-details-marker { display: none; }
 .bc-summary:hover { background: color-mix(in srgb, var(--surface-hover) 50%, transparent); }
@@ -26,7 +26,7 @@
 .bc-command-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; font-family: inherit; font-size: 11px; line-height: 1.5; color: var(--text); }
 .bc-command[open] .bc-command-name { display: block; white-space: pre-wrap; }
 .bc-delivery { display: block; margin-top: 6px; font-size: 10px; line-height: 1.45; color: var(--text-muted); }
-.bc-delivery-warning { color: var(--warning, #d5ac78); }
+.bc-delivery-warning { color: var(--warning); }
 .bc-details { padding: 10px; border-top: 1px solid var(--border); background: color-mix(in srgb, var(--terminal) 25%, transparent); }
 .bc-metadata { display: grid; gap: 5px; margin: 0; font-size: 10px; }
 .bc-metadata > div { display: flex; justify-content: space-between; gap: 8px; }

@@ -2,7 +2,7 @@ const path = require('node:path');
 
 // A click-through surface keeps the mascot's native hit area and drag origin unchanged.
 function statusPanel({BrowserWindow,screen}, directory, parent) {
-  let panel, ready=false, serial=0, card, palette={}, disposeTimer;
+  let measuredHeight, panel, ready=false, serial=0, card, palette={}, disposeTimer;
   function hide() {
     card=null;
     serial++;
@@ -44,10 +44,12 @@ function statusPanel({BrowserWindow,screen}, directory, parent) {
     const width=Math.min(294,area.width),height=Math.min(320,Math.max(40,data.height));
     const x=Math.max(area.x,Math.min(area.x+area.width-width,Math.round(b.x+(b.width-width)/2)));
     const y=b.y-height>=area.y ? b.y-height : Math.min(area.y+area.height-height,b.y+b.height);
+    measuredHeight=height;
+    panel.webContents.send('companion:anchor',{below:y>=b.y,anchor:Math.max(24,Math.min(width-24,b.x+b.width/2-x))});
     panel.setBounds({x,y,width,height});
     panel.showInactive();
   }
-  return {hide,show,dispose,measured,target:()=>panel&&!panel.isDestroyed()?panel.webContents:null,
+  return {hide,show,dispose,measured,reposition(){if(card && measuredHeight) measured({serial,height:measuredHeight});},target:()=>panel&&!panel.isDestroyed()?panel.webContents:null,
     theme(value){palette=value||{};paint();}};
 }
 module.exports={statusPanel};

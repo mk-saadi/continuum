@@ -10,7 +10,7 @@
   line-height: 1.6;
 }
 .cal-ui [role='alert'] {
-  color: var(--danger, #e46157);
+  color: var(--error);
 }
 .cal-ui :is(button, input:not([type='checkbox']), select, textarea),
 .cal-card,
@@ -26,6 +26,7 @@
   width: 100%;
   margin-top: 4px;
   min-width: 0;
+  background: var(--input);
 }
 .cal-ui input[type='checkbox'] {
   accent-color: var(--accent);
@@ -47,7 +48,6 @@
   opacity: 0.5;
   cursor: default;
 }
-.cal-ui button.primary,
 .cal-ui button[aria-pressed='true'],
 .cal-ui .cal-num[aria-current] {
   background: color-mix(in srgb, var(--accent) 15%, var(--surface-raised));
@@ -75,12 +75,11 @@
   min-height: 0;
   overflow: auto;
   padding: 24px clamp(14px, 3vw, 54px);
-  background: var(--surface);
+  background: var(--chat-canvas);
 }
 .cal-page header,
 .cal-quick,
 .cal-toast,
-.cal-tabs,
 .cal-entry,
 .cal-strip {
   display: flex;
@@ -99,14 +98,6 @@
   font-weight: 600;
   margin: 22px 0 12px;
 }
-.cal-tabs {
-  gap: 2px;
-  padding: 3px;
-  background: var(--surface-raised);
-  border-radius: 10px;
-  border: 1px solid var(--border);
-}
-.cal-tabs button,
 .cal-strip button,
 .cal-month button {
   border-color: transparent;

@@ -32,7 +32,7 @@ class LifetimeTests(unittest.TestCase):
         owner = types.SimpleNamespace(
             _lock=threading.RLock(), _deadline=101, net_fd=1, user_fd=2,
             _authorize=lambda *args: None, _enter=lambda: [], _spawn=spawn)
-        env = {'subprocess': subprocess, 'resource': resource, 'owner': owner, 'module': types.SimpleNamespace(NetworkError=NetworkError),
+        env = {'budget': {'cpu': 200}, 'files': 8192, 'rejected_tasks': lambda: 0, 'subprocess': subprocess, 'resource': resource, 'owner': owner, 'module': types.SimpleNamespace(NetworkError=NetworkError),
                'time': types.SimpleNamespace(monotonic=lambda: 100), 'cancelled': set(),
                'members': {}, 'emit': events.append}
         exec(compile(ast.Module(body=functions, type_ignores=[]), str(SOURCE), 'exec'), env)
@@ -42,7 +42,7 @@ class LifetimeTests(unittest.TestCase):
         env, _, limits, _, _ = self.worker()
         env['command_limits'](3600000)
         self.assertEqual(limits['cpu'], (7230, 7230))
-        self.assertEqual(limits['files'], (256, 256))
+        self.assertEqual(limits['files'], (8192, 8192))
         env['command_limits'](86400000)
         self.assertEqual(limits['cpu'], (172830, 172830))
 

@@ -15,7 +15,7 @@ function planToolFailure(error, currentPlan = null) {
     BLOCKED_NOTE_REQUIRED: 'Include a nonempty note explaining the blocker on each step set to blocked.',
     EMPTY_UPDATE: 'Supply actual changes: steps, remove_step_ids, requirements, or objective. expected_revision alone is not a change.',
     EMPTY_STEP_UPDATE: 'For an existing step provide id plus status, description, or note. For a new step omit id and provide description.',
-    INVALID_STATUS: 'Use exactly pending, in_progress, completed, or blocked. Only mark completed when supported by actual results.',
+    INVALID_STATUS: 'Use exactly pending, in_progress, completed, blocked, or skipped. Only mark completed when supported by actual results.',
     INVALID_TRANSITION: 'Use transition only for an authorized task replacement, with current expected_revision, objective and new steps without IDs; omit removals.',
     UNFINISHED_PLAN: 'Keep unfinished work. Use supersede only if the user authorized replacement; do not mark unfinished steps completed to bypass this check.',
     TOOL_SCHEMA_CHANGED: 'The live tool contract changed. Request refreshed tools before retrying; repeating the same call cannot repair this error.',
@@ -26,7 +26,7 @@ function planToolFailure(error, currentPlan = null) {
     success: false, code, error: error.message, changes_saved: false,
     next_action: advice[code] || 'Correct the exact field named in error. Create requires nonempty steps with descriptions and no IDs. Update existing steps with returned IDs and at least one changed field; blocked requires a note. Respect the currently advertised schema.',
     ...(currentPlan ? { current_plan: currentPlan } : {}),
-    valid_statuses: ['pending', 'in_progress', 'completed', 'blocked'],
+    valid_statuses: ['pending', 'in_progress', 'completed', 'blocked', 'skipped'],
   };
 }
 module.exports = { planToolFailure };

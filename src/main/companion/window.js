@@ -69,7 +69,7 @@ function setIcon(b) {
   svg.append(path); b.replaceChildren(svg);
   b.setAttribute('aria-label',b.title);
 }
-const mode=mascotMode($('mascot'),action,updateMascot,()=>config);
+const mode=mascotMode($('mascot'),action,updateMascot,()=>config,()=>({color:mascot?.faceColor,reduced:appearance.animation==='reduced'}));
 let grab;
 $('mascot').onpointerdown = e => {
   if (!config.compact || e.button !== 0) return;
@@ -92,12 +92,18 @@ $('mascot').onpointermove = e => {
 };
 $('mascot').onpointerup = () => {
   if (grab?.scale) mascot?.endDrag();
-  if (grab && !grab.moved) action('compact');
+  if (grab && !grab.moved) mode.toggle();
+  else if (grab) mode.paint();
   grab = null;
 };
 $('mascot').onpointercancel = () => { if (grab?.scale) mascot?.endDrag(); grab = null; };
+$('mascot').ondblclick = () => {
+  if (config.compact) action('compact');
+};
 $('mascot').onkeydown = e => {
-  if (config.compact && ['Enter',' '].includes(e.key)) action('compact');
+  if (!config.compact || e.repeat) return;
+  if (e.key===' ') { e.preventDefault(); mode.toggle(); }
+  if (e.key==='Enter') action('compact');
 };
 for (const id of ['pin','compact','close','reveal']) $(id).onclick = () => action(id);
 for (const value of ['casual','workspace']) $(value).onclick = () => action('new',value);
@@ -234,7 +240,7 @@ function transcript(keep = 0) {
   if (config.compact || config.privacy) keep = 0;
   while (replies.children.length > keep) {
     const child = replies.lastElementChild;
-    mountedReplies.get(child)?.dispose();
+    mountedReplies.get(child)?.dispose?.();
     child.remove();
   }
   if (config.compact) return;
@@ -325,8 +331,9 @@ bridge.onBinding(next => {
   }
   const redraw = next.key !== config.key || next.privacy !== config.privacy || next.compact !== config.compact;
   if (next.compact !== config.compact || next.key !== config.key) mode.reset();
-  if (next.privacy!==config.privacy && next.compact) action('card',null);
+  const privacyChanged = next.privacy !== config.privacy;
   config = next;
+  if (privacyChanged && config.compact) mode.privacyChanged();
   render(0,redraw);
 });
 bridge.onUpdate(update => {
@@ -358,7 +365,7 @@ bridge.onUpdate(update => {
       paint.fillRect(0,0,1,1);
       appearance.color = Array.from(paint.getImageData(0,0,1,1).data).slice(0,3);
     }
-    updateMascot(); return;
+    updateMascot(); mode.paint(); return;
   }
   if (update.error) {
     return error(update.error);

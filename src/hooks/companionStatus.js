@@ -2,7 +2,7 @@ import { watchMascotExpression } from '../lib/mascotActivity.mjs';
 import { mascotStatus } from '../lib/mascotStatus.mjs';
 
 const reminded = new Map();
-export function observeStatus(id, publish) {
+export function observeStatus(id, publish, {reminders=true} = {}) {
   let snapshot = {}, plan, closed = false, pushed = false, reminderTimer, revision = 0;
   const palace = window.memoryPalace;
   const update = value => {
@@ -19,6 +19,8 @@ export function observeStatus(id, publish) {
     if (event.sessionId === id) { pushed=true; update(event.plan); }
   });
   palace?.getPlan?.(id).then(result=>{if (!pushed) update(result);}).catch(()=>{});
+
+  if (!reminders) return ()=>{closed=true;off();unsubscribe?.();};
 
   // Schedule just the nearest reminder. No interval or model call.
   const tasks = window.api?.scheduledTasks;

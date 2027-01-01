@@ -43,7 +43,7 @@ for scenario in ['specific', 'unexpected', 'launch', 'supervision', 'preexec', '
     owner = types.SimpleNamespace(_lock=threading.RLock(), _deadline=0, net_fd=1, user_fd=2,
         _authorize=authorize, _enter=lambda: [], _spawn=spawn, _kill=lambda p: None,
         _members=[], _processes=[])
-    env = dict(owner=owner, module=types.SimpleNamespace(NetworkError=NetworkError), time=time,
+    env = dict(rejected_tasks=lambda: 0, owner=owner, module=types.SimpleNamespace(NetworkError=NetworkError), time=time,
         cancelled=set(), members={}, emit=events.append, subprocess=subprocess,
         selectors=types.SimpleNamespace(DefaultSelector=Selector))
     exec(compile(ast.Module(body=nodes, type_ignores=[]), str(source), 'exec'), env)

@@ -785,7 +785,7 @@ export async function runMemoryChat({
             steps: { type: 'array', minItems: 1, maxItems: milestoneCheckpoint.stepIds.length, items: {
               type: 'object', additionalProperties: false, required: ['id', 'status'], properties: {
                 id: { type: 'integer', enum: milestoneCheckpoint.stepIds },
-                status: { type: 'string', enum: ['pending', 'in_progress', 'completed', 'blocked'] },
+                status: { type: 'string', enum: ['pending', 'in_progress', 'completed', 'blocked', 'skipped'] },
                 note: { type: 'string' },
               },
             } },

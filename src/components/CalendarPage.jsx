@@ -70,7 +70,11 @@ function Editor({ item, connected, onClose, save, busy, error }) {
     ref.current.showModal();
   }, []);
   return (
-    <dialog ref={ref} className="cal-ui cal-editor" onCancel={onClose}>
+    <dialog
+      ref={ref}
+      className="cal-ui material-dialog sk-window sk-dialog cal-editor"
+      onCancel={onClose}
+    >
       <form
         className="space-y-3"
         onSubmit={(e) => {
@@ -88,11 +92,17 @@ function Editor({ item, connected, onClose, save, busy, error }) {
             {x.id ? 'Edit' : 'New'} {x.task ? 'task' : 'event'}{' '}
             {google ? ' · Google' : ''}
           </strong>
-          <button type="button" aria-label="Close" onClick={onClose}>
+          <button
+            type="button"
+            aria-label="Close"
+            className="ui-secondary-button material-control sk-button"
+            onClick={onClose}
+          >
             <LuX />
           </button>
         </div>
         <input
+          className="sk-field"
           {...field('title')}
           autoFocus
           required
@@ -101,6 +111,7 @@ function Editor({ item, connected, onClose, save, busy, error }) {
         />
         {!x.id && (
           <select
+            className="sk-field"
             aria-label="Calendar"
             value={google ? 'Google' : x.task ? 'task' : 'local'}
             onChange={(e) =>
@@ -144,6 +155,7 @@ function Editor({ item, connected, onClose, save, busy, error }) {
                     ? 'End (exclusive)'
                     : 'End'}
               <input
+                className="sk-field"
                 required={!x.task}
                 type={x.allDay ? 'date' : 'datetime-local'}
                 value={x[k]?.slice(0, x.allDay ? 10 : 16) || ''}
@@ -157,7 +169,7 @@ function Editor({ item, connected, onClose, save, busy, error }) {
             <div className="flex gap-2">
               <label className="flex-1">
                 Repeat
-                <select {...field('repeat')}>
+                <select className="sk-field" {...field('repeat')}>
                   {Object.entries({
                     '': 'Never',
                     daily: 'Daily',
@@ -175,6 +187,7 @@ function Editor({ item, connected, onClose, save, busy, error }) {
               <label className="flex-1">
                 Remind me
                 <select
+                  className="sk-field"
                   value={x.reminder ?? ''}
                   onChange={(e) =>
                     change({
@@ -196,6 +209,7 @@ function Editor({ item, connected, onClose, save, busy, error }) {
               <label>
                 Days
                 <input
+                  className="sk-field"
                   type="number"
                   min="1"
                   max="3650"
@@ -209,16 +223,26 @@ function Editor({ item, connected, onClose, save, busy, error }) {
             {item.repeat && (
               <p>Editing or deleting affects the entire series.</p>
             )}
-            <input {...field('tag')} placeholder="Tag" />
+            <input
+              className="sk-field"
+              {...field('tag')}
+              placeholder="Tag"
+            />
           </>
         )}
-        <textarea {...field('notes')} placeholder="Notes" rows={3} />
+        <textarea
+          className="sk-field"
+          {...field('notes')}
+          placeholder="Notes"
+          rows={3}
+        />
         {error && <p role="alert">{error}</p>}
         <div className="flex gap-2 justify-end">
           {x.id && (
             <button
               disabled={busy}
               type="button"
+              className="ui-secondary-button material-control sk-button"
               onClick={() => {
                 if (
                   window.confirm(
@@ -233,7 +257,10 @@ function Editor({ item, connected, onClose, save, busy, error }) {
               Delete
             </button>
           )}
-          <button disabled={busy} className="primary">
+          <button
+            disabled={busy}
+            className="material-primary sk-button sk-primary"
+          >
             {busy ? 'Saving…' : 'Save'}
           </button>
         </div>
@@ -520,12 +547,14 @@ export default function CalendarPage({ close }) {
   return (
     <main aria-label="Calendar" className="cal-ui cal-page">
       <header>
-        <LuCalendar size={25} className="text-[var(--accent)]" />
+        <div className="ui-page-heading-icon" aria-hidden="true">
+          <LuCalendar size={18} />
+        </div>
         <div className="mr-auto">
           <h1>Calendar</h1>
           <p>{label(day, { month: 'long', year: 'numeric' })}</p>
         </div>
-        <div className="cal-tabs">
+        <div className="ui-tab-strip">
           {views.map((v) => (
             <button
               key={v}
@@ -536,18 +565,38 @@ export default function CalendarPage({ close }) {
             </button>
           ))}
         </div>
-        <button aria-label="Previous" onClick={() => step(-1)}>
+        <button
+          aria-label="Previous"
+          className="ui-secondary-button material-control sk-button"
+          onClick={() => step(-1)}
+        >
           <LuChevronLeft />
         </button>
-        <button onClick={() => setDay(today)}>Today</button>
-        <button aria-label="Next" onClick={() => step(1)}>
+        <button
+          className="ui-secondary-button material-control sk-button"
+          onClick={() => setDay(today)}
+        >
+          Today
+        </button>
+        <button
+          aria-label="Next"
+          className="ui-secondary-button material-control sk-button"
+          onClick={() => step(1)}
+        >
           <LuChevronRight />
         </button>
-        <button className="primary" onClick={() => create()}>
+        <button
+          className="material-primary sk-button sk-primary"
+          onClick={() => create()}
+        >
           <LuPlus />
           Add
         </button>
-        <button aria-label="Close calendar" onClick={close}>
+        <button
+          aria-label="Close calendar"
+          className="ui-secondary-button material-control sk-button"
+          onClick={close}
+        >
           <LuX />
         </button>
       </header>
@@ -583,6 +632,7 @@ export default function CalendarPage({ close }) {
         }}
       >
         <input
+          className="sk-field"
           aria-label="Quick add"
           placeholder="Quick add · Lunch with Sam Friday 1pm"
           value={text}
@@ -591,7 +641,11 @@ export default function CalendarPage({ close }) {
         {connected ? (
           <>
             <span>{status}</span>
-            <button type="button" onClick={() => setSync((n) => n + 1)}>
+            <button
+              type="button"
+              className="ui-secondary-button material-control sk-button"
+              onClick={() => setSync((n) => n + 1)}
+            >
               <LuCloud />
               Sync
             </button>
@@ -786,7 +840,7 @@ export function CalendarReminders({ open }) {
     };
   }, []);
   return due.length ? (
-    <aside className="cal-ui cal-toast cal-card">
+    <aside className="cal-ui cal-toast cal-card material-popover sk-toast">
       <LuClock />
       <button
         onClick={() => {

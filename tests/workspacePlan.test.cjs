@@ -827,3 +827,35 @@ test('ordinary explicit command evidence guards completion while allowing earlie
   assert.equal(finish(last).success,true);
   assert.equal(plan.planState(id).fully_completed,true);
 });
+
+test('skipped work persists and permits a new task without claiming completion', () => {
+  const id = workspaceSession();
+  const created = plan.updatePlan(id, { action: 'create', steps: [{ description: 'Commit' }] }).plan;
+  const result = plan.updatePlan(id, { action: 'update', steps: [
+    { id: created.steps[0].id, status: 'skipped', note: 'User deferred commit' },
+  ] });
+  assert.equal(result.progress.skipped, 1);
+  assert.equal(plan.getPlan(id).steps[0].status, 'skipped');
+  assert.equal(plan.planState(id).fully_completed, false);
+  assert.equal(plan.updatePlan(id, { action: 'update', transition: 'new_task',
+    expected_revision: result.revision, objective: 'Review', steps: [{ description: 'Inspect' }] }).success, true);
+});
+
+test('upgrade preserves old steps and allows skipped on the same IDs', () => {
+  const id = workspaceSession();
+  const before = plan.updatePlan(id, { action: 'create', steps: [
+    { description: 'Commit', status: 'blocked', note: 'Waiting' },
+  ] }).plan;
+  const sql = db.prepare("SELECT sql FROM sqlite_master WHERE name='workspace_plan_steps'").get().sql;
+  db.prepare("SELECT 1").database.exec(`CREATE TEMP TABLE old_steps AS SELECT * FROM workspace_plan_steps;
+    DROP TABLE workspace_plan_steps;
+    ${sql.replace(", 'skipped'", "")};
+    INSERT INTO workspace_plan_steps SELECT * FROM old_steps WHERE status <> 'skipped';
+    DROP TABLE temp.old_steps;`);
+  closeDatabase();
+  initDatabase();
+  assert.deepEqual(plan.getPlan(id), before);
+  assert.equal(plan.updatePlan(id, { action: 'update', steps: [
+    { id: before.steps[0].id, status: 'skipped', note: 'Deferred by user' },
+  ] }).success, true);
+});

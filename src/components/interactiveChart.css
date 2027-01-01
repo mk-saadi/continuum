@@ -1,4 +1,8 @@
 /* Chart colors and geometry belong to the renderer, independently of UI style. */
+.interactive-chart, .native-chart {
+  --chart-positive: var(--success);
+  --chart-negative: var(--error);
+}
 .interactive-chart {
   --chart-series-1: #2563eb;
   --chart-series-2: #d97706;
@@ -8,8 +12,6 @@
   --chart-series-6: #65a30d;
   --chart-series-7: #dc2626;
   --chart-series-8: #0891b2;
-  --chart-positive: #059669;
-  --chart-negative: #dc2626;
 }
 html[data-theme-mode="dark"] .interactive-chart {
   --chart-series-1: #60a5fa;
@@ -20,8 +22,6 @@ html[data-theme-mode="dark"] .interactive-chart {
   --chart-series-6: #a3e635;
   --chart-series-7: #fb7185;
   --chart-series-8: #22d3ee;
-  --chart-positive: #34d399;
-  --chart-negative: #fb7185;
 }
 /* Continuum SVG renderer. Geometry is shared; surfaces inherit Flat/Skeu tokens.
    No OpenGhost glass, spring animation, entrance effects, or global styles. */
@@ -34,8 +34,6 @@ html[data-theme-mode="dark"] .interactive-chart {
   --chart-series-6: #65a30d;
   --chart-series-7: #dc2626;
   --chart-series-8: #0891b2;
-  --chart-positive: #059669;
-  --chart-negative: #dc2626;
   position: relative;
   min-width: 0;
   color: var(--text-primary);
@@ -50,8 +48,6 @@ html[data-theme-mode="dark"] .native-chart {
   --chart-series-6: #a3e635;
   --chart-series-7: #fb7185;
   --chart-series-8: #22d3ee;
-  --chart-positive: #34d399;
-  --chart-negative: #fb7185;
 }
 .chart-scroll, .chart-table-scroll { overflow-x: auto; max-width: 100%; }
 .native-chart .chart-svg { display: block; width: 100%; height: auto; overflow: visible; font-family: inherit; }

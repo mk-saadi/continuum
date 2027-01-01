@@ -28,7 +28,7 @@ const briefs = require('./taskBriefs');
 
 const PLAN_MARKER = '[WORKSPACE TASK PLAN]';
 const PLAN_END = '[END OF WORKSPACE TASK PLAN]';
-const STATUSES = Object.freeze(['pending', 'in_progress', 'completed', 'blocked']);
+const STATUSES = Object.freeze(['pending', 'in_progress', 'completed', 'blocked', 'skipped']);
 const MAX_STEPS = 50;
 const MAX_DESCRIPTION = 500;
 const MAX_NOTE = 600;
@@ -46,7 +46,7 @@ const MAX_LIST_LIMIT = 50;
 // Derived aggregate plan status, most-attention-needed first. A plan has no
 // stored status column; this is computed from its step statuses so the list can
 // summarize without loading every step.
-const PLAN_AGGREGATE_STATUSES = Object.freeze(['empty', 'blocked', 'in_progress', 'pending', 'completed']);
+const PLAN_AGGREGATE_STATUSES = Object.freeze(['empty', 'blocked', 'in_progress', 'pending', 'closed', 'completed']);
 
 class PlanError extends Error {
   constructor(message, code = 'INVALID_PLAN') {
@@ -289,7 +289,7 @@ function planAggregateStatus(counts, total) {
   if (counts.blocked > 0) return 'blocked';
   if (counts.in_progress > 0) return 'in_progress';
   if (counts.pending > 0) return 'pending';
-  return 'completed';
+  return counts.skipped ? 'closed' : 'completed';
 }
 
 // Bounded list row: metadata and counts only, never step text.
@@ -297,6 +297,7 @@ function summarizePlanRow(row) {
   let counts = {
     pending: row.pending_steps ?? 0,
     in_progress: row.in_progress_steps ?? 0,
+    skipped: row.skipped_steps ?? 0,
     completed: row.completed_steps ?? 0,
     blocked: row.blocked_steps ?? 0,
   };
@@ -308,11 +309,12 @@ function summarizePlanRow(row) {
     session_id: row.session_id,
     session_title: row.session_title ?? null,
     objective: row.objective ?? '',
-    status: coverage?.complete===false && counts.completed===total ? 'in_progress' : planAggregateStatus(counts, total),
+    status: coverage?.complete===false && counts.completed + (counts.skipped ?? 0) ===total ? 'in_progress' : planAggregateStatus(counts, total),
     ...(coverage?{coverage}:{}),
     revision: row.revision,
     total_steps: total,
     completed_steps: counts.completed,
+    ...(counts.skipped ? { skipped_steps: counts.skipped } : {}),
     blocked_steps: counts.blocked,
     in_progress_steps: counts.in_progress,
     pending_steps: counts.pending,
@@ -331,11 +333,12 @@ function planDetail(sessionId, owner, plan) {
     session_id: sessionId,
     session_title: owner?.session_title ?? owner?.title ?? null,
     objective: plan.objective,
-    status: plan.coverage?.complete===false&&counts.completed===plan.steps.length?'in_progress':planAggregateStatus(counts, plan.steps.length),
+    status: plan.coverage?.complete===false&&counts.completed + (counts.skipped ?? 0) ===plan.steps.length?'in_progress':planAggregateStatus(counts, plan.steps.length),
     ...(plan.coverage?{coverage:plan.coverage,requirements:plan.requirements}:{}),
     revision: plan.revision,
     total_steps: plan.steps.length,
     completed_steps: counts.completed,
+    ...(counts.skipped ? { skipped_steps: counts.skipped } : {}),
     blocked_steps: counts.blocked,
     in_progress_steps: counts.in_progress,
     pending_steps: counts.pending,
@@ -374,6 +377,7 @@ function listProjectPlans(sessionId, { limit, offset } = {}) {
           COUNT(st.id) AS total_steps,
           SUM(CASE WHEN (${effectiveStepStatus}) = 'pending' THEN 1 ELSE 0 END) AS pending_steps,
           SUM(CASE WHEN (${effectiveStepStatus}) = 'in_progress' THEN 1 ELSE 0 END) AS in_progress_steps,
+          SUM(CASE WHEN st.status = 'skipped' THEN 1 ELSE 0 END) AS skipped_steps,
           SUM(CASE WHEN (${effectiveStepStatus}) = 'completed' THEN 1 ELSE 0 END) AS completed_steps,
           SUM(CASE WHEN (${effectiveStepStatus}) = 'blocked' THEN 1 ELSE 0 END) AS blocked_steps
         FROM workspace_plans p
@@ -497,7 +501,7 @@ function updateSteps(sessionId, { objective, steps, removeIds, expectedRevision,
         throw new PlanError('A task transition requires expected_revision, objective, and new steps without ids; do not pass removals.', 'INVALID_TRANSITION');
       }
       const prior = readPlan(sessionId);
-      if (transition === 'new_task' && (prior.steps.some(step => step.status !== 'completed') || prior.coverage?.complete===false)) {
+      if (transition === 'new_task' && (prior.steps.some(step => !['completed', 'skipped'].includes(step.status)) || prior.coverage?.complete===false)) {
         throw new PlanError('Unfinished work remains. Explicitly use transition "supersede" only when the latest user intent authorizes replacing it.', 'UNFINISHED_PLAN');
       }
       db.prepare('INSERT INTO workspace_plan_history(session_id, revision, snapshot) VALUES (?, ?, ?)')
@@ -662,6 +666,7 @@ function compactMutationResult(sessionId, { plan, touchedIds, addedIds, removedI
       in_progress: counts.in_progress,
       pending: counts.pending,
       blocked: counts.blocked,
+      ...(counts.skipped ? { skipped: counts.skipped } : {}),
     },
   };
   if(plan.coverage)result.coverage=plan.coverage;
@@ -820,7 +825,7 @@ function renderPlanSection(plan, charCap = PLAN_CHAR_CAP) {
   if (plan.objective) header.push(`Objective: ${plan.objective}`);
   header.push(
     `Progress: ${counts.completed}/${plan.steps.length} completed · ${counts.in_progress} in progress · ` +
-      `${counts.blocked} blocked · ${counts.pending} pending`,
+      `${counts.blocked} blocked · ${counts.pending} pending${counts.skipped ? ` · ${counts.skipped} skipped` : ""}`,
   );
   header.push('Steps:');
 
@@ -906,7 +911,7 @@ function buildPlanStateSection(sessionId) {
   const state = planState(sessionId);
   if (!state.exists) return { role: 'system', workspacePlanState: true, planRevision: null, content: '[SESSION PLAN STATE] No plan exists. Use update_plan action="create" for substantial work.' };
   return { role: 'system', workspacePlanState: true, planRevision: state.revision, content: '[SESSION PLAN STATE]\n' + JSON.stringify(state) + '\n' +
-    ('Use exact step ids above, never ordinal positions; ids are database integers, not step numbers. Use update_plan action="update", never create. For a separate completed task use transition="new_task", expected_revision, objective and fresh steps. Unfinished work needs explicit authorized transition="supersede"; do not automatically resume an unrelated objective. History is preserved.') };
+    ('Use exact step ids above, never ordinal positions; ids are database integers, not step numbers. Use update_plan action="update", never create. After all steps are completed or intentionally skipped and requirements met, for a separate task use transition="new_task", expected_revision, objective and fresh steps. Unfinished work needs explicit authorized transition="supersede"; do not automatically resume an unrelated objective. History is preserved.') };
 }
 
 function buildPlanSection(sessionId, { contextWindowLimit = null } = {}) {

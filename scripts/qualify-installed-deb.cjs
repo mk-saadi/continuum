@@ -25,7 +25,7 @@ async function derive(deb, output, machineId) {
   if (!audited.payloadIntegrity || !audited.reviewMaterialsIntegrity) throw Error('Pinned source/helper/review audit failed.');
   const archive = path.join(resources, 'app.asar');
   for (const file of ['main.js', 'src/main/workspaceNetworkPolicy.js', 'src/main/networkDependencies.js',
-    'src/main/configStore.js', 'src/main/networkExecution.js', 'src/main/sandboxFilesystem.js', 'src/main/tools/agentTools.js']) {
+    'src/main/configStore.js', 'src/main/networkExecution.js', 'src/main/sandboxBudget.js', 'src/main/commandDiagnostics.js', 'src/main/sandboxFilesystem.js', 'src/main/tools/agentTools.js']) {
     if (!asar.extractFile(archive, file).equals(fs.readFileSync(path.join(__dirname, '..', file)))) throw Error('Current source mismatch: ' + file);
   }
   const source = path.join(output, 'archive-source'); asar.extractAll(archive, source);

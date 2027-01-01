@@ -48,7 +48,7 @@ function FileCard({ item }) {
         <button type="button" onClick={open} disabled={opening}
         aria-label={`${media ? 'View' : 'Open'} ${item.name}`}
 	        className="group flex h-full w-full cursor-pointer flex-col overflow-hidden ui-radius-surface border border-[var(--subtle-border)] bg-[var(--input)] text-left transition hover:border-[var(--accent)] hover:shadow-md focus-visible:outline-2 focus-visible:outline-[var(--accent)] disabled:opacity-60">
-	        <div className={`relative flex h-24 w-full items-center justify-center overflow-hidden ${folder ? 'bg-amber-400/10 text-amber-500' : 'bg-slate-400/5 text-[var(--text-muted)]'}`}>
+	        <div className={`relative flex h-24 w-full items-center justify-center overflow-hidden ${folder ? 'bg-[var(--accent)]/10 text-[var(--accent)]' : 'bg-[var(--text-muted)]/5 text-[var(--text-muted)]'}`}>
 	          {image && !failedPreview ? <img src={localMediaUrl(item.path)} alt="" loading="lazy" onError={() => setFailedPreview(true)} className="h-full w-full cursor-zoom-in object-cover" /> :
 	            video && !failedPreview ? <video src={localMediaUrl(item.path)} muted playsInline preload="metadata" onError={() => setFailedPreview(true)}
 	              onLoadedMetadata={event => { if (event.currentTarget.duration > 0.1) event.currentTarget.currentTime = 0.1; }} className="h-full w-full cursor-zoom-in object-cover" /> :

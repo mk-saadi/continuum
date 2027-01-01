@@ -37,7 +37,7 @@ def emit(value):
         print(json.dumps(value), flush=True)
 
 
-def verify_development_budget():
+def verify_development_budget(budget):
     # Read the kernel's actual placement, never a caller-selected cgroup path.
     membership = pathlib.Path('/proc/self/cgroup').read_text().strip()
     scope = membership.rsplit('/', 1)[-1]
@@ -50,24 +50,25 @@ def verify_development_budget():
         swap = int((group / 'memory.swap.max').read_text())
         tasks = int((group / 'pids.max').read_text())
         quota, period = map(int, (group / 'cpu.max').read_text().split())
-        if not (0 < memory <= 1073741824 and swap == 0 and 0 < tasks <= 128
-                and 0 < quota <= 2 * period):
+        if not (0 < memory <= budget['memory'] and 0 <= swap <= budget['swap']
+                and 0 < tasks <= budget['tasks'] and 0 < quota * 100 <= budget['cpu'] * period):
             raise ValueError('unbounded scope')
         # Only after verifying our bounded disposable scope; never modify
         # ancestor controls or an ordinary application's unbounded scope.
         (group / 'memory.oom.group').write_text('1')
         if int((group / 'memory.oom.group').read_text()) != 1:
             raise ValueError('group OOM unavailable')
-    except (OSError, ValueError):
+        return group
+    except (OSError, ValueError, KeyError, TypeError):
         raise module.NetworkError('NETWORK_RESOURCE_CONTAINMENT_UNAVAILABLE')
 
 
 def command_limits(timeout_ms):
-    resource.setrlimit(resource.RLIMIT_NOFILE, (256, 256))
+    resource.setrlimit(resource.RLIMIT_NOFILE, (files, files))
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     # CPU quota remains bounded by the worker's cgroup; allow CPU-heavy work
     # for its requested wall-clock lifetime instead of killing it at 60 CPU s.
-    cpu_seconds = resource.RLIM_INFINITY if timeout_ms is None else int(timeout_ms / 1000) * 2 + 30
+    cpu_seconds = resource.RLIM_INFINITY if timeout_ms is None else int(timeout_ms * budget['cpu'] / 100000) + 30
     resource.setrlimit(resource.RLIMIT_CPU, (cpu_seconds, cpu_seconds))
     resource.setrlimit(resource.RLIMIT_AS, (64 * 1024**4,) * 2)
 
@@ -91,6 +92,13 @@ def failure_event(error, fallback, stage, execution_started, **fields):
             'stage': stage, 'executionStarted': execution_started, 'causes': causes, **fields}
 
 
+def rejected_tasks():
+    try:
+        return int((group / 'pids.events').read_text().split()[1])
+    except (OSError, ValueError, IndexError):
+        return 0
+
+
 def execute(request):
     process = None
     stage = 'command_validation'
@@ -109,6 +117,7 @@ def execute(request):
                 raise module.NetworkError('NETWORK_COMMAND_CANCELLED_OR_INVALID')
             # The verified argv is immutable in the controller. The worker
             # supplies namespace handles privately; there is no host-shell path.
+            before = rejected_tasks()
             stage = 'process_launch'
             process = owner._spawn(owner._enter() + [launch['file'], *launch['argv']],
                                    pass_fds=(owner.net_fd, owner.user_fd), resource_limits=lambda: command_limits(timeout_ms))
@@ -143,7 +152,7 @@ def execute(request):
         for identifier, bridge in list(bridges.items()):
             if bridge.get('command') == request['id']:
                 close_bridge(identifier)
-        emit({'event': 'done', 'id': request['id'], 'exitCode': code if code >= 0 else None,
+        emit({'event': 'done', 'taskLimitHit': rejected_tasks() > before, 'id': request['id'], 'exitCode': code if code >= 0 else None,
               'signal': signal.Signals(-code).name if code < 0 else None,
               'status': status or ('completed' if code == 0 else 'nonzero_exit')})
     except Exception as error:
@@ -236,13 +245,19 @@ def bridge_connection(request, bridge):
 
 stage = 'worker_resources'
 try:
-    verify_development_budget()
     address_policy = json.loads((pathlib.Path(__file__).parent / 'workspaceNetworkAddressPolicy.json').read_text())
     module.SPECIAL4 = module.validate_address_policy(address_policy)
     control = sys.stdin.buffer.raw
     start = json.loads(control.readline(65536))
     if start.get('op') != 'start':
         raise module.NetworkError('NETWORK_START_REQUIRED')
+    budget = start['budget']
+    group = verify_development_budget(budget)
+    # Scale open descriptors with memory while respecting the inherited hard limit.
+    hard = resource.getrlimit(resource.RLIMIT_NOFILE)[1]
+    files = budget['memory'] // (256 * 1024)
+    if hard != resource.RLIM_INFINITY:
+        files = min(files, hard)
     # The tier is decided in the app main process, not by command or renderer
     # input. Anything outside the two shipped tiers fails closed.
     policy = start.get('network_policy')
@@ -252,7 +267,7 @@ try:
     stage = 'network_owner_startup'
     owner = module.NetworkOwner(session=start['session'], workspace=start['workspace'],
                                 helper=start['helper'], validate=lambda: None, lifetime=86430, scratch_parent=scratch, network_policy=policy).start()
-    emit({'event': 'ready', 'resolver': str(owner.resolver)})
+    emit({'event': 'ready', 'files': files, 'resolver': str(owner.resolver)})
     stage = 'worker_transport'
     while not owner.closed:
         with selectors.DefaultSelector() as selector:

@@ -16,6 +16,8 @@ const workspace = path.join(root, 'workspace');
 const userData = path.join(root, 'userData');
 fs.mkdirSync(workspace);
 fs.mkdirSync(userData);
+// Exercise approval policy without depending on packaged networking resources.
+fs.writeFileSync(path.join(userData, 'directories.json'), JSON.stringify({ workspaceNetwork: {version:3, policy:'isolated'} }));
 
 const originalLoad = Module._load;
 Module._load = function (name, ...args) {
@@ -145,14 +147,13 @@ test('permission restrictions and workspace boundaries stay enforced', async () 
   assert.equal(escape.success, false);
   assert.match(escape.error, /escapes the project root/);
 
-  // System-affecting commands are not silently allowed: the model cannot grant
-  // its own approval.
-  const systemAffecting = await executeAgentTool({
-    name: 'run_tests', arguments: JSON.stringify({ command: 'sudo true' }),
-    sessionId: 'chat', permissionMode: 'workspace_write',
-  });
-  assert.equal(systemAffecting.success, false);
-  assert.match(systemAffecting.error, /approval denied/i);
+  // Workspace Write contains shell invocations. Explicit review belongs
+  // to Ask for Approval. Check the guard without ever launching sudo.
+  const contained = await guardTool({name:'run_tests', args:{command:'sudo true'},
+    project: projectShape, permissionMode:'workspace_write'});
+  assert.equal(contained.commandUncontained, false);
+  await assert.rejects(guardTool({name:'run_tests', args:{command:'sudo true'},
+    project:projectShape, permissionMode:'ask_approval', requestApproval:async () => false}), /approval denied/i);
 
   // Casual chats (no workspace) go through the same explicit approval prompt.
   let prompted = false;
@@ -175,8 +176,8 @@ test('existing tool registration and command execution keep working', async () =
   assert.equal(schema.additionalProperties, false);
 
   const { getToolContext } = require('../src/main/promptBuilder');
-  const advertised = getToolContext([], false, 'chat').tools.map((tool) => tool.function.name);
-  assert.ok(advertised.includes('run_tests'));
+  const advertised = getToolContext([], false, 'chat', 'workspace_write', null, {fullCatalog:true}).tools.map((tool) => tool.function.name);
+  assert.ok(!advertised.includes('run_tests'), 'legacy verification is consolidated into execute_command');
   assert.ok(advertised.includes('execute_command'));
 
   // execute_command preserves legacy streams and exitCode alongside its additive

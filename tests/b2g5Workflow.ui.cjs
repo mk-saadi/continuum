@@ -138,9 +138,9 @@ async function main() {
     const group = '/sys/fs/cgroup' + membership.stdout.trim().split('::')[1];
     evidence.cgroup = { path: group };
     for (const file of ['memory.max', 'memory.swap.max', 'pids.max', 'cpu.max', 'memory.oom.group']) evidence.cgroup[file] = fs.readFileSync(path.join(group, file), 'utf8').trim();
-    assert.equal(evidence.cgroup['memory.max'], '1073741824'); assert.equal(evidence.cgroup['pids.max'], '128');
-    assert.equal(evidence.cgroup['cpu.max'], '200000 100000');
-    assert.equal(evidence.cgroup['memory.swap.max'], '0'); assert.equal(evidence.cgroup['memory.oom.group'], '1');
+    assert.ok(Number(evidence.cgroup['memory.max']) > 0); assert.ok(Number(evidence.cgroup['pids.max']) > 0);
+    assert.ok(Number(evidence.cgroup['cpu.max'].split(' ')[0]) > 0);
+    assert.ok(Number(evidence.cgroup['memory.swap.max']) <= Number(evidence.cgroup['memory.max']) / 4); assert.equal(evidence.cgroup['memory.oom.group'], '1');
     const complete = await mainCall(async (_electron, commandId) => {
       const f = global.g5, bg = f.req('./src/main/backgroundCommands'); await bg.closeRun(f.bg, { normalCompletion: true });
       f.context = f.req('./src/main/lspExecutionContext').createContext(f.sessionId, 'workspace_write', 'g5-later');

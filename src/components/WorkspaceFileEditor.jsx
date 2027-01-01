@@ -209,7 +209,7 @@ export default function WorkspaceFileEditor({
 		const id =
 			root.dataset.highlightId || (root.dataset.highlightId = `file-find-${crypto.randomUUID()}`);
 		const style = document.createElement("style");
-		style.textContent = `::highlight(${id}) { background: var(--accent); color: var(--bg-primary); } ::highlight(${id}-active) { background: var(--warning, #e7ad44); color: var(--bg-primary); }`;
+		style.textContent = `::highlight(${id}) { background: var(--accent); color: var(--bg-primary); } ::highlight(${id}-active) { background: var(--warning); color: var(--bg-primary); }`;
 		document.head.append(style);
 		CSS.highlights.set(id, new Highlight(...ranges));
 		CSS.highlights.set(id + "-active", new Highlight(...(ranges[active] ? [ranges[active]] : [])));
@@ -425,7 +425,7 @@ export default function WorkspaceFileEditor({
 			{error && (
 				<p
 					role="alert"
-					className="px-3 py-2 text-xs text-[var(--danger)]"
+					className="px-3 py-2 text-xs text-[var(--error)]"
 				>
 					{error}
 				</p>

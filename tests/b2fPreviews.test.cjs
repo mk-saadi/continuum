@@ -17,8 +17,8 @@ const launchProtocol = require('../src/main/networkLaunchProtocol');
 const network = require('../src/main/networkExecution');
 const originalService = network.service;
 const workerScratch = new Set();
-function trackedPythonBackend(resources) {
-  const backend = network.pythonBackend(resources);
+function trackedPythonBackend(resources, options) {
+  const backend = network.pythonBackend(resources, options);
   return async args => {
     const instance = await backend(args);
     const root = path.dirname(path.dirname(instance.resolver));
@@ -27,6 +27,7 @@ function trackedPythonBackend(resources) {
   };
 }
 const db = require('../src/main/db'); db.initDatabase(temp);
+const stopMaintenance = require('../src/main/recoveryStore').startRecoveryMaintenance();
 const project = require('../src/main/projectManager').createProject({ name: 'B2F fixture', root_path: workspace });
 const sessions = require('../src/main/sessionManager');
 const contexts = require('../src/main/lspExecutionContext');
@@ -54,6 +55,8 @@ async function terminal(id, scope) {
 test.after(async () => {
   for (const f of fixtures) await background.closeRun(f.backgroundContext);
   await background.shutdown(); await network.service.shutdown(); network.service = originalService;
+  stopMaintenance();
+  await require('../src/main/recoveryMaintenanceGate').exclusive(() => {});
   db.closeDatabase(); Module._load = load; fs.rmSync(temp, { recursive: true, force: true });
   assert.ok([...workerScratch].every(root => !fs.existsSync(root)), 'network scratch directories released');
 });
@@ -281,7 +284,7 @@ test('real B1 preview cleanup on lifetime, mode/rules, session termination/delet
 
 test('development profile: standard Node, kernel limits and aggregate OOM fail closed', { skip: !process.env.B2F_HELPER ? 'B2F_HELPER verified helper required; host namespace execution required' : false, timeout: 30000 }, async () => {
   const service = network.createService({ authorize: network.trustedIdentity, readiness: () => ({ available: true }),
-    backend: trackedPythonBackend({ python: '/usr/bin/python3', helper: process.env.B2F_HELPER }) });
+    backend: trackedPythonBackend({ python: '/usr/bin/python3', helper: process.env.B2F_HELPER }, {budgetForScope: () => ({memory: 2**30, swap: 0, tasks: 128, cpu: 200})}) });
   network.service = service;
   fs.writeFileSync(path.join(temp, 'directories.json'), JSON.stringify({ workspaceNetwork: { version: 2, policy: 'trusted_development' }, workspaceNetworkReceipt: require('./helpers/networkSafeStorage.cjs').encryptString(JSON.stringify({ version: 2, policy: 'trusted_development' })).toString('base64'), appDataDirectory: path.join(temp, 'data') }));
   const f = fixture();
@@ -294,20 +297,33 @@ test('development profile: standard Node, kernel limits and aggregate OOM fail c
     const values = JSON.parse(limits.stdout.trim());
     assert.deepEqual(values.RLIMIT_AS, [64 * 1024 ** 4, 64 * 1024 ** 4]);
     const cpuSeconds = -1; // No default command CPU or wall-clock deadline.
-    assert.deepEqual(values.RLIMIT_CPU, [cpuSeconds, cpuSeconds]); assert.deepEqual(values.RLIMIT_NOFILE, [256, 256]);
+    assert.deepEqual(values.RLIMIT_CPU, [cpuSeconds, cpuSeconds]); assert.deepEqual(values.RLIMIT_NOFILE, [4096, 4096]);
     const membership = await f.command({ command: 'cat /proc/self/cgroup' });
     const group = '/sys/fs/cgroup' + membership.stdout.trim().split('::')[1];
     assert.equal(fs.readFileSync(path.join(group, 'memory.max'), 'utf8').trim(), '1073741824');
     assert.equal(fs.readFileSync(path.join(group, 'memory.swap.max'), 'utf8').trim(), '0');
     assert.equal(fs.readFileSync(path.join(group, 'pids.max'), 'utf8').trim(), '128');
     const helperPids = fs.readFileSync(path.join(group, 'cgroup.procs'), 'utf8').trim().split('\n');
-    const fdFailure = await f.command({ command: `python3 -c 'files=[open("/dev/null") for _ in range(300)]'` });
+    const fdFailure = await f.command({ command: `python3 -c 'files=[open("/dev/null") for _ in range(5000)]'` });
     assert.equal(fdFailure.success, false); assert.match(fdFailure.stderr, /Too many open files/);
+    assert.equal(fdFailure.code, 'COMMAND_OPEN_FILES');
+    assert.match(fdFailure.error, /4096/);
+    // Short-lived threads hit the fixture's task controller, then exit together.
+    const threads = await f.command({command: `python3 -c 'import threading,time
+for i in range(140):
+ threading.Thread(target=time.sleep,args=(0.3,)).start()'`});
+    assert.equal(threads.code, 'SANDBOX_TASK_LIMIT', JSON.stringify(threads));
+    assert.match(threads.error, /128/);
+    const masked = await f.command({command:'npm run build > build.log 2>&1; echo "BUILD_EXIT=$?"'});
+    assert.equal(masked.code, 'VERIFICATION_FAILED', JSON.stringify(masked));
+    assert.equal(masked.success, false);
     console.error('B2F resource profile: kernel memory/tasks limits verified; normal scope bytes', fs.readFileSync(path.join(group, 'memory.current'), 'utf8').trim());
     // One bounded allocation exceeds only our disposable 1 GiB scope. Kernel
     // group OOM kills the worker and all its helpers, never unrelated scopes.
     const abuse = await f.command({ command: `python3 -c 'a=bytearray(1536*1024*1024); print("UNEXPECTED")'` });
-    assert.equal(abuse.success, false);
+    assert.equal(abuse.success, false); assert.equal(abuse.code, 'SANDBOX_OOM');
+    assert.match(abuse.error, /1024 MiB RAM/);
+    assert.match(abuse.suggested_action, /--test-concurrency=1/);
     assert.ok(!abuse.stdout?.includes('UNEXPECTED'));
     for (let i = 0; i < 100 && service.active(); i++) await delay(20);
     assert.equal(service.active(), 0);
@@ -419,4 +435,29 @@ test('IPv6-only project server is reachable through the real Workspace Write pre
     if(command?.command_id)await background.stopForSession(command.command_id,f.backgroundContext.sessionId,workspace);
     await service.shutdown();
   }
+});
+
+test('adaptive scope builds an isolated copy of Continuum', { skip: !process.env.B2F_HELPER || !process.env.B2F_BUILD ? 'B2F_HELPER verified helper required; host namespace execution required' : false, timeout: 240000 }, async () => {
+  const service = network.createService({ authorize: network.trustedIdentity, readiness: () => ({ available: true }),
+    backend: trackedPythonBackend({ python: '/usr/bin/python3', helper: process.env.B2F_HELPER }) });
+  network.service = service;
+  fs.writeFileSync(path.join(temp, 'directories.json'), JSON.stringify({ workspaceNetwork: { version: 2, policy: 'trusted_development' }, workspaceNetworkReceipt: require('./helpers/networkSafeStorage.cjs').encryptString(JSON.stringify({ version: 2, policy: 'trusted_development' })).toString('base64'), appDataDirectory: path.join(temp, 'data') }));
+  const f = fixture();
+  try {
+    for (const name of ['node_modules', 'src', 'index.html', 'package.json', 'vite.config.mjs', 'scripts/build-companion.mjs']) {
+      fs.cpSync(path.resolve(__dirname, '..', name), path.join(workspace,name), {recursive:true,verbatimSymlinks:true});
+    }
+    const start = await f.command({command:'npm run build', background:true});
+    for (let n=0; n<900; n++) {
+      const result = background.status(start.command_id, f.backgroundContext);
+      if (!['starting','running'].includes(result.status)) {
+        console.log('Build budget', result.sandboxBudget);
+        assert.equal(result.success,true,JSON.stringify([result.code,result.error,result.stderr?.slice(-2000)]));
+        assert.ok(fs.existsSync(path.join(workspace,'dist/index.html')));
+        return;
+      }
+      await delay(200);
+    }
+    assert.fail('build did not finish');
+  } finally { await service.shutdown(); network.service = originalService; fs.writeFileSync(path.join(temp, 'directories.json'), '{}'); }
 });

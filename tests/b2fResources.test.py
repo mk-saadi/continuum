@@ -40,7 +40,7 @@ class ResourceTests(unittest.TestCase):
         namespace = {'pathlib': types.SimpleNamespace(Path=Path),
                      'module': types.SimpleNamespace(NetworkError=Failure)}
         exec(compile(ast.Module(body=[function], type_ignores=[]), str(source), 'exec'), namespace)
-        namespace['verify_development_budget']()
+        namespace['verify_development_budget'](dict(memory=1073741824, swap=0, tasks=128, cpu=200))
         self.assertEqual(writes, ['/sys/fs/cgroup/run-disposable.scope/memory.oom.group'])
 
     def test_effective_kernel_budget(self):

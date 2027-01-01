@@ -96,15 +96,15 @@ const AGENT_CAPABILITIES = [
 const STATUS_DOT = {
 	generating: "bg-[var(--accent)] animate-pulse",
 	working: "bg-[var(--accent)] animate-pulse",
-	awaiting_approval: "bg-amber-500",
-	paused: "bg-amber-500",
+	awaiting_approval: "bg-[var(--warning)]",
+	paused: "bg-[var(--warning)]",
 	idle: "bg-[var(--text-muted)]",
 };
 
 const TOOL_STATUS_STYLE = {
 	complete: "text-[var(--text-muted)]",
 	error: "text-[var(--error)] font-medium",
-	cancelled: "text-amber-500",
+	cancelled: "text-[var(--warning)]",
 	running: "text-[var(--accent)]",
 	pending: "text-[var(--text-secondary)]",
 	preparing: "text-[var(--text-secondary)]",
@@ -679,7 +679,7 @@ function RightSidebarContent({
 
 	const renderActivity = () => (
 		<>
-			{isWorkspace && <WorkspacePlanCard sessionId={sessionId} />}
+			{isWorkspace && <WorkspacePlanCard running={runActiveNow} sessionId={sessionId} />}
 			{isWorkspace && <BackgroundCommandCard sessionId={sessionId} />}
 			<div className="sidebar-section ui-card material-panel sk-panel p-3">
 				<div className="flex items-center gap-2">
@@ -706,7 +706,7 @@ function RightSidebarContent({
 				{(activity.approvalCount > 0 || activity.questionCount > 0) && (
 					<p
 						role="status"
-						className="mt-2 text-[11px] font-medium text-amber-500"
+						className="mt-2 text-[11px] font-medium text-[var(--warning)]"
 					>
 						{activity.approvalCount > 0 &&
 							`${activity.approvalCount} approval${activity.approvalCount === 1 ? "" : "s"} pending`}
@@ -718,7 +718,7 @@ function RightSidebarContent({
 				{(activity.hasLimitPause || activity.hasLoopPause) && (
 					<p
 						role="status"
-						className="mt-2 text-[11px] font-medium text-amber-500"
+						className="mt-2 text-[11px] font-medium text-[var(--warning)]"
 					>
 						Run paused — respond in the chat to continue or stop it.
 					</p>

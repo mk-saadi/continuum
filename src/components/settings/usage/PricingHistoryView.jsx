@@ -138,7 +138,7 @@ export default function PricingHistoryView({ filters, refreshToken = 0 }) {
                                   ? 'These charges came back from the provider. The provider amount remains authoritative even when a catalog rate also exists.'
                                   : 'This is a rate snapshot captured when the turn was priced. Changing today\'s catalog does not rewrite this row.'}
                               </p>
-                              {row.missing?.length ? <p className="mt-1 text-[var(--warning,#b45309)]">Not priced: {row.missing.join(', ')}.</p> : null}
+                              {row.missing?.length ? <p className="mt-1 text-[var(--warning)]">Not priced: {row.missing.join(', ')}.</p> : null}
                               <p className="mt-1 text-[var(--text-muted)]">
                                 Effective date unavailable: the database records observation time, not a provider-announced effective date.
                                 {local ? ' Local inference has no cloud rate: not applicable.' : ''}

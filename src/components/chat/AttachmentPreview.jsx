@@ -120,7 +120,7 @@ function AttachmentCard({ attachment }) {
 				{React.createElement(kind === "video" ? FiFilm : KIND_ICON[kind] ?? FiFile, {
                     size: 26,
                     "aria-hidden": true,
-                    className: kind === "pdf" ? "text-red-400" : "text-[var(--text-muted)]",
+                    className: kind === "pdf" ? "text-[var(--error)]" : "text-[var(--text-muted)]",
                 })}
 			</span>
 			<span className="block truncate px-2 pb-1 pt-1.5 text-[11px] font-medium text-[var(--text-primary)]">

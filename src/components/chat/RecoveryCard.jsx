@@ -61,7 +61,7 @@ export default function RecoveryCard({
 			? "bg-[var(--text-muted)]"
 			: overview.state === "protected"
 				? "bg-[var(--accent)]"
-				: "bg-amber-500";
+				: "bg-[var(--warning)]";
 	const latest = overview?.latest ?? null;
 	const kinds = latest?.changedKinds;
 	const changeBits = kinds
@@ -118,12 +118,12 @@ export default function RecoveryCard({
 						</p>
 					)}
 					{skippedCount > 0 && (
-						<p className="mt-1 text-[11px] font-medium text-amber-500">
+						<p className="mt-1 text-[11px] font-medium text-[var(--warning)]">
 							{skippedCount} path{skippedCount === 1 ? "" : "s"} could not be captured.
 						</p>
 					)}
 					{overview.blobsMissing > 0 && (
-						<p className="mt-1 text-[11px] font-medium text-amber-500">
+						<p className="mt-1 text-[11px] font-medium text-[var(--warning)]">
 							{overview.blobsMissing} captured file{overview.blobsMissing === 1 ? "" : "s"}{" "}
 							missing from storage.
 						</p>

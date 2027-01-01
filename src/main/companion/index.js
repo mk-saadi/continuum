@@ -83,6 +83,7 @@ function install(getOwner, electron = require('electron'), directory = path.join
       child.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
       child.webContents.on('will-navigate', e => e.preventDefault());
       child.webContents.on('render-process-gone', () => { if (!child.isDestroyed()) child.destroy(); });
+      child.on('move', panel.reposition).on('resize', panel.reposition);
       child.on('move', remember).on('resize', remember).on('close', remember);
       child.on('hide',panel.hide);
       child.on('closed', () => {

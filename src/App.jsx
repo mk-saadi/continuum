@@ -638,6 +638,11 @@ const TabPane = memo(function TabPane({
 
 export { TabPane };
 
+function ActiveMascot() {
+    const {activeTab} = useTabs();
+    return <FloatingMascot tab={activeTab} />;
+}
+
 export default function App() {
     const [ramChild,setRamChild] = useState(null);
     useEffect(()=>window.api?.onWorkerRamDetails?.(setRamChild),[]);
@@ -649,7 +654,7 @@ export default function App() {
 				<UIStateProvider>
 					<AppContent />
                     {ramChild && <SubagentTranscriptModal childSessionId={ramChild} onClose={()=>setRamChild(null)} />}
-					<CompanionMascot><FloatingMascot /></CompanionMascot>
+					<CompanionMascot><ActiveMascot /></CompanionMascot>
 				</UIStateProvider>
                 </BrowserPane>
 			</TabProvider>

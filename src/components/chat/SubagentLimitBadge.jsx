@@ -27,7 +27,7 @@ export default function SubagentLimitBadge({ childSessionId }) {
 	return (
 		<Tooltip content={notice}>
 			<span
-				className="shrink-0 ui-radius-control bg-amber-400/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-500"
+				className="shrink-0 ui-radius-control bg-[var(--warning)]/15 px-1.5 py-0.5 text-[10px] font-medium text-[var(--warning)]"
 			>
 				Limit hit — raise in Settings › Agents &amp; Skills › Custom hard limits
 			</span>

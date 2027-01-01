@@ -13,9 +13,9 @@ html[data-style="skeu"] {
 	--sk-muted: #a9b3c7;
 	--sk-accent: #eea477;
 	--sk-on-accent: #24190f;
-	--sk-danger: #f18d91;
-	--sk-success: #83c8a1;
-	--sk-warning: #e6bd74;
+	--sk-danger: var(--error);
+	--sk-success: var(--success);
+	--sk-warning: var(--warning);
 	--sk-highlight: rgb(255 255 255 / 0.24);
 	--sk-lowlight: rgb(0 0 0 / 0.4);
 	--sk-shadow-color: rgb(0 0 0 / 0.28);
@@ -46,9 +46,9 @@ html[data-style="skeu"][data-theme-mode="light"] {
 	--sk-muted: #656159;
 	--sk-accent: #b86836;
 	--sk-on-accent: #fffaf4;
-	--sk-danger: #ae343e;
-	--sk-success: #32744d;
-	--sk-warning: #805b13;
+	--sk-danger: var(--error);
+	--sk-success: var(--success);
+	--sk-warning: var(--warning);
 	--sk-highlight: rgb(255 255 255 / 0.8);
 	--sk-lowlight: rgb(0 0 0 / 0.18);
 	--sk-shadow-color: rgb(40 32 20 / 0.18);

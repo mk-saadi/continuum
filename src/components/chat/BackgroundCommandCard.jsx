@@ -10,7 +10,8 @@ import './backgroundCommands.css';
 
 const isActive = r => ['starting', 'running'].includes(r.status);
 function outcome(r) {
-  if (isActive(r)) return { key: 'running', label: r.status === 'starting' ? 'Starting' : 'Running', Icon: FiLoader };
+  if (isActive(r)) return { key: 'running', label: r.waitingForBuild ? 'Waiting for build or tests' : r.status === 'starting' ? 'Starting' : 'Running', Icon: FiLoader };
+  if (r.code === 'VERIFICATION_STATUS_MASKED') return { key: 'failed', label: 'Outcome unverified', Icon: FiX };
   if (r.status === 'completed' && r.success !== false && (r.exitCode == null || r.exitCode === 0)) return { key: 'completed', label: 'Completed', Icon: FiCheck };
   if (r.status === 'cancelled') return { key: 'stopped', label: 'Cancelled', Icon: FiMinusCircle };
   if (['timed_out', 'agent_deadline_exceeded'].includes(r.status)) return { key: 'timed_out', label: 'Timed out', Icon: FiClock };
@@ -159,7 +160,7 @@ export default function BackgroundCommandCard({ sessionId }) {
         const OutputDetails = endedService ? 'details' : 'div';
         const elapsed = isActive(r) ? now - Date.parse(r.lifecycle_timing?.lifecycle_started_at ?? r.started_at) : r.duration_ms;
         const failureDetail = ['failed', 'timed_out'].includes(key)
-          ? String(r.stderr || r.error || r.causes?.find(cause => cause.message)?.message || '').replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '').trim().slice(0, 240) : '';
+          ? String(r.error || r.stderr || r.causes?.find(cause => cause.message)?.message || '').replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '').trim().slice(0, 240) : '';
         const output = [r.stdout, r.stderr].filter(Boolean).join('\n').slice(-2000);
         return <details key={r.command_id} onToggle={event => { const open = event.currentTarget.open; setExpanded(previous => previous[r.command_id] === open ? previous : {...previous, [r.command_id]: open}); }} className={`bc-command sk-surface-inset bc-${key}`}>
           <summary className="bc-summary">

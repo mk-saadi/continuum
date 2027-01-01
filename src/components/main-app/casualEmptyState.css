@@ -74,7 +74,7 @@
 .casual-empty-suggestions button > span { min-width: 0; }
 .casual-empty-suggestions strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 400; line-height: 18px; }
 .casual-empty-suggestions small { display: block; margin-top: 1px; font-size: 11px; line-height: 14px; color: var(--text-muted); overflow-wrap: anywhere; }
-.casual-empty-suggestions [data-status="failed"] { color: var(--danger, var(--text-secondary)); }
+.casual-empty-suggestions [data-status="failed"] { color: var(--error); }
 .casual-empty-suggestions [data-status="completed"] { color: var(--success, var(--text-secondary)); }
 .casual-empty-suggestions [data-status="interrupted"] { color: var(--warning, var(--text-secondary)); }
 .casual-empty-suggestions button:hover:not(:disabled) { background: var(--surface-hover); color: var(--text-primary); }

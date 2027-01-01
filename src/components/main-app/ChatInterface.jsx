@@ -2290,13 +2290,13 @@ export function ChatInterface({
 				{pausedLoop && (
 					<div
 						role="status"
-						className="absolute top-3 left-1/2 z-50 -translate-x-1/2 ui-radius-surface border border-amber-400/40 bg-slate-900 p-4 text-white shadow-lg"
+						className="absolute top-3 left-1/2 z-50 -translate-x-1/2 ui-radius-surface border border-[var(--warning)]/40 bg-[var(--surface-raised)] p-4 text-[var(--text-primary)] shadow-lg"
 					>
 						<p>Agent reached max autonomous turns.</p>
 						<div className="mt-2 flex gap-3">
 							<button
 								type="button"
-								className="ui-radius-control bg-blue-600 px-3 py-1"
+								className="ui-radius-control bg-[var(--accent)] text-[var(--on-accent)] px-3 py-1"
 								onClick={() =>
 									window.chatAPI
 										.respondToLoop(pausedLoop.requestId, "continue")

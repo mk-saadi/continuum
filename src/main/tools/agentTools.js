@@ -180,7 +180,7 @@ const agentTools = [
     steps: { type: 'array', description: 'Create: nonempty complete list without IDs. Update: only changed or new steps, applied in order.', items: { type: 'object', properties: {
       id: { type: 'integer', description: 'Existing step ID, update only; omit for new steps.' },
       description: string('Step text; required for new steps'),
-      status: { type: 'string', enum: ['pending', 'in_progress', 'completed', 'blocked'], description: 'Default pending for new steps.' },
+      status: { type: 'string', enum: ['pending', 'in_progress', 'completed', 'blocked', 'skipped'], description: 'Default pending. Use skipped for intentionally omitted or user-deferred work and explain why in note. Blocked means required work cannot proceed.' },
       note: string('Context; required for blocked status'),
       crew_task_ids: {type:'array',maxItems:50,uniqueItems:true,items:{type:'string'},description:'Assignments required for this step, including tasks linked to other steps. List all covered IDs for aggregate integration/review/delivery. Completion requires each to be verified and complete; manually copying files does not count. For unlinked completion during unfinished Crew edits, explicitly use [] only for independent work.'},
     }, required: [], additionalProperties: false } },
@@ -632,6 +632,7 @@ async function executeCommand(args, cwd, signal, workspaceRoot, timeoutMs = requ
   filesystem: networkFilesystem, output, signal, timeoutMs: effectiveTimeout, timeoutReason: remaining <= lifetime ? 'agent_deadline_exceeded' : 'timed_out', validateAuthorization, onState }) : await runForeground(file, argv, { cwd, env, output, signal, timeoutMs: effectiveTimeout, validateAuthorization,
   windowsVerbatimArguments: process.platform === "win32", requestedTimeoutMs: args.timeout_ms ?? timeoutMs, onState, timeoutReason: remaining <= lifetime ? 'agent_deadline_exceeded' : 'timed_out' });
  } catch (error) { output?.discard(); throw error; }
+ require('../commandDiagnostics').inspectResult(args.command, result);
  const retained = output?.finish(result) ?? {};
  if (timing) { timing.add('execution_envelope_ms', timing.now() - executionBegan); if (Number.isFinite(result.duration_ms)) timing.add('subprocess_ms', result.duration_ms); }
  const assemblyBegan = timing?.now();
@@ -659,7 +660,7 @@ async function executeCommand(args, cwd, signal, workspaceRoot, timeoutMs = requ
  if (workspaceRoot && result.exitCode !== 0 && /(?:nvm\.sh|NVM_DIR)/.test(args.command) && /(?:not found|No such file|cannot open)/i.test(result.stderr || '')) {
   result.environmentHint = 'HOME is isolated in the sandbox. Host NVM initialization is unavailable; use node/npm directly if available through PATH. Do not repeat sourcing the missing startup script.';
  }
- if (result.status === 'nonzero_exit') Object.assign(result, { code: result.code || 'COMMAND_NONZERO_EXIT', stage: 'process_exit', message: `Process exited with status ${result.exitCode ?? 'unknown'}${result.signal ? ` (${result.signal})` : ''}.`,
+ if (result.status === 'nonzero_exit' && !result.suggested_action) Object.assign(result, { code: result.code || 'COMMAND_NONZERO_EXIT', stage: 'process_exit', message: `Process exited with status ${result.exitCode ?? 'unknown'}${result.signal ? ` (${result.signal})` : ''}.`,
   suggested_action: 'The process exited unsuccessfully; inspect its exitCode and bounded stdout/stderr and correct the command or dependency before retrying. This alone is not a network or permission failure. Use managed background commands for development servers.' });
  if (['timed_out', 'agent_deadline_exceeded'].includes(result.status)) Object.assign(result, { stage: 'command_supervision', message: 'Command exceeded its time budget.', code: result.status === 'agent_deadline_exceeded' ? 'SUBAGENT_DEADLINE_EXCEEDED' : 'COMMAND_TIMED_OUT',
   suggested_action: 'The command exceeded its time budget. Inspect partial output before changing the workload or an appropriate timeout; use managed background commands for development servers.' });

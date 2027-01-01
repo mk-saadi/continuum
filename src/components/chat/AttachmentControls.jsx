@@ -103,7 +103,7 @@ export function AttachmentStorageStatus() {
       {needsAttention ? <>
         {pending>0 && <div className="flex items-center justify-between gap-3">
           <span className="text-[var(--text-secondary)]">Pending cleanup</span>
-          <span className="font-medium tabular-nums text-amber-500">{pending} file{pending===1?'':'s'}</span>
+          <span className="font-medium tabular-nums text-[var(--warning)]">{pending} file{pending===1?'':'s'}</span>
         </div>}
         {unused>0 && <div className="flex items-center justify-between gap-3">
           <span className="text-[var(--text-secondary)]">Unused versions</span>

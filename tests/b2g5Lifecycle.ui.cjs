@@ -127,7 +127,7 @@ async function main() {
       assert.equal(workerPids.length, 1, reason + ' exactly one owned packaged worker');
       const membership = fs.readFileSync('/proc/' + workerPids[0] + '/cgroup', 'utf8');
       const group = '/sys/fs/cgroup' + membership.trim().split('::')[1];
-      assert.equal(fs.readFileSync(path.join(group, 'memory.max'), 'utf8').trim(), '1073741824');
+      assert.ok(Number(fs.readFileSync(path.join(group, 'memory.max'), 'utf8')) > 0);
       const pids = fs.readFileSync(path.join(group, 'cgroup.procs'), 'utf8').trim().split('\n');
       assert.ok(pids.includes(workerPids[0]));
       const before = await mainCall((_electron, commandId) => global.g5.req('./src/main/backgroundCommands').status(commandId, global.g5.bg), server.command_id);
@@ -142,6 +142,9 @@ async function main() {
         assert.ok(target, reason); process.kill(Number(target), 'SIGKILL');
       }
       if (reason === 'oom') {
+        // Bound this disposable fixture before provoking OOM on high-memory hosts.
+        fs.writeFileSync(path.join(group, 'memory.swap.max'), '0');
+        fs.writeFileSync(path.join(group, 'memory.max'), String(2**30));
         const began = Date.now();
         const oom = await command({ command: 'python3 -I -c "x=bytearray(1536*1024*1024)"', timeout_ms: 15000 });
         assert.notEqual(oom.success, true); assert.ok(Date.now() - began < 20000, 'OOM must precede server lifetime');

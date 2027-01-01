@@ -9,6 +9,21 @@ const { searchMemoryDatabase } = require('./memorySearchCore');
 
 let database = null;
 
+const PLAN_STEPS_SCHEMA = `
+  CREATE TABLE IF NOT EXISTS workspace_plan_steps (
+    id INTEGER PRIMARY KEY,
+    session_id TEXT NOT NULL REFERENCES sessions(id),
+    position INTEGER NOT NULL,
+    description TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'in_progress', 'completed', 'blocked', 'skipped')),
+    note TEXT NOT NULL DEFAULT '',
+    crew_task_ids TEXT NOT NULL DEFAULT 'null',
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+  CREATE INDEX IF NOT EXISTS idx_plan_steps_session ON workspace_plan_steps(session_id, position, id);
+`;
+
 const SCHEMA = `
   CREATE TABLE IF NOT EXISTS tool_approval_requests (
     id TEXT PRIMARY KEY, session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
@@ -529,18 +544,7 @@ const SCHEMA = `
     PRIMARY KEY (session_id, revision)
   );
 
-  CREATE TABLE IF NOT EXISTS workspace_plan_steps (
-    id INTEGER PRIMARY KEY,
-    session_id TEXT NOT NULL REFERENCES sessions(id),
-    position INTEGER NOT NULL,
-    description TEXT NOT NULL,
-    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'in_progress', 'completed', 'blocked')),
-    note TEXT NOT NULL DEFAULT '',
-    crew_task_ids TEXT NOT NULL DEFAULT 'null',
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-  );
-  CREATE INDEX IF NOT EXISTS idx_plan_steps_session ON workspace_plan_steps(session_id, position, id);
+  ${PLAN_STEPS_SCHEMA}
 
   CREATE TABLE IF NOT EXISTS document_chunks (
     id INTEGER PRIMARY KEY,
@@ -672,6 +676,18 @@ function initDatabase(directory = require("./configStore").getConfig().appDataDi
         connection.exec("ALTER TABLE workspace_plans ADD COLUMN requirement_state TEXT NOT NULL DEFAULT '{}' ");
       if (!connection.pragma('table_info(workspace_plan_steps)').some(column => column.name === 'crew_task_ids'))
         connection.exec("ALTER TABLE workspace_plan_steps ADD COLUMN crew_task_ids TEXT NOT NULL DEFAULT 'null'");
+      // SQLite requires rebuilding the table to widen the status CHECK.
+      const stepSchema = connection.prepare("SELECT sql FROM sqlite_master WHERE name='workspace_plan_steps'").get();
+      if (!stepSchema.sql.includes("'skipped'")) {
+        const columns = 'id, session_id, position, description, status, note, crew_task_ids, created_at, updated_at';
+        connection.exec(`
+          CREATE TEMP TABLE saved_plan_steps AS SELECT ${columns} FROM workspace_plan_steps;
+          DROP TABLE workspace_plan_steps;
+          ${PLAN_STEPS_SCHEMA}
+          INSERT INTO workspace_plan_steps (${columns}) SELECT ${columns} FROM saved_plan_steps;
+          DROP TABLE temp.saved_plan_steps;
+        `);
+      }
       for (const [column, type] of Object.entries({ plan_step_id: 'INTEGER', member_status: 'TEXT', member_note: "TEXT NOT NULL DEFAULT ''", write_scope: "TEXT NOT NULL DEFAULT '[]'", auto_complete: 'INTEGER NOT NULL DEFAULT 0',budget:"TEXT NOT NULL DEFAULT '{}'",budget_usage:"TEXT NOT NULL DEFAULT '{}'",priority:'INTEGER NOT NULL DEFAULT 0' })) {
         if (!connection.pragma('table_info(crew_tasks)').some(entry => entry.name === column))
           connection.exec(`ALTER TABLE crew_tasks ADD COLUMN ${column} ${type}`);

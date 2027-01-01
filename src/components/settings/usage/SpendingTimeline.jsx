@@ -21,7 +21,7 @@ function TimelineTooltip({ active, payload }) {
         <dt>Output tokens</dt><dd className="text-right tabular-nums">{(row.outputTokens ?? 0).toLocaleString()}</dd>
         <dt>Net cache savings</dt><dd className="text-right tabular-nums">{typeof row.cacheSavings === 'number' ? formatSignedUsd(row.cacheSavings) : '—'}</dd>
       </dl>
-      {row.unknownCostTurns > 0 ? <p className="mt-2 text-[var(--warning,#b45309)]">{row.unknownCostTurns} billable turn{row.unknownCostTurns === 1 ? '' : 's'} could not be priced.</p> : null}
+      {row.unknownCostTurns > 0 ? <p className="mt-2 text-[var(--warning)]">{row.unknownCostTurns} billable turn{row.unknownCostTurns === 1 ? '' : 's'} could not be priced.</p> : null}
     </div>
   );
 }

@@ -391,17 +391,17 @@ html[data-theme][data-appearance] .tasks-filters.ui-tab-strip button { padding-i
 	background: currentColor;
 }
 .tasks-chip[data-tone="success"] {
-	color: var(--success, #3a9a5b);
-	border-color: color-mix(in srgb, var(--success, #3a9a5b) 45%, var(--border));
+	color: var(--success);
+	border-color: color-mix(in srgb, var(--success) 45%, var(--border));
 }
 .tasks-chip[data-tone="error"] {
 	color: var(--error);
 	border-color: color-mix(in srgb, var(--error) 45%, var(--border));
 }
 .tasks-chip[data-tone="attention"] {
-	color: var(--warning, #b7791f);
-	border-color: color-mix(in srgb, var(--warning, #b7791f) 50%, var(--border));
-	background: color-mix(in srgb, var(--warning, #b7791f) 12%, transparent);
+	color: var(--warning);
+	border-color: color-mix(in srgb, var(--warning) 50%, var(--border));
+	background: color-mix(in srgb, var(--warning) 12%, transparent);
 }
 .tasks-chip[data-tone="active"] {
 	color: var(--accent);

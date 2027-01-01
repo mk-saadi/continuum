@@ -5,20 +5,23 @@ const os = require('node:os');
 const { spawn } = require('node:child_process');
 const { Duplex } = require('node:stream');
 const { randomUUID } = require('node:crypto');
+const budgets = require('./sandboxBudget');
 const policy = require('./workspaceNetworkPolicy');
 const diagnostics = require('./commandDiagnostics');
 const error = (code, detail = code) => Object.assign(new Error(detail), { code });
 
 // Bridge construction is explicit and trusted; no executable/path options are
 // read from model arguments or saved settings. Default release stays gated.
-function pythonBackend(resources, { spawnWorker = spawn } = {}) {
+function pythonBackend(resources, { spawnWorker = spawn, budgetForScope = budgets.currentBudget, checkOOM = budgets.confirmedOOM } = {}) {
   return async (identity, networkPolicy) => {
     const { sessionId, workspace } = identity;
+    const budget = budgetForScope();
+    const unit = 'run-continuum-' + randomUUID() + '.scope';
     const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'continuum-network-worker-'));
     const cleanupScratch = () => fs.rmSync(scratch, { recursive: true, force: true });
     const worker = spawnWorker('/usr/bin/systemd-run', ['--user', '--scope', '--quiet',
-      '-p', 'MemoryMax=1G', '-p', 'MemorySwapMax=0',
-      '-p', 'TasksMax=128', '-p', 'CPUQuota=200%',
+      '--unit=' + unit, '-p', 'MemoryMax=' + budget.memory, '-p', 'MemorySwapMax=' + budget.swap,
+      '-p', 'TasksMax=' + budget.tasks, '-p', 'CPUQuota=' + budget.cpu + '%',
       ...(resources.resourceLock ? ['/usr/bin/flock', '--shared', '--nonblock', resources.resourceLock] : []),
       resources.python, '-I', resources.worker || path.join(__dirname, 'networkExecutionWorker.py')], {
       // __dirname is inside app.asar in packaged Electron; the OS cannot use
@@ -50,9 +53,24 @@ function pythonBackend(resources, { spawnWorker = spawn } = {}) {
       bridges.clear();
     };
     worker.on('error', e => fail(e.code || 'NETWORK_BACKEND_UNAVAILABLE', e, 'worker_startup'));
-    worker.on('exit', (code, signal) => fail('NETWORK_HELPER_EXITED',
-      error('NETWORK_HELPER_EXITED', `Sandbox worker exited (exit code ${code ?? 'unknown'}, signal ${signal ?? 'none'}).`)));
-    worker.stdin.on('error', e => fail('NETWORK_CONTROL_LOST', Object.assign(new Error('Sandbox worker control pipe failed.', { cause: e }), { code: 'NETWORK_CONTROL_LOST' })));
+    let checkingExit = false;
+    async function lost(cause) {
+      if (closed || checkingExit) return;
+      checkingExit = true;
+      if (pending.size || cause.code === 'NETWORK_CONTROL_LOST') {
+        // EPIPE can precede the worker exit and systemd's final journal entry.
+        await new Promise(resolve => setTimeout(resolve, 150));
+        if (await checkOOM(unit).catch(() => false)) {
+          const mib = n => Math.floor(n / 2 ** 20);
+          return fail('SANDBOX_OOM', error('SANDBOX_OOM',
+            `Linux killed the sandbox for memory pressure. Shared limits were ${mib(budget.memory)} MiB RAM and ${mib(budget.swap)} MiB swap across ${pending.size} active command(s).`), 'worker_resources');
+        }
+      }
+      fail(cause.code, cause);
+    }
+    worker.on('exit', (code, signal) => lost(error('NETWORK_HELPER_EXITED',
+      `Sandbox worker exited (exit code ${code ?? 'unknown'}, signal ${signal ?? 'none'}).`)));
+    worker.stdin.on('error', e => lost(Object.assign(new Error('Sandbox worker control pipe failed.', { cause: e }), { code: 'NETWORK_CONTROL_LOST' })));
     worker.stderr.on('data', () => {}); // Never log ambient/helper credentials.
     worker.stdout.setEncoding('utf8');
     worker.stdout.on('data', chunk => {
@@ -90,12 +108,13 @@ function pythonBackend(resources, { spawnWorker = spawn } = {}) {
       }
       if (buffer.length > 65536) { fail('NETWORK_PROTOCOL_LIMIT'); worker.kill('SIGTERM'); }
     });
-    send({ op: 'start', session: sessionId, workspace, helper: resources.helper, scratch,
+    send({ op: 'start', budget, session: sessionId, workspace, helper: resources.helper, scratch,
       network_policy: networkPolicy === 'trusted_development' ? 'trusted_development' : 'standard_outbound' });
     let timer;
     const metadata = await Promise.race([ready, new Promise((_, reject) => { timer = setTimeout(() => { worker.kill('SIGTERM'); reject(diagnostics.attach(error('NETWORK_STARTUP_TIMEOUT'), { stage: 'worker_startup', executionStarted: false })); }, 10000); })]).finally(() => clearTimeout(timer));
     return {
       resolver: metadata.resolver,
+      budget: { ...budget, files: metadata.files },
       alive: () => !closed,
       connect(command, port) {
         const id = randomUUID();
@@ -166,8 +185,10 @@ function pythonBackend(resources, { spawnWorker = spawn } = {}) {
 
 function createService({ authorize, backend, readiness = policy.readiness, validatePolicy = () => {} }) {
   const owners = new Map();
+  const builds = budgets.admission();
   let closing = false;
   async function invalidateSession(sessionId) {
+    builds.revoke(sessionId);
     const entries = [...owners.values()].filter(e => e.sessionId === sessionId);
     for (const entry of entries) { entry.revoked = true; owners.delete(entry.key); }
     await Promise.allSettled(entries.map(async e => { await (await e.promise).close(); }));
@@ -224,7 +245,7 @@ function createService({ authorize, backend, readiness = policy.readiness, valid
       const started = Date.now();
       stage = 'command_dispatch'; executionStarted = null;
       const result = await owner.execute(launch, { signal: controller.signal, timeoutMs,
-        onEvent: event => { if (event.event === 'running') { executionStarted = true; stage = 'command_supervision'; onState?.({ status: 'running', executionStarted: true, previewAuthority: Object.freeze({
+        onEvent: event => { if (event.event === 'running') { executionStarted = true; stage = 'command_supervision'; onState?.({ status: 'running', waitingForBuild:false, executionStarted: true, previewAuthority: Object.freeze({
           validate() { if (!operationAlive || controller.signal.aborted) throw error('PREVIEW_COMMAND_ENDED'); validate(); },
           async connect(port) {
             this.validate();
@@ -236,7 +257,7 @@ function createService({ authorize, backend, readiness = policy.readiness, valid
         }) }); }
           else { const stream = event.stream === 'stderr' ? 'stderr' : 'stdout'; (stream === 'stderr' ? err : out).add(event.text); output?.add(stream, event.text); } } });
       if (revocationError) throw revocationError;
-      return operationResult = { ...result, executionStarted: executionStarted === true ? true : null, ...readOutput(), status: controller.signal.aborted ? (controller.signal.reason?.code === 'SUBAGENT_DEADLINE_EXCEEDED' ? 'agent_deadline_exceeded' : 'cancelled') : result.status === 'timed_out' ? timeoutReason : result.status,
+      return operationResult = { ...result, sandboxBudget: owner.budget, executionStarted: executionStarted === true ? true : null, ...readOutput(), status: controller.signal.aborted ? (controller.signal.reason?.code === 'SUBAGENT_DEADLINE_EXCEEDED' ? 'agent_deadline_exceeded' : 'cancelled') : result.status === 'timed_out' ? timeoutReason : result.status,
         duration_ms: Date.now() - started, timeout_ms: timeoutMs, requested_timeout_ms: timeoutMs };
     } catch (error) {
       const failure = revocationError || error;
@@ -260,10 +281,19 @@ function createService({ authorize, backend, readiness = policy.readiness, valid
     }
   }
   async function execute(options) {
-    try { return await executeImpl(options); }
+    let release;
+    try {
+      if (budgets.heavy.test(options.command)) {
+        const began = Date.now();
+        release = await builds.acquire(options);
+        if (options.timeoutMs != null) options = { ...options, timeoutMs: Math.max(1, options.timeoutMs - (Date.now() - began)) };
+      }
+      return await executeImpl(options);
+    }
     catch (error) { throw diagnostics.attach(error, { stage: 'network_preparation', executionStarted: false, signal: options.signal }); }
+    finally { release?.(); }
   }
-  const invalidateAll = () => Promise.all([...new Set([...owners.values()].map(e => e.sessionId))].map(invalidateSession));
+  const invalidateAll = () => { builds.revoke(); return Promise.all([...new Set([...owners.values()].map(e => e.sessionId))].map(invalidateSession)); };
   return { execute, invalidateSession, invalidateAll, async shutdown() { closing = true; await invalidateAll(); }, active: () => owners.size };
 }
 function trustedIdentity(context, workspace) {

@@ -19,7 +19,7 @@ async function derive(source, destination) {
   if (!reviewed.payloadIntegrity || !reviewed.reviewMaterialsIntegrity) throw Error('Complete pinned G.4 resources/materials required.');
   const archive = path.join(resources, 'app.asar');
   for (const file of ['main.js', 'src/main/workspaceNetworkPolicy.js', 'src/main/networkDependencies.js', 'src/main/configStore.js',
-    'src/main/networkExecution.js', 'src/main/sandboxFilesystem.js', 'src/main/tools/agentTools.js']) {
+    'src/main/networkExecution.js', 'src/main/sandboxBudget.js', 'src/main/commandDiagnostics.js', 'src/main/sandboxFilesystem.js', 'src/main/tools/agentTools.js']) {
     if (!asar.extractFile(archive, file).equals(fs.readFileSync(path.join(__dirname, '..', file))))
       throw Error('Candidate archive differs from reviewed source: ' + file);
   }

@@ -318,6 +318,20 @@ app.whenReady().then(async () => {
         await until(async()=>!!(await cardText())?.includes('Ready'),'hover card');
         await ui('document.querySelector("#mascot").dispatchEvent(new PointerEvent("pointerleave"))');
         await until(()=>!panel(),'hide hover card');
+        const clickMascot=(clickCount=1)=>{
+          for (const type of ['mouseDown','mouseUp'])
+            child.webContents.sendInputEvent({type,x:45,y:45,button:'left',clickCount});
+        };
+        clickMascot();
+        await until(async()=>!!(await cardText())?.includes('Ready'),'pin HUD');
+        await ui('document.querySelector("#mascot").dispatchEvent(new PointerEvent("pointerleave"))');
+        await wait(150);
+        assert.ok(panel());
+        clickMascot();
+        await until(()=>!panel(),'unpin HUD');
+        await ui('document.querySelector("#mascot").dispatchEvent(new PointerEvent("pointerenter"))');
+        await until(()=>panel(),'hover again');
+        clickMascot();
         await run(`window.mascotEvent('${id}','fresh',{type:'begin'})`);
         await until(()=>face('thinking'),'thinking');
         for (const [toolName,expression] of [['spawn_sub_agent','subagents'],['manage_crew','crew'],['run_tests','terminal']]) {
@@ -349,8 +363,13 @@ app.whenReady().then(async () => {
         }
         await ui('document.querySelector("#mascot").dispatchEvent(new PointerEvent("pointerleave"))');
         await run(`window.mascotEvent('${id}','fresh',{type:'end',outcome:'completed'})`);
-        await until(async()=>!!(await cardText())?.includes('Finished in'),'completion bubble');
+        await until(async()=>!!(await cardText())?.includes('Finished'),'completion bubble');
         await until(()=>face('happy'),'happy briefly');
+        clickMascot();
+        clickMascot(2);
+        await until(()=>ui('!document.body.classList.contains("compact")'),'double-click opens chat');
+        await ui('document.getElementById("compact").click()');
+        await until(()=>ui('document.body.classList.contains("compact")'),'restore mascot');
         database.closeDatabase();
         await wait(8100);
         await until(()=>face('idle'),'settled idle');

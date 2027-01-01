@@ -237,7 +237,7 @@ export default function TabBar({ projects = [] }) {
 								if (tab.status === "awaiting_approval") {
 									return (
 										<PiWarning
-											className="size-3 shrink-0 text-red-500 animate-pulse"
+											className="size-3 shrink-0 text-[var(--error)] animate-pulse"
 											aria-label="Needs attention"
 										/>
 									);

@@ -278,7 +278,7 @@ function RunHeader({
 	const planWarning = message.status === "interrupted" && hasPlanWarning(message.variants?.[message.active_variant_index ?? 0] ?? message);
 	const interrupted = ["interrupted", "partial", "failed", "cancelled"].includes(message.status);
 	const terminalLabels = { interrupted: "Interrupted", partial: "Partial", failed: "Failed", cancelled: "Cancelled" };
-	const statusLabel = streaming ? "Generating" : planWarning ? "Plan checks pending" : terminalLabels[message.status] ?? "Completed";
+	const statusLabel = streaming ? "Generating" : planWarning ? "Plan checks incomplete" : terminalLabels[message.status] ?? "Completed";
 	const avatarModelId = fields.modelId || selectedModel;
 	const avatarUrl = assistantAvatarUrl(message);
 	const agentName =
@@ -312,12 +312,12 @@ function RunHeader({
 						aria-label={`Run status: ${statusLabel}`}
 						className={`shrink-0 ui-radius-control px-1.5 py-0.5 text-[10px] font-medium ${
 							streaming
-								? "bg-amber-400/10 text-amber-500"
+								? "bg-[var(--warning)]/10 text-[var(--warning)]"
 								: planWarning || message.status === "partial"
                                     ? "bg-[var(--warning)]/10 text-[var(--warning)]"
                                 : interrupted
 									? "bg-[var(--error)]/10 text-[var(--error)]"
-									: "bg-emerald-500/10 text-emerald-500"
+									: "bg-[var(--success)]/10 text-[var(--success)]"
 						}`}
 					>
 						{statusLabel}
@@ -519,12 +519,12 @@ function StageSection({ stage, messageId, pendingQuestions, isStreaming }) {
 			>
 				<span className="truncate text-xs font-normal text-[var(--text-muted)]">{summary.title}</span>
 				{summary.blocked > 0 && (
-					<span className="shrink-0 ui-radius-control bg-amber-400/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-500">
+					<span className="shrink-0 ui-radius-control bg-[var(--warning)]/10 px-1.5 py-0.5 text-[10px] font-medium text-[var(--warning)]">
 						needs approval
 					</span>
 				)}
 				{summary.running > 0 && (
-					<span className="shrink-0 ui-radius-control bg-amber-400/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-500">
+					<span className="shrink-0 ui-radius-control bg-[var(--warning)]/10 px-1.5 py-0.5 text-[10px] font-medium text-[var(--warning)]">
 						running
 					</span>
 				)}
